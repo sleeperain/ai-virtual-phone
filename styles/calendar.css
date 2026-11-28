@@ -732,6 +732,172 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ── 生活节律：单列纵向清单 ──
+   一次只看一类作息（顶部分段切换），每行「时间 + 事项块」；
+   高度随内容自然增长、整列纵向滚动，事项再多也不会挤成一团 */
+.calendar-routine-tabs {
+  flex-shrink: 0;
+  display: flex;
+  gap: 6px;
+  padding: 2px 14px 10px;
+  border-bottom: 1px solid var(--c-calendar-hair);
+}
+
+.calendar-routine-tab {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-radius: 12px;
+  padding: 8px 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--c-calendar-surface);
+  color: var(--c-calendar-sub);
+  font: inherit;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.calendar-routine-tab i {
+  font-style: normal;
+  font-size: calc(10px * var(--app-text-scale, 1));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--c-calendar-surface-2);
+  color: var(--c-calendar-faint);
+}
+
+.calendar-routine-tab[data-active="true"] {
+  background: var(--c-calendar-sel-bg);
+  color: var(--c-calendar-sel-fg);
+}
+
+.calendar-routine-tab[data-active="true"] i {
+  background: color-mix(in srgb, var(--c-calendar-sel-fg) 16%, transparent);
+  color: inherit;
+}
+
+.calendar-routine-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px calc(88px + env(safe-area-inset-bottom, 0px));
+}
+
+.calendar-routine-row {
+  flex: none;
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.calendar-routine-time {
+  flex: none;
+  width: 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  padding-top: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-routine-time b {
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.calendar-routine-time i {
+  font-style: normal;
+  font-size: calc(10px * var(--app-text-scale, 1));
+  color: var(--c-calendar-faint);
+  line-height: 1.3;
+}
+
+.calendar-routine-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border-left: 3.5px solid var(--ev-fg);
+  background: var(--ev-bg);
+}
+
+.calendar-routine-title {
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ev-fg);
+  word-break: break-word;
+}
+
+.calendar-routine-note {
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  color: var(--c-calendar-sub);
+}
+
+.calendar-routine-meta {
+  font-size: calc(10.5px * var(--app-text-scale, 1));
+  line-height: 1.4;
+  color: var(--c-calendar-faint);
+}
+
+/* 正在进行的那一条：一道描边 + 时间变色，不铺满整块底色 */
+.calendar-routine-row[data-now="true"] .calendar-routine-body {
+  box-shadow: inset 0 0 0 1.5px var(--c-calendar-today);
+}
+
+.calendar-routine-row[data-now="true"] .calendar-routine-time b {
+  color: var(--c-calendar-today);
+}
+
+.calendar-routine-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--c-calendar-sub);
+}
+
+.calendar-routine-empty b {
+  font-size: calc(14px * var(--app-text-scale, 1));
+  font-weight: 700;
+  color: var(--c-calendar-ink);
+}
+
+.calendar-routine-empty span {
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.6;
+}
+
 /* ── 事件色映射（月历圆点 / 事件块 / 色板共用） ── */
 .calendar-app-shell [data-color="blue"] {
   --ev-bg: var(--c-calendar-ev-blue-bg);

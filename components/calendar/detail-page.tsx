@@ -492,9 +492,9 @@ export function CalendarDetailPage({
   );
 }
 
-const ROUTINE_COLUMNS: Array<{ dayType: CalendarRoutineDayType; title: string; subtitle: string }> = [
-  { dayType: "workday", title: "工作日", subtitle: "常规日程节律" },
-  { dayType: "holiday", title: "节假日", subtitle: "周末及法定节假日" },
+const ROUTINE_DAY_TYPES: Array<{ dayType: CalendarRoutineDayType; title: string }> = [
+  { dayType: "workday", title: "工作日" },
+  { dayType: "holiday", title: "节假日" },
 ];
 
 export function CalendarRoutinePage({
@@ -514,16 +514,16 @@ export function CalendarRoutinePage({
   onClose: () => void;
   onEditRoutineItem: (item: CalendarRoutineItem) => void;
 }) {
-  const tlVRef = useRef<HTMLDivElement>(null);
+  // 单列清单一次只放一类作息，用顶部分段切换代替原来的双列并排：
+  // 列宽不再是半屏，块里就不用挤字，滚动手势也不会被横向 scroll-snap 抢走
+  const [activeDayType, setActiveDayType] = useState<CalendarRoutineDayType>(() => {
+    const hasWorkday = routineItems.some(item => item.dayType === "workday");
+    const hasHoliday = routineItems.some(item => item.dayType === "holiday");
+    // 有工作日作息就默认看工作日；只有节假日作息时才默认切到节假日
+    return hasWorkday || !hasHoliday ? "workday" : "holiday";
+  });
 
-  useEffect(() => {
-    requestAnimationFrame(() => {
-      if (tlVRef.current && tlVRef.current.scrollTop === 0) {
-        tlVRef.current.scrollTop = 8 * HOUR_H;
-      }
-    });
-  }, []);
-
+  // 当前时间：只用来把「正在进行」那一条标出来，不再画整条当前时刻线
   const [nowMinutes, setNowMinutes] = useState(() => {
     const now = new Date();
     return now.getHours() * 60 + now.getMinutes();
@@ -535,8 +535,6 @@ export function CalendarRoutinePage({
     }, 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  const nowTop = (nowMinutes / 60) * HOUR_H;
-  const nowLabel = `${String(Math.floor(nowMinutes / 60)).padStart(2, "0")}:${String(nowMinutes % 60).padStart(2, "0")}`;
 
   const itemsByDayType = useMemo(() => {
     const map = new Map<CalendarRoutineDayType, CalendarRoutineItem[]>([
@@ -544,12 +542,22 @@ export function CalendarRoutinePage({
       ["holiday", []],
     ]);
     for (const item of routineItems) {
-      const list = map.get(item.dayType) ?? [];
-      list.push(item);
-      map.set(item.dayType, list);
+      const list = map.get(item.dayType);
+      if (list) list.push(item);
+    }
+    // 清单按开始时间排，开始时间相同再按结束时间
+    for (const list of map.values()) {
+      list.sort(
+        (a, b) =>
+          timeToMinutes(a.startTime) - timeToMinutes(b.startTime) ||
+          timeToMinutes(a.endTime) - timeToMinutes(b.endTime),
+      );
     }
     return map;
   }, [routineItems]);
+
+  const activeItems = itemsByDayType.get(activeDayType) ?? [];
+  const activeLabel = activeDayType === "workday" ? "工作日" : "节假日";
 
   return (
     <div className="calendar-page calendar-page-detail calendar-page-routine">
@@ -593,70 +601,66 @@ export function CalendarRoutinePage({
       {/* 这里不放角色选择条：进生活节律时角色已经在日视图/月视图选好了，
           再摆一排 chips 既重复，点「我」还会把这个页面顶掉 */}
 
-      {/* 双列版头：工作日 | 节假日（不显示具体日期） */}
-      <div className="calendar-tl-headrow">
-        <div className="calendar-tl-headrow-gutter" aria-hidden="true" />
-        <div
-          className="calendar-tl-headrow-days hide-scrollbar"
-          style={{ "--tl-day-w": "50%" } as CSSProperties}
-        >
-          {ROUTINE_COLUMNS.map(col => (
-            <div key={col.dayType} className="calendar-tl-day-head">
-              <b>{col.title}</b>
-              <span>{col.subtitle}</span>
-            </div>
-          ))}
-        </div>
+      {/* 分段切换：同一时刻只显示一类作息，不再左右各占半屏 */}
+      <div className="calendar-routine-tabs" role="tablist" aria-label="作息类型">
+        {ROUTINE_DAY_TYPES.map(type => {
+          const count = itemsByDayType.get(type.dayType)?.length ?? 0;
+          return (
+            <button
+              key={type.dayType}
+              type="button"
+              role="tab"
+              aria-selected={activeDayType === type.dayType}
+              className="calendar-routine-tab"
+              data-active={activeDayType === type.dayType ? "true" : undefined}
+              onClick={() => setActiveDayType(type.dayType)}
+            >
+              <b>{type.title}</b>
+              <i>{count}</i>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="calendar-tl-vscroll hide-scrollbar" ref={tlVRef}>
-        <div className="calendar-tl-row">
-          <div className="calendar-tl-gutter" aria-hidden="true">
-            {Array.from({ length: 24 }, (_, h) => (
-              <span key={h}>{String(h).padStart(2, "0")}:00</span>
-            ))}
-            <i className="calendar-now-badge" style={{ top: `${nowTop}px` }}>{nowLabel}</i>
+      {/* 单列清单：高度由内容决定，事项再多也只是普通纵向滚动 */}
+      <div className="calendar-routine-list hide-scrollbar">
+        {activeItems.length === 0 ? (
+          <div className="calendar-routine-empty">
+            <b>还没有{activeLabel}作息</b>
+            <span>点右下角 ＋ 添加一条，或从右下角菜单让 AI 生成一份</span>
           </div>
-          <div
-            className="calendar-tl-hscroll hide-scrollbar"
-            style={{ "--tl-day-w": "50%" } as CSSProperties}
-          >
-            {ROUTINE_COLUMNS.map(col => {
-              const positioned = layoutDayEvents(itemsByDayType.get(col.dayType) ?? []);
-              return (
-                <div key={col.dayType} className="calendar-tl-day">
-                  <div className="calendar-tl-body">
-                    <i className="calendar-now-line" style={{ top: `${nowTop}px` }} aria-hidden="true" />
-                    {positioned.map(pos => (
-                      <button
-                        key={pos.item.id}
-                        type="button"
-                        className="calendar-tl-event"
-                        data-color={pos.item.colorKey}
-                        style={{
-                          top: `${pos.top}px`,
-                          height: `${pos.height}px`,
-                          left: `calc(${pos.left}% + 3px)`,
-                          width: `calc(${pos.width}% - 6px)`,
-                        }}
-                        onClick={() => onEditRoutineItem(pos.item)}
-                        aria-label={`${col.title} ${pos.item.startTime} ${pos.item.title}`}
-                      >
-                        <b>{pos.item.title}</b>
-                        <span>
-                          {pos.item.startTime}–{pos.item.endTime}
-                          {pos.item.location ? ` · ${pos.item.location}` : ""}
-                          {pos.item.source === "generated" ? " · AI" : ""}
-                        </span>
-                        {pos.item.note ? <span className="calendar-tl-event-note">{pos.item.note}</span> : null}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        ) : (
+          activeItems.map(item => {
+            const start = timeToMinutes(item.startTime);
+            const end = Math.max(timeToMinutes(item.endTime), start + 1);
+            const isNow = start <= nowMinutes && nowMinutes < end;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="calendar-routine-row"
+                data-color={item.colorKey}
+                data-now={isNow ? "true" : undefined}
+                onClick={() => onEditRoutineItem(item)}
+                aria-label={`${activeLabel} ${item.startTime}–${item.endTime} ${item.title}`}
+              >
+                <span className="calendar-routine-time">
+                  <b>{item.startTime}</b>
+                  <i>{item.endTime}</i>
+                </span>
+                <span className="calendar-routine-body">
+                  <b className="calendar-routine-title">{item.title}</b>
+                  {item.note ? <span className="calendar-routine-note">{item.note}</span> : null}
+                  {item.location || item.source === "generated" ? (
+                    <span className="calendar-routine-meta">
+                      {[item.location, item.source === "generated" ? "AI" : ""].filter(Boolean).join(" · ")}
+                    </span>
+                  ) : null}
+                </span>
+              </button>
+            );
+          })
+        )}
       </div>
     </div>
   );
