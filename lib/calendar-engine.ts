@@ -358,9 +358,20 @@ export function buildDefaultRoutinePrompt(): string {
  * 真正发出去的那段指令：设置了自定义提示词就用它，空着用内置的。
  * 两种来源都做一次 {{name}} → 角色名 的替换。
  */
-export function buildRoutineTriggerInstruction(ownerName: string, template?: string): string {
+export function buildRoutineTriggerInstruction(ownerName: string, template?: string, extraPrompt?: string): string {
   const body = (template ?? "").trim() || buildDefaultRoutinePrompt();
-  return body.split(ROUTINE_PROMPT_NAME_TOKEN).join(ownerName);
+  const instruction = body.split(ROUTINE_PROMPT_NAME_TOKEN).join(ownerName);
+  // 生成弹窗里临时填的补充提示词（世界书 / 设定片段等）：可选，留空就只发指令本身
+  const extra = (extraPrompt ?? "").trim();
+  if (!extra) return instruction;
+  return [
+    instruction,
+    "",
+    "【补充设定】以下是本次生成为角色提供的补充材料（可能来自世界书、额外设定或用户手写说明）。",
+    "请把它当作角色既有设定的延伸，作息的时间、地点、活动内容都要体现这些设定；与前面通用的作息举例冲突时，以这份补充材料为准。",
+    "仍然只按前面要求的 6 段格式逐行输出，不要输出额外解释。",
+    extra,
+  ].join("\n");
 }
 
 function parseRoutineLines(rawText: string): CalendarRoutineItem[] {
@@ -422,6 +433,8 @@ function parseRoutineLines(rawText: string): CalendarRoutineItem[] {
 
 export async function generateCharacterRoutineSchedule(
   ownerId: string,
+  /** 生成弹窗里临时填的补充提示词（可选，会被拼在指令最后） */
+  extraPrompt?: string,
 ): Promise<{ success: boolean; error?: string; items?: CalendarRoutineItem[] }> {
   const removedGenerated = clearGeneratedRoutineItems(ownerId);
   const restoreRemoved = () => restoreCharacterRoutineItems(ownerId, removedGenerated);
@@ -429,7 +442,11 @@ export async function generateCharacterRoutineSchedule(
     const weekStart = getCurrentWeekStart();
     const resolved = await resolveCalendarAssemblerInput("character", ownerId, weekStart);
     // 设置 → 日历设置 → 生活节律提示词；留空就用内置的那份
-    const triggerInstruction = buildRoutineTriggerInstruction(resolved.ownerName, loadCalendarConfig().routinePrompt);
+    const triggerInstruction = buildRoutineTriggerInstruction(
+      resolved.ownerName,
+      loadCalendarConfig().routinePrompt,
+      extraPrompt,
+    );
 
     const messages: LLMMessage[] = [
       ...resolved.llmMessages,

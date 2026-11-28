@@ -740,25 +740,27 @@
    浅色主题下凹槽是浅灰、深色主题下是比页面更深的底，两种主题都成立 */
 .calendar-routine-tabs {
   flex-shrink: 0;
+  /* 宽度跟着按钮内容走，整条在这一行居中；不撑满整行 */
   display: flex;
   gap: 2px;
-  margin: 8px 14px 2px;
+  width: fit-content;
+  margin: 8px auto 2px;
   padding: 3px;
-  border-radius: 13px;
+  border-radius: 6px;
   background: color-mix(in srgb, #000 5%, var(--c-calendar-bg));
   box-shadow: inset 0 1px 3px color-mix(in srgb, #000 13%, transparent);
 }
 
 .calendar-routine-tab {
-  flex: 1;
-  min-width: 0;
+  /* 不拉伸：按钮宽度 = 文字宽度 + 左右各 5px */
+  flex: none;
   border: none;
-  border-radius: 10px;
-  padding: 7px 6px;
+  border-radius: 6px;
+  padding: 6px 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   background: transparent;
   color: var(--c-calendar-sub);
   font: inherit;
@@ -1596,6 +1598,56 @@
   gap: 8px;
   width: 100%;
   margin-top: 10px;
+}
+
+/* ── 生成生活节律：选填的补充提示词 ── */
+.calendar-routine-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  margin-top: 12px;
+  text-align: left;
+}
+
+.calendar-routine-extra-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  font-weight: 600;
+  color: var(--c-calendar-sub);
+}
+
+.calendar-routine-extra-label i {
+  font-style: normal;
+  font-size: calc(9.5px * var(--app-text-scale, 1));
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--c-calendar-surface-2);
+  color: var(--c-calendar-faint);
+}
+
+.calendar-edit-modal .calendar-routine-extra-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 62px;
+  max-height: 132px;
+  resize: none;
+  border: none;
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--c-calendar-surface);
+  color: var(--c-calendar-ink);
+  font-family: inherit;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.55;
+  outline: none;
+}
+
+.calendar-edit-modal .calendar-routine-extra-input::placeholder {
+  color: var(--c-calendar-faint);
 }
 
 /* ── 周期设置弹窗 ── */

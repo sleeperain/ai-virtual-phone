@@ -9,7 +9,7 @@ import { getNightBinding, nightSlotKeys, setNightBinding, useNightText } from "@
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { CALENDAR_CSS_EXAMPLE } from "@/lib/css-examples";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
-import { Input } from "./ui/form";
+import { Input, Textarea } from "./ui/form";
 import type { CalendarOwnerType, CalendarRoutineItem, CalendarScheduleItem, CalendarWeekPlan } from "@/lib/calendar-types";
 import {
   CALENDAR_DAYS_PER_PAGE_OPTIONS,
@@ -149,6 +149,8 @@ export function PhoneCalendarApp({
   const [isGenerating, setIsGenerating] = useState(false);
   const [showGenerateConfirm, setShowGenerateConfirm] = useState(false);
   const [showGenerateRoutineConfirm, setShowGenerateRoutineConfirm] = useState(false);
+  /** 生成生活节律时临时补的设定片段（世界书摘要 / 额外设定），可选，不落库 */
+  const [routineExtraPrompt, setRoutineExtraPrompt] = useState("");
   const [showAutoConfirm, setShowAutoConfirm] = useState(false);
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
   const autoAttemptedRef = useRef<Set<string>>(new Set());
@@ -683,7 +685,9 @@ export function PhoneCalendarApp({
     if (!selectedOwner || isGenerating || selectedOwner.ownerType !== "character") return;
     setShowGenerateRoutineConfirm(false);
     setIsGenerating(true);
-    const result = await generateCharacterRoutineSchedule(selectedOwner.ownerId);
+    const extra = routineExtraPrompt.trim();
+    setRoutineExtraPrompt("");
+    const result = await generateCharacterRoutineSchedule(selectedOwner.ownerId, extra || undefined);
     setIsGenerating(false);
     if (!result.success) {
       onNotice?.(result.error || "生成失败");
@@ -1200,6 +1204,21 @@ export function PhoneCalendarApp({
             <div className="calendar-confirm-title">确认生成生活节律？</div>
             <div className="calendar-confirm-desc">
               将为 <strong>{selectedOwner.name}</strong> 生成工作日与节假日的日常作息表，并覆盖当前已有的 AI 作息（手动添加的保留）
+            </div>
+            {/* 补充提示词：可选。角色设定散在世界书 / 额外设定里时，填进来的内容会拼在指令最后一起发出去；
+                只对这一次生成生效，不会存进设置里的「生活节律提示词」 */}
+            <div className="calendar-routine-extra">
+              <span className="calendar-routine-extra-label">
+                补充提示词<i>选填</i>
+              </span>
+              <Textarea
+                className="calendar-routine-extra-input"
+                value={routineExtraPrompt}
+                onChange={event => setRoutineExtraPrompt(event.target.value)}
+                placeholder="有相关的世界书或设定可以直接贴进来，比如职业、作息习惯、必须出现的固定安排；留空就按角色人设生成"
+                rows={3}
+                maxLength={2000}
+              />
             </div>
             <div className="calendar-confirm-footer">
               <button type="button" className="calendar-block-btn" data-variant="ghost" onClick={() => setShowGenerateRoutineConfirm(false)}>取消</button>
