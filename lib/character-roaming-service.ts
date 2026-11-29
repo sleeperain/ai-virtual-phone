@@ -53,7 +53,10 @@ import {
     loadCharacterRoamingRules,
     markCharacterRoamingFired,
     resetAllCharacterRoamingCounts,
+    getRoamingGlobalDailyUsed,
+    hasRoamingGlobalBudget,
     ROAMING_ACTIVITY_LABELS,
+    ROAMING_GLOBAL_DAILY_CAP,
     ROAMING_MIN_INTERVAL_MINUTES,
     type CharacterRoamingRule,
     type RoamingActivityKind,
@@ -67,6 +70,8 @@ const USER_INTERACTION_THROTTLE_MS = 5_000;
 let stopInterval: (() => void) | null = null;
 let lastUserInteractionAt = Date.now();
 const firingRuleIds = new Set<string>();
+/** 全局预算耗尽的那一天（YYYY-MM-DD），保证一天只提醒一次，不被 30 秒轮询刷屏 */
+let globalBudgetNotifiedDate = "";
 
 /** 后台活动结果提示。
  *  用全屏通用 toast（showAppToast）而不是往私聊里塞系统消息：
@@ -564,6 +569,17 @@ function pollCharacterRoaming(): void {
         if (rule.consecutiveCount >= rule.maxConsecutive) continue;
         const todayUsed = rule.dailyDate === todayKey ? rule.dailyCount : 0;
         if (todayUsed >= rule.dailyCap) continue;
+        // 全局预算：所有角色共用一份，多角色不会各自跑满自己的上限
+        if (!hasRoamingGlobalBudget(rules, now)) {
+            if (globalBudgetNotifiedDate !== todayKey) {
+                globalBudgetNotifiedDate = todayKey;
+                notifyActivity(
+                    "后台活动已停",
+                    `今天所有角色累计已触发 ${getRoamingGlobalDailyUsed(rules, now)} 次，达到 ${ROAMING_GLOBAL_DAILY_CAP} 次上限，明天自动恢复`,
+                );
+            }
+            return;
+        }
 
         const intervalMs = Math.max(ROAMING_MIN_INTERVAL_MINUTES, rule.intervalMinutes) * 60_000;
         const baseline = rule.lastFiredAt ?? rule.createdAt;

@@ -26,11 +26,11 @@ export const ALL_ROAMING_ACTIVITIES: RoamingActivityKind[] = [
     "moments",
 ];
 
+/** 默认不勾「自主调用工具」：它会真的执行动作、单次消耗最高，而且必须显式选中允许调用的工具。 */
 export const DEFAULT_ROAMING_ACTIVITIES: RoamingActivityKind[] = [
     "group_chat",
     "xiaohongshu",
     "diary",
-    "tools",
 ];
 
 export const ROAMING_ACTIVITY_LABELS: Record<RoamingActivityKind, string> = {
@@ -44,6 +44,10 @@ export const ROAMING_ACTIVITY_LABELS: Record<RoamingActivityKind, string> = {
 export const ROAMING_DEFAULT_MAX_CONSECUTIVE = 2;
 export const ROAMING_MIN_INTERVAL_MINUTES = 10;
 export const ROAMING_DEFAULT_DAILY_CAP = 8;
+/** 全局每日预算：所有角色加起来当天最多触发多少次后台活动（跨角色共用一份，防止「多角色 × 各自上限」叠乘烧额度） */
+export const ROAMING_GLOBAL_DAILY_CAP = 10;
+/** 单角色每日上限的硬顶：用户填多大都不允许超过它 */
+export const ROAMING_HARD_DAILY_CAP = 12;
 
 export type CharacterRoamingRule = {
     id: string;
@@ -117,7 +121,7 @@ function normalizeRule(value: unknown): CharacterRoamingRule | null {
 
     const dailyCapRaw = Number(raw.dailyCap);
     const dailyCap = Number.isFinite(dailyCapRaw) && dailyCapRaw >= 1
-        ? Math.min(30, Math.round(dailyCapRaw))
+        ? Math.min(ROAMING_HARD_DAILY_CAP, Math.round(dailyCapRaw))
         : ROAMING_DEFAULT_DAILY_CAP;
 
     const todayKey = getLocalDateKey();
@@ -176,6 +180,20 @@ export function saveCharacterRoamingRules(rules: CharacterRoamingRule[]): void {
     if (typeof window === "undefined") return;
     kvSet(CHARACTER_ROAMING_RULES_KEY, JSON.stringify(rules.slice(0, 100)));
     emitRulesUpdated();
+}
+
+/** 当天所有角色加起来一共触发过多少次（全局预算的已用量） */
+export function getRoamingGlobalDailyUsed(rules?: CharacterRoamingRule[], nowMs = Date.now()): number {
+    const todayKey = getLocalDateKey(nowMs);
+    const list = rules ?? loadCharacterRoamingRules();
+    return list.reduce((sum, rule) => (
+        sum + (rule.dailyDate === todayKey ? Math.max(0, rule.dailyCount) : 0)
+    ), 0);
+}
+
+/** 今天是否还有全局预算（没了就整天停手，不再按角色各跑各的） */
+export function hasRoamingGlobalBudget(rules?: CharacterRoamingRule[], nowMs = Date.now()): boolean {
+    return getRoamingGlobalDailyUsed(rules, nowMs) < ROAMING_GLOBAL_DAILY_CAP;
 }
 
 /** 每个角色一条规则：再次创建同角色规则时自动覆盖旧规则 */
