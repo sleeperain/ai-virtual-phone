@@ -87,7 +87,20 @@ async function resolveDiaryEntryGeneration(
     diaryEntryContext: formatDiaryEntryContext(ownEntries),
   });
 
-  ensureTrailingUserTurn(messages, "请按以上设定和规则，开始写这篇日记。");
+  // 日记是「写给自己看的书面记录」，不是聊天消息。文体约束必须写在这条 user 指令里：
+  // 只有预设的 diary_entry_generation 条目压不住——聊天历史是以真实对话形式注入的
+  // （chatAsHistory），加上原指令只有「请开始写这篇日记」一句，模型很容易顺着对话往下写，
+  // 出来就是"你一句我一句"的线上聊天腔。
+  ensureTrailingUserTurn(messages, [
+    `请开始写${character.name}这一篇日记。`,
+    "",
+    "这一篇是写给自己看的日记，不是聊天消息，请严格按下面的文体来：",
+    "- 用第一人称写一段连贯的日记文字，像真的在本子上写下来；可以碎碎念、停顿、改口、写得很短。",
+    "- 不要写成对话或聊天记录：不要出现「角色名:」「你:」「我:」这类说话人前缀，不要一问一答，不要模拟语音条、表情包、拍一拍、转账、引用这类聊天标签。",
+    "- 不要直接对用户说话，不要征求回应，不要用提问收尾（日记里自问自答可以）。",
+    "- 不要把聊天记录原文复述一遍，只写这段经历在你心里留下了什么。",
+    "- 具体到时间、地点、物件、动作；宁可短，也不要空泛抒情和总结腔。",
+  ].join("\n"));
 
   return { character, apiConfig, preset, regexes, messages, userName };
 }
