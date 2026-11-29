@@ -401,7 +401,8 @@
   height: 34px;
   padding: 0 18px;
   border: 0;
-  border-radius: 17px;
+  /* 方形按钮：只给 6px 圆角，不再是大胶囊 */
+  border-radius: 6px;
   background: linear-gradient(180deg, #6ec38b 0%, #55a973 100%);
   color: #ffffff;
   font-family: var(--app-font-family);
