@@ -735,6 +735,18 @@
 /* ── 生活节律：单列纵向清单 ──
    一次只看一类作息（顶部分段切换），每行「时间 + 事项块」；
    高度随内容自然增长、整列纵向滚动，事项再多也不会挤成一团 */
+/* 生活节律顶栏左右两格：各占一份 flex:1，把中间的切换控件顶到正中 */
+.calendar-routine-topbar-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.calendar-routine-topbar-side-end {
+  justify-content: flex-end;
+}
+
 /* 滑块式分段：外层是一条压暗的凹槽（内阴影），选中的那块取页面底色——
    也就是顶部栏的颜色，再靠外阴影浮起来。用 color-mix 压暗而不是写死灰色，
    浅色主题下凹槽是浅灰、深色主题下是比页面更深的底，两种主题都成立 */

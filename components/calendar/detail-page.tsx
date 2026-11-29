@@ -557,9 +557,21 @@ export function CalendarRoutinePage({
 
   return (
     <div className="calendar-page calendar-page-detail calendar-page-routine">
+      {/* 顶栏三段：左「‹」返回日程安排日视图、中间作息类型切换、右设置。
+          两侧各占一份 flex:1，切换控件才是真正居中的（不是靠左右按钮宽度凑出来的） */}
       <div className="calendar-apple-topbar">
-        {/* 不做返回按钮：这一页的「返回」会一路退回桌面，和右侧「切到日程安排」功能重叠。
-            切换控件直接占原来返回按钮的位置，放在最左 */}
+        {/* 生活节律是从日视图切进来的，点这个「‹」就回到进来时那一页，等于返回 */}
+        <div className="calendar-routine-topbar-side">
+          <button
+            type="button"
+            className="calendar-icon-btn"
+            onClick={onSwitchToSchedule}
+            aria-label="返回日程安排"
+            title="返回日程安排"
+          >
+            <ChevronLeft size={19} />
+          </button>
+        </div>
         <div className="calendar-routine-tabs" role="tablist" aria-label="作息类型">
           {ROUTINE_DAY_TYPES.map(type => {
             const count = itemsByDayType.get(type.dayType)?.length ?? 0;
@@ -579,21 +591,11 @@ export function CalendarRoutinePage({
             );
           })}
         </div>
-        <span className="calendar-topbar-space" />
-        {/* 生活节律 = 日视图的另一种排法，顶栏只留「切回日程安排」和设置两项，
-            主题 / 知情角色 / 天数这些跟作息无关的入口不在这里重复一遍 */}
-        <button
-          type="button"
-          className="calendar-icon-btn"
-          onClick={onSwitchToSchedule}
-          aria-label="切换到日程安排"
-          title="切换到日程安排"
-        >
-          <Columns2 size={17} />
-        </button>
-        <button type="button" className="calendar-icon-btn" onClick={onOpenSettings} aria-label="日历设置" title="日历设置">
-          <Settings2 size={17} />
-        </button>
+        <div className="calendar-routine-topbar-side calendar-routine-topbar-side-end">
+          <button type="button" className="calendar-icon-btn" onClick={onOpenSettings} aria-label="日历设置" title="日历设置">
+            <Settings2 size={17} />
+          </button>
+        </div>
       </div>
 
       {/* 这里不放角色选择条：进生活节律时角色已经在日视图/月视图选好了，
