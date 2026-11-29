@@ -499,19 +499,15 @@ const ROUTINE_DAY_TYPES: Array<{ dayType: CalendarRoutineDayType; title: string 
 
 export function CalendarRoutinePage({
   routineItems,
-  ownerName,
   onSwitchToSchedule,
   onOpenSettings,
-  onClose,
   onEditRoutineItem,
 }: {
   routineItems: CalendarRoutineItem[];
-  /** 只在顶栏标一下这是谁的作息；不做角色切换——进这一页时角色早已选定 */
-  ownerName?: string;
-  /** 切回「日程安排」日视图；生活节律只是日视图的一种呈现，不另开一整套入口 */
+  /** 切回「日程安排」日视图；生活节律只是日视图的一种呈现，不另开一整套入口，
+   *  也是离开这一页的唯一出口（这里不做返回按钮和不显示角色名） */
   onSwitchToSchedule: () => void;
   onOpenSettings: () => void;
-  onClose: () => void;
   onEditRoutineItem: (item: CalendarRoutineItem) => void;
 }) {
   // 单列清单一次只放一类作息，用顶部分段切换代替原来的双列并排：
@@ -562,25 +558,27 @@ export function CalendarRoutinePage({
   return (
     <div className="calendar-page calendar-page-detail calendar-page-routine">
       <div className="calendar-apple-topbar">
-        <button type="button" className="calendar-pill-btn calendar-back-btn" onClick={onClose} aria-label="返回桌面">
-          <ChevronLeft size={19} /> 生活节律
-        </button>
-        {ownerName ? (
-          <span
-            title={ownerName}
-            style={{
-              marginLeft: 2,
-              fontSize: 13,
-              color: "var(--c-calendar-sub)",
-              maxWidth: 120,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {ownerName}
-          </span>
-        ) : null}
+        {/* 不做返回按钮：这一页的「返回」会一路退回桌面，和右侧「切到日程安排」功能重叠。
+            切换控件直接占原来返回按钮的位置，放在最左 */}
+        <div className="calendar-routine-tabs" role="tablist" aria-label="作息类型">
+          {ROUTINE_DAY_TYPES.map(type => {
+            const count = itemsByDayType.get(type.dayType)?.length ?? 0;
+            return (
+              <button
+                key={type.dayType}
+                type="button"
+                role="tab"
+                aria-selected={activeDayType === type.dayType}
+                className="calendar-routine-tab"
+                data-active={activeDayType === type.dayType ? "true" : undefined}
+                onClick={() => setActiveDayType(type.dayType)}
+              >
+                <b>{type.title}</b>
+                <i>{count}</i>
+              </button>
+            );
+          })}
+        </div>
         <span className="calendar-topbar-space" />
         {/* 生活节律 = 日视图的另一种排法，顶栏只留「切回日程安排」和设置两项，
             主题 / 知情角色 / 天数这些跟作息无关的入口不在这里重复一遍 */}
@@ -600,27 +598,6 @@ export function CalendarRoutinePage({
 
       {/* 这里不放角色选择条：进生活节律时角色已经在日视图/月视图选好了，
           再摆一排 chips 既重复，点「我」还会把这个页面顶掉 */}
-
-      {/* 分段切换：同一时刻只显示一类作息，不再左右各占半屏 */}
-      <div className="calendar-routine-tabs" role="tablist" aria-label="作息类型">
-        {ROUTINE_DAY_TYPES.map(type => {
-          const count = itemsByDayType.get(type.dayType)?.length ?? 0;
-          return (
-            <button
-              key={type.dayType}
-              type="button"
-              role="tab"
-              aria-selected={activeDayType === type.dayType}
-              className="calendar-routine-tab"
-              data-active={activeDayType === type.dayType ? "true" : undefined}
-              onClick={() => setActiveDayType(type.dayType)}
-            >
-              <b>{type.title}</b>
-              <i>{count}</i>
-            </button>
-          );
-        })}
-      </div>
 
       {/* 单列清单：高度由内容决定，事项再多也只是普通纵向滚动 */}
       <div className="calendar-routine-list hide-scrollbar">

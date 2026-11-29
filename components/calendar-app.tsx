@@ -808,10 +808,8 @@ export function PhoneCalendarApp({
         {isRoutineMode ? (
           <CalendarRoutinePage
             routineItems={routineItems}
-            ownerName={selectedOwner?.name}
             onSwitchToSchedule={() => setCharacterViewMode("schedule")}
             onOpenSettings={() => openSettings(null)}
-            onClose={onClose}
             onEditRoutineItem={openEditRoutineItem}
           />
         ) : view === "month" ? (

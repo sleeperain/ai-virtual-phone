@@ -739,12 +739,12 @@
    也就是顶部栏的颜色，再靠外阴影浮起来。用 color-mix 压暗而不是写死灰色，
    浅色主题下凹槽是浅灰、深色主题下是比页面更深的底，两种主题都成立 */
 .calendar-routine-tabs {
+  /* 放在顶栏里、占原返回按钮的位置：顶栏自己带 gap 和左右 padding，这里不再留外边距 */
   flex-shrink: 0;
-  /* 宽度跟着按钮内容走，整条在这一行居中；不撑满整行 */
   display: flex;
   gap: 2px;
   width: fit-content;
-  margin: 8px auto 2px;
+  margin: 0;
   padding: 3px;
   border-radius: 6px;
   background: color-mix(in srgb, #000 5%, var(--c-calendar-bg));
