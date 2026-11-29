@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Camera, ChevronDown, ChevronLeft, List, ListChecks, Quote, Strikethrough } from "lucide-react";
+import { ChevronDown, ChevronLeft } from "lucide-react";
+// 底部工具栏用 mdi 这套（和桌面图标同一套标准图形），不用手绘路径
+import {
+  mdiCameraOutline,
+  mdiFormatListBulleted,
+  mdiFormatListChecks,
+  mdiFormatQuoteClose,
+  mdiFormatStrikethrough,
+} from "@mdi/js";
 
 import type { Character } from "@/lib/character-types";
 import type {
@@ -60,6 +68,18 @@ function makeEmptyBlock(type: DiaryEntryBlock["type"]): DraftBlock {
   return { localId, type: "paragraph", text: "" };
 }
 
+/** 把一段文字包成指定类型的块（用到「这一句」的场景都走这里） */
+function makeTextBlock(
+  type: "paragraph" | "quote" | "todo" | "bullet",
+  localId: string,
+  text: string,
+): DraftBlock {
+  if (type === "paragraph") return { localId, type: "paragraph", text };
+  if (type === "quote") return { localId, type: "quote", text };
+  if (type === "todo") return { localId, type: "todo", items: [{ text, done: false }] };
+  return { localId, type: "bullet", items: [text] };
+}
+
 function draftBlockHasContent(block: DiaryEntryBlock): boolean {
   if (block.type === "paragraph" || block.type === "quote") return block.text.trim().length > 0;
   if (block.type === "correction") return block.text.trim().length > 0 || (block.replacement ?? "").trim().length > 0;
@@ -71,12 +91,15 @@ function draftBlockHasContent(block: DiaryEntryBlock): boolean {
 
 type SentenceSpan = { text: string; start: number; end: number };
 
-/** 按句号 / 问号 / 叹号 / 分号 / 换行切句，并记住每句在原文里的起止位置 */
+/**
+ * 按句号 / 问号 / 叹号 / 分号切句，并记住每句在原文里的起止位置。
+ * 换行不当作句子边界（换行就不管了）。
+ */
 function splitSentences(text: string): SentenceSpan[] {
   const spans: SentenceSpan[] = [];
   let start = 0;
   for (let i = 0; i < text.length; i += 1) {
-    if ("。！？；!?;\n".includes(text[i])) {
+    if ("。！？；!?;".includes(text[i])) {
       spans.push({ text: text.slice(start, i + 1), start, end: i + 1 });
       start = i + 1;
     }
@@ -84,6 +107,22 @@ function splitSentences(text: string): SentenceSpan[] {
   if (start < text.length) spans.push({ text: text.slice(start), start, end: text.length });
   if (spans.length === 0) spans.push({ text, start: 0, end: text.length });
   return spans;
+}
+
+/** 光标在哪一句上；没给光标位置就当成在末尾 */
+function pickSentence(text: string, pos?: number): SentenceSpan {
+  const spans = splitSentences(text);
+  const at = typeof pos === "number" ? pos : text.length;
+  return spans.find(item => at >= item.start && at <= item.end) ?? spans[spans.length - 1];
+}
+
+/** mdi 图标：24 格标准图形，纯色填充，尺寸跟字号一起缩放 */
+function MdiIcon({ path, size = 22 }: { path: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d={path} fill="currentColor" />
+    </svg>
+  );
 }
 
 /** 随内容自动长高的多行输入，输入时页面不会跳 */
@@ -157,8 +196,8 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
   const [tagsInput, setTagsInput] = useState((editingEntry?.tags ?? []).join("、"));
   /** 光标现在在哪一块里：底部工具都以这一块为基准 */
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  /** 最近一次光标位置：取消引用时只作用在这一句上 */
-  const cursorRef = useRef<{ blockId: string; pos: number } | null>(null);
+  /** 最近一次光标位置：引用 / 待办 / 要点都只作用在光标所在的这一句（清单里就是这一行） */
+  const cursorRef = useRef<{ blockId: string; pos: number; lineIndex?: number } | null>(null);
 
   const canSave = Boolean(title.trim()) || draftBlocks.some(draftBlockHasContent);
 
@@ -196,67 +235,83 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
   // 配图：光标下方插入一个方框
   const insertImage = useCallback(() => insertAfterAnchor(makeEmptyBlock("image")), [insertAfterAnchor]);
 
-  /** 光标所在那段变成待办：行首出现勾选框，原有文字带过去；已经是待办就再加一行 */
-  const makeTodo = useCallback(() => {
-    const anchor = anchorId();
-    setDraftBlocks(blocks => blocks.map(block => {
-      if (block.localId !== anchor) return block;
-      if (block.type === "todo") return { ...block, items: [...block.items, { text: "", done: false }] };
-      const text = block.type === "paragraph" || block.type === "quote" ? block.text : "";
-      return { localId: block.localId, type: "todo", items: [{ text, done: false }] } as DraftBlock;
-    }));
-  }, [anchorId]);
-
-  /** 光标所在那段变成要点：行首一个实心圆点 */
-  const makeBullet = useCallback(() => {
-    const anchor = anchorId();
-    setDraftBlocks(blocks => blocks.map(block => {
-      if (block.localId !== anchor) return block;
-      if (block.type === "bullet") return { ...block, items: [...block.items, ""] };
-      const text = block.type === "paragraph" || block.type === "quote" ? block.text : "";
-      return { localId: block.localId, type: "bullet", items: [text] } as DraftBlock;
-    }));
-  }, [anchorId]);
-
   /**
-   * 引用：普通段落点一下整段变成引用，之后输入的字都带下划线；
-   * 再点一次只取消光标所在的那一句，同一个引用里的其他句子仍然是引用。
+   * 引用 / 待办 / 要点：三个工具都只作用在**光标所在的那一句**上（清单块里就是光标所在那一行）。
+   * - 那一句还不是这个类型：拆出来变成这个类型，前后的句子原样留着；
+   * - 已经是这个类型：只把这一句取消回普通段落，同一个块里别的句子不动。
+   * 换行不算句子边界。
    */
-  const toggleQuote = useCallback(() => {
+  const applyLineKind = useCallback((kind: "quote" | "todo" | "bullet") => {
     const anchor = anchorId();
     const index = draftBlocks.findIndex(block => block.localId === anchor);
     if (index < 0) return;
     const block = draftBlocks[index];
+    const cursor = cursorRef.current && cursorRef.current.blockId === anchor ? cursorRef.current : null;
+    const targetType: "paragraph" | "quote" | "todo" | "bullet" = block.type === kind ? "paragraph" : kind;
 
-    if (block.type === "paragraph") {
-      const quoted: DraftBlock = { localId: block.localId, type: "quote", text: block.text };
-      setDraftBlocks(blocks => blocks.map(item => (item.localId === anchor ? quoted : item)));
+    /** 用拆出来的几块替换掉原来那一块，焦点落在「这一句」上 */
+    const replaceWith = (pieces: DraftBlock[], focusId: string, focusPos: number) => {
+      setDraftBlocks(blocks => [...blocks.slice(0, index), ...pieces, ...blocks.slice(index + 1)]);
+      setFocusedId(focusId);
+      cursorRef.current = { blockId: focusId, pos: focusPos };
+    };
+
+    // ---- 段落 / 引用：按句切，只动光标那一句 ----
+    if (block.type === "paragraph" || block.type === "quote") {
+      const srcType = block.type;
+      const pick = pickSentence(block.text, cursor?.pos);
+      // 这一句是空的（比如新开的空段落）：整块直接换类型 / 退回段落
+      if (pick.text.trim().length === 0) {
+        const whole = makeTextBlock(targetType, block.localId, block.text);
+        setDraftBlocks(blocks => blocks.map(item => (item.localId === anchor ? whole : item)));
+        setFocusedId(block.localId);
+        return;
+      }
+      const current = makeTextBlock(targetType, makeLocalId(), pick.text);
+      const head = block.text.slice(0, pick.start);
+      const tail = block.text.slice(pick.end);
+      const pieces: DraftBlock[] = [];
+      if (head.length > 0) pieces.push(makeTextBlock(srcType, makeLocalId(), head));
+      pieces.push(current);
+      if (tail.length > 0) pieces.push(makeTextBlock(srcType, makeLocalId(), tail));
+      replaceWith(pieces, current.localId, pick.text.length);
       return;
     }
-    if (block.type !== "quote") return;
 
-    // 光标在哪个句子里就取消哪一句；拿不到光标（比如用键盘切过来）就当在末尾
-    const cursor = cursorRef.current?.blockId === anchor ? cursorRef.current.pos : block.text.length;
-    const sentences = splitSentences(block.text);
-    const hit = sentences.find(item => cursor >= item.start && cursor <= item.end) ?? sentences[sentences.length - 1];
-    // 这一句是空的：整段退回普通段落（否则中间会留一个空段）
-    if (!hit || hit.text.trim().length === 0) {
-      const plain: DraftBlock = { localId: block.localId, type: "paragraph", text: block.text };
-      setDraftBlocks(blocks => blocks.map(item => (item.localId === anchor ? plain : item)));
+    // ---- 待办 / 要点：只动光标所在那一行 ----
+    if (block.type === "todo") {
+      const lineIndex = Math.min(Math.max(cursor?.lineIndex ?? 0, 0), Math.max(block.items.length - 1, 0));
+      const lineText = block.items[lineIndex]?.text ?? "";
+      const restItems = block.items.filter((_, i) => i !== lineIndex);
+      const current = makeTextBlock(targetType, makeLocalId(), lineText);
+      const restBlock: DraftBlock | null = restItems.length > 0
+        ? { localId: makeLocalId(), type: "todo", items: restItems }
+        : null;
+      const pieces = restBlock
+        ? (lineIndex > 0 ? [restBlock, current] : [current, restBlock])
+        : [current];
+      replaceWith(pieces, current.localId, lineText.length);
       return;
     }
 
-    // 拆成 前句（仍是引用）+ 这一句（转普通段落）+ 后句（仍是引用）
-    const pieces: DraftBlock[] = [];
-    const head = block.text.slice(0, hit.start);
-    const tail = block.text.slice(hit.end);
-    if (head.trim().length > 0) pieces.push({ localId: makeLocalId(), type: "quote", text: head });
-    pieces.push({ localId: block.localId, type: "paragraph", text: hit.text });
-    if (tail.trim().length > 0) pieces.push({ localId: makeLocalId(), type: "quote", text: tail });
+    if (block.type === "bullet") {
+      const lineIndex = Math.min(Math.max(cursor?.lineIndex ?? 0, 0), Math.max(block.items.length - 1, 0));
+      const lineText = block.items[lineIndex] ?? "";
+      const restItems = block.items.filter((_, i) => i !== lineIndex);
+      const current = makeTextBlock(targetType, makeLocalId(), lineText);
+      const restBlock: DraftBlock | null = restItems.length > 0
+        ? { localId: makeLocalId(), type: "bullet", items: restItems }
+        : null;
+      const pieces = restBlock
+        ? (lineIndex > 0 ? [restBlock, current] : [current, restBlock])
+        : [current];
+      replaceWith(pieces, current.localId, lineText.length);
+      return;
+    }
 
-    setDraftBlocks(blocks => [...blocks.slice(0, index), ...pieces, ...blocks.slice(index + 1)]);
-    cursorRef.current = { blockId: block.localId, pos: hit.text.length };
-  }, [anchorId, draftBlocks]);
+    // ---- 涂改 / 配图这种没字可切的块：在它下面插一个空块 ----
+    insertAfterAnchor(makeEmptyBlock(kind));
+  }, [anchorId, draftBlocks, insertAfterAnchor]);
 
   const anchorType = draftBlocks.find(block => block.localId === anchorId())?.type;
   const quoteActive = anchorType === "quote";
@@ -442,6 +497,14 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
                           onChange={event => updateBlock(block.localId, {
                             items: block.items.map((entry, i) => (i === index ? { ...entry, text: event.target.value } : entry)),
                           })}
+                          onSelect={event => {
+                            // 记下光标在哪一行：待办 / 要点 / 引用都只作用这一行
+                            cursorRef.current = {
+                              blockId: block.localId,
+                              pos: event.currentTarget.selectionStart ?? 0,
+                              lineIndex: index,
+                            };
+                          }}
                           onKeyDown={event => {
                             // 这一行已经空了再按退格：删掉这行（删光了整块退回普通段落）
                             if (event.key === "Backspace" && item.text.length === 0) {
@@ -472,6 +535,13 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
                           onChange={event => updateBlock(block.localId, {
                             items: block.items.map((text, i) => (i === index ? event.target.value : text)),
                           })}
+                          onSelect={event => {
+                            cursorRef.current = {
+                              blockId: block.localId,
+                              pos: event.currentTarget.selectionStart ?? 0,
+                              lineIndex: index,
+                            };
+                          }}
                           onKeyDown={event => {
                             if (event.key === "Backspace" && item.length === 0) {
                               event.preventDefault();
@@ -508,26 +578,38 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
       <div className="diary-compose-page-bar">
         <div className="diary-compose-page-tools">
           <button type="button" className="diary-compose-tool" onClick={insertCorrection} aria-label="涂改" title="涂改">
-            <Strikethrough size={20} strokeWidth={1.9} aria-hidden="true" />
+            <MdiIcon path={mdiFormatStrikethrough} />
           </button>
           <button
             type="button"
             className={`diary-compose-tool ${quoteActive ? "is-active" : ""}`}
-            onClick={toggleQuote}
+            onClick={() => applyLineKind("quote")}
             aria-label="引用"
             aria-pressed={quoteActive}
             title="引用"
           >
-            <Quote size={20} strokeWidth={1.9} aria-hidden="true" />
+            <MdiIcon path={mdiFormatQuoteClose} />
           </button>
-          <button type="button" className="diary-compose-tool" onClick={makeTodo} aria-label="待办" title="待办">
-            <ListChecks size={20} strokeWidth={1.9} aria-hidden="true" />
+          <button
+            type="button"
+            className="diary-compose-tool"
+            onClick={() => applyLineKind("todo")}
+            aria-label="待办"
+            title="待办"
+          >
+            <MdiIcon path={mdiFormatListChecks} />
           </button>
-          <button type="button" className="diary-compose-tool" onClick={makeBullet} aria-label="要点" title="要点">
-            <List size={20} strokeWidth={1.9} aria-hidden="true" />
+          <button
+            type="button"
+            className="diary-compose-tool"
+            onClick={() => applyLineKind("bullet")}
+            aria-label="要点"
+            title="要点"
+          >
+            <MdiIcon path={mdiFormatListBulleted} />
           </button>
           <button type="button" className="diary-compose-tool" onClick={insertImage} aria-label="配图" title="配图">
-            <Camera size={20} strokeWidth={1.9} aria-hidden="true" />
+            <MdiIcon path={mdiCameraOutline} />
           </button>
         </div>
 
