@@ -39,7 +39,9 @@
   width: 100%;
   border: 0;
   background: transparent;
-  padding: 2px 0 8px;
+  /* 上下内边距必须对称：原来底部多了 8px，会让文字偏上、和左侧头像对不齐。
+     标题与分割线之间的间距改由 .diary-compose-page-title-row 的 margin-bottom 给。 */
+  padding: 0;
   color: #252525;
   font-family: var(--diary-entry-font-family);
   font-size: calc(19px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
@@ -60,6 +62,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  /* 和头像同高，保证标题输入的文字与头像上下居中在一条线上 */
+  min-height: 32px;
+  margin: 0 0 8px;
 }
 
 .diary-compose-page-title-row .diary-compose-page-title {
@@ -397,12 +402,13 @@
   justify-content: center;
   gap: 6px;
   flex: 0 0 auto;
-  min-width: 94px;
-  height: 34px;
-  padding: 0 18px;
+  /* 小方按钮：宽度按内容收紧，只留必要的左右留白 */
+  min-width: 76px;
+  height: 32px;
+  padding: 0 14px;
   border: 0;
-  /* 方形按钮：只给 6px 圆角，不再是大胶囊 */
-  border-radius: 6px;
+  /* 方形按钮：直角略带一点过渡 */
+  border-radius: 3px;
   background: linear-gradient(180deg, #6ec38b 0%, #55a973 100%);
   color: #ffffff;
   font-family: var(--app-font-family);
