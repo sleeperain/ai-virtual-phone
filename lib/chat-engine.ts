@@ -366,6 +366,10 @@ type ChatPromptBuildOptions = {
     activateAllWorldBooks?: boolean;
     toolsAllowed?: boolean;
     forceEnableTools?: boolean;
+    /** 工具白名单（按 EnabledTool.name，即工具箱里显示的名字）。
+     *  不传 = 不限制；传空数组 = 全部禁用（一个都不给）。
+     *  名单外的工具既不会进提示词，解析出的调用也会被丢弃，避免模型自己编名字绕过。 */
+    enabledToolNamesOverride?: string[];
     /** 单次生成工具循环轮数上限覆盖（如后台自主活动限制轮数，防止空跑烧额度） */
     maxToolRoundsOverride?: number;
     /** 带着明确任务的后台生成（如日历提醒）：不追加「空生成续写」提示——
@@ -400,6 +404,24 @@ export function applyCustomPromptProfileToPreset(preset: PresetConfig, profile: 
         prompts: allowedPrompts.map(prompt => ({ ...prompt })),
         prompt_order: promptOrder,
     };
+}
+
+/** 工具白名单 → Set（null 表示不限制）。后台自主活动用它把可调用范围收窄到用户勾过的几项。 */
+function buildToolWhitelist(names?: string[]): Set<string> | null {
+    if (!Array.isArray(names)) return null;
+    return new Set(names.map(name => String(name ?? "").trim()).filter(Boolean));
+}
+
+function isToolNameAllowed(name: string, whitelist: Set<string> | null): boolean {
+    if (!whitelist) return true;
+    return whitelist.has(name) || whitelist.has(String(name ?? "").trim());
+}
+
+/** 只留下白名单内的工具（白名单为 null 时原样返回；空数组返回空列表 = 全禁用） */
+function filterEnabledToolsByWhitelist(tools: EnabledTool[], whitelist?: string[]): EnabledTool[] {
+    const allowed = buildToolWhitelist(whitelist);
+    if (!allowed) return tools;
+    return tools.filter(tool => isToolNameAllowed(tool.name, allowed));
 }
 
 function mergeAppTags(base: string[] | undefined, extra: string[] | undefined, fallbackAppId: string): string[] | undefined {
@@ -1965,7 +1987,11 @@ export async function buildChatPromptMessages(
     const isOfflineMode = options?.appTags?.includes("offline") === true;
     const effectiveAppTags = mergeAppTags(options?.appTags, promptProfile?.appTags, resolvedAppId);
     const toolsAllowed = options?.toolsAllowed !== false && !isOfflineMode;
-    const enabledTools = toolsAllowed ? getEnabledTools(resolvedAppId) : [];
+    // 白名单在「取可用工具」这一步就过滤掉：名单外的工具连提示词都进不去，
+    // 模型根本不知道它存在，比重写工具列表便宜也不容易出错。
+    const enabledTools = toolsAllowed
+        ? filterEnabledToolsByWhitelist(getEnabledTools(resolvedAppId), options?.enabledToolNamesOverride)
+        : [];
     const toolsEnabled = enabledTools.length > 0
         && (options?.forceEnableTools === true || presetIncludesToolsMacro(preset, resolvedAppId, effectiveAppTags));
     const usesNativeActions = Boolean(toolsEnabled && nativeToolProtocolForConfig(config));
@@ -2249,7 +2275,11 @@ async function generateNativeChatCompletion(
     },
 ): Promise<ChatCompletionResult> {
     const { session, llmMessages, character, config, preset, regexes, userIdentity, options, callbacks, bailoutRef } = params;
-    const enabledTools = getEnabledTools(options?.appId ?? "chat");
+    // 原生动作路径同样受白名单约束：只把勾过的工具做成 function definition
+    const enabledTools = filterEnabledToolsByWhitelist(
+        getEnabledTools(options?.appId ?? "chat"),
+        options?.enabledToolNamesOverride,
+    );
     const requestAppTags = mergeAppTags(options?.appTags, options?.promptProfile?.appTags, options?.appId ?? "chat");
     const persistedSession = loadChatSessions().find(item => item.id === session.id);
     let expandedSourceIds = normalizeNativeExpandedToolSourceIds(
@@ -2720,7 +2750,9 @@ async function generateChatCompletionCore(
         }).catch(() => undefined);
     }
 
-    if (toolsEnabled && nativeToolProtocolForConfig(config) && getEnabledTools(options?.appId ?? "chat").length > 0) {
+    if (toolsEnabled
+        && nativeToolProtocolForConfig(config)
+        && filterEnabledToolsByWhitelist(getEnabledTools(options?.appId ?? "chat"), options?.enabledToolNamesOverride).length > 0) {
         return generateNativeChatCompletion({
             session,
             llmMessages,
@@ -2812,8 +2844,13 @@ async function generateChatCompletionCore(
         }
 
         // Check for [获取指令:xxx] and [执行动作:xxx({...})]
-        const toolFetches = toolsEnabled ? parseToolFetches(afterActionStrip) : [];
-        const { toolCalls } = toolsEnabled ? parseToolCalls(afterActionStrip) : { toolCalls: [] };
+        // 文本协议下模型可能自己编出名单外的动作名，这里再过一道闸：解析出来也不执行。
+        const toolWhitelist = buildToolWhitelist(options?.enabledToolNamesOverride);
+        const toolFetches = toolsEnabled
+            ? parseToolFetches(afterActionStrip).filter(fetch => isToolNameAllowed(fetch.name, toolWhitelist))
+            : [];
+        const { toolCalls: parsedToolCalls } = toolsEnabled ? parseToolCalls(afterActionStrip) : { toolCalls: [] };
+        const toolCalls = parsedToolCalls.filter(call => isToolNameAllowed(call.name, toolWhitelist));
         const assistantForToolContext = stripStateAndInnerForPrompt(filteredOutput);
 
         // No tool activity — final round

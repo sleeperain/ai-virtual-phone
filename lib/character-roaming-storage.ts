@@ -63,6 +63,9 @@ export type CharacterRoamingRule = {
     dailyCount: number;
     /** 今日计数所属日期（YYYY-MM-DD） */
     dailyDate?: string;
+    /** 「自主调用工具」允许调用的工具名白名单（对应工具箱里显示的名字）。
+     *  未设置或空数组 = 一个都不许调——不勾就不给，避免它自己挑贵的动作刷额度。 */
+    allowedToolNames?: string[];
     /** 上次触发时间戳（毫秒） */
     lastFiredAt?: number;
     /** 上次执行的活动描述 */
@@ -124,6 +127,16 @@ function normalizeRule(value: unknown): CharacterRoamingRule | null {
         ? Math.min(dailyCap, Math.round(dailyRaw))
         : 0;
 
+    // 白名单：去空、去重、截断长度；没配置就留空数组（= 不允许调用任何工具）
+    const allowedToolNames = Array.isArray(raw.allowedToolNames)
+        ? Array.from(new Set(
+            raw.allowedToolNames
+                .filter((name): name is string => typeof name === "string")
+                .map(name => name.trim())
+                .filter(Boolean),
+        )).slice(0, 100)
+        : [];
+
     return {
         id: raw.id.trim(),
         characterId: raw.characterId.trim(),
@@ -135,6 +148,7 @@ function normalizeRule(value: unknown): CharacterRoamingRule | null {
         dailyCap,
         dailyCount,
         dailyDate: todayKey,
+        allowedToolNames,
         lastFiredAt: typeof raw.lastFiredAt === "number" && Number.isFinite(raw.lastFiredAt) ? raw.lastFiredAt : undefined,
         lastSummary: typeof raw.lastSummary === "string" && raw.lastSummary.trim() ? raw.lastSummary.trim().slice(0, 160) : undefined,
         createdAt: typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(),

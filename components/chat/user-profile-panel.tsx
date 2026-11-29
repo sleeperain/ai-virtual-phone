@@ -39,9 +39,12 @@ import {
     CHARACTER_ROAMING_UPDATED_EVENT,
     DEFAULT_ROAMING_ACTIVITIES,
     getLocalDateKey,
+    getRoamingGlobalDailyUsed,
     ROAMING_ACTIVITY_LABELS,
     ROAMING_DEFAULT_DAILY_CAP,
     ROAMING_DEFAULT_MAX_CONSECUTIVE,
+    ROAMING_GLOBAL_DAILY_CAP,
+    ROAMING_HARD_DAILY_CAP,
     ROAMING_MIN_INTERVAL_MINUTES,
     loadCharacterRoamingRules,
     removeCharacterRoamingRule,
@@ -51,6 +54,7 @@ import {
     type RoamingActivityKind,
 } from "@/lib/character-roaming-storage";
 import { runCharacterRoamingRuleNow } from "@/lib/character-roaming-service";
+import { getEnabledTools } from "@/lib/tool-storage";
 import { addChatContact, createOrGetSession } from "@/lib/chat-storage";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
 import { formatWalletAmount, getWalletBalance, loadWalletState, WALLET_UPDATED_EVENT } from "@/lib/wallet-storage";
@@ -193,6 +197,10 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
             cardCount: wallet.cards.length,
         };
     });
+    // 后台活动「自主调用工具」的白名单：没勾的工具一律不许调
+    const [roamAllowedTools, setRoamAllowedTools] = useState<string[]>([]);
+    // 工具箱里当前真正启用的工具（白名单只能从这里面选）
+    const [roamToolOptions, setRoamToolOptions] = useState<string[]>([]);
 
     useEffect(() => {
         // 主页显示的是「当前生效的面具」——切换账号后这里要跟着变
@@ -239,6 +247,23 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
         };
         window.addEventListener(WALLET_UPDATED_EVENT, syncWallet);
         return () => window.removeEventListener(WALLET_UPDATED_EVENT, syncWallet);
+    }, []);
+
+    // 后台活动能调用的工具清单：只列工具箱里当前真正启用的那些，
+    // 名字用 EnabledTool.name（跟提示词里给模型看的名字一致，白名单才匹配得上）
+    useEffect(() => {
+        const loadToolOptions = () => {
+            try {
+                const names = getEnabledTools("chat").map(tool => tool.name).filter(Boolean);
+                setRoamToolOptions(Array.from(new Set(names)));
+            } catch {
+                setRoamToolOptions([]);
+            }
+        };
+        loadToolOptions();
+        // 工具箱改动后回来这里要能刷新，不然新加的工具选不到
+        window.addEventListener("focus", loadToolOptions);
+        return () => window.removeEventListener("focus", loadToolOptions);
     }, []);
 
     const handleNotificationToggle = async (enabled: boolean) => {
@@ -1306,6 +1331,25 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
         return () => window.removeEventListener(CHARACTER_ROAMING_UPDATED_EVENT, onRoamingUpdated);
     }, []);
 
+    // 选中一个已有规则的角色时，把它的设置回填到表单。
+    // 不回填的话「再保存一次」会拿默认值把白名单等配置悄悄覆盖掉。
+    useEffect(() => {
+        if (!roamCharId) return;
+        const existing = loadCharacterRoamingRules().find(rule => rule.characterId === roamCharId);
+        if (!existing) return;
+        setRoamActivities([...existing.activities]);
+        setRoamAllowedTools([...(existing.allowedToolNames ?? [])]);
+        setRoamMaxConsecutive(String(existing.maxConsecutive));
+        setRoamDailyCap(String(existing.dailyCap));
+        if (existing.intervalMinutes % 60 === 0) {
+            setRoamValue(String(existing.intervalMinutes / 60));
+            setRoamUnit("hour");
+        } else {
+            setRoamValue(String(existing.intervalMinutes));
+            setRoamUnit("minute");
+        }
+    }, [roamCharId]);
+
     const handleOfflinePushToggle = async (enabled: boolean) => {
         if (offlinePushBusy) return;
         setOfflinePushBusy(true);
@@ -1431,6 +1475,14 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
         ));
     };
 
+    const toggleRoamTool = (toolName: string) => {
+        setRoamAllowedTools(prev => (
+            prev.includes(toolName)
+                ? prev.filter(item => item !== toolName)
+                : [...prev, toolName]
+        ));
+    };
+
     const handleCreateRoamingRule = () => {
         if (!roamCharId) { setRoamHint("请选择角色。"); return; }
         const amount = Number(roamValue);
@@ -1440,7 +1492,12 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
         if (rawMinutes > 72 * 60) { setRoamHint("活动间隔最长 72 小时。"); return; }
         if (roamActivities.length === 0) { setRoamHint("请至少勾选一项允许的活动。"); return; }
         const maxConsecNum = Math.max(1, Math.min(10, Math.round(Number(roamMaxConsecutive) || ROAMING_DEFAULT_MAX_CONSECUTIVE)));
-        const dailyCapNum = Math.max(1, Math.min(30, Math.round(Number(roamDailyCap) || ROAMING_DEFAULT_DAILY_CAP)));
+        const dailyCapNum = Math.max(1, Math.min(ROAMING_HARD_DAILY_CAP, Math.round(Number(roamDailyCap) || ROAMING_DEFAULT_DAILY_CAP)));
+        // 勾了「自主调用工具」却一个工具都没选，等于白跑一次请求再空手而归——直接拦住
+        if (roamActivities.includes("tools") && roamAllowedTools.length === 0) {
+            setRoamHint("勾了「自主调用工具」但没选任何工具，请在下面勾选至少一个，或取消这一项活动。");
+            return;
+        }
         const rule: CharacterRoamingRule = {
             id: `roam_${roamCharId}_${Date.now().toString(36)}`,
             characterId: roamCharId,
@@ -1452,10 +1509,11 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
             dailyCap: dailyCapNum,
             dailyCount: 0,
             dailyDate: getLocalDateKey(),
+            allowedToolNames: [...roamAllowedTools],
             createdAt: Date.now(),
         };
         upsertCharacterRoamingRule(rule);
-        setRoamHint(`已保存：每隔 ${amount}${roamUnit === "hour" ? "小时" : "分钟"} 自主活动一次（单次挂机上限 ${maxConsecNum} 次，每日上限 ${dailyCapNum} 次）。`);
+        setRoamHint(`已保存：每隔 ${amount}${roamUnit === "hour" ? "小时" : "分钟"} 自主活动一次（单次挂机上限 ${maxConsecNum} 次，每日上限 ${dailyCapNum} 次；今日所有角色共用 ${ROAMING_GLOBAL_DAILY_CAP} 次预算）。`);
         refreshTimedSchedules();
     };
 
@@ -1729,6 +1787,9 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                 )}
 
                 <p className="menu-group-desc mx-2">角色后台活动（不打扰私聊）</p>
+                <p className="menu-group-desc mx-2" style={{ marginTop: 0 }}>
+                    今日已触发 {getRoamingGlobalDailyUsed(roamingRules)}/{ROAMING_GLOBAL_DAILY_CAP}（所有角色合计），用完当天自动停手
+                </p>
                 <div className="menu-group">
                     <div className="menu-item">
                         <ProfileSettingsIcon icon={User} color={BINDING_ACCENTS.identity} />
@@ -1794,13 +1855,15 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                         <ProfileSettingsIcon icon={SlidersHorizontal} color={BINDING_ACCENTS.preset} />
                         <div className="menu-label-group">
                             <span className="menu-label">每日总次数上限</span>
-                            <span className="menu-desc">当天累计触发硬上限，防烧额度（1~30 次）</span>
+                            <span className="menu-desc">
+                                该角色当天上限（最多 {ROAMING_HARD_DAILY_CAP} 次）；所有角色合计还有一道 {ROAMING_GLOBAL_DAILY_CAP} 次预算
+                            </span>
                         </div>
                         <div className="menu-right flex items-center gap-1 ts-13">
                             <input
                                 type="number"
                                 min={1}
-                                max={30}
+                                max={ROAMING_HARD_DAILY_CAP}
                                 className="w-[48px] text-right border-none outline-none ts-13 text-[var(--c-text)] bg-transparent"
                                 value={roamDailyCap}
                                 onChange={e => setRoamDailyCap(e.target.value)}
@@ -1833,6 +1896,41 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                             })}
                         </div>
                     </div>
+                    {roamActivities.includes("tools") && (
+                        <div className="menu-item" style={{ alignItems: "stretch", flexDirection: "column", gap: 10 }}>
+                            <div className="menu-label-group">
+                                <span className="menu-label">允许调用的工具</span>
+                                <span className="menu-desc">
+                                    没勾的一个都不许调（{roamAllowedTools.length}/{roamToolOptions.length} 已选）
+                                </span>
+                            </div>
+                            {roamToolOptions.length === 0 ? (
+                                <span className="menu-desc" style={{ marginTop: 0 }}>
+                                    当前没有启用的工具。先到「设置 → 聊天工具箱」启用几个，再回来勾选。
+                                </span>
+                            ) : (
+                                <div className="flex flex-wrap gap-2">
+                                    {roamToolOptions.map(toolName => {
+                                        const active = roamAllowedTools.includes(toolName);
+                                        return (
+                                            <button
+                                                key={toolName}
+                                                type="button"
+                                                onClick={() => toggleRoamTool(toolName)}
+                                                className={`px-3 py-1.5 rounded-full ts-12 font-medium transition-colors border ${
+                                                    active
+                                                        ? "bg-[var(--c-success)] text-white border-transparent"
+                                                        : "bg-transparent text-[var(--c-text)] opacity-65 border-[color-mix(in_srgb,var(--c-card-border)_60%,transparent)]"
+                                                }`}
+                                            >
+                                                {toolName}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
                     <div className="menu-item" style={{ alignItems: "stretch", flexDirection: "column", gap: 8 }}>
                         <button className="ui-btn ui-btn-soft-action w-full" onClick={handleCreateRoamingRule}>
                             保存后台活动规则
@@ -1840,7 +1938,7 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                     </div>
                 </div>
                 <p className="menu-group-desc mx-2">
-                    {roamHint || "网页挂在后台或闲置时按间隔自动运行（自动避开上方安静时段），不会往你和 TA 的私聊发消息。同一角色再次保存会更新原规则。"}
+                    {roamHint || "网页挂在后台或闲置时按间隔自动运行（自动避开上方安静时段），不会往你和 TA 的私聊发消息。结果以 toast 提示，调用的工具会以系统消息记在对应私聊里。同一角色再次保存会更新原规则。"}
                 </p>
 
                 {roamingRules.length > 0 && (
@@ -1864,6 +1962,9 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                                                 </span>
                                                 <span className="menu-desc" style={{ wordBreak: "break-word" }}>
                                                     场地：{actLabels}
+                                                    {rule.activities.includes("tools")
+                                                        ? `（可用工具：${rule.allowedToolNames?.length ? rule.allowedToolNames.join("、") : "未勾选，不会调用"}）`
+                                                        : ""}
                                                     {rule.lastSummary ? ` · 最近：${rule.lastSummary}` : ""}
                                                 </span>
                                             </div>

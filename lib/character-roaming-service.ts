@@ -2,6 +2,7 @@
 // 角色后台自主活动调度器：不打扰私聊，按用户设定间隔让角色在群聊主动发话、
 // 发/刷小红书、写手记（日记）、自主调用工具或发朋友圈。
 
+import { appToastId, showAppToast } from "./app-toast";
 import { bgSetInterval } from "./bg-timer";
 import { sendBrowserNotification } from "./browser-notification";
 import { loadCharacters } from "./character-storage";
@@ -67,9 +68,15 @@ let stopInterval: (() => void) | null = null;
 let lastUserInteractionAt = Date.now();
 const firingRuleIds = new Set<string>();
 
+/** 后台活动结果提示。
+ *  用全屏通用 toast（showAppToast）而不是往私聊里塞系统消息：
+ *  系统消息会被聊天渲染逻辑当成内容处理（折叠面板、状态栏等），历史上出过渲染错乱，
+ *  而且一条「写了日记」挂在私聊里对用户没有意义。toast 复用现成组件，不进聊天记录。 */
 function notifyActivity(title: string, detail: string, avatar?: string): void {
     if (typeof window === "undefined") return;
-    window.dispatchEvent(new CustomEvent("global-notice", { detail: `${title}：${detail}` }));
+    const text = title && detail ? `${title}：${detail}` : (title || detail);
+    showAppToast({ id: appToastId("roaming"), text, duration: 3600 });
+    // 页面可能已切到后台（这本来就是后台活动的常态），toast 看不见，系统通知补一手
     sendBrowserNotification(title, { body: detail, icon: avatar || undefined });
 }
 
@@ -343,9 +350,15 @@ async function runDiaryRoamingActivity(character: Character): Promise<string | n
 
 // ── 4. 自主调用工具（不写入私聊消息，只执行动作并记入短期时间线） ──
 
-async function runAutonomousToolsActivity(character: Character): Promise<string | null> {
-    const enabledTools = getEnabledTools("chat");
+async function runAutonomousToolsActivity(
+    character: Character,
+    allowedToolNames?: string[],
+): Promise<string | null> {
+    // 只认用户勾选过的工具：白名单为空就直接不跑，连一次请求都不发
+    const enabledTools = resolveAllowedRoamingTools(allowedToolNames);
     if (enabledTools.length === 0) return null;
+    const allowedNames = enabledTools.map(tool => tool.name);
+    const toolNameList = allowedNames.join("、");
 
     const virtualSession: ChatSession = {
         id: `roaming_tool_session_${character.id}`,
@@ -363,7 +376,8 @@ async function runAutonomousToolsActivity(character: Character): Promise<string 
         content: [
             "[系统后台自主活动模式]",
             `现在${character.name}正处于独处闲暇时间，不会给用户发送私聊消息。`,
-            "请查看你当前可用的工具/动作（如日程管理、便签墙、音乐、搜索/网页浏览、记忆整理、自定义 APP 工具等），结合你的性格、近期记忆与作息，自主选择执行 1 个合理有趣的动作。",
+            `本次只允许使用这些动作：${toolNameList}。`,
+            "结合你的性格、近期记忆与作息，从上面这些动作里自主选择执行 1 个合理有趣的，不要使用列表之外的任何动作。",
             "注意：不要使用「稍后主动联系」打扰用户；动作完成后用一句话简述你刚刚做了什么即可。",
         ].join("\n"),
         status: "sent",
@@ -381,6 +395,8 @@ async function runAutonomousToolsActivity(character: Character): Promise<string 
             appTags: ["roaming", "autonomous_tools", "followup"],
             toolsAllowed: true,
             forceEnableTools: true,
+            // 硬白名单：名单外的工具既不进提示词也执行不了，模型编名字也没用
+            enabledToolNamesOverride: allowedNames,
             // 严控单次后台活动的工具循环上限为 2 轮（展开/调用 + 收尾），绝不允许连调 5~6 轮烧光额度
             maxToolRoundsOverride: 2,
             skipEmptyGenerateGuard: true,
@@ -406,10 +422,28 @@ async function runAutonomousToolsActivity(character: Character): Promise<string 
     // 只有真正成功执行了至少 1 个工具才算有效成果（不把报错或空话当成功吞掉）
     if (executedNotices.length === 0) return null;
 
-    const timelineSummary = `${character.name}在后台自主活动：${Array.from(new Set(executedNotices)).join("；")}${summaryText ? `（${summaryText.slice(0, 120)}）` : ""}`;
+    const uniqueNotices = Array.from(new Set(executedNotices));
+    // 把这次工具调用落成聊天里看得见的系统小字，沿用现有 tool_notice 通知格式，不额外标注来源。
+    // 以前只写进 appendRoamingTimelineEntry 的短期时间线（只喂模型、界面上不渲染），
+    // 于是出现「额度被刷光了却不知道它干了什么」。
+    const privateSession = loadChatSessions().find(session => !session.isGroup && session.contactId === character.id);
+    if (privateSession) {
+        for (const notice of uniqueNotices) {
+            const saved = pushChatMessage({
+                sessionId: privateSession.id,
+                role: "system",
+                content: notice,
+                mediaType: "tool_notice",
+            });
+            window.dispatchEvent(new CustomEvent("followup-message-saved", { detail: { sessionId: privateSession.id, message: saved } }));
+        }
+        window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId: privateSession.id } }));
+    }
+
+    const timelineSummary = `${character.name}在后台自主活动：${uniqueNotices.join("；")}${summaryText ? `（${summaryText.slice(0, 120)}）` : ""}`;
 
     appendRoamingTimelineEntry(character.id, timelineSummary);
-    return `自主执行了动作（${executedNotices[0].slice(0, 32)}）`;
+    return `自主调用工具 ${uniqueNotices.length} 项：${uniqueNotices[0].slice(0, 28)}`;
 }
 
 // ── 5. 发朋友圈 ──
@@ -421,19 +455,35 @@ async function runMomentsRoamingActivity(character: Character): Promise<string |
 
 // ── 统一选择与触发 ──
 
-function filterAvailableActivities(character: Character, configured: RoamingActivityKind[]): RoamingActivityKind[] {
+/** 白名单内的、且当前确实启用的工具。空白名单 = 一个都不给。 */
+function resolveAllowedRoamingTools(allowedToolNames: string[] | undefined) {
+    const allowed = new Set((allowedToolNames ?? []).map(name => name.trim()).filter(Boolean));
+    if (allowed.size === 0) return [];
+    return getEnabledTools("chat").filter(tool => allowed.has(tool.name));
+}
+
+function filterAvailableActivities(
+    character: Character,
+    configured: RoamingActivityKind[],
+    allowedToolNames?: string[],
+): RoamingActivityKind[] {
     return configured.filter((kind) => {
         if (kind === "group_chat") {
             return findEligibleGroupsForCharacter(character.id).length > 0;
         }
         if (kind === "tools") {
-            return getEnabledTools("chat").length > 0;
+            // 没勾任何工具就不把「自主调用工具」放进候选池——否则会白跑一次请求再空手而归
+            return resolveAllowedRoamingTools(allowedToolNames).length > 0;
         }
         return true;
     });
 }
 
-async function executeSingleActivity(character: Character, kind: RoamingActivityKind): Promise<string | null> {
+async function executeSingleActivity(
+    character: Character,
+    kind: RoamingActivityKind,
+    allowedToolNames?: string[],
+): Promise<string | null> {
     switch (kind) {
         case "group_chat":
             return runGroupRoamingActivity(character);
@@ -442,7 +492,7 @@ async function executeSingleActivity(character: Character, kind: RoamingActivity
         case "diary":
             return runDiaryRoamingActivity(character);
         case "tools":
-            return runAutonomousToolsActivity(character);
+            return runAutonomousToolsActivity(character, allowedToolNames);
         case "moments":
             return runMomentsRoamingActivity(character);
         default:
@@ -459,7 +509,7 @@ export async function runCharacterRoamingRuleNow(rule: CharacterRoamingRule, opt
         return { ok: false, error: "找不到对应角色。" };
     }
 
-    const candidates = filterAvailableActivities(character, rule.activities);
+    const candidates = filterAvailableActivities(character, rule.activities, rule.allowedToolNames);
     if (candidates.length === 0) {
         return { ok: false, error: "当前勾选的活动均不满足条件（如未加入群聊或未启用工具）。" };
     }
@@ -472,7 +522,7 @@ export async function runCharacterRoamingRuleNow(rule: CharacterRoamingRule, opt
     markCharacterRoamingFired(rule.id, Date.now(), `正在执行「${pickedLabel}」...`, { manual: options?.manual });
 
     try {
-        const summary = await executeSingleActivity(character, picked);
+        const summary = await executeSingleActivity(character, picked, rule.allowedToolNames);
         if (summary) {
             markCharacterRoamingFired(rule.id, Date.now(), summary, { manual: true });
             notifyActivity(character.name, summary, character.avatar);
