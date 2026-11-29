@@ -56,6 +56,57 @@
   background: linear-gradient(180deg, transparent 0 50%, rgba(0, 0, 0, 0.09) 50% 100%);
 }
 
+/* 心情 / 天气 / 标签：标题分割线下方、正文上方的窄条。
+   左侧是说明字，右侧直接写，不加分割线也不加边框。 */
+.diary-compose-page-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 0 10px;
+}
+
+.diary-compose-page-meta-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  min-height: 24px;
+}
+
+.diary-compose-page-meta-field {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 心情 / 天气 / 标签 三个字：浅灰小字，不抢正文 */
+.diary-compose-page-meta-label {
+  flex: 0 0 auto;
+  color: #a8acb3;
+  font-family: var(--diary-entry-font-family);
+  font-size: calc(13px * var(--app-text-scale, 1));
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.diary-compose-page-meta-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #3d3d3d;
+  font-family: var(--diary-entry-font-family);
+  font-size: calc(14px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.7;
+  outline: none;
+}
+
+.diary-compose-page-meta-input::placeholder {
+  color: #c8cbd1;
+}
+
 /* 正文区：一块接一块，但视觉上连成一篇 */
 .diary-compose-page-body {
   display: flex;

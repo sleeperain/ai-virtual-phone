@@ -127,6 +127,11 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
   const [visibility, setVisibility] = useState<DiaryEntryVisibility>(editingEntry?.visibility ?? "private");
   const [visibleTo, setVisibleTo] = useState<string[]>(editingEntry?.visibleTo ?? []);
   const [permissionOpen, setPermissionOpen] = useState(false);
+  // 心情 / 天气 / 标签：标题分割线下方、正文上方那两行，编辑旧日记时带出原值
+  const [mood, setMood] = useState(editingEntry?.mood ?? "");
+  const [weather, setWeather] = useState(editingEntry?.weather ?? "");
+  // 标签在界面上是一行文字，存的时候再拆成数组
+  const [tagsInput, setTagsInput] = useState((editingEntry?.tags ?? []).join("、"));
   /** 光标现在在哪一块里：底部工具都以这一块为基准 */
   const [focusedId, setFocusedId] = useState<string | null>(null);
 
@@ -235,10 +240,13 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
       // 署名和 ID 都在「用户设置 → 署名」里改，这里不再问
       username: editingEntry?.username ?? "",
       title: title.trim(),
-      // 心情 / 天气 / 标签这一版界面里不展示，编辑时原样保留
-      mood: editingEntry?.mood ?? "",
-      weather: editingEntry?.weather ?? "",
-      tags: editingEntry?.tags ?? [],
+      mood: mood.trim(),
+      weather: weather.trim(),
+      // 逗号、顿号、空格都当分隔符，只留非空的
+      tags: tagsInput
+        .split(/[,，、;；\s]+/)
+        .map(item => item.trim())
+        .filter(Boolean),
       signature: editingEntry?.signature ?? defaultSignature,
       visibility,
       visibleTo: visibility === "partial" ? visibleTo : [],
@@ -274,6 +282,47 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
             aria-label="日记标题"
           />
           <div className="diary-compose-page-divider" aria-hidden="true" />
+
+          {/* 分割线下方、正文上方：心情和天气同一行，标签单独一行，不加分割线 */}
+          <div className="diary-compose-page-meta">
+            <div className="diary-compose-page-meta-row is-pair">
+              <label className="diary-compose-page-meta-field">
+                <span className="diary-compose-page-meta-label">心情</span>
+                <input
+                  className="diary-compose-page-meta-input"
+                  value={mood}
+                  onChange={event => setMood(event.target.value)}
+                  placeholder="可不填"
+                  maxLength={20}
+                  aria-label="心情"
+                />
+              </label>
+              <label className="diary-compose-page-meta-field">
+                <span className="diary-compose-page-meta-label">天气</span>
+                <input
+                  className="diary-compose-page-meta-input"
+                  value={weather}
+                  onChange={event => setWeather(event.target.value)}
+                  placeholder="可不填"
+                  maxLength={20}
+                  aria-label="天气"
+                />
+              </label>
+            </div>
+            <div className="diary-compose-page-meta-row">
+              <label className="diary-compose-page-meta-field">
+                <span className="diary-compose-page-meta-label">标签</span>
+                <input
+                  className="diary-compose-page-meta-input"
+                  value={tagsInput}
+                  onChange={event => setTagsInput(event.target.value)}
+                  placeholder="多个用逗号隔开"
+                  maxLength={60}
+                  aria-label="标签"
+                />
+              </label>
+            </div>
+          </div>
 
           <div className="diary-compose-page-body">
             {draftBlocks.map(block => {
