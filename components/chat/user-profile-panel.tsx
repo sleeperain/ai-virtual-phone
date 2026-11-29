@@ -197,11 +197,6 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
             cardCount: wallet.cards.length,
         };
     });
-    // 后台活动「自主调用工具」的白名单：没勾的工具一律不许调
-    const [roamAllowedTools, setRoamAllowedTools] = useState<string[]>([]);
-    // 工具箱里当前真正启用的工具（白名单只能从这里面选）
-    const [roamToolOptions, setRoamToolOptions] = useState<string[]>([]);
-
     useEffect(() => {
         // 主页显示的是「当前生效的面具」——切换账号后这里要跟着变
         setIdentity(resolveActiveIdentity());
@@ -247,23 +242,6 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
         };
         window.addEventListener(WALLET_UPDATED_EVENT, syncWallet);
         return () => window.removeEventListener(WALLET_UPDATED_EVENT, syncWallet);
-    }, []);
-
-    // 后台活动能调用的工具清单：只列工具箱里当前真正启用的那些，
-    // 名字用 EnabledTool.name（跟提示词里给模型看的名字一致，白名单才匹配得上）
-    useEffect(() => {
-        const loadToolOptions = () => {
-            try {
-                const names = getEnabledTools("chat").map(tool => tool.name).filter(Boolean);
-                setRoamToolOptions(Array.from(new Set(names)));
-            } catch {
-                setRoamToolOptions([]);
-            }
-        };
-        loadToolOptions();
-        // 工具箱改动后回来这里要能刷新，不然新加的工具选不到
-        window.addEventListener("focus", loadToolOptions);
-        return () => window.removeEventListener("focus", loadToolOptions);
     }, []);
 
     const handleNotificationToggle = async (enabled: boolean) => {
@@ -1310,8 +1288,29 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
     const [roamMaxConsecutive, setRoamMaxConsecutive] = useState(String(ROAMING_DEFAULT_MAX_CONSECUTIVE));
     const [roamDailyCap, setRoamDailyCap] = useState(String(ROAMING_DEFAULT_DAILY_CAP));
     const [roamActivities, setRoamActivities] = useState<RoamingActivityKind[]>(() => [...DEFAULT_ROAMING_ACTIVITIES]);
+    // 后台活动「自主调用工具」的白名单：没勾的工具一律不许调
+    const [roamAllowedTools, setRoamAllowedTools] = useState<string[]>([]);
+    // 工具箱里当前真正启用的工具（白名单只能从这里面选）
+    const [roamToolOptions, setRoamToolOptions] = useState<string[]>([]);
     const [roamHint, setRoamHint] = useState<string | null>(null);
     const [roamTestingId, setRoamTestingId] = useState<string | null>(null);
+
+    // 后台活动能调用的工具清单：只列工具箱里当前真正启用的那些，
+    // 名字用 EnabledTool.name（跟提示词里给模型看的名字一致，白名单才匹配得上）
+    useEffect(() => {
+        const loadToolOptions = () => {
+            try {
+                const names = getEnabledTools("chat").map(tool => tool.name).filter(Boolean);
+                setRoamToolOptions(Array.from(new Set(names)));
+            } catch {
+                setRoamToolOptions([]);
+            }
+        };
+        loadToolOptions();
+        // 工具箱改动后回到本页要能刷新，不然新加的工具选不到
+        window.addEventListener("focus", loadToolOptions);
+        return () => window.removeEventListener("focus", loadToolOptions);
+    }, []);
 
     const refreshTimedSchedules = () => {
         setTimedSchedules(loadTimedWakeSchedules().slice().sort((a, b) => a.fireAt - b.fireAt));
