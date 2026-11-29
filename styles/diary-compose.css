@@ -8,23 +8,29 @@
   flex-direction: column;
 }
 
-/* 滚动区：上沿从顶部栏下框线开始 */
+/* 整页铺开：除了顶部栏和底部栏，中间全是白底输入区，不再套一张卡片 */
+.diary-compose-page.diary-app {
+  background: #ffffff;
+}
+
+/* 滚动区：上沿从顶部栏下框线开始，白底一直铺到底部栏 */
 .diary-compose-page-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 5px 12px calc(96px + var(--safe-area-bottom, 0px));
+  padding: 10px 16px calc(24px + var(--safe-area-bottom, 0px));
+  background: #ffffff;
   -webkit-overflow-scrolling: touch;
 }
 
-/* 纸面：白卡，和列表卡片同宽同圆角 */
+/* 纸面：去掉卡片外观（背景 / 圆角 / 阴影 / 内边距全清零），直接铺在页面上 */
 .diary-compose-page-sheet {
   width: 100%;
-  padding: 14px 16px 20px;
-  background: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(24, 30, 34, 0.06);
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
   box-sizing: border-box;
 }
 
@@ -184,9 +190,10 @@
   text-decoration: none;
 }
 
-/* 「取消」：灰色小字 */
+/* 「取消」：灰色小字。涂改和配图两个方框里都靠右下角，位置样式统一 */
 .diary-compose-page-cancel {
   flex: 0 0 auto;
+  justify-self: end;
   border: 0;
   background: transparent;
   padding: 0;
@@ -211,9 +218,7 @@
   background: #fafbfc;
 }
 
-.diary-compose-page-image .diary-compose-page-cancel {
-  justify-self: end;
-}
+/* 配图方框里的「取消」沿用上面那条统一规则（右下角），这里不再单独定位 */
 
 .diary-compose-page-image-input {
   display: block;

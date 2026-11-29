@@ -69,13 +69,32 @@ function draftBlockHasContent(block: DiaryEntryBlock): boolean {
   return false;
 }
 
+type SentenceSpan = { text: string; start: number; end: number };
+
+/** 按句号 / 问号 / 叹号 / 分号 / 换行切句，并记住每句在原文里的起止位置 */
+function splitSentences(text: string): SentenceSpan[] {
+  const spans: SentenceSpan[] = [];
+  let start = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if ("。！？；!?;\n".includes(text[i])) {
+      spans.push({ text: text.slice(start, i + 1), start, end: i + 1 });
+      start = i + 1;
+    }
+  }
+  if (start < text.length) spans.push({ text: text.slice(start), start, end: text.length });
+  if (spans.length === 0) spans.push({ text, start: 0, end: text.length });
+  return spans;
+}
+
 /** 随内容自动长高的多行输入，输入时页面不会跳 */
-function AutoTextarea({ value, placeholder, className, onChange, onFocus }: {
+function AutoTextarea({ value, placeholder, className, onChange, onFocus, onCursor }: {
   value: string;
   placeholder: string;
   className: string;
   onChange: (value: string) => void;
   onFocus?: () => void;
+  /** 光标/选区变化时回报位置，用来判断「引用」要作用在哪一句 */
+  onCursor?: (pos: number) => void;
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const resize = useCallback(() => {
@@ -96,8 +115,12 @@ function AutoTextarea({ value, placeholder, className, onChange, onFocus }: {
       className={className}
       value={value}
       placeholder={placeholder}
-      onChange={event => onChange(event.target.value)}
+      onChange={event => {
+        onChange(event.target.value);
+        onCursor?.(event.target.selectionStart);
+      }}
       onFocus={onFocus}
+      onSelect={event => onCursor?.((event.target as HTMLTextAreaElement).selectionStart)}
       rows={1}
     />
   );
@@ -134,6 +157,8 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
   const [tagsInput, setTagsInput] = useState((editingEntry?.tags ?? []).join("、"));
   /** 光标现在在哪一块里：底部工具都以这一块为基准 */
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  /** 最近一次光标位置：取消引用时只作用在这一句上 */
+  const cursorRef = useRef<{ blockId: string; pos: number } | null>(null);
 
   const canSave = Boolean(title.trim()) || draftBlocks.some(draftBlockHasContent);
 
@@ -193,16 +218,45 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
     }));
   }, [anchorId]);
 
-  /** 引用：光标所在块在「段落 / 引用」之间切换，引用态输入的文字带下划线 */
+  /**
+   * 引用：普通段落点一下整段变成引用，之后输入的字都带下划线；
+   * 再点一次只取消光标所在的那一句，同一个引用里的其他句子仍然是引用。
+   */
   const toggleQuote = useCallback(() => {
     const anchor = anchorId();
-    setDraftBlocks(blocks => blocks.map(block => {
-      if (block.localId !== anchor) return block;
-      if (block.type === "quote") return { localId: block.localId, type: "paragraph", text: block.text } as DraftBlock;
-      if (block.type === "paragraph") return { localId: block.localId, type: "quote", text: block.text } as DraftBlock;
-      return block;
-    }));
-  }, [anchorId]);
+    const index = draftBlocks.findIndex(block => block.localId === anchor);
+    if (index < 0) return;
+    const block = draftBlocks[index];
+
+    if (block.type === "paragraph") {
+      const quoted: DraftBlock = { localId: block.localId, type: "quote", text: block.text };
+      setDraftBlocks(blocks => blocks.map(item => (item.localId === anchor ? quoted : item)));
+      return;
+    }
+    if (block.type !== "quote") return;
+
+    // 光标在哪个句子里就取消哪一句；拿不到光标（比如用键盘切过来）就当在末尾
+    const cursor = cursorRef.current?.blockId === anchor ? cursorRef.current.pos : block.text.length;
+    const sentences = splitSentences(block.text);
+    const hit = sentences.find(item => cursor >= item.start && cursor <= item.end) ?? sentences[sentences.length - 1];
+    // 这一句是空的：整段退回普通段落（否则中间会留一个空段）
+    if (!hit || hit.text.trim().length === 0) {
+      const plain: DraftBlock = { localId: block.localId, type: "paragraph", text: block.text };
+      setDraftBlocks(blocks => blocks.map(item => (item.localId === anchor ? plain : item)));
+      return;
+    }
+
+    // 拆成 前句（仍是引用）+ 这一句（转普通段落）+ 后句（仍是引用）
+    const pieces: DraftBlock[] = [];
+    const head = block.text.slice(0, hit.start);
+    const tail = block.text.slice(hit.end);
+    if (head.trim().length > 0) pieces.push({ localId: makeLocalId(), type: "quote", text: head });
+    pieces.push({ localId: block.localId, type: "paragraph", text: hit.text });
+    if (tail.trim().length > 0) pieces.push({ localId: makeLocalId(), type: "quote", text: tail });
+
+    setDraftBlocks(blocks => [...blocks.slice(0, index), ...pieces, ...blocks.slice(index + 1)]);
+    cursorRef.current = { blockId: block.localId, pos: hit.text.length };
+  }, [anchorId, draftBlocks]);
 
   const anchorType = draftBlocks.find(block => block.localId === anchorId())?.type;
   const quoteActive = anchorType === "quote";
@@ -337,6 +391,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
                     placeholder="写点什么..."
                     onChange={text => updateBlock(block.localId, { text })}
                     onFocus={setFocus}
+                    onCursor={pos => { cursorRef.current = { blockId: block.localId, pos }; }}
                   />
                 );
               }
@@ -351,9 +406,6 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
                         placeholder="原文"
                         aria-label="涂改前的原句"
                       />
-                      <button type="button" className="diary-compose-page-cancel" onClick={() => removeBlock(block.localId)}>
-                        取消
-                      </button>
                     </div>
                     <input
                       value={block.replacement ?? ""}
@@ -361,6 +413,10 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
                       placeholder="改成"
                       aria-label="涂改后的话"
                     />
+                    {/* 「取消」和配图方框里的那颗放在同一个位置：块的右下角 */}
+                    <button type="button" className="diary-compose-page-cancel" onClick={() => removeBlock(block.localId)}>
+                      取消
+                    </button>
                   </div>
                 );
               }
