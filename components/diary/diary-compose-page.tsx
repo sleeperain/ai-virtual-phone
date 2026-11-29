@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Camera, ChevronDown, ChevronLeft, List, ListChecks, Quote, Strikethrough } from "lucide-react";
 
 import type { Character } from "@/lib/character-types";
@@ -202,13 +202,28 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
   const anchorType = draftBlocks.find(block => block.localId === anchorId())?.type;
   const quoteActive = anchorType === "quote";
 
-  /** 待办 / 要点里那一行删空后再按退格，就把这行退回普通段落（键盘能直接删掉行首标记） */
-  const handleLineBackspace = useCallback((blockId: string, text: string) => {
-    if (text.length > 0) return false;
-    setDraftBlocks(blocks => blocks.map(block => (
-      block.localId === blockId ? { localId: block.localId, type: "paragraph", text: "" } as DraftBlock : block
-    )));
-    return true;
+  /**
+   * 待办 / 要点里某一行删空后再按退格：只删掉这一行；
+   * 删到一行不剩才把整块退回普通段落，行首的勾选框 / 圆点一起消失。
+   * （之前是把整块直接变段落，多行清单会连带丢掉其他行。）
+   */
+  const handleLineBackspace = useCallback((blockId: string, index: number) => {
+    setDraftBlocks(blocks => blocks.map(block => {
+      if (block.localId !== blockId) return block;
+      if (block.type === "todo") {
+        const rest = block.items.filter((_, i) => i !== index);
+        return rest.length > 0
+          ? { ...block, items: rest }
+          : { localId: block.localId, type: "paragraph", text: "" } as DraftBlock;
+      }
+      if (block.type === "bullet") {
+        const rest = block.items.filter((_, i) => i !== index);
+        return rest.length > 0
+          ? { ...block, items: rest }
+          : { localId: block.localId, type: "paragraph", text: "" } as DraftBlock;
+      }
+      return block;
+    }));
   }, []);
 
   const handleSave = () => {
@@ -323,8 +338,10 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
                             items: block.items.map((entry, i) => (i === index ? { ...entry, text: event.target.value } : entry)),
                           })}
                           onKeyDown={event => {
-                            if (event.key === "Backspace" && handleLineBackspace(block.localId, item.text)) {
+                            // 这一行已经空了再按退格：删掉这行（删光了整块退回普通段落）
+                            if (event.key === "Backspace" && item.text.length === 0) {
                               event.preventDefault();
+                              handleLineBackspace(block.localId, index);
                             }
                           }}
                         />
@@ -351,8 +368,9 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
                             items: block.items.map((text, i) => (i === index ? event.target.value : text)),
                           })}
                           onKeyDown={event => {
-                            if (event.key === "Backspace" && handleLineBackspace(block.localId, item)) {
+                            if (event.key === "Backspace" && item.length === 0) {
                               event.preventDefault();
+                              handleLineBackspace(block.localId, index);
                             }
                           }}
                         />
