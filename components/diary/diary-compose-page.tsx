@@ -173,7 +173,7 @@ function AutoTextarea({ value, placeholder, className, onChange, onFocus, onCurs
  * 顶部栏复用详情页那套（返回 + 居中标题）；标题一行、正文接在下面、底部一条工具栏。
  * 正文按「块」存（段落 / 引用 / 涂改 / 待办 / 要点 / 配图），但视觉上连成一篇连续的文章。
  */
-export function DiaryComposePage({ target, characters, defaultSignature, onSave, onBack }: {
+export function DiaryComposePage({ target, characters, defaultSignature, userAvatar, onSave, onBack }: {
   target: ComposeTarget;
   characters: Character[];
   /** 「用户设置 → 署名」里配的署名（没配就用当前账号名） */
