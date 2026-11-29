@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import {
   Bookmark,
   Bot,
@@ -27,7 +27,9 @@ import {
   createDiaryEntry,
   deleteDiaryEntry,
   loadDiaryEntries,
+  loadDiarySignature,
   loadDiaryUsername,
+  saveDiarySignature,
   saveDiaryUsername,
   updateDiaryEntry,
 } from "@/lib/diary-entry-storage";
@@ -44,6 +46,7 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid";
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
+import { DiaryComposePage, type ComposeSaveInput, type ComposeTarget } from "./diary-compose-page";
 import { useDiaryFont } from "./use-diary-font";
 
 /** 手记首页的三个页签：日记=我写的、朋友=TA写的、通知=近期动态 */
@@ -96,11 +99,6 @@ type DiaryEntriesAppProps = {
   onSwitch: (view: DiaryBrandView) => void;
   onNotice?: (message: string) => void;
 };
-
-type ComposeTarget =
-  /** authorType 决定这篇算「我写的」还是「TA 写的」——现在两个页签共用一个页面，不能只靠 kind */
-  | { mode: "create"; characterId: string; authorType: DiaryEntryAuthorType }
-  | { mode: "edit"; entry: DiaryEntry };
 
 function formatEntryTime(value: string): string {
   const date = new Date(value);
@@ -263,21 +261,14 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
     }
   }, [notify, refreshEntries, resolveTargets]);
 
-  const saveComposeEntry = useCallback((input: {
-    characterId: string;
-    authorType?: DiaryEntryAuthorType;
-    username: string;
-    title: string;
-    mood: string;
-    weather: string;
-    tags: string[];
-    signature: string;
-    blocks: DiaryEntryBlock[];
-  }, editingId?: string) => {
-    // 表单传来的 authorType 优先（首页两个页签共用一套表单），兜底才用 kind
+  const saveComposeEntry = useCallback((input: ComposeSaveInput, editingId?: string) => {
+    // 编辑器传来的 authorType 优先（「日记」「朋友」两个页签共用这套页面），兜底才用 kind
     const authorType = input.authorType ?? kind;
-    // 填过的 ID 记住，下次新写一篇自动带出来
-    if (authorType === "user") saveDiaryUsername(input.username);
+    // 署名和 ID 都在「用户设置 → 署名」里配；这里把用到的值记住，下次新写一篇直接带出来
+    if (authorType === "user") {
+      saveDiaryUsername(input.username);
+      saveDiarySignature(input.signature);
+    }
     // body 是给"近期日记"这类只读纯文本上下文用的摊平版本；用 blockPlainText 而不是只拼
     // paragraph/quote，这样 correction/todo/image 这些板块的内容也不会在摊平时丢掉。
     const body = input.blocks.map(blockPlainText).filter(Boolean).join("\n\n");
@@ -292,8 +283,10 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
         mood: input.mood,
         weather: input.weather,
         tags: input.tags,
-        // 用户写的日记署名是自己（没填就用当前账号名）
-        signature: input.signature || (authorType === "user" ? (userIdentity?.name ?? "我") : ""),
+        // 用户写的日记署名是自己（没填就用设置里配的、再兜底当前账号名）
+        signature: input.signature || (authorType === "user" ? (loadDiarySignature() || userIdentity?.name || "我") : ""),
+        visibility: input.visibility,
+        visibleTo: input.visibleTo,
         body,
         blocks: input.blocks,
         trigger: "manual",
@@ -312,6 +305,8 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
       weather: input.weather,
       tags: input.tags,
       signature: input.signature,
+      visibility: input.visibility,
+      visibleTo: input.visibleTo,
       body,
       blocks: input.blocks,
     });
@@ -393,6 +388,19 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
     [entries],
   );
 
+  // 写日记 / 编辑日记也是一整页：顶部栏复用详情页那套，底下是标题、正文、底部工具栏
+  if (composeTarget) {
+    return (
+      <DiaryComposePage
+        target={composeTarget}
+        characters={characters}
+        defaultSignature={loadDiarySignature() || userIdentity?.name || "我"}
+        onSave={saveComposeEntry}
+        onBack={() => setComposeTarget(null)}
+      />
+    );
+  }
+
   // 用户设置也是一整页：顶部栏品牌 + 「用户设置」标签行 + 四个等分页签
   if (settingsTab) {
     return (
@@ -426,15 +434,6 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
             setDeleteCandidateEntry(entryToDelete);
           }}
         />
-        {composeTarget ? (
-          <DiaryEntryComposeForm
-            target={composeTarget}
-            characters={characters}
-            defaultSignature={userIdentity?.name || "我"}
-            onSave={saveComposeEntry}
-            onClose={() => setComposeTarget(null)}
-          />
-        ) : null}
       </>
     );
   }
@@ -642,16 +641,6 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
           generatingCharacterIds={generatingCharacterIds}
           onGenerateMany={generateForCharacters}
           onClose={() => setWritePanelOpen(false)}
-        />
-      ) : null}
-
-      {composeTarget ? (
-        <DiaryEntryComposeForm
-          target={composeTarget}
-          characters={characters}
-          defaultSignature={userIdentity?.name || "我"}
-          onSave={saveComposeEntry}
-          onClose={() => setComposeTarget(null)}
         />
       ) : null}
 
@@ -877,355 +866,8 @@ function DiaryHubNoticeList({ entries, characters, userIdentity }: {
   );
 }
 
-/* 字体、定时、回应、署名四个弹窗都已并入用户设置页（diary-user-settings.tsx），
-   原来那几段整段删掉了，别再往回加。 */
-
-
-type DraftBlock = { localId: string } & DiaryEntryBlock;
-
-function makeLocalId(): string {
-  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
-  return `b_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function toDraftBlocks(blocks: DiaryEntryBlock[]): DraftBlock[] {
-  return blocks.map(block => ({ localId: makeLocalId(), ...block }));
-}
-
-function stripDraftBlocks(blocks: DraftBlock[]): DiaryEntryBlock[] {
-  return blocks.map(({ localId: _localId, ...block }) => block as DiaryEntryBlock);
-}
-
-function makeEmptyBlock(type: DiaryEntryBlock["type"]): DraftBlock {
-  const localId = makeLocalId();
-  if (type === "quote") return { localId, type, text: "" };
-  if (type === "correction") return { localId, type, text: "", replacement: "" };
-  if (type === "todo") return { localId, type, title: "", items: [] };
-  if (type === "bullet") return { localId, type, title: "", items: [] };
-  if (type === "image") return { localId, type, caption: "", description: "" };
-  return { localId, type: "paragraph", text: "" };
-}
-
-function draftBlockHasContent(block: DiaryEntryBlock): boolean {
-  if (block.type === "paragraph" || block.type === "quote") return block.text.trim().length > 0;
-  if (block.type === "correction") return block.text.trim().length > 0 || (block.replacement ?? "").trim().length > 0;
-  if (block.type === "image") return block.description.trim().length > 0;
-  if (block.type === "todo") return block.items.some(item => item.text.trim().length > 0);
-  if (block.type === "bullet") return block.items.some(item => item.trim().length > 0);
-  return false;
-}
-
-const DIARY_BLOCK_TYPE_LABELS: Record<DiaryEntryBlock["type"], string> = {
-  paragraph: "段落",
-  quote: "引用",
-  correction: "涂改",
-  todo: "待办",
-  bullet: "要点",
-  image: "配图",
-};
-
-function DiaryEntryComposeForm({ target, characters, defaultSignature, onSave, onClose }: {
-  target: ComposeTarget;
-  characters: Character[];
-  /** 新写一篇时的默认署名：用户写的日记签自己的名字 */
-  defaultSignature?: string;
-  onSave: (input: {
-    characterId: string;
-    authorType?: DiaryEntryAuthorType;
-    username: string;
-    title: string;
-    mood: string;
-    weather: string;
-    tags: string[];
-    signature: string;
-    blocks: DiaryEntryBlock[];
-  }, editingId?: string) => void;
-  onClose: () => void;
-}) {
-  const editingEntry = target.mode === "edit" ? target.entry : null;
-  const characterId = target.mode === "edit" ? target.entry.characterId : target.characterId;
-  const character = characters.find(item => item.id === characterId);
-  // 新建时的作者类型由调用方指定（首页「日记」「朋友」两个页签共用这套表单）
-  const authorType: DiaryEntryAuthorType = editingEntry ? editingEntry.authorType : target.authorType;
-  // 用户写的日记不选"写给谁"，署名就是自己；角色日记仍沿用角色名
-  const isUserAuthor = authorType === "user";
-  const [title, setTitle] = useState(editingEntry?.title ?? "");
-  const [mood, setMood] = useState(editingEntry?.mood ?? "");
-  const [weather, setWeather] = useState(editingEntry?.weather ?? "");
-  const [tagsText, setTagsText] = useState(editingEntry?.tags.join("、") ?? "");
-  const [signature, setSignature] = useState(editingEntry?.signature ?? (isUserAuthor ? (defaultSignature ?? "我") : ""));
-  // 作者名下方那行灰色 ID：编辑已有日记带它自己的，新写一篇带上次填过的（记住状态）
-  const [username, setUsername] = useState(() => editingEntry?.username ?? loadDiaryUsername());
-  // 编辑已有日记时直接从它原来的 blocks 起步——引用/涂改/待办/配图这些板块原样保留，
-  // 不会因为编辑就被压平成纯段落。
-  const [draftBlocks, setDraftBlocks] = useState<DraftBlock[]>(() =>
-    editingEntry && editingEntry.blocks.length > 0 ? toDraftBlocks(editingEntry.blocks) : [makeEmptyBlock("paragraph")]
-  );
-
-  const canSave = draftBlocks.some(draftBlockHasContent);
-
-  const updateBlock = useCallback((localId: string, patch: Partial<DiaryEntryBlock>) => {
-    setDraftBlocks(blocks => blocks.map(block => (block.localId === localId ? { ...block, ...patch } as DraftBlock : block)));
-  }, []);
-
-  const removeBlock = useCallback((localId: string) => {
-    setDraftBlocks(blocks => (blocks.length > 1 ? blocks.filter(block => block.localId !== localId) : blocks));
-  }, []);
-
-  const addBlock = useCallback((type: DiaryEntryBlock["type"]) => {
-    setDraftBlocks(blocks => [...blocks, makeEmptyBlock(type)]);
-  }, []);
-
-  // 待办和要点两种清单共用：要点的一项就是一段文字，没有 done
-  const updateTodoItem = useCallback((localId: string, index: number, patch: Partial<{ text: string; done: boolean }>) => {
-    setDraftBlocks(blocks => blocks.map(block => {
-      if (block.localId !== localId) return block;
-      if (block.type === "todo") return { ...block, items: block.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) };
-      if (block.type === "bullet") return { ...block, items: block.items.map((item, i) => (i === index ? patch.text ?? item : item)) };
-      return block;
-    }));
-  }, []);
-
-  const addTodoItem = useCallback((localId: string) => {
-    setDraftBlocks(blocks => blocks.map(block => {
-      if (block.localId !== localId) return block;
-      if (block.type === "todo") return { ...block, items: [...block.items, { text: "", done: false }] };
-      if (block.type === "bullet") return { ...block, items: [...block.items, ""] };
-      return block;
-    }));
-  }, []);
-
-  const removeTodoItem = useCallback((localId: string, index: number) => {
-    setDraftBlocks(blocks => blocks.map(block => (
-      block.localId === localId && (block.type === "todo" || block.type === "bullet")
-        ? { ...block, items: (block.items as unknown[]).filter((_, i) => i !== index) } as DraftBlock
-        : block
-    )));
-  }, []);
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!canSave) return;
-    const tags = tagsText.split(/[,，、\s]+/).map(tag => tag.trim()).filter(Boolean);
-    const blocks = stripDraftBlocks(draftBlocks.filter(draftBlockHasContent));
-    onSave({
-      characterId,
-      authorType,
-      username: username.trim().replace(/^@+/, ""),
-      title: title.trim(),
-      mood: mood.trim(),
-      weather: weather.trim(),
-      tags,
-      signature: signature.trim(),
-      blocks,
-    }, editingEntry?.id);
-  };
-
-  return (
-    <div className="nw-modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <form className="diary-entry-settings diary-compose-form" onClick={event => event.stopPropagation()} onSubmit={handleSubmit}>
-        <header>
-          <div>
-            <h2>{editingEntry ? "编辑日记" : isUserAuthor ? "写日记" : `写给 ${character?.name ?? "TA"} 的日记`}</h2>
-            <p>{editingEntry?.authorType === "character" ? "改动会覆盖这篇日记的原文。" : "写完后会按你设置的回应方式，让TA看到这篇日记。"}</p>
-          </div>
-          <button type="button" className="diary-icon-btn" onClick={onClose} aria-label="关闭">
-            <X size={18} />
-          </button>
-        </header>
-
-        <label className="diary-compose-field diary-compose-title-field">
-          <input type="text" value={title} onChange={event => setTitle(event.target.value)} placeholder="标题（可留空）" />
-        </label>
-        <div className="diary-entry-setting-grid">
-          <label className="diary-compose-field diary-compose-tint-field">
-            <span>心情</span>
-            <input type="text" value={mood} onChange={event => setMood(event.target.value)} placeholder="例如：平静" />
-          </label>
-          <label className="diary-compose-field diary-compose-tint-field">
-            <span>天气</span>
-            <input type="text" value={weather} onChange={event => setWeather(event.target.value)} placeholder="例如：晴" />
-          </label>
-        </div>
-        <label className="diary-compose-field diary-compose-tint-field">
-          <span>标签（用顿号或逗号分隔）</span>
-          <input type="text" value={tagsText} onChange={event => setTagsText(event.target.value)} placeholder="例如：日常、碎碎念" />
-        </label>
-
-        {isUserAuthor ? (
-          <label className="diary-compose-field diary-compose-tint-field">
-            <span>username（写在名字下方的 ID，不带 @）</span>
-            <input
-              type="text"
-              value={username}
-              onChange={event => setUsername(event.target.value)}
-              placeholder="例如：list"
-              maxLength={40}
-            />
-          </label>
-        ) : null}
-
-        <div className="diary-compose-blocks">
-          {draftBlocks.map(block => (
-            <DiaryBlockEditor
-              key={block.localId}
-              block={block}
-              canRemove={draftBlocks.length > 1}
-              onChange={patch => updateBlock(block.localId, patch)}
-              onRemove={() => removeBlock(block.localId)}
-              onAddTodoItem={() => addTodoItem(block.localId)}
-              onUpdateTodoItem={(index, patch) => updateTodoItem(block.localId, index, patch)}
-              onRemoveTodoItem={index => removeTodoItem(block.localId, index)}
-            />
-          ))}
-        </div>
-
-        <div className="diary-compose-add-block">
-          {(["paragraph", "quote", "correction", "todo", "bullet", "image"] as const).map(type => (
-            <button key={type} type="button" onClick={() => addBlock(type)}>
-              + {DIARY_BLOCK_TYPE_LABELS[type]}
-            </button>
-          ))}
-        </div>
-
-        {!editingEntry || editingEntry.authorType === "user" ? (
-          <label className="diary-compose-field diary-compose-tint-field">
-            <span>署名</span>
-            <input type="text" value={signature} onChange={event => setSignature(event.target.value)} placeholder={defaultSignature || "我"} />
-          </label>
-        ) : null}
-
-        <button type="submit" className="diary-save-btn" disabled={!canSave}>
-          {editingEntry ? "保存修改" : "保存日记"}
-        </button>
-      </form>
-    </div>
-  );
-}
-
-function DiaryBlockEditor({ block, canRemove, onChange, onRemove, onAddTodoItem, onUpdateTodoItem, onRemoveTodoItem }: {
-  block: DraftBlock;
-  canRemove: boolean;
-  onChange: (patch: Partial<DiaryEntryBlock>) => void;
-  onRemove: () => void;
-  onAddTodoItem: () => void;
-  onUpdateTodoItem: (index: number, patch: Partial<{ text: string; done: boolean }>) => void;
-  onRemoveTodoItem: (index: number) => void;
-}) {
-  return (
-    <div className="diary-compose-block">
-      <div className="diary-compose-block-head">
-        <span>{DIARY_BLOCK_TYPE_LABELS[block.type]}</span>
-        {canRemove ? (
-          <button type="button" onClick={onRemove} aria-label="删除这个板块">
-            <X size={14} />
-          </button>
-        ) : null}
-      </div>
-
-      {block.type === "paragraph" || block.type === "quote" ? (
-        <textarea
-          className="diary-compose-body"
-          value={block.text}
-          onChange={event => onChange({ text: event.target.value })}
-          placeholder={block.type === "quote" ? "摘一句当天听到或想到的话……" : "写下今天想对TA说的话……"}
-          rows={block.type === "quote" ? 3 : 6}
-        />
-      ) : null}
-
-      {block.type === "correction" ? (
-        <div className="diary-compose-correction">
-          <label>
-            <span>原句</span>
-            <input type="text" value={block.text} onChange={event => onChange({ text: event.target.value })} placeholder="原来写的" />
-          </label>
-          <label>
-            <span>改成</span>
-            <input type="text" value={block.replacement ?? ""} onChange={event => onChange({ replacement: event.target.value })} placeholder="改成这样" />
-          </label>
-        </div>
-      ) : null}
-
-      {block.type === "image" ? (
-        <>
-          <input
-            type="text"
-            value={block.caption ?? ""}
-            onChange={event => onChange({ caption: event.target.value })}
-            placeholder="配图标题（可选）"
-          />
-          <textarea
-            className="diary-compose-body"
-            value={block.description}
-            onChange={event => onChange({ description: event.target.value })}
-            placeholder="描述一下这张想象中的插图……"
-            rows={3}
-          />
-        </>
-      ) : null}
-
-      {block.type === "todo" ? (
-        <div className="diary-compose-todo">
-          <input
-            type="text"
-            value={block.title ?? ""}
-            onChange={event => onChange({ title: event.target.value })}
-            placeholder="清单标题（可选）"
-          />
-          <div className="diary-compose-todo-items">
-            {block.items.map((item, index) => (
-              <div key={index} className="diary-compose-todo-item">
-                <input
-                  type="checkbox"
-                  checked={item.done}
-                  onChange={event => onUpdateTodoItem(index, { done: event.target.checked })}
-                />
-                <input
-                  type="text"
-                  value={item.text}
-                  onChange={event => onUpdateTodoItem(index, { text: event.target.value })}
-                  placeholder="待办事项"
-                />
-                <button type="button" onClick={() => onRemoveTodoItem(index)} aria-label="删除这一项">
-                  <X size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
-          <button type="button" className="diary-compose-add-todo-item" onClick={onAddTodoItem}>+ 加一项</button>
-        </div>
-      ) : null}
-
-      {block.type === "bullet" ? (
-        <div className="diary-compose-todo">
-          <input
-            type="text"
-            value={block.title ?? ""}
-            onChange={event => onChange({ title: event.target.value })}
-            placeholder="标题（可选）"
-          />
-          <div className="diary-compose-todo-items">
-            {block.items.map((item, index) => (
-              <div key={index} className="diary-compose-todo-item">
-                <span className="diary-compose-bullet-mark" aria-hidden="true" />
-                <input
-                  type="text"
-                  value={item}
-                  onChange={event => onUpdateTodoItem(index, { text: event.target.value })}
-                  placeholder="要点"
-                />
-                <button type="button" onClick={() => onRemoveTodoItem(index)} aria-label="删除这一项">
-                  <X size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
-          <button type="button" className="diary-compose-add-todo-item" onClick={onAddTodoItem}>+ 加一项</button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
+/* 字体 / 定时 / 回应 / 署名四个弹窗已并入用户设置页（diary-user-settings.tsx）；
+   写日记 / 编辑日记已改成独立整页（diary-compose-page.tsx）。旧的弹窗表单和板块编辑器已删除。 */
 
 function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMany, onClose }: {
   characters: Character[];

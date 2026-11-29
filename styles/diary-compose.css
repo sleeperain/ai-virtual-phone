@@ -1,0 +1,319 @@
+/* 写日记 / 编辑日记的整页编辑器 + 设置页「写日记用」两项。
+   单独一份文件，避免再去动 styles/diary.css 那个十几万字符的大表。 */
+
+/* ---- 写日记 / 编辑日记（整页） ---- */
+
+.diary-compose-page {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 滚动区：上沿从顶部栏下框线开始 */
+.diary-compose-page-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 5px 12px calc(96px + var(--safe-area-bottom, 0px));
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 纸面：白卡，和列表卡片同宽同圆角 */
+.diary-compose-page-sheet {
+  width: 100%;
+  padding: 14px 16px 20px;
+  background: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(24, 30, 34, 0.06);
+  box-sizing: border-box;
+}
+
+.diary-compose-page-title {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 2px 0 8px;
+  color: #252525;
+  font-family: var(--diary-entry-font-family);
+  font-size: calc(19px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  font-weight: 500;
+  line-height: 1.4;
+  outline: none;
+  box-sizing: border-box;
+}
+
+/* 标题占位：浅灰 */
+.diary-compose-page-title::placeholder {
+  color: #b9bcc2;
+  font-weight: 400;
+}
+
+/* 标题与正文之间的细分割线：同输入卡片，只让下半像素着色 */
+.diary-compose-page-divider {
+  height: 1px;
+  margin: 0 0 10px;
+  background: linear-gradient(180deg, transparent 0 50%, rgba(0, 0, 0, 0.09) 50% 100%);
+}
+
+/* 正文区：一块接一块，但视觉上连成一篇 */
+.diary-compose-page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 正文的一行（段落 / 引用）：随内容长高，无边框无背景 */
+.diary-compose-page-line {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  resize: none;
+  overflow: hidden;
+  color: #252525;
+  font-family: var(--diary-entry-font-family);
+  font-size: calc(16px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.75;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.diary-compose-page-line::placeholder {
+  color: #b9bcc2;
+}
+
+/* 引用态：输入的文字带灰色虚线，和详情页的引用一致 */
+.diary-compose-page-line.is-quote {
+  color: #252525;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: rgba(37, 37, 37, 0.38);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+
+/* 涂改：光标下方两行（原文 / 改成），第一行右侧「取消」 */
+.diary-compose-page-correction {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: #f8f9fa;
+}
+
+.diary-compose-page-correction-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diary-compose-page-correction input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #252525;
+  font-family: var(--diary-entry-font-family);
+  font-size: calc(15px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.6;
+  outline: none;
+}
+
+/* 第一行是「被划掉的原句」 */
+.diary-compose-page-correction-row input {
+  color: rgba(37, 37, 37, 0.55);
+  text-decoration: line-through;
+  text-decoration-color: rgba(37, 37, 37, 0.4);
+}
+
+.diary-compose-page-correction input::placeholder {
+  color: #b9bcc2;
+  text-decoration: none;
+}
+
+/* 「取消」：灰色小字 */
+.diary-compose-page-cancel {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #9a9ea6;
+  font-family: var(--app-font-family);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  cursor: pointer;
+}
+
+.diary-compose-page-cancel:active {
+  opacity: 0.6;
+}
+
+/* 配图：一个方框 */
+.diary-compose-page-image {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px dashed rgba(0, 0, 0, 0.16);
+  border-radius: 4px;
+  background: #fafbfc;
+}
+
+.diary-compose-page-image .diary-compose-page-cancel {
+  justify-self: end;
+}
+
+.diary-compose-page-image-input {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  resize: none;
+  overflow: hidden;
+  color: rgba(37, 37, 37, 0.78);
+  font-family: var(--diary-entry-font-family);
+  font-size: calc(15px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.65;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.diary-compose-page-image-input::placeholder {
+  color: #b9bcc2;
+}
+
+/* 待办 / 要点：每行行首一个勾选框或圆点，行内文字可写 */
+.diary-compose-page-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diary-compose-page-list-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.diary-compose-page-check {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 6px 0 0;
+  accent-color: #8fb2c8;
+  cursor: pointer;
+}
+
+/* 要点行首那个 • ：实心圆，颜色跟正文一致 */
+.diary-compose-page-bullet {
+  flex: 0 0 auto;
+  margin: 7px 1px 0;
+  color: #252525;
+}
+
+.diary-compose-page-list-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #252525;
+  font-family: var(--diary-entry-font-family);
+  font-size: calc(16px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.75;
+  outline: none;
+}
+
+.diary-compose-page-list-input::placeholder {
+  color: #b9bcc2;
+}
+
+/* 底部栏：左边一排插入工具，右边权限 + 发送；固定在最下面 */
+.diary-compose-page-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px calc(8px + var(--safe-area-bottom, 0px));
+  background: #ffffff;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.diary-compose-page-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 工具按钮：只有蓝色图标，不要底色/边框/阴影 */
+.diary-compose-tool {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8fb2c8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.diary-compose-tool:active {
+  opacity: 0.6;
+}
+
+/* 引用激活：只有图标变亮，不加任何装饰 */
+.diary-compose-tool.is-active {
+  color: #5f87a1;
+}
+
+.diary-compose-page-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---- 设置页「写日记用」的两行 ---- */
+
+.diary-settings-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 4px;
+  background: #f8f9fa;
+  font-family: var(--app-font-family);
+}
+
+.diary-settings-field > span {
+  flex: 0 0 44px;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  color: rgba(37, 37, 37, 0.62);
+}
+
+.diary-settings-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.16);
+  background: transparent;
+  padding: 2px 0;
+  color: #252525;
+  font-family: var(--app-font-family);
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  outline: none;
+}
+
+.diary-settings-field input::placeholder {
+  color: rgba(37, 37, 37, 0.34);
+}

@@ -12,9 +12,14 @@ import {
 import {
   loadDiaryEntryTimerSettings,
   loadDiaryReplyRules,
+  loadDiarySignature,
+  loadDiaryUsername,
   saveDiaryEntryTimerSettings,
   saveDiaryReplyRules,
+  saveDiarySignature,
+  saveDiaryUsername,
 } from "@/lib/diary-entry-storage";
+import { resolveUserIdentity } from "@/lib/settings-storage";
 import type {
   DiaryEntryTimerSettings,
   DiaryFontKind,
@@ -93,6 +98,11 @@ export function DiaryUserSettingsPage({
   const [avatars, setAvatars] = useState<Record<MomentProfileOwner, string>>({});
   const [avatarRevision, setAvatarRevision] = useState(0);
   const generatingIds = useDiaryGenerating();
+  // 当前账号名：写日记的署名不填时就用它
+  const accountName = resolveUserIdentity(undefined, "diary")?.name ?? "";
+  // 写日记用的署名和 ID：原来在编辑弹窗里填，现在统一放到这一页
+  const [diarySignature, setDiarySignatureState] = useState(() => loadDiarySignature());
+  const [diaryUsername, setDiaryUsernameState] = useState(() => loadDiaryUsername());
   // 署名：每一组默认收起，点标题行（「默认」/角色名）才展开
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const isGroupExpanded = (key: string) => Boolean(expandedGroups[key]);
@@ -479,7 +489,34 @@ export function DiaryUserSettingsPage({
 
             {tab === "profile" ? (
               <section className="diary-settings-section">
-                <p className="diary-settings-hint">
+                {/* 写日记用的署名和 ID：原来在编辑弹窗里填，现在统一收在这里 */}
+                <strong className="diary-settings-section-title">写日记用</strong>
+                <label className="diary-settings-field">
+                  <span>署名</span>
+                  <input
+                    value={diarySignature}
+                    maxLength={40}
+                    placeholder={accountName || "不填就用当前账号名"}
+                    onChange={event => {
+                      setDiarySignatureState(event.target.value);
+                      saveDiarySignature(event.target.value);
+                    }}
+                  />
+                </label>
+                <label className="diary-settings-field">
+                  <span>ID</span>
+                  <input
+                    value={diaryUsername}
+                    maxLength={40}
+                    placeholder="写在名字下方的 ID，不带 @"
+                    onChange={event => {
+                      setDiaryUsernameState(event.target.value);
+                      saveDiaryUsername(event.target.value);
+                    }}
+                  />
+                </label>
+
+                <p className="diary-settings-hint" style={{ marginTop: 10 }}>
                   分享卡片上用的名字和头像。每个角色可以单独设，不填就用角色卡的名字。
                 </p>
                 <div className="moment-profile-list">

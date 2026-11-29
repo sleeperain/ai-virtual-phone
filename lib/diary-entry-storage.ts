@@ -21,6 +21,8 @@ const TIMER_KEY = "ai_phone_diary_entry_timer_settings_v1";
 const REPLY_RULES_KEY = "ai_phone_diary_reply_rules_v1";
 /** 上次填过的「我」的 ID，新写日记时自动带出来 */
 const DIARY_USERNAME_KEY = "ai_phone_diary_username_v1";
+/** 写日记的默认署名（在「用户设置 → 署名」里配） */
+const DIARY_SIGNATURE_KEY = "ai_phone_diary_signature_v1";
 // "character" 字体沿用日记还没分裂成两本之前就有的老 key，老用户设置过的字体不会丢；
 // "user" 字体是新加的独立一份，跟角色那份互不影响。
 export const DIARY_ENTRY_FONT_ASSET_KEY = "ai_phone_diary_entry_font_asset_v1";
@@ -36,6 +38,7 @@ registerKvMigration(ENTRIES_KEY);
 registerKvMigration(TIMER_KEY);
 registerKvMigration(REPLY_RULES_KEY);
 registerKvMigration(DIARY_USERNAME_KEY);
+registerKvMigration(DIARY_SIGNATURE_KEY);
 registerKvMigration(DIARY_ENTRY_FONT_ASSET_KEY);
 registerKvMigration(DIARY_ENTRY_FONT_SCALE_KEY);
 registerKvMigration(DIARY_ENTRY_USER_FONT_ASSET_KEY);
@@ -237,6 +240,20 @@ export function saveDiaryUsername(username: string): void {
   const value = String(username ?? "").trim().replace(/^@+/, "").slice(0, 40);
   if (value) kvSet(DIARY_USERNAME_KEY, value);
   else kvRemove(DIARY_USERNAME_KEY);
+}
+
+/** 写日记的默认署名：改成在「用户设置 → 署名」里配，编辑页不再问 */
+export function loadDiarySignature(): string {
+  if (typeof window === "undefined") return "";
+  const raw = kvGet(DIARY_SIGNATURE_KEY);
+  return typeof raw === "string" ? raw.trim().slice(0, 40) : "";
+}
+
+export function saveDiarySignature(signature: string): void {
+  if (typeof window === "undefined") return;
+  const value = String(signature ?? "").trim().slice(0, 40);
+  if (value) kvSet(DIARY_SIGNATURE_KEY, value);
+  else kvRemove(DIARY_SIGNATURE_KEY);
 }
 
 export function loadDiaryEntryFontAssetId(kind: DiaryFontKind = "character"): string | null {
