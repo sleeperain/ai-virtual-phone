@@ -349,7 +349,66 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+/* 「发送」：绿色拟态按钮，文字左侧一个纸飞机。
+   只在写日记 / 编辑日记这页生效（选择器带着 .diary-compose-page），
+   手记列表页那张发布卡片用的还是原来的 diary-hub-send-btn。 */
+.diary-compose-page .diary-compose-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
+  flex: 0 0 auto;
+  min-width: 94px;
+  height: 34px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 17px;
+  background: linear-gradient(180deg, #6ec38b 0%, #55a973 100%);
+  color: #ffffff;
+  font-family: var(--app-font-family);
+  font-size: calc(14px * var(--app-text-scale, 1));
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  /* 拟态：顶部内高光 + 底部内暗边 + 落下的一层柔影 */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.08),
+    0 2px 5px rgba(62, 122, 84, 0.28),
+    0 1px 1px rgba(0, 0, 0, 0.04);
+  transition: box-shadow 0.16s var(--ease-default, ease), transform 0.16s var(--ease-default, ease);
+}
+
+/* 纸飞机：跟文字同色，不参与压缩 */
+.diary-compose-page .diary-compose-send svg {
+  flex: 0 0 auto;
+}
+
+/* 按下：整体微沉，阴影翻成内凹，和拟态按钮的手感一致 */
+.diary-compose-page .diary-compose-send:active:not(:disabled) {
+  transform: translateY(1px);
+  background: linear-gradient(180deg, #63b881 0%, #4b9c68 100%);
+  box-shadow:
+    inset 0 2px 5px rgba(28, 63, 41, 0.3),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* 没内容可发：淡一档，仍是绿色但按下去没有反馈 */
+.diary-compose-page .diary-compose-send:disabled {
+  background: linear-gradient(180deg, #bcdcc6 0%, #a9cdb6 100%);
+  color: rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 1px 2px rgba(62, 122, 84, 0.14);
+  cursor: default;
+  transform: none;
 }
 
 /* ---- 设置页「写日记用」的两行 ---- */

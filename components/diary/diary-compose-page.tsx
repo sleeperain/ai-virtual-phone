@@ -9,6 +9,7 @@ import {
   mdiFormatListChecks,
   mdiFormatQuoteClose,
   mdiFormatStrikethrough,
+  mdiSend,
 } from "@mdi/js";
 
 import type { Character } from "@/lib/character-types";
@@ -664,7 +665,14 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
               </>
             ) : null}
           </div>
-          <button type="button" className="diary-hub-send-btn" onClick={handleSave} disabled={!canSave}>
+          {/* 发送：绿色拟态按钮，文字左侧一个纸飞机（只这一页用，别处不动） */}
+          <button
+            type="button"
+            className="diary-hub-send-btn diary-compose-send"
+            onClick={handleSave}
+            disabled={!canSave}
+          >
+            <MdiIcon path={mdiSend} size={16} />
             发送
           </button>
         </div>
