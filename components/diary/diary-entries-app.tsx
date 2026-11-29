@@ -395,6 +395,7 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
         target={composeTarget}
         characters={characters}
         defaultSignature={loadDiarySignature() || userIdentity?.name || "我"}
+        userAvatar={userIdentity?.avatarUrl || ""}
         onSave={saveComposeEntry}
         onBack={() => setComposeTarget(null)}
       />

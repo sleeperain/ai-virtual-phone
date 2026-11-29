@@ -4,11 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { ChevronDown, ChevronLeft } from "lucide-react";
 // 底部工具栏用 mdi 这套（和桌面图标同一套标准图形），不用手绘路径
 import {
+  mdiAccount,
   mdiCameraOutline,
   mdiFormatListBulleted,
   mdiFormatListChecks,
   mdiFormatQuoteClose,
   mdiFormatStrikethrough,
+  mdiRobot,
   mdiSend,
 } from "@mdi/js";
 
@@ -176,12 +178,22 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
   characters: Character[];
   /** 「用户设置 → 署名」里配的署名（没配就用当前账号名） */
   defaultSignature: string;
+  /** 当前账号的头像：作者是「我」时，标题左侧就显示它 */
+  userAvatar?: string;
   onSave: (input: ComposeSaveInput, editingId?: string) => void;
   onBack: () => void;
 }) {
   const editingEntry = target.mode === "edit" ? target.entry : null;
   const characterId = target.mode === "edit" ? target.entry.characterId : target.characterId;
   const authorType: DiaryEntryAuthorType = editingEntry ? editingEntry.authorType : target.authorType;
+
+  // 标题左侧那枚圆形头像：作者是谁就显示谁（「我」用账号头像，TA 用角色头像）
+  const authorCharacter = characters.find(item => item.id === characterId) ?? null;
+  const authorIsMine = authorType === "user";
+  const authorName = authorIsMine
+    ? defaultSignature
+    : (editingEntry?.characterName || authorCharacter?.name || "TA");
+  const authorAvatar = authorIsMine ? (userAvatar ?? "") : (authorCharacter?.avatar ?? "");
 
   const [title, setTitle] = useState(editingEntry?.title ?? "");
   const [draftBlocks, setDraftBlocks] = useState<DraftBlock[]>(() =>
@@ -383,14 +395,22 @@ export function DiaryComposePage({ target, characters, defaultSignature, onSave,
 
       <div className="diary-compose-page-scroll">
         <div className="diary-compose-page-sheet">
-          <input
-            className="diary-compose-page-title"
-            value={title}
-            onChange={event => setTitle(event.target.value)}
-            placeholder="标题（可选）"
-            maxLength={80}
-            aria-label="日记标题"
-          />
+          {/* 标题这一行：最左侧是这条日记作者的圆形头像，右侧还是标题输入 */}
+          <div className="diary-compose-page-title-row">
+            <span className="diary-compose-page-avatar" aria-hidden="true">
+              {authorAvatar
+                ? <img src={authorAvatar} alt={authorName} draggable={false} />
+                : authorIsMine ? <MdiIcon path={mdiAccount} size={18} /> : <MdiIcon path={mdiRobot} size={18} />}
+            </span>
+            <input
+              className="diary-compose-page-title"
+              value={title}
+              onChange={event => setTitle(event.target.value)}
+              placeholder="标题（可选）"
+              maxLength={80}
+              aria-label="日记标题"
+            />
+          </div>
           <div className="diary-compose-page-divider" aria-hidden="true" />
 
           {/* 分割线下方、正文上方：心情和天气同一行，标签单独一行，不加分割线 */}
