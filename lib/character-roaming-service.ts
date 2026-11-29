@@ -1,6 +1,7 @@
 // lib/character-roaming-service.ts
 // 角色后台自主活动调度器：不打扰私聊，按用户设定间隔让角色在群聊主动发话、
-// 发/刷小红书、写手记（日记）、自主调用工具或发朋友圈。
+// 发/刷小红书、写手记（日记）、自主调用白名单内的工具。
+// 不含「发朋友圈」——朋友圈由 moments-engine 自己的定时服务负责。
 
 import { appToastId, showAppToast } from "./app-toast";
 import { bgSetInterval } from "./bg-timer";
@@ -23,7 +24,6 @@ import { isGroupMuted } from "./group-admin";
 import { generateGroupChatCompletion } from "./group-chat-engine";
 import { incrementEventCounter } from "./memory-storage";
 import { maybeRunSummarization } from "./memory-summarizer";
-import { triggerImmediatePost } from "./moments-engine";
 import { isWithinPushQuietHours } from "./push-client";
 import { getEnabledTools } from "./tool-storage";
 import { resolveCharacterXiaohongshuDisplayName } from "./xiaohongshu-character-profile";
@@ -451,12 +451,8 @@ async function runAutonomousToolsActivity(
     return `自主调用工具 ${uniqueNotices.length} 项：${uniqueNotices[0].slice(0, 28)}`;
 }
 
-// ── 5. 发朋友圈 ──
-
-async function runMomentsRoamingActivity(character: Character): Promise<string | null> {
-    triggerImmediatePost(character.id);
-    return `正在准备发一条朋友圈`;
-}
+// 发朋友圈已移除：朋友圈有独立的定时服务（moments-engine）和自己的自动发帖设置，
+// 这里再挂一份会变成两套调度抢着发帖。要调朋友圈节奏去「主页 → 朋友圈设置」。
 
 // ── 统一选择与触发 ──
 
@@ -498,8 +494,6 @@ async function executeSingleActivity(
             return runDiaryRoamingActivity(character);
         case "tools":
             return runAutonomousToolsActivity(character, allowedToolNames);
-        case "moments":
-            return runMomentsRoamingActivity(character);
         default:
             return null;
     }

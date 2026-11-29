@@ -1,6 +1,7 @@
 // lib/character-roaming-storage.ts
 // 角色后台自主活动（不打扰私聊）：网页挂在后台或闲置时，角色按设定间隔去群聊发话、
-// 发/刷小红书、写手记（日记）、自主调用工具或发朋友圈。
+// 发/刷小红书、写手记（日记）、自主调用工具。
+// 不含「发朋友圈」——朋友圈有独立的定时服务与设置，见 moments-engine。
 
 import { kvGet, kvSet, registerDynamicPrefix, registerKvMigration } from "./kv-db";
 
@@ -11,19 +12,19 @@ export const CHARACTER_ROAMING_UPDATED_EVENT = "character-roaming-rules-updated"
 registerKvMigration(CHARACTER_ROAMING_RULES_KEY);
 registerDynamicPrefix(CHARACTER_ROAMING_EVENTS_PREFIX);
 
+// 注意：这里刻意不含 "moments"。朋友圈有自己的定时服务（moments-engine + 设置页里
+// 的自动发帖角色/发帖间隔/评论概率），后台活动再挂一份会出现两套调度互相抢着发。
 export type RoamingActivityKind =
     | "group_chat"
     | "xiaohongshu"
     | "diary"
-    | "tools"
-    | "moments";
+    | "tools";
 
 export const ALL_ROAMING_ACTIVITIES: RoamingActivityKind[] = [
     "group_chat",
     "xiaohongshu",
     "diary",
     "tools",
-    "moments",
 ];
 
 /** 默认不勾「自主调用工具」：它会真的执行动作、单次消耗最高，而且必须显式选中允许调用的工具。 */
@@ -38,16 +39,18 @@ export const ROAMING_ACTIVITY_LABELS: Record<RoamingActivityKind, string> = {
     xiaohongshu: "小红书动态",
     diary: "写日记",
     tools: "自主调用工具",
-    moments: "发朋友圈",
 };
 
 export const ROAMING_DEFAULT_MAX_CONSECUTIVE = 2;
 export const ROAMING_MIN_INTERVAL_MINUTES = 10;
 export const ROAMING_DEFAULT_DAILY_CAP = 8;
-/** 全局每日预算：所有角色加起来当天最多触发多少次后台活动（跨角色共用一份，防止「多角色 × 各自上限」叠乘烧额度） */
+/** 全局每日预算：所有「启用中」的角色加起来当天最多触发多少次（跨角色共用一份，
+ *  防止「多角色 × 各自上限」叠乘烧额度）。 */
 export const ROAMING_GLOBAL_DAILY_CAP = 10;
-/** 单角色每日上限的硬顶：用户填多大都不允许超过它 */
-export const ROAMING_HARD_DAILY_CAP = 12;
+/** 单角色每日上限的硬顶。
+ *  必须 ≤ ROAMING_GLOBAL_DAILY_CAP：否则用户能把单角色设成比全局还大，
+ *  那个上限永远触不到，纯属摆设。 */
+export const ROAMING_HARD_DAILY_CAP = 10;
 
 export type CharacterRoamingRule = {
     id: string;
@@ -182,12 +185,13 @@ export function saveCharacterRoamingRules(rules: CharacterRoamingRule[]): void {
     emitRulesUpdated();
 }
 
-/** 当天所有角色加起来一共触发过多少次（全局预算的已用量） */
+/** 当天所有「启用中」的角色加起来一共触发过多少次（全局预算的已用量）。
+ *  只算 enabled：禁用的角色不该继续占着别人的预算——否则关掉一个反而腾不出额度。 */
 export function getRoamingGlobalDailyUsed(rules?: CharacterRoamingRule[], nowMs = Date.now()): number {
     const todayKey = getLocalDateKey(nowMs);
     const list = rules ?? loadCharacterRoamingRules();
     return list.reduce((sum, rule) => (
-        sum + (rule.dailyDate === todayKey ? Math.max(0, rule.dailyCount) : 0)
+        sum + (rule.enabled && rule.dailyDate === todayKey ? Math.max(0, rule.dailyCount) : 0)
     ), 0);
 }
 

@@ -1787,7 +1787,8 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
 
                 <p className="menu-group-desc mx-2">角色后台活动（不打扰私聊）</p>
                 <p className="menu-group-desc mx-2" style={{ marginTop: 0 }}>
-                    今日已触发 {getRoamingGlobalDailyUsed(roamingRules)}/{ROAMING_GLOBAL_DAILY_CAP}（所有角色合计），用完当天自动停手
+                    今日已触发 {getRoamingGlobalDailyUsed(roamingRules)}/{ROAMING_GLOBAL_DAILY_CAP}（仅统计启用中的角色，合计上限{' '}
+                    {ROAMING_GLOBAL_DAILY_CAP} 次），达到后当天自动停手
                 </p>
                 <div className="menu-group">
                     <div className="menu-item">
@@ -1855,7 +1856,7 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                         <div className="menu-label-group">
                             <span className="menu-label">每日总次数上限</span>
                             <span className="menu-desc">
-                                该角色当天上限（最多 {ROAMING_HARD_DAILY_CAP} 次）；所有角色合计还有一道 {ROAMING_GLOBAL_DAILY_CAP} 次预算
+                                这个角色当天最多触发几次（1~{ROAMING_HARD_DAILY_CAP} 次）。实际还会受上面那份合计 {ROAMING_GLOBAL_DAILY_CAP} 次的预算限制，先到哪个按哪个算
                             </span>
                         </div>
                         <div className="menu-right flex items-center gap-1 ts-13">
