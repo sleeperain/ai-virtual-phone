@@ -330,6 +330,8 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
         ? record.updated_at
         : createdAt,
     updatedHistory: normalizeUpdatedHistory(record.updatedHistory ?? record.updated_history),
+    // 老数据没有这个字段：当成「上一次改动不是悄悄改的」，跟以前行为一致
+    lastEditSilent: record.lastEditSilent === true,
   };
 }
 
@@ -403,10 +405,15 @@ export function updateDiaryEntry(id: string, patch: DiaryEntryPatch): DiaryEntry
   // 老条目可能已经被改过却没有历史：先把它的 updatedAt 补记进去，免得丢掉那一次。
   // silent（用户替角色订正日记）不记历史：那本来就是「你更新了一则日记」这种莫名其妙的通知。
   const history = current.updatedHistory ?? [];
-  const baseHistory = history.length > 0
+  // 上一次如果是悄悄改的（lastEditSilent），那次虽然动过 updatedAt，但不算一次真正的更新，
+  // 不能再拿 updatedAt 兜进历史里——否则下一次编辑就会冒出「更新了」。
+  const baseHistory = history.length > 0 || current.lastEditSilent === true
     ? history
     : (current.updatedAt && current.updatedAt !== current.createdAt ? [current.updatedAt] : []);
   const updatedHistory = patch.silent ? baseHistory : [...baseHistory, now].slice(-100);
+  // 悄悄改还有一项修补：老版本把这次改动的时间戳推到了 updatedAt 上、历史里却是空的，
+  // 后面某次编辑会顺着 updatedAt 把它当成一次「更新了」。这里把这种空历史的 updatedAt 归位到创建时刻。
+  const silentResetUpdatedAt = patch.silent && history.length === 0;
   const updated: DiaryEntry = {
     ...current,
     username: patch.username !== undefined ? cleanText(patch.username, 40) : current.username,
@@ -421,8 +428,13 @@ export function updateDiaryEntry(id: string, patch: DiaryEntryPatch): DiaryEntry
     body,
     blocks,
     trigger: patch.trigger ?? current.trigger,
-    updatedAt: now,
+    // 悄悄改（用户替角色订正措辞）不动 updatedAt：它唯一的消费方就是「通知」，
+    // 一旦把时间戳推到本次，下一次编辑推算旧改动时又会把它当成一次「更新了」
+    updatedAt: patch.silent
+      ? (silentResetUpdatedAt ? current.createdAt : current.updatedAt)
+      : now,
     updatedHistory,
+    lastEditSilent: Boolean(patch.silent),
   };
   entries[index] = updated;
   saveDiaryEntries(entries);

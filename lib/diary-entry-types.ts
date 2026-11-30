@@ -50,6 +50,10 @@ export type DiaryEntry = {
   /** 每次改动的时刻（升序）。「通知」里每次更新各算一条，所以这里必须逐次记下来；
    *  没有这个字段的老条目只知道自己被改过，按一条更新处理 */
   updatedHistory?: string[];
+  /** 上一次改动是不是「悄悄改的」（用户替角色订正措辞等）。
+   *  这种改动会照常更新 updatedAt，但不进 updatedHistory；
+   *  有了这个标记，下一次编辑推算旧改动时才不会把这次悄悄改又当成一次「更新了」 */
+  lastEditSilent?: boolean;
 };
 
 export type DiaryEntryInput = {
