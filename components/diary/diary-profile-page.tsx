@@ -159,7 +159,8 @@ export function DiaryProfilePage({
       <DiaryBrandHeader
         view={view}
         onClose={onBack}
-        backIcon
+        // 左侧和手记页一样显示 iFloat 文字（不再是返回箭头），点了回手记列表
+        markAriaLabel="返回手记"
         avatarLabel="账户菜单"
         onSwitch={onSwitch}
         onOpenSettings={onOpenSettings}

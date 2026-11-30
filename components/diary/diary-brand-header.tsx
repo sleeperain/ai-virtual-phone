@@ -15,7 +15,17 @@ export type DiaryBrandView = "entries" | "moments";
  * 头像点开是一张方形小菜单，固定两项「个人主页」「设置」——
  * 不管当前在哪一页都完整显示；当前页对应的那项点了不跳转（就地收起菜单）。
  */
-export function DiaryBrandHeader({ view, onClose, onSwitch, avatarLabel = "账户菜单", onOpenSettings, onOpenProfile, backIcon, children }: {
+export function DiaryBrandHeader({
+  view,
+  onClose,
+  onSwitch,
+  avatarLabel = "账户菜单",
+  onOpenSettings,
+  onOpenProfile,
+  backIcon,
+  markAriaLabel,
+  children,
+}: {
   view: DiaryBrandView;
   onClose: () => void;
   onSwitch: (view: DiaryBrandView) => void;
@@ -25,8 +35,10 @@ export function DiaryBrandHeader({ view, onClose, onSwitch, avatarLabel = "账�
   onOpenSettings?: () => void;
   /** 菜单里的「个人主页」：排在「设置」上面 */
   onOpenProfile?: () => void;
-  /** 左侧用返回箭头代替 iFloat 文字（个人主页这类二级页用） */
+  /** 左侧用返回箭头代替 iFloat 文字（旧版二级页用法，现在统一显示 iFloat） */
   backIcon?: boolean;
+  /** 左侧按钮的无障碍说明：默认跟着 backIcon 走，二级页传「返回」即可 */
+  markAriaLabel?: string;
   /** 页面自己的操作按钮（手记的字体 Aa 等），排在铃铛和头像之间 */
   children?: ReactNode;
 }) {
@@ -42,7 +54,12 @@ export function DiaryBrandHeader({ view, onClose, onSwitch, avatarLabel = "账�
 
   return (
     <header className="diary-app-header diary-entry-header diary-brand-header">
-      <button type="button" className="diary-brand-mark" onClick={onClose} aria-label={backIcon ? "返回" : "返回桌面"}>
+      <button
+        type="button"
+        className="diary-brand-mark"
+        onClick={onClose}
+        aria-label={markAriaLabel ?? (backIcon ? "返回" : "返回桌面")}
+      >
         {backIcon ? <ChevronLeft size={20} /> : "iFloat"}
       </button>
       <span className="diary-entry-header-actions">
