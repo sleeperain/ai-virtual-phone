@@ -754,6 +754,21 @@
   border-radius: 50%;
 }
 
+/* 卡片头像可点（进作者主页）：手指样式 + 轻按下反馈 */
+.diary-flat-card-avatar.is-clickable {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.diary-flat-card-avatar.is-clickable:active {
+  opacity: 0.7;
+}
+
+.diary-flat-card-avatar.is-clickable:focus-visible {
+  outline: 2px solid rgba(91, 123, 154, 0.7);
+  outline-offset: 1px;
+}
+
 .diary-flat-card-author-info {
   display: flex;
   flex-direction: column;

@@ -12,6 +12,7 @@ import {
 } from "@mdi/js";
 
 import type { UserIdentity } from "@/components/settings/user-identity";
+import type { Character } from "@/lib/character-types";
 import type { DiaryEntry, DiaryEntryBlock } from "@/lib/diary-entry-types";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 
@@ -100,26 +101,34 @@ function groupByDay(entries: DiaryEntry[]): DayGroup[] {
 }
 
 /**
- * 个人主页：顶部栏沿用片刻纪事那套（左侧返回），往下是一叠居中的资料和按天合并的日记。
+ * 个人主页：顶部栏沿用片刻纪事那套，往下是一叠居中的资料和按天合并的日记。
+ * 传了 character 就是「某个角色」的主页——只列他自己写的日记，
+ * 个性签名和所在地这两项角色卡没有对应字段，角色主页不显示。
  */
 export function DiaryProfilePage({
   view,
   identity,
+  character = null,
   entries,
   onBack,
   onSwitch,
   onOpenSettings,
+  onOpenProfile,
   onEdit,
   onDelete,
 }: {
   view: DiaryBrandView;
   identity: UserIdentity | null;
-  /** 手记条目（不含片刻触事）；这里只取「我」写的那部分 */
+  /** 有值 = 看的是这个角色的主页；不传 = 看自己的主页 */
+  character?: Character | null;
+  /** 手记条目（不含片刻触事）；按主页归属在这里筛 */
   entries: DiaryEntry[];
-  /** 顶部栏左侧返回：回手记列表 */
+  /** 顶部栏左侧：回手记列表 */
   onBack: () => void;
   onSwitch: (view: DiaryBrandView) => void;
   onOpenSettings: () => void;
+  /** 顶部栏头像菜单里的「个人主页」：角色主页上点了切回自己的主页 */
+  onOpenProfile?: () => void;
   /** 三点菜单里的「编辑」：交给上层打开编辑页 */
   onEdit?: (entry: DiaryEntry) => void;
   /** 三点菜单里的「删除」 */
@@ -131,26 +140,39 @@ export function DiaryProfilePage({
   /** 等待二次确认的删除对象 */
   const [deleteCandidate, setDeleteCandidate] = useState<DiaryEntry | null>(null);
 
-  const myEntries = useMemo(() => entries.filter(entry => entry.authorType === "user"), [entries]);
-  const days = useMemo(() => groupByDay(myEntries), [myEntries]);
+  const isMe = !character;
+  // 自己的主页取「我写的」，角色的主页取「这一个角色写的」
+  const shownEntries = useMemo(
+    () => entries.filter(entry => (
+      character
+        ? entry.authorType === "character" && entry.characterId === character.id
+        : entry.authorType === "user"
+    )),
+    [character, entries],
+  );
+  const days = useMemo(() => groupByDay(shownEntries), [shownEntries]);
   // 照片数 = 这些日记里配图块的个数
   const photoCount = useMemo(
-    () => myEntries.reduce(
+    () => shownEntries.reduce(
       (total, entry) => total + (entry.blocks ?? []).filter(block => block.type === "image").length,
       0,
     ),
-    [myEntries],
+    [shownEntries],
   );
 
-  const name = identity?.name || "我";
-  const handle = (identity?.handle ?? "").trim();
-  const signature = (identity?.signature ?? "").trim();
-  const location = (identity?.location ?? "").trim();
-  const avatar = identity?.avatarUrl || "";
+  const name = character ? character.name : (identity?.name || "我");
+  // 角色没有「ID」这一栏，沿用列表卡片那套 @手机号
+  const handle = character
+    ? (character.wechatID || character.id || "").trim()
+    : (identity?.handle ?? "").trim();
+  // 角色卡没有个性签名 / 所在地字段，这两项只在个人主页出现
+  const signature = character ? "" : (identity?.signature ?? "").trim();
+  const location = character ? "" : (identity?.location ?? "").trim();
+  const avatar = character ? (character.avatar || "") : (identity?.avatarUrl || "");
 
   // 只统计手记里的日记条数和配图张数（不包含片刻触事）；关注者 / 朋友这一版先不显示
   const stats = [
-    { value: myEntries.length, label: "日记" },
+    { value: shownEntries.length, label: "日记" },
     { value: photoCount, label: "照片" },
   ];
 
@@ -164,6 +186,7 @@ export function DiaryProfilePage({
         avatarLabel="账户菜单"
         onSwitch={onSwitch}
         onOpenSettings={onOpenSettings}
+        onOpenProfile={onOpenProfile}
       />
 
       <div className="diary-profile-scroll">
@@ -200,7 +223,9 @@ export function DiaryProfilePage({
 
         <div className="diary-profile-days">
           {days.length === 0 ? (
-            <p className="diary-profile-empty">还没有日记。写一篇，这里会按天收起来。</p>
+            <p className="diary-profile-empty">
+              {character ? `${character.name}还没有写过日记。` : "还没有日记。写一篇，这里会按天收起来。"}
+            </p>
           ) : days.map((day, dayIndex) => (
             <div key={day.key} className="diary-profile-day-card">
               {/* 第一行：居中日期，左右各一个黄色小圆点（与日期水平间距 5px） */}
@@ -236,7 +261,8 @@ export function DiaryProfilePage({
                       >
                         <MdiIcon path={isLiked ? mdiHeart : mdiHeartOutline} size={ENTRY_ICON_SIZE} />
                       </button>
-                      {/* 三点：点开是「编辑 / 删除」两个按钮的小菜单 */}
+                      {/* 三点：点开是「编辑 / 删除」两个按钮的小菜单；别人的日记不给这项 */}
+                      {isMe ? (
                       <div className="diary-profile-entry-more-wrap">
                         <button
                           type="button"
@@ -283,6 +309,7 @@ export function DiaryProfilePage({
                           </>
                         ) : null}
                       </div>
+                      ) : null}
                     </div>
                   </article>
                 );

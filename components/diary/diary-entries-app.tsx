@@ -147,8 +147,11 @@ export function DiaryEntriesApp({
   const [deleteCandidateEntry, setDeleteCandidateEntry] = useState<DiaryEntry | null>(null);
   /** 用户设置页（资料 / 定时 / 隐私 / 字体 / 署名）：null = 没打开，否则是当前页签 */
   const [settingsTab, setSettingsTab] = useState<DiarySettingsTab | null>(null);
-  /** 个人主页：头像菜单里的「个人主页」进来，整页覆盖列表；从片刻纪事点过来时初始就是 true */
-  const [profileOpen, setProfileOpen] = useState(initialProfileOpen);
+  /**
+   * 个人主页：null = 没打开；"user" = 我自己的；角色 id = 那个角色的主页。
+   * 头像菜单、日记卡片上的头像都能进来；整页覆盖列表。
+   */
+  const [profileTarget, setProfileTarget] = useState<string | null>(initialProfileOpen ? "user" : null);
   const [localGeneratingIds, setGeneratingCharacterIds] = useState<string[]>([]);
   // Merge in the module-level tracker so background generation (timer, or a
   // batch started before leaving the app) is visible again after re-entry.
@@ -436,27 +439,32 @@ export function DiaryEntriesApp({
         // 设置页头像菜单里的「个人主页」：退出设置、进个人主页
         onOpenProfile={() => {
           setSettingsTab(null);
-          setProfileOpen(true);
+          setProfileTarget("user");
         }}
         onNotice={notify}
       />
     );
   }
 
-  // 个人主页也是一整页：顶部栏复用片刻纪事那套（左侧返回），下面是资料 + 按天合并的日记
-  if (profileOpen) {
+  // 个人主页也是一整页：顶部栏复用片刻纪事那套，下面是资料 + 按天合并的日记。
+  // "user" 是我的主页；角色 id 就是那个角色的主页（只列他自己写的日记）
+  if (profileTarget) {
+    const isUserProfile = profileTarget === "user";
     return (
       <DiaryProfilePage
         view={kind === "user" ? "entries" : "moments"}
         identity={userIdentity}
+        character={isUserProfile ? null : (characters.find(item => item.id === profileTarget) ?? null)}
         entries={entries}
-        onBack={() => setProfileOpen(false)}
+        onBack={() => setProfileTarget(null)}
         // 铃铛：先退出个人主页，再切回手记列表（否则 view 本来就叫 entries，点了没反应）
         onSwitch={(next) => {
-          setProfileOpen(false);
+          setProfileTarget(null);
           onSwitch(next);
         }}
         onOpenSettings={() => setSettingsTab("info")}
+        // 角色主页上点菜单里的「个人主页」：切回我自己的主页
+        onOpenProfile={() => setProfileTarget("user")}
         // 三点菜单「编辑」：复用写日记页的编辑模式，存完仍回到个人主页
         onEdit={entry => setComposeTarget({ mode: "edit", entry })}
         // 三点菜单「删除」：个人主页里已经确认过一次，这里直接删
@@ -481,6 +489,11 @@ export function DiaryEntriesApp({
             setActiveEntry(null);
             setDeleteCandidateEntry(entryToDelete);
           }}
+          // 详情页点头像：退出详情、进作者主页
+          onOpenProfile={(target) => {
+            setActiveEntry(null);
+            setProfileTarget(target);
+          }}
         />
       </>
     );
@@ -500,7 +513,7 @@ export function DiaryEntriesApp({
         onSwitch={onSwitch}
         avatarLabel="账户菜单"
         // 头像下拉里「个人主页」在「设置」上面
-        onOpenProfile={() => setProfileOpen(true)}
+        onOpenProfile={() => setProfileTarget("user")}
         // 「设置」：所有设置都收在用户设置页的五个页签里，默认落在「资料」
         onOpenSettings={() => setSettingsTab("info")}
       />
@@ -658,6 +671,8 @@ export function DiaryEntriesApp({
                   entry={entry}
                   character={characters.find(c => c.id === entry.characterId)}
                   userIdentity={userIdentity}
+                  // 点头像：我的日记进我的主页，TA 的日记进那个角色的主页
+                  onOpenProfile={setProfileTarget}
                   onClick={(event) => {
                     event.stopPropagation();
                     setActiveEntry(entry);
@@ -724,10 +739,12 @@ export function DiaryEntriesApp({
   );
 }
 
-function DiaryEntryCardContent({ entry, character, userIdentity }: {
+function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }: {
   entry: DiaryEntry;
   character?: Character;
   userIdentity?: Pick<UserIdentity, "name" | "avatarUrl"> | null;
+  /** 点头像进这一篇作者的（个人 / 角色）主页 */
+  onOpenProfile?: () => void;
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [canExpand, setCanExpand] = useState(false);
@@ -765,9 +782,27 @@ function DiaryEntryCardContent({ entry, character, userIdentity }: {
     <div className="diary-flat-card-inner">
       {/* 第一行最左侧是32*32px的角色圆形头像，右侧第一行角色名（黑），第二行小一号字ID（@手机号） */}
       <div className="diary-flat-card-author-row">
-        <div className="diary-flat-card-avatar">
+        {/* 点头像进作者主页：卡片本身是个按钮，头像用 span + role 包一层，避免按钮套按钮 */}
+        <span
+          className={`diary-flat-card-avatar ${onOpenProfile ? "is-clickable" : ""}`}
+          role={onOpenProfile ? "button" : undefined}
+          tabIndex={onOpenProfile ? 0 : undefined}
+          aria-label={onOpenProfile ? `查看${authorName}的主页` : undefined}
+          onClick={(event) => {
+            if (!onOpenProfile) return;
+            event.stopPropagation();
+            onOpenProfile();
+          }}
+          onKeyDown={(event) => {
+            if (!onOpenProfile) return;
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            event.stopPropagation();
+            onOpenProfile();
+          }}
+        >
           {avatar ? <img src={avatar} alt={authorName} /> : isMine ? <UserRound size={17} /> : <Bot size={18} />}
-        </div>
+        </span>
         <div className="diary-flat-card-author-info">
           <span className="diary-flat-card-author-name">{authorName}</span>
           {subline ? <span className="diary-flat-card-author-id">{subline}</span> : null}
@@ -811,11 +846,13 @@ function DiaryEntryCardContent({ entry, character, userIdentity }: {
   );
 }
 
-function DiaryEntryCard({ entry, character, userIdentity, onClick }: {
+function DiaryEntryCard({ entry, character, userIdentity, onClick, onOpenProfile }: {
   entry: DiaryEntry;
   character?: Character;
   userIdentity?: Pick<UserIdentity, "name" | "avatarUrl"> | null;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** 这卡片上头像点了进谁的主页（我 → "user"，角色 → 角色 id） */
+  onOpenProfile?: (target: string) => void;
 }) {
   return (
     <button
@@ -825,7 +862,14 @@ function DiaryEntryCard({ entry, character, userIdentity, onClick }: {
       onContextMenu={event => event.preventDefault()}
       onClick={onClick}
     >
-      <DiaryEntryCardContent entry={entry} character={character} userIdentity={userIdentity} />
+      <DiaryEntryCardContent
+        entry={entry}
+        character={character}
+        userIdentity={userIdentity}
+        onOpenProfile={onOpenProfile
+          ? () => onOpenProfile(entry.authorType === "user" ? "user" : entry.characterId)
+          : undefined}
+      />
     </button>
   );
 }
@@ -986,7 +1030,7 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
 }
 
 /** 日记详情：独立整页，顶部栏沿用「TA的手记」那套，下面是完整内容的日记卡片 */
-function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBack, onEdit, onDelete }: {
+function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBack, onEdit, onDelete, onOpenProfile }: {
   entry: DiaryEntry;
   character?: Character;
   userIdentity?: Pick<UserIdentity, "name" | "avatarUrl"> | null;
@@ -994,6 +1038,8 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
   onBack: () => void;
   onEdit: () => void;
   onDelete?: () => void;
+  /** 点头像进作者主页 */
+  onOpenProfile?: (target: string) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   // 「喜欢」「小纸条」只是点亮状态，不入库（跟参考代码一致）
@@ -1024,11 +1070,26 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
       <div className="diary-detail-scroll">
         <article className="diary-flat-card diary-detail-card">
           <div className="diary-flat-card-inner">
-            {/* 第一行：头像 + 作者名 + 副行（可见范围 / @手机号），与主页卡片一致 */}
+            {/* 第一行：头像 + 作者名 + 副行（可见范围 / @手机号），与主页卡片一致；点头像进作者主页 */}
             <div className="diary-flat-card-author-row">
-              <div className="diary-flat-card-avatar">
+              <span
+                className={`diary-flat-card-avatar ${onOpenProfile ? "is-clickable" : ""}`}
+                role={onOpenProfile ? "button" : undefined}
+                tabIndex={onOpenProfile ? 0 : undefined}
+                aria-label={onOpenProfile ? `查看${authorName}的主页` : undefined}
+                onClick={onOpenProfile
+                  ? () => onOpenProfile(entry.authorType === "user" ? "user" : entry.characterId)
+                  : undefined}
+                onKeyDown={onOpenProfile
+                  ? (event) => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    onOpenProfile(entry.authorType === "user" ? "user" : entry.characterId);
+                  }
+                  : undefined}
+              >
                 {avatar ? <img src={avatar} alt={authorName} /> : isMine ? <UserRound size={17} /> : <Bot size={18} />}
-              </div>
+              </span>
               <div className="diary-flat-card-author-info">
                 <span className="diary-flat-card-author-name">{authorName}</span>
                 {subline ? <span className="diary-flat-card-author-id">{subline}</span> : null}
