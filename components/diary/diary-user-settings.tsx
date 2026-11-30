@@ -12,14 +12,9 @@ import {
 import {
   loadDiaryEntryTimerSettings,
   loadDiaryReplyRules,
-  loadDiarySignature,
-  loadDiaryUsername,
   saveDiaryEntryTimerSettings,
   saveDiaryReplyRules,
-  saveDiarySignature,
-  saveDiaryUsername,
 } from "@/lib/diary-entry-storage";
-import { resolveUserIdentity } from "@/lib/settings-storage";
 import type {
   DiaryEntryTimerSettings,
   DiaryFontKind,
@@ -38,12 +33,14 @@ import {
 import { READING_AVATAR_MAX_SIZE, compressReadingImage } from "@/lib/reading-image";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { CharacterAvatarGrid } from "./diary-character-grid";
+import { DiaryProfileTab } from "./diary-profile-tab";
 import { useDiaryFont } from "./use-diary-font";
 
-/** 用户设置的四个页签，从左到右：定时 / 隐私 / 字体 / 署名 */
-export type DiarySettingsTab = "timer" | "privacy" | "font" | "profile";
+/** 用户设置的五个页签，从左到右：资料 / 定时 / 隐私 / 字体 / 署名 */
+export type DiarySettingsTab = "info" | "timer" | "privacy" | "font" | "profile";
 
 const DIARY_SETTINGS_TABS: { id: DiarySettingsTab; label: string }[] = [
+  { id: "info", label: "资料" },
   { id: "timer", label: "定时" },
   { id: "privacy", label: "隐私" },
   { id: "font", label: "字体" },
@@ -79,7 +76,7 @@ type DiaryUserSettingsPageProps = {
 
 /**
  * 用户设置：整页复用片刻纪事条目页的版式——
- * 品牌顶部栏 + 「用户设置」标签行 + 等分四页签 + 一页白卡内容。
+ * 品牌顶部栏 + 「用户设置」标签行 + 等分五页签 + 一页白卡内容。
  */
 export function DiaryUserSettingsPage({
   view,
@@ -98,11 +95,6 @@ export function DiaryUserSettingsPage({
   const [avatars, setAvatars] = useState<Record<MomentProfileOwner, string>>({});
   const [avatarRevision, setAvatarRevision] = useState(0);
   const generatingIds = useDiaryGenerating();
-  // 当前账号名：写日记的署名不填时就用它
-  const accountName = resolveUserIdentity(undefined, "diary")?.name ?? "";
-  // 写日记用的署名和 ID：原来在编辑弹窗里填，现在统一放到这一页
-  const [diarySignature, setDiarySignatureState] = useState(() => loadDiarySignature());
-  const [diaryUsername, setDiaryUsernameState] = useState(() => loadDiaryUsername());
   // 署名：每一组默认收起，点标题行（「默认」/角色名）才展开
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const isGroupExpanded = (key: string) => Boolean(expandedGroups[key]);
@@ -487,36 +479,16 @@ export function DiaryUserSettingsPage({
               </>
             ) : null}
 
+            {tab === "info" ? (
+              <section className="diary-settings-section">
+                {/* 昵称 / ID / 头像 / 个性签名 / 所在地：全部写当前账号，全页面统一 */}
+                <DiaryProfileTab onNotice={notify} />
+              </section>
+            ) : null}
+
             {tab === "profile" ? (
               <section className="diary-settings-section">
-                {/* 写日记用的署名和 ID：原来在编辑弹窗里填，现在统一收在这里 */}
-                <strong className="diary-settings-section-title">写日记用</strong>
-                <label className="diary-settings-field">
-                  <span>署名</span>
-                  <input
-                    value={diarySignature}
-                    maxLength={40}
-                    placeholder={accountName || "不填就用当前账号名"}
-                    onChange={event => {
-                      setDiarySignatureState(event.target.value);
-                      saveDiarySignature(event.target.value);
-                    }}
-                  />
-                </label>
-                <label className="diary-settings-field">
-                  <span>ID</span>
-                  <input
-                    value={diaryUsername}
-                    maxLength={40}
-                    placeholder="写在名字下方的 ID，不带 @"
-                    onChange={event => {
-                      setDiaryUsernameState(event.target.value);
-                      saveDiaryUsername(event.target.value);
-                    }}
-                  />
-                </label>
-
-                <p className="diary-settings-hint" style={{ marginTop: 10 }}>
+                <p className="diary-settings-hint">
                   分享卡片上用的名字和头像。每个角色可以单独设，不填就用角色卡的名字。
                 </p>
                 <div className="moment-profile-list">

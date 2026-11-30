@@ -1,0 +1,403 @@
+/* 手记「资料」页签 + 个人主页。
+   单独一份文件，不动 styles/diary.css 那个大表；类名都以 diary-info- / diary-profile- 开头。 */
+
+/* ════════ 用户设置：五个页签平均分行宽 ════════ */
+
+/* 「资料」插到「定时」前面后一共五个，每个占行宽的五分之一 */
+.diary-settings-page .diary-settings-tabs {
+  display: flex;
+  gap: 0;
+}
+
+.diary-settings-page .diary-settings-tabs .diary-hub-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  text-align: center;
+}
+
+/* ════════ 用户设置 → 资料 页签 ════════ */
+
+.diary-info-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 每个条目的格式：第一行灰色小字名称，第二行输入框 */
+.diary-info-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.diary-info-label {
+  color: #a0a3a8;
+  font-family: var(--app-font-family);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.4;
+  letter-spacing: 0.2px;
+}
+
+/* 方形输入框：6px 圆角，上侧和左侧一道浅灰内阴影（凹陷感，但不做重拟态） */
+.diary-info-input,
+.diary-info-textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 6px;
+  background: #fbfbfc;
+  padding: 9px 11px;
+  color: #252525;
+  font-family: var(--app-font-family);
+  font-size: calc(14px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  outline: none;
+  box-shadow:
+    inset 1px 1px 4px rgba(24, 30, 34, 0.085),
+    inset 0 0 0 1px rgba(24, 30, 34, 0.04);
+}
+
+.diary-info-textarea {
+  min-height: 64px;
+  resize: none;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  line-height: 1.65;
+}
+
+.diary-info-input::placeholder,
+.diary-info-textarea::placeholder {
+  color: #b9bcc2;
+}
+
+/* 头像那一格：左边一枚圆形头像，右边说明 + 换头像/清除两个小按钮 */
+.diary-info-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.diary-info-avatar {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  padding: 0;
+  background: #f1f2f4;
+  color: #a0a3a8;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+.diary-info-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.diary-info-avatar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diary-info-avatar-hint {
+  color: #a0a3a8;
+  font-family: var(--app-font-family);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.4;
+}
+
+.diary-info-avatar-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diary-info-avatar-btn {
+  border: 1px solid rgba(24, 30, 34, 0.1);
+  border-radius: 6px;
+  background: #ffffff;
+  padding: 4px 10px;
+  color: #4a4f57;
+  font-family: var(--app-font-family);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.diary-info-avatar-btn:active {
+  background: #f4f5f7;
+}
+
+/* 底部一句说明 */
+.diary-info-note {
+  margin: 12px 0 0;
+  color: #a0a3a8;
+  font-family: var(--app-font-family);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.6;
+}
+
+/* ════════ 个人主页 ════════ */
+
+.diary-profile-page {
+  display: flex;
+  flex-direction: column;
+  background: #f5f6f8;
+}
+
+.diary-profile-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 12px calc(24px + var(--safe-area-bottom, 0px));
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 顶部一叠居中的资料：头像 → 昵称 → ID → 签名 → 所在地 → 统计 */
+.diary-profile-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 16px 14px;
+  background: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(24, 30, 34, 0.06);
+}
+
+/* 头像：和前面几处头像同一个色块的圆形占位（还没有图时） */
+.diary-profile-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #f1f2f4;
+  color: #a0a3a8;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+.diary-profile-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 昵称 */
+.diary-profile-name {
+  margin: 12px 0 0;
+  color: #252525;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc(18px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  word-break: break-word;
+}
+
+/* ID：灰色，@ 开头 */
+.diary-profile-id {
+  margin: 4px 0 0;
+  color: #a0a3a8;
+  font-family: var(--app-font-family);
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  text-align: center;
+  word-break: break-all;
+}
+
+/* 个性签名：带双引号，字号和昵称一致 */
+.diary-profile-signature {
+  margin: 14px 0 0;
+  color: #5c6068;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc(18px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.5;
+  text-align: center;
+  word-break: break-word;
+}
+
+/* 所在地：字样左侧一个定位图标，整体居中 */
+.diary-profile-location {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  /* 和签名之间留出一段呼吸（签名可能不存在，这时紧接 ID 也还算舒展） */
+  margin: 22px 0 0;
+  color: #8a8f97;
+  font-family: var(--app-font-family);
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  text-align: center;
+}
+
+.diary-profile-location svg {
+  flex: 0 0 auto;
+  color: #a0a3a8;
+}
+
+/* 统计：日记 / 照片 / 关注者 / 朋友；数字蓝色略大，文字灰色同签名那一档 */
+.diary-profile-stats {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 26px;
+  width: 100%;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid rgba(24, 30, 34, 0.06);
+}
+
+.diary-profile-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.diary-profile-stat-value {
+  color: #5b8fb9;
+  /* 和第五行签名同一套字体，字号只比文字部分略大一点 */
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc(19px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.diary-profile-stat-label {
+  color: #a0a3a8;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc(18px * 0.72 * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* ---- 日记模块：同一天合成一张卡 ---- */
+
+.diary-profile-days {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.diary-profile-day-card {
+  background: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(24, 30, 34, 0.06);
+  overflow: hidden;
+}
+
+/* 第一行：居中日期，如「3月8日 2026」 */
+.diary-profile-day-head {
+  padding: 12px 14px 10px;
+  color: #8a8f97;
+  font-family: var(--app-font-family);
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.4;
+  text-align: center;
+  letter-spacing: 0.2px;
+}
+
+/* 一条日记：正文左对齐 + 底部一行操作 */
+.diary-profile-entry {
+  padding: 10px 14px 10px;
+}
+
+/* 同一天里相邻两条之间一条细分割线 */
+.diary-profile-entry + .diary-profile-entry {
+  border-top: 1px solid rgba(24, 30, 34, 0.06);
+}
+
+.diary-profile-entry-title {
+  margin: 0 0 4px;
+  color: #252525;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc(15px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: left;
+  word-break: break-word;
+}
+
+.diary-profile-entry-body {
+  color: #3d4046;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc(14.5px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.7;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.diary-profile-entry-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.diary-profile-entry-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #a0a3a8;
+  font-family: var(--app-font-family);
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  line-height: 1;
+}
+
+/* 评论 / 爱心 / 右侧三点：只有图标，无底色无边框 */
+.diary-profile-entry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #a0a3a8;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.diary-profile-entry-btn:active {
+  opacity: 0.6;
+}
+
+.diary-profile-entry-btn.is-liked {
+  color: #e0607a;
+}
+
+/* 三点菜单推到最右侧 */
+.diary-profile-entry-more {
+  margin-left: auto;
+}
+
+/* 当天没有内容（理论上不会出现，兜底一句） */
+.diary-profile-empty {
+  padding: 26px 16px;
+  color: #a0a3a8;
+  font-family: var(--app-font-family);
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.6;
+  text-align: center;
+}

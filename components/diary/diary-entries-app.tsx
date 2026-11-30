@@ -47,6 +47,7 @@ import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid";
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
 import { DiaryComposePage, type ComposeSaveInput, type ComposeTarget } from "./diary-compose-page";
+import { DiaryProfilePage } from "./diary-profile-page";
 import { useDiaryFont } from "./use-diary-font";
 
 /** 手记首页的三个页签：日记=我写的、朋友=TA写的、通知=近期动态 */
@@ -133,8 +134,10 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
   const [composeTarget, setComposeTarget] = useState<ComposeTarget | null>(null);
   const [activeEntry, setActiveEntry] = useState<DiaryEntry | null>(null);
   const [deleteCandidateEntry, setDeleteCandidateEntry] = useState<DiaryEntry | null>(null);
-  /** 用户设置页（定时 / 隐私 / 字体 / 署名）：null = 没打开，否则是当前页签 */
+  /** 用户设置页（资料 / 定时 / 隐私 / 字体 / 署名）：null = 没打开，否则是当前页签 */
   const [settingsTab, setSettingsTab] = useState<DiarySettingsTab | null>(null);
+  /** 个人主页：头像菜单里的「个人主页」进来，整页覆盖列表 */
+  const [profileOpen, setProfileOpen] = useState(false);
   const [localGeneratingIds, setGeneratingCharacterIds] = useState<string[]>([]);
   // Merge in the module-level tracker so background generation (timer, or a
   // batch started before leaving the app) is visible again after re-entry.
@@ -402,7 +405,7 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
     );
   }
 
-  // 用户设置也是一整页：顶部栏品牌 + 「用户设置」标签行 + 四个等分页签
+  // 用户设置也是一整页：顶部栏品牌 + 「用户设置」标签行 + 五个等分页签
   if (settingsTab) {
     return (
       <DiaryUserSettingsPage
@@ -414,6 +417,20 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
         onSwitch={onSwitch}
         onExit={() => setSettingsTab(null)}
         onNotice={notify}
+      />
+    );
+  }
+
+  // 个人主页也是一整页：顶部栏复用片刻纪事那套（左侧返回），下面是资料 + 按天合并的日记
+  if (profileOpen) {
+    return (
+      <DiaryProfilePage
+        view={kind === "user" ? "entries" : "moments"}
+        identity={userIdentity}
+        entries={entries}
+        onBack={() => setProfileOpen(false)}
+        onSwitch={onSwitch}
+        onOpenSettings={() => setSettingsTab("info")}
       />
     );
   }
@@ -452,8 +469,10 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
         onClose={onClose}
         onSwitch={onSwitch}
         avatarLabel="账户菜单"
-        // 头像下拉里的「设置」：所有设置都收在用户设置页的四个页签里了
-        onOpenSettings={() => setSettingsTab("timer")}
+        // 头像下拉里「个人主页」在「设置」上面
+        onOpenProfile={() => setProfileOpen(true)}
+        // 「设置」：所有设置都收在用户设置页的五个页签里，默认落在「资料」
+        onOpenSettings={() => setSettingsTab("info")}
       />
 
       <main className="diary-entry-main diary-hub-main">

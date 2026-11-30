@@ -16,6 +16,12 @@ export type UserIdentity = {
     age: string;
     occupation: string;
     customSettings: string;
+    /** 手记「资料」页填的用户 ID，不带 @；没填时页面显示 @user_id */
+    handle?: string;
+    /** 手记「资料」页填的所在地 */
+    location?: string;
+    /** 个性签名：个人主页第五行那句带双引号的话（和给 AI 看的 bio 分开） */
+    signature?: string;
 };
 
 const DEFAULT_IDENTITIES: UserIdentity[] = [
