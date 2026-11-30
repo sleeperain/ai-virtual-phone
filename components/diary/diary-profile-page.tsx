@@ -37,30 +37,38 @@ function DayDot() {
   );
 }
 
-/** 把一块摊成纯文本：个人主页只显示文字版 */
+/**
+ * 一块在个人主页上要不要出文字：
+ * 只留段落和涂改（涂改只显示改后的句子，原文不露）；
+ * 要点、引用、待办、配图都不进正文。
+ */
 function blockText(block: DiaryEntryBlock): string {
   switch (block.type) {
     case "paragraph":
-    case "quote":
       return block.text;
     case "correction":
-      return [block.text, block.replacement].filter(Boolean).join(" → ");
-    case "todo":
-      return block.items.map(item => item.text).filter(Boolean).join("\n");
-    case "bullet":
-      return block.items.filter(Boolean).join("\n");
-    case "image":
-      return block.description;
+      return (block.replacement ?? "").trim() || block.text;
     default:
       return "";
   }
 }
 
-function entryText(entry: DiaryEntry): string {
-  // 老条目可能只有 body 没有 blocks，两种都兜着
+/** 配图格子里的文字：优先用配图说明，没有就退回图片描述 */
+function imageLabel(block: DiaryEntryBlock): string {
+  if (block.type !== "image") return "";
+  return ((block.caption ?? "").trim() || (block.description ?? "")).trim();
+}
+
+/** 一篇日记在主页上的样子：正方形图片格子在上，正文在下 */
+type EntryContent = { images: string[]; text: string };
+
+function entryContent(entry: DiaryEntry): EntryContent {
   const blocks = entry.blocks ?? [];
-  const fromBlocks = blocks.map(blockText).filter(text => text.trim().length > 0).join("\n");
-  return fromBlocks || entry.body || "";
+  const images = blocks.map(imageLabel).filter(label => label.length > 0);
+  const text = blocks.map(blockText).filter(value => value.trim().length > 0).join("\n").trim();
+  // 老条目可能只有 body 没有 blocks，那种情况才退回 body；
+  // 有 blocks 时正文就别兜 body 了，否则被排除的要点/引用/待办会从 body 里漏回来
+  return { images, text: text || (blocks.length === 0 ? (entry.body ?? "").trim() : "") };
 }
 
 /** 时间戳的时分，如「00:22」 */
@@ -235,7 +243,7 @@ export function DiaryProfilePage({
                 <DayDot />
               </div>
               {day.entries.map((entry, entryIndex) => {
-                const text = entryText(entry);
+                const { images, text } = entryContent(entry);
                 const isLiked = Boolean(liked[entry.id]);
                 const menuOpen = menuEntryId === entry.id;
                 // 最后一篇的三点菜单朝上打开，避免贴着滚动区底部被裁掉
@@ -243,6 +251,16 @@ export function DiaryProfilePage({
                 return (
                   <article key={entry.id} className="diary-profile-entry">
                     {entry.title ? <h3 className="diary-profile-entry-title">{entry.title}</h3> : null}
+                    {/* 配图统一排在正文上面：三列正方形格子，灰底尖角，文字上下左右居中 */}
+                    {images.length > 0 ? (
+                      <div className="diary-profile-entry-gallery">
+                        {images.map((label, imageIndex) => (
+                          <div key={`${entry.id}-image-${imageIndex}`} className="diary-profile-entry-tile">
+                            <span>{label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                     {text ? <div className="diary-profile-entry-body">{text}</div> : null}
                     <div className="diary-profile-entry-foot">
                       <span className="diary-profile-entry-time">

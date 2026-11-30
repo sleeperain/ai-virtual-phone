@@ -157,6 +157,11 @@
   background: #f5f6f8;
 }
 
+/* 顶部栏给一块明确的白底（比页面 #f5f6f8 浅一档），不再透出下面的灰 */
+.diary-profile-page .diary-brand-header {
+  background: #fbfcfd;
+}
+
 .diary-profile-scroll {
   flex: 1 1 auto;
   min-height: 0;
@@ -361,6 +366,41 @@
   line-height: 1.5;
   text-align: left;
   word-break: break-word;
+}
+
+/* 配图：三列正方形格子（九宫格排法），灰底、尖角，文字上下左右居中 */
+.diary-profile-entry-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.diary-profile-entry-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 正方形：宽度由栅格定，高度跟着宽度走 */
+  aspect-ratio: 1 / 1;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 0;
+  overflow: hidden;
+  background: #eceef1;
+  color: #6b7078;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc(11px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* 格子里的字最多四行，超了截断，保证正方形不变形 */
+.diary-profile-entry-tile > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .diary-profile-entry-body {
