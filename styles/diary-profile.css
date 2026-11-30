@@ -233,23 +233,27 @@
   word-break: break-word;
 }
 
-/* 所在地：字样左侧一个定位图标，整体居中 */
+/* 所在地：字样左侧一个定位图标，图标和文字上下居中对齐 */
 .diary-profile-location {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  /* 和签名之间留出一段呼吸（签名可能不存在，这时紧接 ID 也还算舒展） */
-  margin: 22px 0 0;
+  /* 紧接在个性签名下面就好，不再拉出一大段空白 */
+  margin: 8px 0 0;
   color: #8a8f97;
   font-family: var(--app-font-family);
   font-size: calc(12.5px * var(--app-text-scale, 1));
-  line-height: 1.5;
+  /* 1 倍行高：flex 里图标和文字的居中才算在同一个视觉中线上 */
+  line-height: 1.2;
   text-align: center;
 }
 
 .diary-profile-location svg {
+  display: block;
   flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
   color: #a0a3a8;
 }
 
@@ -301,21 +305,36 @@
 
 .diary-profile-day-card {
   background: #ffffff;
-  border-radius: 8px;
+  /* 尖角卡片：不要圆角 */
+  border-radius: 0;
   box-shadow: 0 1px 3px rgba(24, 30, 34, 0.06);
   /* 不能 hidden：三点菜单挂在卡片内、要能溢出到卡片外 */
   overflow: visible;
 }
 
-/* 第一行：居中日期，如「3月8日 2026」 */
+/* 第一行：居中日期 + 左右各一个黄色小圆点，三者一条中线上 */
 .diary-profile-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 12px 14px 10px;
-  color: #8a8f97;
+  color: #252525;
   font-family: var(--app-font-family);
-  font-size: calc(12.5px * var(--app-text-scale, 1));
+  /* 原来 12.5px，调大 2px */
+  font-size: calc(14.5px * var(--app-text-scale, 1));
   line-height: 1.4;
   text-align: center;
   letter-spacing: 0.2px;
+}
+
+/* 日期两侧的小圆点：跟着文字缩放，本身不撑高行 */
+.diary-profile-day-dot {
+  display: block;
+  flex: 0 0 auto;
+  width: calc(6px * var(--app-text-scale, 1));
+  height: calc(6px * var(--app-text-scale, 1));
+  color: #f4c542;
 }
 
 /* 一条日记：正文左对齐 + 底部一行操作 */

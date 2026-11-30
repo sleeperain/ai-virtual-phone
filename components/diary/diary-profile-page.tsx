@@ -8,7 +8,7 @@ import {
   mdiDotsHorizontal,
   mdiHeart,
   mdiHeartOutline,
-  mdiMapMarkerOutline,
+  mdiMapMarker,
 } from "@mdi/js";
 
 import type { UserIdentity } from "@/components/settings/user-identity";
@@ -23,6 +23,15 @@ function MdiIcon({ path, size = 16 }: { path: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d={path} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** 日期两侧那个黄色小圆点：实心圆，尺寸走 CSS（跟随文字缩放） */
+function DayDot() {
+  return (
+    <svg className="diary-profile-day-dot" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      <circle cx="6" cy="6" r="5.2" fill="currentColor" />
     </svg>
   );
 }
@@ -172,8 +181,9 @@ export function DiaryProfilePage({
 
           {location ? (
             <p className="diary-profile-location">
-              <MdiIcon path={mdiMapMarkerOutline} size={14} />
-              {location}
+              {/* 实心图钉、头部中间挖一个空心圆 */}
+              <MdiIcon path={mdiMapMarker} size={15} />
+              <span>{location}</span>
             </p>
           ) : null}
 
@@ -192,8 +202,12 @@ export function DiaryProfilePage({
             <p className="diary-profile-empty">还没有日记。写一篇，这里会按天收起来。</p>
           ) : days.map((day, dayIndex) => (
             <div key={day.key} className="diary-profile-day-card">
-              {/* 第一行：居中日期 */}
-              <div className="diary-profile-day-head">{day.label}</div>
+              {/* 第一行：居中日期，左右各一个黄色小圆点（与日期水平间距 5px） */}
+              <div className="diary-profile-day-head">
+                <DayDot />
+                <span className="diary-profile-day-label">{day.label}</span>
+                <DayDot />
+              </div>
               {day.entries.map((entry, entryIndex) => {
                 const text = entryText(entry);
                 const isLiked = Boolean(liked[entry.id]);
