@@ -129,7 +129,7 @@ function MdiIcon({ path, size = 22 }: { path: string; size?: number }) {
 }
 
 /** 随内容自动长高的多行输入，输入时页面不会跳 */
-function AutoTextarea({ value, placeholder, className, onChange, onFocus, onCursor }: {
+function AutoTextarea({ value, placeholder, className, onChange, onFocus, onCursor, autoFocus }: {
   value: string;
   placeholder: string;
   className: string;
@@ -137,6 +137,8 @@ function AutoTextarea({ value, placeholder, className, onChange, onFocus, onCurs
   onFocus?: () => void;
   /** 光标/选区变化时回报位置，用来判断「引用」要作用在哪一句 */
   onCursor?: (pos: number) => void;
+  /** 刚新建出来的空段落：挂上去就抢焦点，用户可以直接往下写 */
+  autoFocus?: boolean;
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const resize = useCallback(() => {
@@ -145,6 +147,15 @@ function AutoTextarea({ value, placeholder, className, onChange, onFocus, onCurs
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, []);
+  // 新插入的空段落直接聚焦，光标落在末尾（内容为空时就是开头）
+  useEffect(() => {
+    if (!autoFocus) return;
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
+  }, [autoFocus]);
   useLayoutEffect(resize, [resize, value]);
   useEffect(() => {
     // 字体加载完高度会变，重新量一次
@@ -209,6 +220,8 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   const [tagsInput, setTagsInput] = useState((editingEntry?.tags ?? []).join("、"));
   /** 光标现在在哪一块里：底部工具都以这一块为基准 */
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  /** 刚新建的空段落 id：挂载后抢一次焦点，之后清掉 */
+  const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
   /** 最近一次光标位置：引用 / 待办 / 要点都只作用在光标所在的这一句（清单里就是这一行） */
   const cursorRef = useRef<{ blockId: string; pos: number; lineIndex?: number } | null>(null);
 
@@ -245,8 +258,36 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
 
   // 涂改：光标下方单独开两行（原文 / 改成），第一行右侧「取消」
   const insertCorrection = useCallback(() => insertAfterAnchor(makeEmptyBlock("correction")), [insertAfterAnchor]);
-  // 配图：光标下方插入一个方框
-  const insertImage = useCallback(() => insertAfterAnchor(makeEmptyBlock("image")), [insertAfterAnchor]);
+
+  /**
+   * 配图：光标下方插入一个方框，方框下面再挂一个空段落。
+   * 否则图片插在最后时下面没地方可点，正文就写不下去了。
+   */
+  const insertImage = useCallback(() => {
+    const image = makeEmptyBlock("image");
+    const paragraph = makeEmptyBlock("paragraph");
+    setDraftBlocks(blocks => {
+      const index = blocks.findIndex(item => item.localId === focusedId);
+      const at = index < 0 ? blocks.length : index + 1;
+      return [...blocks.slice(0, at), image, paragraph, ...blocks.slice(at)];
+    });
+    // 焦点留在图片框上，先把描述写完；要接着写正文就点下面那段
+    setFocusedId(image.localId);
+  }, [focusedId]);
+
+  /** 点在正文区空白处（图片框下面、最后一段之后）：就在末尾补一个空段落并聚焦 */
+  const appendParagraph = useCallback(() => {
+    const last = draftBlocks[draftBlocks.length - 1];
+    if (last && last.type === "paragraph" && last.text.trim().length === 0) {
+      setFocusedId(last.localId);
+      setPendingFocusId(last.localId);
+      return;
+    }
+    const paragraph = makeEmptyBlock("paragraph");
+    setDraftBlocks(blocks => [...blocks, paragraph]);
+    setFocusedId(paragraph.localId);
+    setPendingFocusId(paragraph.localId);
+  }, [draftBlocks]);
 
   /**
    * 引用 / 待办 / 要点：三个工具都只作用在**光标所在的那一句**上（清单块里就是光标所在那一行）。
@@ -393,7 +434,20 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
         <span className="diary-header-spacer" />
       </header>
 
-      <div className="diary-compose-page-scroll">
+      {/* 从标签行到底部栏之间整块区域都能点：点到空白就当「接着写正文」，末尾补一个空段落并聚焦。
+          落在输入框、按钮、涂改/待办/要点/配图这些块本身上的点击不拦，走它们自己的逻辑 */}
+      <div
+        className="diary-compose-page-scroll"
+        onClick={(event) => {
+          const target = event.target as HTMLElement;
+          if (target.closest(
+            "input, textarea, button, label, "
+            + ".diary-compose-page-title-row, .diary-compose-page-meta, "
+            + ".diary-compose-page-correction, .diary-compose-page-list, .diary-compose-page-image",
+          )) return;
+          appendParagraph();
+        }}
+      >
         <div className="diary-compose-page-sheet">
           {/* 标题这一行：最左侧是这条日记作者的圆形头像，右侧还是标题输入 */}
           <div className="diary-compose-page-title-row">
@@ -456,7 +510,10 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
 
           <div className="diary-compose-page-body">
             {draftBlocks.map(block => {
-              const setFocus = () => setFocusedId(block.localId);
+              const setFocus = () => {
+                setFocusedId(block.localId);
+                setPendingFocusId(null);
+              };
 
               if (block.type === "paragraph" || block.type === "quote") {
                 return (
@@ -468,6 +525,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                     onChange={text => updateBlock(block.localId, { text })}
                     onFocus={setFocus}
                     onCursor={pos => { cursorRef.current = { blockId: block.localId, pos }; }}
+                    autoFocus={pendingFocusId === block.localId}
                   />
                 );
               }

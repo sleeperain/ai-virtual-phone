@@ -39,12 +39,14 @@ function DayDot() {
 
 /**
  * 一块在个人主页上要不要出文字：
- * 只留段落和涂改（涂改只显示改后的句子，原文不露）；
- * 要点、引用、待办、配图都不进正文。
+ * 留段落、引用和涂改（涂改只显示改后的句子，原文不露）；
+ * 要点、待办、配图都不进正文。
+ * 注意：引用在这里只当普通文字排，句子下方不画那条虚线。
  */
 function blockText(block: DiaryEntryBlock): string {
   switch (block.type) {
     case "paragraph":
+    case "quote":
       return block.text;
     case "correction":
       return (block.replacement ?? "").trim() || block.text;

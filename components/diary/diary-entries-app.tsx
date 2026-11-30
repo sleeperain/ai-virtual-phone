@@ -365,6 +365,8 @@ export function DiaryEntriesApp({
       visibleTo: input.visibleTo,
       body,
       blocks: input.blocks,
+      // 改的是角色写的日记：这多半是用户在订正/润色，不算「更新了」的动静
+      silent: authorType === "character",
     });
     refreshEntries();
     setComposeTarget(null);

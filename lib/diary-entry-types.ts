@@ -71,7 +71,11 @@ export type DiaryEntryInput = {
 };
 
 /** 编辑一篇已存在日记时可以改的字段；不传的字段保持原样 */
-export type DiaryEntryPatch = Partial<Omit<DiaryEntryInput, "characterId" | "authorType">>;
+export type DiaryEntryPatch = Partial<Omit<DiaryEntryInput, "characterId" | "authorType">> & {
+  /** true = 这次编辑不记改动历史（「通知」里不会多出一条「更新了」）。
+   *  用户替角色订正日记走这条，免得本来是角色的日记却冒出「你更新了一则日记」 */
+  silent?: boolean;
+};
 
 export type DiaryEntryTimerSettings = {
   enabled: boolean;

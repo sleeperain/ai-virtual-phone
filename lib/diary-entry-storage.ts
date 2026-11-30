@@ -401,11 +401,12 @@ export function updateDiaryEntry(id: string, patch: DiaryEntryPatch): DiaryEntry
   const blocks = patch.blocks !== undefined ? normalizeBlocks(patch.blocks, body) : current.blocks;
   // 每次改动追加一个时刻，「通知」里就每次更新各留一条。
   // 老条目可能已经被改过却没有历史：先把它的 updatedAt 补记进去，免得丢掉那一次。
+  // silent（用户替角色订正日记）不记历史：那本来就是「你更新了一则日记」这种莫名其妙的通知。
   const history = current.updatedHistory ?? [];
   const baseHistory = history.length > 0
     ? history
     : (current.updatedAt && current.updatedAt !== current.createdAt ? [current.updatedAt] : []);
-  const updatedHistory = [...baseHistory, now].slice(-100);
+  const updatedHistory = patch.silent ? baseHistory : [...baseHistory, now].slice(-100);
   const updated: DiaryEntry = {
     ...current,
     username: patch.username !== undefined ? cleanText(patch.username, 40) : current.username,
