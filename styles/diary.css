@@ -754,6 +754,51 @@
   border-radius: 50%;
 }
 
+/* ---- 日记配图格子：个人主页和条目页共用 ----
+   默认三列（九宫格排法）；正好四张时改 2×2。每格都是正方形、灰底尖角，文字上下左右居中 */
+.diary-media-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.diary-media-gallery.is-quad {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.diary-media-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 正方形：宽度由栅格定，高度跟着宽度走 */
+  aspect-ratio: 1 / 1;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 0;
+  overflow: hidden;
+  background: #eceef1;
+  color: #6b7078;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc(11px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* 格子里的字最多四行，超了截断，保证正方形不变形 */
+.diary-media-tile > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* 条目页卡片里，配图和正文一样缩进到人名左边 */
+.diary-hub-entries .diary-media-gallery {
+  margin-left: var(--my-diary-author-indent);
+}
+
 /* 卡片头像可点（进作者主页）：手指样式 + 轻按下反馈 */
 .diary-flat-card-avatar.is-clickable {
   cursor: pointer;

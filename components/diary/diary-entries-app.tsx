@@ -750,7 +750,7 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
   const [canExpand, setCanExpand] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
-  // 列表卡片只显示段落和引用；待办/要点/涂改/配图这些要进详情页才看得到
+  // 列表卡片只显示段落和引用；待办/要点/涂改这些要进详情页才看得到
   const preview = useMemo(() => {
     return entry.blocks
       .filter(block => block.type === "paragraph" || block.type === "quote")
@@ -759,6 +759,15 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
       .join("\n")
       .trim();
   }, [entry.blocks]);
+
+  // 配图单独排成正方形格子放在正文上面（说明优先，没有就退回图片描述）
+  const images = useMemo(
+    () => entry.blocks
+      .filter(block => block.type === "image")
+      .map(block => ((block.caption ?? "").trim() || (block.description ?? "")).trim())
+      .filter(label => label.length > 0),
+    [entry.blocks],
+  );
 
   useEffect(() => {
     const el = bodyRef.current;
@@ -808,6 +817,17 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
           {subline ? <span className="diary-flat-card-author-id">{subline}</span> : null}
         </div>
       </div>
+
+      {/* 配图：正文上方一排正方形格子，正好四张时排 2×2，其余三列 */}
+      {images.length > 0 ? (
+        <div className={`diary-media-gallery ${images.length === 4 ? "is-quad" : ""}`}>
+          {images.map((label, index) => (
+            <div key={`${entry.id}-image-${index}`} className="diary-media-tile">
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {/* 日记正文：只铺段落和引用，其余板块进详情页看。展开/收起按钮直接跟在文本后 */}
       {preview ? (

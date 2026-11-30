@@ -251,11 +251,11 @@ export function DiaryProfilePage({
                 return (
                   <article key={entry.id} className="diary-profile-entry">
                     {entry.title ? <h3 className="diary-profile-entry-title">{entry.title}</h3> : null}
-                    {/* 配图统一排在正文上面：三列正方形格子，灰底尖角，文字上下左右居中 */}
+                    {/* 配图统一排在正文上面：正方形格子、灰底尖角、文字居中；正好四张时排 2×2，其余三列 */}
                     {images.length > 0 ? (
-                      <div className="diary-profile-entry-gallery">
+                      <div className={`diary-media-gallery ${images.length === 4 ? "is-quad" : ""}`}>
                         {images.map((label, imageIndex) => (
-                          <div key={`${entry.id}-image-${imageIndex}`} className="diary-profile-entry-tile">
+                          <div key={`${entry.id}-image-${imageIndex}`} className="diary-media-tile">
                             <span>{label}</span>
                           </div>
                         ))}
