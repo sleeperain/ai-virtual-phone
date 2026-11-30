@@ -742,7 +742,7 @@ export function DiaryEntriesApp({
 function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }: {
   entry: DiaryEntry;
   character?: Character;
-  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl"> | null;
+  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle"> | null;
   /** 点头像进这一篇作者的（个人 / 角色）主页 */
   onOpenProfile?: () => void;
 }) {
@@ -779,11 +779,12 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
   }, [preview]);
 
   const isMine = entry.authorType === "user";
-  // 我写的日记：作者名/头像跟「当前账号」走，第二行是表单里填的 ID；TA 的日记照旧显示 @手机号
+  // 我写的日记：作者名/头像跟「当前账号」走，第二行是 ID——
+  // 先取这条日记自己存的署名，没有就退回「用户设置 → 资料」里配的 ID；TA 的日记照旧显示 @手机号
   const phone = character?.wechatID || character?.id || "";
   const authorName = isMine ? (userIdentity?.name || "我") : entry.characterName;
   const avatar = isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
-  const username = (entry.username ?? "").trim();
+  const username = (entry.username ?? "").trim() || (isMine ? (userIdentity?.handle ?? "").trim() : "");
   const subline = isMine ? (username ? `@${username}` : "") : `@${phone}`;
   const permission = isMine ? visibilityBadge(entry) : null;
 
@@ -873,7 +874,7 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
 function DiaryEntryCard({ entry, character, userIdentity, onClick, onOpenProfile }: {
   entry: DiaryEntry;
   character?: Character;
-  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl"> | null;
+  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle"> | null;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   /** 这卡片上头像点了进谁的主页（我 → "user"，角色 → 角色 id） */
   onOpenProfile?: (target: string) => void;
@@ -1057,7 +1058,7 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
 function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBack, onEdit, onDelete, onOpenProfile }: {
   entry: DiaryEntry;
   character?: Character;
-  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl"> | null;
+  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle"> | null;
   fontStyle?: CSSProperties;
   onBack: () => void;
   onEdit: () => void;
@@ -1073,7 +1074,8 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
   const authorName = isMine ? (userIdentity?.name || "我") : entry.characterName;
   const avatar = isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
   const phone = character?.wechatID || character?.id || "";
-  const username = (entry.username ?? "").trim();
+  // 和列表卡片一致：先取日记自己的署名，没有就退回资料页配的 ID
+  const username = (entry.username ?? "").trim() || (isMine ? (userIdentity?.handle ?? "").trim() : "");
   const subline = isMine ? (username ? `@${username}` : "") : `@${phone}`;
   // 权限状态放在时间戳行最右侧；公开的不显示
   const permission = isMine ? visibilityBadge(entry) : null;

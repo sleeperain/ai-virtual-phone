@@ -734,10 +734,10 @@
 }
 
 .diary-flat-card-avatar {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  min-height: 34px;
+  width: 33px;
+  height: 33px;
+  min-width: 33px;
+  min-height: 33px;
   border-radius: 50%;
   overflow: hidden;
   background: #f0f2f5;
@@ -881,13 +881,13 @@
   --my-diary-line-height: 1.7;
   --my-diary-header-bottom-gap: 8px;
   --my-diary-card-padding: 16px 16px 14px;
-  /* 卡片头像右侧：名字缩 1.5px、下面的 ID 放大 1.5px */
-  --my-diary-author-name-size: 13.5px;
+  /* 卡片头像右侧：名字比基础档大 1px、下面的 ID 放大 1.5px */
+  --my-diary-author-name-size: 14.5px;
   --my-diary-author-id-size: 12.5px;
   --my-diary-time-gap: 10px;
   /* 正文、时间戳（含前面的时钟图标）统一缩进到这里：
-     头像 34px + 头像与名字之间的 10px = 第一行名字的左边缘 */
-  --my-diary-author-indent: 44px;
+     头像 33px + 头像与名字之间的 10px = 第一行名字的左边缘 */
+  --my-diary-author-indent: 43px;
 }
 
 .diary-flat-card {
