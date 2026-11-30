@@ -770,6 +770,24 @@
   justify-content: start;
 }
 
+/* 只有一张：占满整行宽度 */
+.diary-media-gallery.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 单张时高度按图片比例走，不再锁成正方形 */
+.diary-media-gallery.is-single .diary-media-tile {
+  aspect-ratio: auto;
+  min-height: 72px;
+  padding: 12px 14px;
+}
+
+/* 单张铺满整行，宽度大了能多写几行 */
+.diary-media-gallery.is-single .diary-media-tile > span {
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+}
+
 .diary-media-tile {
   display: flex;
   align-items: center;
@@ -788,13 +806,16 @@
   text-align: center;
 }
 
-/* 格子里的字只排一行，放不下就用省略号截断 */
+/* 格子里的字可以换行，超出格子的部分用省略号收尾 */
 .diary-media-tile > span {
-  display: block;
+  display: -webkit-box;
   width: 100%;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* 条目页卡片里，配图和正文一样缩进到人名左边 */

@@ -818,9 +818,13 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
         </div>
       </div>
 
-      {/* 配图：正文上方一排正方形格子，正好四张时排 2×2，其余三列 */}
+      {/* 配图：正文上方的格子，一张铺满整行、四张排 2×2，其余三列 */}
       {images.length > 0 ? (
-        <div className={`diary-media-gallery ${images.length === 4 ? "is-quad" : ""}`}>
+        <div
+          className={`diary-media-gallery ${
+            images.length === 1 ? "is-single" : images.length === 4 ? "is-quad" : ""
+          }`}
+        >
           {images.map((label, index) => (
             <div key={`${entry.id}-image-${index}`} className="diary-media-tile">
               <span>{label}</span>
