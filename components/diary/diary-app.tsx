@@ -17,12 +17,18 @@ type DiaryAppProps = {
  */
 export function DiaryApp({ onClose, onNotice }: DiaryAppProps) {
   const [view, setView] = useState<DiaryBrandView>("entries");
+  /** 在片刻纪事里点头像菜单的「个人主页」时为 true：切回手记并直接落在个人主页 */
+  const [openProfileNext, setOpenProfileNext] = useState(false);
 
   if (view === "moments") {
     return (
       <MomentsApp
         onClose={onClose}
         onSwitch={setView}
+        onOpenProfile={() => {
+          setOpenProfileNext(true);
+          setView("entries");
+        }}
         onNotice={onNotice}
       />
     );
@@ -33,6 +39,8 @@ export function DiaryApp({ onClose, onNotice }: DiaryAppProps) {
       kind="character"
       onClose={onClose}
       onSwitch={setView}
+      initialProfileOpen={openProfileNext}
+      onProfileOpened={() => setOpenProfileNext(false)}
       onNotice={onNotice}
     />
   );

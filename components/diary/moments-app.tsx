@@ -32,6 +32,8 @@ type MomentsAppProps = {
   onClose: () => void;
   /** 顶部栏星星/铃铛在两个页面间切换 */
   onSwitch: (view: DiaryBrandView) => void;
+  /** 头像菜单里的「个人主页」：切回手记并落在个人主页（由外层 DiaryApp 统一处理） */
+  onOpenProfile?: () => void;
   onNotice?: (message: string) => void;
 };
 
@@ -75,7 +77,7 @@ function sourceLabel(moment: Moment): string {
 
 type PaperTone = "yellow" | "green" | "blue";
 
-export function MomentsApp({ onClose, onSwitch, onNotice }: MomentsAppProps) {
+export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: MomentsAppProps) {
   const [moments, setMoments] = useState<Moment[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [activeMoment, setActiveMoment] = useState<{ moment: Moment; tone: PaperTone } | null>(null);
@@ -239,6 +241,8 @@ export function MomentsApp({ onClose, onSwitch, onNotice }: MomentsAppProps) {
         onClose={onClose}
         onSwitch={onSwitch}
         onExit={() => setSettingsTab(null)}
+        // 设置页头像菜单里的「个人主页」：退出设置、进手记个人主页
+        onOpenProfile={onOpenProfile}
         onNotice={notify}
       />
     );
@@ -253,6 +257,8 @@ export function MomentsApp({ onClose, onSwitch, onNotice }: MomentsAppProps) {
         avatarLabel="账户菜单"
         // 头像下拉里的「设置」：所有设置都收在用户设置页的四个页签里了
         onOpenSettings={() => setSettingsTab("timer")}
+        // 头像下拉里的「个人主页」：切到手记页的个人主页
+        onOpenProfile={onOpenProfile}
       />
 
       {/* Bookmark 标签跟着内容一起滚：整块 main 就是滚动区，上沿从顶部栏下边线开始 */}

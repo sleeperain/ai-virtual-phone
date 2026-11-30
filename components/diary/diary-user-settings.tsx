@@ -71,6 +71,8 @@ type DiaryUserSettingsPageProps = {
   onSwitch: (view: DiaryBrandView) => void;
   /** 退出设置、回到当前列表页（点地球/铃铛时用，不再单独放返回按钮） */
   onExit: () => void;
+  /** 顶部栏头像菜单里的「个人主页」：退出设置、进个人主页 */
+  onOpenProfile?: () => void;
   onNotice?: (message: string) => void;
 };
 
@@ -86,6 +88,7 @@ export function DiaryUserSettingsPage({
   onClose,
   onSwitch,
   onExit,
+  onOpenProfile,
   onNotice,
 }: DiaryUserSettingsPageProps) {
   const [timer, setTimer] = useState<DiaryEntryTimerSettings>(() => loadDiaryEntryTimerSettings());
@@ -217,8 +220,8 @@ export function DiaryUserSettingsPage({
         className="hidden"
         onChange={event => void fontHooks[fontTargetRef.current].upload(event)}
       />
-      {/* 设置页自己不再挂头像菜单，右上角头像只是身份标识；
-          退出设置不另放返回按钮——点顶部栏的地球 / 铃铛就切回列表 */}
+      {/* 头像菜单在这里也完整显示两项：点「个人主页」退出设置进个人主页，
+          点「设置」本来就在设置页，只收起菜单；退出设置不另放返回按钮，点地球 / 铃铛切回列表 */}
       <DiaryBrandHeader
         view={view}
         onClose={onClose}
@@ -227,6 +230,9 @@ export function DiaryUserSettingsPage({
           onSwitch(next);
         }}
         avatarLabel="用户设置"
+        onOpenProfile={onOpenProfile}
+        // 已经在本页了，菜单点了就收起，不重复跳转
+        onOpenSettings={() => {}}
       />
 
       <main className="diary-entry-main diary-moment-main diary-settings-main">

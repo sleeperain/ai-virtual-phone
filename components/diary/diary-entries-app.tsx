@@ -98,6 +98,10 @@ type DiaryEntriesAppProps = {
   onClose: () => void;
   /** 顶部栏星星/铃铛在两个页面间切换 */
   onSwitch: (view: DiaryBrandView) => void;
+  /** 挂载时直接落在个人主页（在片刻纪事点头像菜单里的「个人主页」进来时用） */
+  initialProfileOpen?: boolean;
+  /** 上面那个标记已经消费掉，通知外层清空 */
+  onProfileOpened?: () => void;
   onNotice?: (message: string) => void;
 };
 
@@ -127,7 +131,14 @@ function blockPlainText(block: DiaryEntryBlock): string {
   return "";
 }
 
-export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntriesAppProps) {
+export function DiaryEntriesApp({
+  kind,
+  onClose,
+  onSwitch,
+  initialProfileOpen = false,
+  onProfileOpened,
+  onNotice,
+}: DiaryEntriesAppProps) {
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [writePanelOpen, setWritePanelOpen] = useState(false);
@@ -136,8 +147,8 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
   const [deleteCandidateEntry, setDeleteCandidateEntry] = useState<DiaryEntry | null>(null);
   /** 用户设置页（资料 / 定时 / 隐私 / 字体 / 署名）：null = 没打开，否则是当前页签 */
   const [settingsTab, setSettingsTab] = useState<DiarySettingsTab | null>(null);
-  /** 个人主页：头像菜单里的「个人主页」进来，整页覆盖列表 */
-  const [profileOpen, setProfileOpen] = useState(false);
+  /** 个人主页：头像菜单里的「个人主页」进来，整页覆盖列表；从片刻纪事点过来时初始就是 true */
+  const [profileOpen, setProfileOpen] = useState(initialProfileOpen);
   const [localGeneratingIds, setGeneratingCharacterIds] = useState<string[]>([]);
   // Merge in the module-level tracker so background generation (timer, or a
   // batch started before leaving the app) is visible again after re-entry.
@@ -167,6 +178,12 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
   const refreshEntries = useCallback(() => {
     setEntries(loadDiaryEntries());
   }, []);
+
+  // 「初始就落在个人主页」这个标记只用一次：状态已经吃进 profileOpen，通知外层清掉
+  useEffect(() => {
+    if (!initialProfileOpen) return;
+    onProfileOpened?.();
+  }, [initialProfileOpen, onProfileOpened]);
 
   const deleteEntry = useCallback((entry: DiaryEntry) => {
     deleteDiaryEntry(entry.id);
@@ -416,6 +433,11 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
         onClose={onClose}
         onSwitch={onSwitch}
         onExit={() => setSettingsTab(null)}
+        // 设置页头像菜单里的「个人主页」：退出设置、进个人主页
+        onOpenProfile={() => {
+          setSettingsTab(null);
+          setProfileOpen(true);
+        }}
         onNotice={notify}
       />
     );
@@ -429,7 +451,11 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
         identity={userIdentity}
         entries={entries}
         onBack={() => setProfileOpen(false)}
-        onSwitch={onSwitch}
+        // 铃铛：先退出个人主页，再切回手记列表（否则 view 本来就叫 entries，点了没反应）
+        onSwitch={(next) => {
+          setProfileOpen(false);
+          onSwitch(next);
+        }}
         onOpenSettings={() => setSettingsTab("info")}
         // 三点菜单「编辑」：复用写日记页的编辑模式，存完仍回到个人主页
         onEdit={entry => setComposeTarget({ mode: "edit", entry })}

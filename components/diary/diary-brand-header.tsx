@@ -12,7 +12,8 @@ export type DiaryBrandView = "entries" | "moments";
  * 手记 / 片刻纪事共用的顶部栏：
  * 左侧是 iFloat 文字（点了回桌面，相当于原来的返回），
  * 右侧依次是「片刻纪事（地球）」→「TA的手记（实心铃铛）」→ 页面自己的按钮（字体 Aa 等）→ 用户圆形头像。
- * 头像点开是一张方形小菜单，菜单里「设置」进用户设置页。
+ * 头像点开是一张方形小菜单，固定两项「个人主页」「设置」——
+ * 不管当前在哪一页都完整显示；当前页对应的那项点了不跳转（就地收起菜单）。
  */
 export function DiaryBrandHeader({ view, onClose, onSwitch, avatarLabel = "账户菜单", onOpenSettings, onOpenProfile, backIcon, children }: {
   view: DiaryBrandView;
@@ -71,10 +72,10 @@ export function DiaryBrandHeader({ view, onClose, onSwitch, avatarLabel = "账�
         <button
           type="button"
           className="diary-brand-avatar"
-          onClick={() => { if (onOpenSettings) setMenuOpen(open => !open); }}
+          onClick={() => setMenuOpen(open => !open)}
           aria-label={avatarLabel}
-          aria-haspopup={onOpenSettings ? "menu" : undefined}
-          aria-expanded={onOpenSettings ? menuOpen : undefined}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
         >
           {identity?.avatarUrl ? <img src={identity.avatarUrl} alt="" /> : <UserRound size={15} aria-hidden="true" />}
         </button>
@@ -82,31 +83,27 @@ export function DiaryBrandHeader({ view, onClose, onSwitch, avatarLabel = "账�
           <>
             <div className="diary-brand-avatar-backdrop" onClick={() => setMenuOpen(false)} />
             <div className="diary-brand-avatar-menu" role="menu" aria-label={avatarLabel}>
-              {/* 「个人主页」排在「设置」上面 */}
-              {onOpenProfile ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenProfile();
-                  }}
-                >
-                  <span>个人主页</span>
-                </button>
-              ) : null}
-              {onOpenSettings ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenSettings();
-                  }}
-                >
-                  <span>设置</span>
-                </button>
-              ) : null}
+              {/* 两项固定都在：即便当前就在个人主页 / 设置页，也照常显示，只是点了不跳转 */}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenProfile?.();
+                }}
+              >
+                <span>个人主页</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenSettings?.();
+                }}
+              >
+                <span>设置</span>
+              </button>
             </div>
           </>
         ) : null}
