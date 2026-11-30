@@ -257,16 +257,17 @@
   color: #a0a3a8;
 }
 
-/* 统计：日记 / 照片 / 关注者 / 朋友；数字蓝色略大，文字灰色同签名那一档 */
+/* 统计：日记 / 照片 / 关注者 / 朋友；数字蓝色略大，文字灰色同签名那一档。
+   地址行和统计之间不再画分割线 */
 .diary-profile-stats {
   display: flex;
   align-items: flex-start;
   justify-content: center;
   gap: 26px;
   width: 100%;
-  margin: 16px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid rgba(24, 30, 34, 0.06);
+  margin: 12px 0 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 /* 一项统计排成一行：数字在左、文字在右（如「0日记」），两者按基线对齐 */
@@ -282,7 +283,7 @@
 .diary-profile-stat-value {
   color: #5b8fb9;
   font-family: var(--diary-entry-font-family, var(--app-font-family));
-  font-size: calc(13px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  font-size: calc(16px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
   font-weight: 600;
   line-height: 1.2;
 }
