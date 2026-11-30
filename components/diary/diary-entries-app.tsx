@@ -779,12 +779,12 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
   }, [preview]);
 
   const isMine = entry.authorType === "user";
-  // 我写的日记：作者名/头像跟「当前账号」走，第二行是 ID——
-  // 先取这条日记自己存的署名，没有就退回「用户设置 → 资料」里配的 ID；TA 的日记照旧显示 @手机号
+  // 我写的日记：作者名/头像/ID 都跟「当前账号」走（ID 就是「用户设置 → 资料」里那个）；
+  // 日记自己的 username 字段早就没有输入入口了，不再读它；TA 的日记照旧显示 @手机号
   const phone = character?.wechatID || character?.id || "";
   const authorName = isMine ? (userIdentity?.name || "我") : entry.characterName;
   const avatar = isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
-  const username = (entry.username ?? "").trim() || (isMine ? (userIdentity?.handle ?? "").trim() : "");
+  const username = isMine ? (userIdentity?.handle ?? "").trim() : "";
   const subline = isMine ? (username ? `@${username}` : "") : `@${phone}`;
   const permission = isMine ? visibilityBadge(entry) : null;
 
@@ -1074,8 +1074,8 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
   const authorName = isMine ? (userIdentity?.name || "我") : entry.characterName;
   const avatar = isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
   const phone = character?.wechatID || character?.id || "";
-  // 和列表卡片一致：先取日记自己的署名，没有就退回资料页配的 ID
-  const username = (entry.username ?? "").trim() || (isMine ? (userIdentity?.handle ?? "").trim() : "");
+  // 和列表卡片一致：ID 直接跟「用户设置 → 资料」走
+  const username = isMine ? (userIdentity?.handle ?? "").trim() : "";
   const subline = isMine ? (username ? `@${username}` : "") : `@${phone}`;
   // 权限状态放在时间戳行最右侧；公开的不显示
   const permission = isMine ? visibilityBadge(entry) : null;
