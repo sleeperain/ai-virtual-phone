@@ -431,6 +431,10 @@ export function DiaryEntriesApp({ kind, onClose, onSwitch, onNotice }: DiaryEntr
         onBack={() => setProfileOpen(false)}
         onSwitch={onSwitch}
         onOpenSettings={() => setSettingsTab("info")}
+        // 三点菜单「编辑」：复用写日记页的编辑模式，存完仍回到个人主页
+        onEdit={entry => setComposeTarget({ mode: "edit", entry })}
+        // 三点菜单「删除」：个人主页里已经确认过一次，这里直接删
+        onDelete={entry => deleteEntry(entry)}
       />
     );
   }

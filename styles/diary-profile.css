@@ -166,15 +166,16 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* 顶部一叠居中的资料：头像 → 昵称 → ID → 签名 → 所在地 → 统计 */
+/* 顶部一叠居中的资料：头像 → 昵称 → ID → 签名 → 所在地 → 统计
+   直接躺在页面底色上，不要卡片底色和边框 */
 .diary-profile-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: 18px 16px 14px;
-  background: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(24, 30, 34, 0.06);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 /* 头像：和前面几处头像同一个色块的圆形占位（还没有图时） */
@@ -302,7 +303,8 @@
   background: #ffffff;
   border-radius: 8px;
   box-shadow: 0 1px 3px rgba(24, 30, 34, 0.06);
-  overflow: hidden;
+  /* 不能 hidden：三点菜单挂在卡片内、要能溢出到卡片外 */
+  overflow: visible;
 }
 
 /* 第一行：居中日期，如「3月8日 2026」 */
@@ -364,6 +366,16 @@
   line-height: 1;
 }
 
+/* 时间 / 评论 / 爱心 / 三点四个图标统一 15px 见方，一律按块级排，
+   免得 SVG 自带的基线缝隙让它们看着高低不齐 */
+.diary-profile-entry-time svg,
+.diary-profile-entry-btn svg {
+  display: block;
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+}
+
 /* 评论 / 爱心 / 右侧三点：只有图标，无底色无边框 */
 .diary-profile-entry-btn {
   display: inline-flex;
@@ -387,9 +399,66 @@
   color: #e0607a;
 }
 
-/* 三点菜单推到最右侧 */
-.diary-profile-entry-more {
+/* 三点菜单：按钮推到最右侧；容器要相对定位，菜单才好挂在自己下面 */
+.diary-profile-entry-more-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   margin-left: auto;
+}
+
+/* 点开菜单时的透明遮罩：点空白处收起 */
+.diary-profile-entry-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+}
+
+/* 菜单本体：白底小卡，里面两项「编辑 / 删除」 */
+.diary-profile-entry-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  min-width: 88px;
+  padding: 4px;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 8px 22px rgba(24, 30, 34, 0.16), 0 0 0 1px rgba(24, 30, 34, 0.06);
+  display: grid;
+  gap: 2px;
+}
+
+/* 最下面那一篇的三点菜单朝上打开，免得被滚动区底边裁掉 */
+.diary-profile-entry-menu.is-up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.diary-profile-entry-menu > button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 2em;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #4a4f57;
+  font-family: var(--app-font-family);
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.diary-profile-entry-menu > button:active {
+  background: rgba(48, 45, 40, 0.06);
+}
+
+.diary-profile-entry-menu > button.is-danger {
+  color: #c94040;
 }
 
 /* 当天没有内容（理论上不会出现，兜底一句） */

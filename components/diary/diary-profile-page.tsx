@@ -15,6 +15,9 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import type { DiaryEntry, DiaryEntryBlock } from "@/lib/diary-entry-types";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 
+/** 日记卡片底部那一行图标统一用这个尺寸：时间 / 评论 / 爱心 / 三点看起来一样大 */
+const ENTRY_ICON_SIZE = 15;
+
 /** mdi 标准图形，24 格视框、纯色填充 */
 function MdiIcon({ path, size = 16 }: { path: string; size?: number }) {
   return (
@@ -90,7 +93,16 @@ function groupByDay(entries: DiaryEntry[]): DayGroup[] {
 /**
  * 个人主页：顶部栏沿用片刻纪事那套（左侧返回），往下是一叠居中的资料和按天合并的日记。
  */
-export function DiaryProfilePage({ view, identity, entries, onBack, onSwitch, onOpenSettings }: {
+export function DiaryProfilePage({
+  view,
+  identity,
+  entries,
+  onBack,
+  onSwitch,
+  onOpenSettings,
+  onEdit,
+  onDelete,
+}: {
   view: DiaryBrandView;
   identity: UserIdentity | null;
   /** 手记条目（不含片刻触事）；这里只取「我」写的那部分 */
@@ -99,8 +111,16 @@ export function DiaryProfilePage({ view, identity, entries, onBack, onSwitch, on
   onBack: () => void;
   onSwitch: (view: DiaryBrandView) => void;
   onOpenSettings: () => void;
+  /** 三点菜单里的「编辑」：交给上层打开编辑页 */
+  onEdit?: (entry: DiaryEntry) => void;
+  /** 三点菜单里的「删除」 */
+  onDelete?: (entry: DiaryEntry) => void;
 }) {
   const [liked, setLiked] = useState<Record<string, boolean>>({});
+  /** 当前展开三点菜单的日记 id（同一时间只开一个） */
+  const [menuEntryId, setMenuEntryId] = useState<string | null>(null);
+  /** 等待二次确认的删除对象 */
+  const [deleteCandidate, setDeleteCandidate] = useState<DiaryEntry | null>(null);
 
   const myEntries = useMemo(() => entries.filter(entry => entry.authorType === "user"), [entries]);
   const days = useMemo(() => groupByDay(myEntries), [myEntries]);
@@ -170,24 +190,27 @@ export function DiaryProfilePage({ view, identity, entries, onBack, onSwitch, on
         <div className="diary-profile-days">
           {days.length === 0 ? (
             <p className="diary-profile-empty">还没有日记。写一篇，这里会按天收起来。</p>
-          ) : days.map(day => (
+          ) : days.map((day, dayIndex) => (
             <div key={day.key} className="diary-profile-day-card">
               {/* 第一行：居中日期 */}
               <div className="diary-profile-day-head">{day.label}</div>
-              {day.entries.map(entry => {
+              {day.entries.map((entry, entryIndex) => {
                 const text = entryText(entry);
                 const isLiked = Boolean(liked[entry.id]);
+                const menuOpen = menuEntryId === entry.id;
+                // 最后一篇的三点菜单朝上打开，避免贴着滚动区底部被裁掉
+                const menuUp = dayIndex === days.length - 1 && entryIndex === day.entries.length - 1;
                 return (
                   <article key={entry.id} className="diary-profile-entry">
                     {entry.title ? <h3 className="diary-profile-entry-title">{entry.title}</h3> : null}
                     {text ? <div className="diary-profile-entry-body">{text}</div> : null}
                     <div className="diary-profile-entry-foot">
                       <span className="diary-profile-entry-time">
-                        <MdiIcon path={mdiClockOutline} size={13} />
+                        <MdiIcon path={mdiClockOutline} size={ENTRY_ICON_SIZE} />
                         {formatClock(entry.createdAt)}
                       </span>
                       <button type="button" className="diary-profile-entry-btn" aria-label="评论">
-                        <MdiIcon path={mdiCommentOutline} size={16} />
+                        <MdiIcon path={mdiCommentOutline} size={ENTRY_ICON_SIZE} />
                       </button>
                       <button
                         type="button"
@@ -196,15 +219,55 @@ export function DiaryProfilePage({ view, identity, entries, onBack, onSwitch, on
                         aria-pressed={isLiked}
                         onClick={() => setLiked(prev => ({ ...prev, [entry.id]: !prev[entry.id] }))}
                       >
-                        <MdiIcon path={isLiked ? mdiHeart : mdiHeartOutline} size={16} />
+                        <MdiIcon path={isLiked ? mdiHeart : mdiHeartOutline} size={ENTRY_ICON_SIZE} />
                       </button>
-                      <button
-                        type="button"
-                        className="diary-profile-entry-btn diary-profile-entry-more"
-                        aria-label="更多"
-                      >
-                        <MdiIcon path={mdiDotsHorizontal} size={16} />
-                      </button>
+                      {/* 三点：点开是「编辑 / 删除」两个按钮的小菜单 */}
+                      <div className="diary-profile-entry-more-wrap">
+                        <button
+                          type="button"
+                          className="diary-profile-entry-btn"
+                          aria-label="更多"
+                          aria-haspopup="menu"
+                          aria-expanded={menuOpen}
+                          onClick={() => setMenuEntryId(current => (current === entry.id ? null : entry.id))}
+                        >
+                          <MdiIcon path={mdiDotsHorizontal} size={ENTRY_ICON_SIZE} />
+                        </button>
+                        {menuOpen ? (
+                          <>
+                            <div
+                              className="diary-profile-entry-menu-backdrop"
+                              onClick={() => setMenuEntryId(null)}
+                            />
+                            <div
+                              className={`diary-profile-entry-menu ${menuUp ? "is-up" : ""}`}
+                              role="menu"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setMenuEntryId(null);
+                                  onEdit?.(entry);
+                                }}
+                              >
+                                编辑
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="is-danger"
+                                onClick={() => {
+                                  setMenuEntryId(null);
+                                  setDeleteCandidate(entry);
+                                }}
+                              >
+                                删除
+                              </button>
+                            </div>
+                          </>
+                        ) : null}
+                      </div>
                     </div>
                   </article>
                 );
@@ -213,6 +276,38 @@ export function DiaryProfilePage({ view, identity, entries, onBack, onSwitch, on
           ))}
         </div>
       </div>
+
+      {/* 删除前先问一句：和列表页那个删除确认弹窗同一套皮肤 */}
+      {deleteCandidate ? (
+        <div
+          className="nw-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="diary-profile-delete-title"
+          onClick={() => setDeleteCandidate(null)}
+        >
+          <section className="nw-delete-confirm" onClick={event => event.stopPropagation()}>
+            <h2 id="diary-profile-delete-title">删除日记</h2>
+            <p>这篇日记会被删除，对应的短期记忆事件也会消失。</p>
+            <div>
+              <button type="button" className="nw-secondary-btn" onClick={() => setDeleteCandidate(null)}>取消</button>
+              <button
+                type="button"
+                className="nw-danger-btn"
+                onClick={() => {
+                  const target = deleteCandidate;
+                  setDeleteCandidate(null);
+                  if (target) onDelete?.(target);
+                }}
+              >
+                <span className="note-wall-primary-content">
+                  <span>删除</span>
+                </span>
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </section>
   );
 }
