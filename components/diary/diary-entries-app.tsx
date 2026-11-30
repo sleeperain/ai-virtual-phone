@@ -760,11 +760,11 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
       .trim();
   }, [entry.blocks]);
 
-  // 配图单独排成正方形格子放在正文上面（说明优先，没有就退回图片描述）
+  // 配图单独排成正方形格子放在正文上面（用配图块本来的描述，没有才退回图注）
   const images = useMemo(
     () => entry.blocks
       .filter(block => block.type === "image")
-      .map(block => ((block.caption ?? "").trim() || (block.description ?? "")).trim())
+      .map(block => ((block.description ?? "").trim() || (block.caption ?? "")).trim())
       .filter(label => label.length > 0),
     [entry.blocks],
   );

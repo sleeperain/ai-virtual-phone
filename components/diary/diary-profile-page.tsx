@@ -53,10 +53,10 @@ function blockText(block: DiaryEntryBlock): string {
   }
 }
 
-/** 配图格子里的文字：优先用配图说明，没有就退回图片描述 */
+/** 配图格子里的文字：用配图块本来的那段文字（描述），没有描述才退回图注 */
 function imageLabel(block: DiaryEntryBlock): string {
   if (block.type !== "image") return "";
-  return ((block.caption ?? "").trim() || (block.description ?? "")).trim();
+  return ((block.description ?? "").trim() || (block.caption ?? "").trim());
 }
 
 /** 一篇日记在主页上的样子：正方形图片格子在上，正文在下 */

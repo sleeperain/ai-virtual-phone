@@ -323,7 +323,8 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 12px 14px 10px;
+  /* 日期上方多留一点空，和卡片尖角拉开距离 */
+  padding: 20px 14px 10px;
   color: #252525;
   font-family: var(--app-font-family);
   /* 在 14.5px 基础上再缩 1px */

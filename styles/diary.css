@@ -763,8 +763,11 @@
   margin-bottom: 8px;
 }
 
+/* 正好四张时排 2×2，但每格宽度仍取三列时的一格（(100% - 两个 4px 间距) / 3），
+   也就是图片和九宫格时一样大，只是排成两行两列、靠左不留空 */
 .diary-media-gallery.is-quad {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, calc((100% - 8px) / 3));
+  justify-content: start;
 }
 
 .diary-media-tile {
@@ -785,13 +788,13 @@
   text-align: center;
 }
 
-/* 格子里的字最多四行，超了截断，保证正方形不变形 */
+/* 格子里的字只排一行，放不下就用省略号截断 */
 .diary-media-tile > span {
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
+  display: block;
+  width: 100%;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* 条目页卡片里，配图和正文一样缩进到人名左边 */
