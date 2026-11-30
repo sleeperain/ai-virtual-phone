@@ -782,7 +782,11 @@
   padding: 12px 14px;
 }
 
-/* 单张铺满整行，宽度大了能多写几行 */
+/* 单张铺满整行，宽度大了能多写几行，字号也再放开一档 */
+.diary-media-gallery.is-single .diary-media-tile {
+  font-size: calc(14px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+}
+
 .diary-media-gallery.is-single .diary-media-tile > span {
   -webkit-line-clamp: 6;
   line-clamp: 6;
@@ -801,8 +805,9 @@
   background: #eceef1;
   color: #6b7078;
   font-family: var(--diary-entry-font-family, var(--app-font-family));
-  font-size: calc(11px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
-  line-height: 1.35;
+  /* 格子里的字比原来大两档，小字挤在方格里太费眼 */
+  font-size: calc(13px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  line-height: 1.4;
   text-align: center;
 }
 

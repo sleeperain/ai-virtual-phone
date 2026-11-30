@@ -59,6 +59,13 @@ function imageLabel(block: DiaryEntryBlock): string {
   return ((block.description ?? "").trim() || (block.caption ?? "").trim());
 }
 
+/** 配图栅格的排法：一张铺满整行，两张 / 四张排 2×2，其余三列（九宫格排法） */
+function mediaGalleryClass(count: number): string {
+  if (count === 1) return "diary-media-gallery is-single";
+  if (count === 2 || count === 4) return "diary-media-gallery is-quad";
+  return "diary-media-gallery";
+}
+
 /** 一篇日记在主页上的样子：正方形图片格子在上，正文在下 */
 type EntryContent = { images: string[]; text: string };
 
@@ -250,15 +257,10 @@ export function DiaryProfilePage({
                 const menuUp = dayIndex === days.length - 1 && entryIndex === day.entries.length - 1;
                 return (
                   <article key={entry.id} className="diary-profile-entry">
-                    {entry.title ? <h3 className="diary-profile-entry-title">{entry.title}</h3> : null}
-                    {/* 配图统一排在正文上面：灰底尖角、文字居中；
-                        一张铺满整行、四张排 2×2，其余三列 */}
+                    {/* 配图排在最上面（标题之上）：灰底尖角、文字居中；
+                        一张铺满整行、两张/四张排 2×2，其余三列 */}
                     {images.length > 0 ? (
-                      <div
-                        className={`diary-media-gallery ${
-                          images.length === 1 ? "is-single" : images.length === 4 ? "is-quad" : ""
-                        }`}
-                      >
+                      <div className={mediaGalleryClass(images.length)}>
                         {images.map((label, imageIndex) => (
                           <div key={`${entry.id}-image-${imageIndex}`} className="diary-media-tile">
                             <span>{label}</span>
@@ -266,6 +268,7 @@ export function DiaryProfilePage({
                         ))}
                       </div>
                     ) : null}
+                    {entry.title ? <h3 className="diary-profile-entry-title">{entry.title}</h3> : null}
                     {text ? <div className="diary-profile-entry-body">{text}</div> : null}
                     <div className="diary-profile-entry-foot">
                       <span className="diary-profile-entry-time">

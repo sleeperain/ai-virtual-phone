@@ -131,6 +131,39 @@ function blockPlainText(block: DiaryEntryBlock): string {
   return "";
 }
 
+/** 配图格子里的文字：用配图块本来的描述，没有描述才退回图注 */
+function mediaLabel(block: DiaryEntryBlock): string {
+  if (block.type !== "image") return "";
+  return ((block.description ?? "").trim() || (block.caption ?? "").trim());
+}
+
+/** 配图栅格的排法：一张铺满整行，两张 / 四张排 2×2，其余三列（九宫格排法） */
+function mediaGalleryClass(count: number): string {
+  if (count === 1) return "diary-media-gallery is-single";
+  if (count === 2 || count === 4) return "diary-media-gallery is-quad";
+  return "diary-media-gallery";
+}
+
+/** 详情页排版：连续的配图块并成一组挪到一处按栅格排，其余板块各自成段、保持原位置 */
+type DetailGroup =
+  | { kind: "block"; block: DiaryEntryBlock; index: number }
+  | { kind: "images"; labels: string[]; index: number };
+
+function groupDetailBlocks(blocks: DiaryEntryBlock[]): DetailGroup[] {
+  const groups: DetailGroup[] = [];
+  blocks.forEach((block, index) => {
+    if (block.type !== "image") {
+      groups.push({ kind: "block", block, index });
+      return;
+    }
+    const label = mediaLabel(block);
+    const last = groups[groups.length - 1];
+    if (last && last.kind === "images") last.labels.push(label);
+    else groups.push({ kind: "images", labels: [label], index });
+  });
+  return groups;
+}
+
 export function DiaryEntriesApp({
   kind,
   onClose,
@@ -760,11 +793,11 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
       .trim();
   }, [entry.blocks]);
 
-  // 配图单独排成正方形格子放在正文上面（用配图块本来的描述，没有才退回图注）
+  // 配图单独排成正方形格子放在正文上面
   const images = useMemo(
     () => entry.blocks
       .filter(block => block.type === "image")
-      .map(block => ((block.description ?? "").trim() || (block.caption ?? "")).trim())
+      .map(mediaLabel)
       .filter(label => label.length > 0),
     [entry.blocks],
   );
@@ -819,13 +852,9 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
         </div>
       </div>
 
-      {/* 配图：正文上方的格子，一张铺满整行、四张排 2×2，其余三列 */}
+      {/* 配图：正文上方的格子，一张铺满整行、两张/四张排 2×2，其余三列 */}
       {images.length > 0 ? (
-        <div
-          className={`diary-media-gallery ${
-            images.length === 1 ? "is-single" : images.length === 4 ? "is-quad" : ""
-          }`}
-        >
+        <div className={mediaGalleryClass(images.length)}>
           {images.map((label, index) => (
             <div key={`${entry.id}-image-${index}`} className="diary-media-tile">
               <span>{label}</span>
@@ -1126,10 +1155,21 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
 
             {/* 详情页不显示心情/天气/标签这些记号 */}
 
-            {/* 完整内容：详情页把所有板块都铺开，不再只显示段落和引用 */}
+            {/* 完整内容：详情页把所有板块都铺开，不再只显示段落和引用。
+                配图块保持在原来的位置，只是把连续的那几张并成一组按栅格排 */}
             <div className="diary-entry-blocks diary-detail-blocks">
-              {entry.blocks.map((block, index) => (
-                <DiaryBlockView key={`${block.type}-${index}`} block={block} />
+              {groupDetailBlocks(entry.blocks).map(item => (
+                item.kind === "images" ? (
+                  <div key={`images-${item.index}`} className={mediaGalleryClass(item.labels.length)}>
+                    {item.labels.map((label, imageIndex) => (
+                      <div key={`${item.index}-${imageIndex}`} className="diary-media-tile">
+                        <span>{label}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <DiaryBlockView key={`${item.block.type}-${item.index}`} block={item.block} />
+                )
               ))}
             </div>
 
