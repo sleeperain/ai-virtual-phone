@@ -118,7 +118,11 @@ function formatClock(value: string): string {
 
 type DayGroup = { key: string; label: string; sortValue: number; entries: DiaryEntry[] };
 
-/** 同一天归到一张卡：日期标题「3月8日 2026」，组内按时间从早到晚 */
+/**
+ * 同一天归到一张卡：日期标题「3月8日 2026」。
+ * 排序都是「早的在上」：日期块按日期升序，每个日期块里也按时间升序，
+ * 和翻纸质本子一样，越往后写的越靠下。
+ */
 function groupByDay(entries: DiaryEntry[]): DayGroup[] {
   const buckets = new Map<string, DiaryEntry[]>();
   for (const entry of entries) {
@@ -143,7 +147,7 @@ function groupByDay(entries: DiaryEntry[]): DayGroup[] {
         entries: sorted,
       };
     })
-    .sort((a, b) => b.sortValue - a.sortValue);
+    .sort((a, b) => a.sortValue - b.sortValue);
 }
 
 /**
