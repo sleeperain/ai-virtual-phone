@@ -19,7 +19,7 @@ import {
   loadDiaryReplyRules,
   resolveDiaryReplyRule,
 } from "./diary-entry-storage";
-import type { DiaryEntry } from "./diary-entry-types";
+import { canCharacterSeeUserDiary, type DiaryEntry } from "./diary-entry-types";
 import { bgSetInterval, bgSetTimeout } from "./bg-timer";
 
 const PENDING_KEY = "ai_phone_diary_reply_pending_v1";
@@ -243,17 +243,28 @@ async function checkPendingReplies(): Promise<void> {
 
 export function scheduleDiaryReply(entry: DiaryEntry): void {
   if (entry.authorType !== "user" || typeof window === "undefined") return;
+  // 谁来回应，同样只看可见范围：
+  // - 私密：角色读不到这篇日记，也就不该被安排"回应"；
+  // - 公开：沿用条目原本的归属角色（写的时候借列表第一位挂上去的那个）；
+  // - 仅部分人可见：交给被勾选的第一位角色回应，别让没权限的角色凭空知道内容。
+  const visibility = entry.visibility ?? "private";
+  if (visibility === "private") return;
+  const recipientId = visibility === "partial"
+    ? (entry.visibleTo ?? []).find(id => canCharacterSeeUserDiary(entry, id)) ?? ""
+    : entry.characterId;
+  if (!recipientId) return;
+
   const rules = loadDiaryReplyRules();
-  const rule = resolveDiaryReplyRule(rules, entry.characterId);
+  const rule = resolveDiaryReplyRule(rules, recipientId);
   if (rule.mode === "none") return;
 
   if (rule.mode === "merge") {
-    const baseline = baselineFingerprintFor(entry.characterId);
+    const baseline = baselineFingerprintFor(recipientId);
     const queue = loadMergeQueue().filter(item => item.userEntryId !== entry.id);
     queue.push({
       id: generateId("diary_reply_merge"),
       userEntryId: entry.id,
-      characterId: entry.characterId,
+      characterId: recipientId,
       sessionId: baseline.sessionId,
       baselineFingerprint: baseline.fingerprint,
       interactionFingerprint: "",
@@ -270,7 +281,7 @@ export function scheduleDiaryReply(entry: DiaryEntry): void {
   next.push({
     id: generateId("diary_reply"),
     userEntryId: entry.id,
-    characterId: entry.characterId,
+    characterId: recipientId,
     dueAt: new Date(Date.now() + delayMs).toISOString(),
     attempts: 0,
   });

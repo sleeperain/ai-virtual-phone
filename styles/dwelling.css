@@ -69,6 +69,11 @@
   text-align: center;
   text-indent: 7px;
 }
+/* 四个字的标题（共同居所）：字距收一点，免得在窄屏上顶到两边按钮 */
+.dwelling-header h1.dw-title-wide {
+  letter-spacing: 3px;
+  text-indent: 3px;
+}
 .dwelling-header h1 .dw-title-en {
   display: block;
   font-family: var(--dw-latin);

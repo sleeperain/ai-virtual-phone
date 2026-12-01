@@ -141,7 +141,7 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
         <div className="dw-cohab-page">
             <div className="dwelling-header">
                 <button className="dw-back" onClick={onBack} aria-label="返回"><ChevronLeft size={18} /></button>
-                <h1>同 居<span className="dw-title-en">TOGETHER</span></h1>
+                <h1 className="dw-title-wide">共同居所<span className="dw-title-en">TOGETHER</span></h1>
                 <button className="dw-back dw-header-round" onClick={() => setEditor({ mode: "create" })} title="新增共同居所" aria-label="新增共同居所">
                     <Plus size={16} />
                 </button>

@@ -543,7 +543,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                                             <span className="dw-picker-check">{selected && <Check size={13} />}</span>
                                             <span className="dw-picker-item-name">{c.name}</span>
                                             {(s.isGenerating || s.layout) && (
-                                                <span className="dw-picker-item-state">{s.isGenerating ? "…" : "✓"}</span>
+                                                <span className="dw-picker-item-state">{s.isGenerating ? "生成中" : "可查看"}</span>
                                             )}
                                         </button>
                                     );

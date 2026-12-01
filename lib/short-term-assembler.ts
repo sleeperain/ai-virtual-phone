@@ -17,7 +17,7 @@ import { loadVnProjectionEntries } from "./vn-storage";
 import { loadMapProjectionEntries, loadMapSharedProjectionEntries } from "./map-storage";
 import { loadGameProjectionEntries } from "./game-storage";
 import { loadDiaryEntries } from "./diary-entry-storage";
-import type { DiaryEntry, DiaryEntryBlock } from "./diary-entry-types";
+import { canCharacterSeeUserDiary, type DiaryEntry, type DiaryEntryBlock } from "./diary-entry-types";
 import { loadNoteWallProjectionEntries } from "./notewall-memory";
 import { loadXiaohongshuProjectionEntries } from "./xiaohongshu-memory";
 import { formatXiaohongshuShareForPrompt } from "./chat-share";
@@ -655,15 +655,22 @@ export function loadNativeTimeline(
     }
 
     // ── Diary entries ──
-    // 角色自己写日记时（appId === "diary"）不能把用户写的「我的日记」混进参考材料——
-    // 否则角色写自己的日记很容易变成回应用户日记，而不是像原来一样正常记录自己的生活。
-    // 其余场景（尤其是聊天）应该看到用户日记，让角色"记得"你写过它，所以只在这一个
-    // appId 上做排除，不是全局排除。
-    const diaryEntries = loadDiaryEntries().filter(entry =>
-        entry.characterId === characterId
-        && (!options?.afterTimestamp || entry.createdAt > options.afterTimestamp)
-        && (options?.appId !== "diary" || entry.authorType !== "user")
-    );
+    // 角色写的日记：只有本人的那本，别人看不到。
+    // 用户手写的「我的日记」：能不能被这个角色看到，只看可见范围（见 canCharacterSeeUserDiary）。
+    //   - 私密：任何角色都读不到，绝不能进短期记忆；
+    //   - 公开：所有角色都能读到；
+    //   - 仅部分人可见：只有被勾选的角色的记忆里有。
+    //   用户日记的 characterId 只是存储归属（借列表第一位角色挂上去），不能拿它当"写给谁"。
+    // 另外角色自己写日记时（appId === "diary"）绝不掺用户日记——那种情况是角色记录自己的
+    // 生活，混进用户日记会让它变成回应用户的日记。
+    const diaryEntries = loadDiaryEntries().filter(entry => {
+        if (options?.afterTimestamp && entry.createdAt <= options.afterTimestamp) return false;
+        if (entry.authorType === "user") {
+            if (options?.appId === "diary") return false;
+            return canCharacterSeeUserDiary(entry, characterId);
+        }
+        return entry.characterId === characterId;
+    });
     for (const diaryEntry of diaryEntries) {
         entries.push({
             id: diaryEntry.id,

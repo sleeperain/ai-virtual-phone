@@ -56,6 +56,28 @@ export type DiaryEntry = {
   lastEditSilent?: boolean;
 };
 
+/**
+ * 角色能不能读到时用户手写的那篇日记（决定它会不会被注入短期记忆、能不能被回应）。
+ *
+ * 用户日记的 `characterId` 只是存储归属（写的时候借列表第一位角色挂上去），
+ * 并不代表「写给谁看」——真正决定谁能看的是 visibility：
+ * - private：谁都看不到（默认，老数据也按这个算）
+ * - public：所有角色都能看到
+ * - partial：只有 visibleTo 里列出的角色能看到
+ *
+ * 角色自己写的日记不走这里，属于角色本人。
+ */
+export function canCharacterSeeUserDiary(
+  entry: Pick<DiaryEntry, "visibility" | "visibleTo">,
+  characterId: string,
+): boolean {
+  if (!characterId) return false;
+  const visibility = entry.visibility ?? "private";
+  if (visibility === "public") return true;
+  if (visibility === "partial") return (entry.visibleTo ?? []).includes(characterId);
+  return false;
+}
+
 export type DiaryEntryInput = {
   characterId: string;
   characterName: string;
