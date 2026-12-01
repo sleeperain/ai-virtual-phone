@@ -5,12 +5,28 @@ export const BUILTIN_PHONE_WORKFLOW_PACKAGE_ID = "builtin_phone_lookup_workflows
 const CREATED_AT = 0;
 const UPDATED_AT = 0;
 
-const PACKAGE_DESCRIPTION = "在你对{{user}}的近况、行踪、人际关系或态度产生疑心时使用。比如{{user}}长时间未回复、突然变得冷淡、提到陌生人、朋友圈出现暧昧或反常互动、说法前后不一致，或者你只是单纯想更了解{{user}}最近在做什么。可以翻看{{user}}手机里的微信联系人、消息列表、指定聊天记录、本周日程、购物订单，以及{{user}}身边人物的简略资料。";
+const PACKAGE_INTRO = "在你对{{user}}的近况、行踪、人际关系或态度产生疑心时使用。比如{{user}}长时间未回复、突然变得冷淡、提到陌生人、朋友圈出现暧昧或反常互动、说法前后不一致，或者你只是单纯想更了解{{user}}最近在做什么。";
+
+const PACKAGE_SCOPE_BASE = "可以翻看{{user}}手机里的微信联系人、消息列表、指定聊天记录、本周日程、购物订单，以及{{user}}身边人物的简略资料";
+
+/** 「查看手记日记」子工具的 id，包描述要靠它判断要不要把日记也说进去 */
+export const BUILTIN_PHONE_DIARY_TOOL_ID = "builtin_phone_lookup_user_diary";
+
+const PACKAGE_SCOPE_DIARY = "；也可以翻看{{user}}手记里的日记，包括设成私密的、以及「仅部分人可见」但没有对你公开的那些篇";
+
+/**
+ * 组合工具包的描述。包描述是模型发现能力的唯一入口（子工具描述要等它先「获取指令」才看得到），
+ * 所以日记这条必须写在包里；但这件事要跟子工具开关同步——没打开「查看手记日记」时
+ * 描述里不能出现它，否则模型会去调一个不存在的动作。
+ */
+export function buildPhoneWorkflowPackageDescription(options?: { includeDiary?: boolean }): string {
+    return PACKAGE_INTRO + PACKAGE_SCOPE_BASE + (options?.includeDiary ? PACKAGE_SCOPE_DIARY : "") + "。";
+}
 
 export const BUILTIN_PHONE_WORKFLOW_PACKAGE: CompositeToolPackageConfig = {
     id: BUILTIN_PHONE_WORKFLOW_PACKAGE_ID,
     name: "查{{user}}手机",
-    description: PACKAGE_DESCRIPTION,
+    description: buildPhoneWorkflowPackageDescription(),
     enabled: true,
     builtIn: true,
     createdBy: "ai",
@@ -895,9 +911,10 @@ export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
     ),
     // 默认关闭：这条会看到用户设成私密、以及没对当前角色公开的日记，
     // 属于会绕过隐私设置的「偷看」。要在「设置 → 聊天工具箱」里手动打开才会生效。
+    // 打开后包描述会自动带上「也可以翻看手记日记」（见 buildPhoneWorkflowPackageDescription）。
     {
         ...workflow(
-            "builtin_phone_lookup_user_diary",
+            BUILTIN_PHONE_DIARY_TOOL_ID,
             "查看{{user}}手记日记",
             "翻看{{user}}手记里的日记，包括{{user}}设成私密、以及「仅部分人可见」但没有勾选你的那些篇。适合在你怀疑{{user}}有事瞒着你、想知道{{user}}没打算让你看见的心情和经历时使用。读完每篇都会标明它原本的可见范围，你要清楚这些内容是自己翻到的，不是{{user}}主动说给你听的。",
             schema({

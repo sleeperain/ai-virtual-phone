@@ -14,9 +14,11 @@ import {
 import { loadCustomAppToolsForContext, type RegisteredCustomAppExtension } from "./custom-app-sdk-registry";
 import type { CustomAppToolDefinition } from "./custom-app-types";
 import {
+    BUILTIN_PHONE_DIARY_TOOL_ID,
     BUILTIN_PHONE_WORKFLOW_PACKAGE,
     BUILTIN_PHONE_WORKFLOW_PACKAGE_ID,
     BUILTIN_PHONE_WORKFLOWS,
+    buildPhoneWorkflowPackageDescription,
 } from "./builtin-phone-workflows";
 import { MacroEngine, postProcessTrim } from "./macro-engine";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -196,12 +198,34 @@ function normalizeCompositePackages(packages: CompositeToolPackageConfig[]): Com
 const BUILTIN_COMPOSITE_PACKAGE_IDS = new Set([BUILTIN_PHONE_WORKFLOW_PACKAGE_ID]);
 const BUILTIN_COMPOSITE_TOOL_IDS = new Set(BUILTIN_PHONE_WORKFLOWS.map(tool => tool.id));
 
+/** 直接从存储里读「查看手记日记」子工具现在是不是开着（供包描述用，避免重复走整条加载链） */
+function isBuiltinDiaryToolEnabledInStore(): boolean {
+    if (typeof window === "undefined") return false;
+    try {
+        const raw = kvGet(COMPOSITE_TOOLS_KEY);
+        const stored = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(stored)) return false;
+        // 没在存储里出现 = 还没被改过，用内置默认值（默认关闭）
+        const record = stored.find((tool: unknown) => {
+            return Boolean(tool) && typeof tool === "object" && (tool as { id?: string }).id === BUILTIN_PHONE_DIARY_TOOL_ID;
+        }) as { enabled?: boolean } | undefined;
+        return record ? record.enabled === true : false;
+    } catch {
+        return false;
+    }
+}
+
 function mergeBuiltinCompositePackages(packages: CompositeToolPackageConfig[]): CompositeToolPackageConfig[] {
     const existingById = new Map(packages.map(pkg => [pkg.id, pkg]));
+    const includeDiary = isBuiltinDiaryToolEnabledInStore();
     const builtins = [BUILTIN_PHONE_WORKFLOW_PACKAGE].map(pkg => {
         const existing = existingById.get(pkg.id);
         return normalizeCompositePackages([{
             ...pkg,
+            // 内置包的描述由常量和子工具开关共同决定，不接受用户改写
+            description: pkg.id === BUILTIN_PHONE_WORKFLOW_PACKAGE_ID
+                ? buildPhoneWorkflowPackageDescription({ includeDiary })
+                : pkg.description,
             enabled: existing ? existing.enabled !== false : pkg.enabled !== false,
             createdAt: existing?.createdAt ?? pkg.createdAt,
             updatedAt: existing?.updatedAt ?? pkg.updatedAt,
@@ -412,9 +436,16 @@ export function getEnabledTools(appId?: string): EnabledTool[] {
         if (!pkg.enabled) continue;
         const children = compositeTools.filter(tool => tool.enabled && tool.packageId === pkg.id);
         if (children.length === 0) continue;
+        // 内置「查{{user}}手机」包的描述要跟着子工具开关走：日记那条开着才写进包里，
+        // 否则模型会以为能翻日记、去调一个并不存在的动作。
+        const description = pkg.id === BUILTIN_PHONE_WORKFLOW_PACKAGE_ID
+            ? buildPhoneWorkflowPackageDescription({
+                includeDiary: children.some(tool => tool.id === BUILTIN_PHONE_DIARY_TOOL_ID),
+            })
+            : (pkg.description || `${children.length} 个组合工具`);
         tools.push({
             name: pkg.name,
-            description: pkg.description || `${children.length} 个组合工具`,
+            description,
             parameterSchema: "{}",
             source: "composite_package",
             sourceId: pkg.id,
