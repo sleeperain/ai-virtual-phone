@@ -493,9 +493,17 @@ function MomentDetailPage({ moment, tone, assetUrls, character, fontStyle, onBac
               </div>
             )}
 
+            {/* 和列表卡片、手记详情页同一枚图标、同一个尺寸、同一套分组结构，
+                不再是原来那个 13px 的 lucide 小钟 */}
             <div className="diary-flat-card-footer">
-              <Clock3 size={13} className="diary-flat-clock-svg" aria-hidden="true" />
-              <time className="diary-flat-card-time">{momentTimestamp(moment)}</time>
+              <span className="diary-flat-card-time-group">
+                <MdiIcon
+                  path={mdiClockOutline}
+                  size={MOMENT_ICON_CLOCK}
+                  className="diary-flat-clock-svg"
+                />
+                <time className="diary-flat-card-time">{momentTimestamp(moment)}</time>
+              </span>
             </div>
 
             <div className="diary-detail-actions">

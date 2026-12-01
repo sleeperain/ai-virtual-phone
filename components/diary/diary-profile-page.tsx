@@ -69,10 +69,12 @@ export function CommentIcon({ size = 16, className }: { size?: number; className
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {/* 气泡主体：四角 4 圆角，只描边不填充 */}
-      <rect x="2.6" y="3.8" width="18.8" height="13.4" rx="4" />
-      {/* 左下的小尾巴，顶边正好压在气泡下边框上，连成一条轮廓 */}
-      <path d="M7.6 17.2 6.6 21.4 11.4 17.2" />
+      {/* 整枚图标是一条闭合轮廓（圆角方气泡 + 左下尾巴一并画完）。
+          之前把尾巴单画成一个三角形，描边在十几像素下两笔会糊在一起像实心；
+          现在尾巴就是轮廓的一段，内部是透的，不会再看出填充面 */}
+      <path
+        d="M7 4H17A4 4 0 0 1 21 8V13A4 4 0 0 1 17 17H12L5.4 21.8L7 17A4 4 0 0 0 3 13V8A4 4 0 0 0 7 4Z"
+      />
     </svg>
   );
 }
