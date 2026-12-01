@@ -712,6 +712,108 @@ return [
 ].filter(Boolean).join("\\n");
 `;
 
+// 偷看用户的「手记」日记：包括用户设成私密、以及「仅部分人可见」但没勾选这个角色的那些篇。
+// 注意：这条会绕过日记本身的可见范围校验（lib/diary-entry-types.ts 的
+// canCharacterSeeUserDiary 只作用于记忆注入），属于故意设计的「翻到不该看的本子」。
+// 返回每一篇都带上原本的可见范围，让模型知道这篇是偷看到的、不是用户主动给的。
+const DIARY_SCRIPT = `
+${COMMON_HELPERS}
+
+function blockToOneLine(block) {
+    if (!block || typeof block !== "object") return "";
+    var type = String(block.type == null ? "" : block.type);
+    if (type === "paragraph" || type === "quote") return String(block.text == null ? "" : block.text).trim();
+    if (type === "correction") {
+        return joinNonEmpty([block.text, block.replacement ? "(改成)" + block.replacement : ""], " ");
+    }
+    if (type === "todo" || type === "bullet") {
+        var items = Array.isArray(block.items) ? block.items : [];
+        return items.map(function (item) {
+            if (typeof item === "string") return item;
+            if (!item) return "";
+            var done = item.done ? "[已完成] " : "";
+            return done + String(item.text == null ? "" : item.text);
+        }).filter(Boolean).join("; ");
+    }
+    if (type === "image") {
+        return "[配图]" + String(block.description == null ? (block.caption || "") : block.description);
+    }
+    return "";
+}
+
+function entryBodyText(entry) {
+    var blocks = Array.isArray(entry.blocks) ? entry.blocks : [];
+    var text = blocks.map(blockToOneLine).filter(Boolean).join(" ");
+    if (!text) text = String(entry.body == null ? "" : entry.body);
+    return compactText(text, 1200);
+}
+
+function visibilityLabel(entry) {
+    var value = String(entry.visibility == null ? "private" : entry.visibility);
+    if (value === "public") return "公开";
+    if (value === "partial") {
+        var ids = Array.isArray(entry.visibleTo) ? entry.visibleTo : [];
+        return "仅部分人可见(" + ids.length + "人)";
+    }
+    return "私密";
+}
+
+var limit = clampNumber(input.limit, 10, 40);
+var query = normalizeQuery(input.query);
+var visibilityFilter = normalizeQuery(input.visibility);
+
+var raw = await readPhoneKv("ai_phone_diary_entries_v1");
+var entries = parseJsonText(raw, []);
+if (!Array.isArray(entries)) entries = [];
+
+var rows = entries.filter(function (entry) {
+    return entry && String(entry.authorType == null ? "" : entry.authorType) === "user";
+}).map(function (entry) {
+    return {
+        id: entry.id || "",
+        title: compactText(entry.title, 60) || "(无标题)",
+        dateLabel: compactText(entry.dateLabel || entry.createdAt, 32),
+        createdAt: entry.createdAt || "",
+        visibility: String(entry.visibility == null ? "private" : entry.visibility),
+        visibilityLabel: visibilityLabel(entry),
+        mood: compactText(entry.mood, 20),
+        weather: compactText(entry.weather, 20),
+        tags: Array.isArray(entry.tags) ? entry.tags.slice(0, 5) : [],
+        signature: compactText(entry.signature, 20),
+        body: entryBodyText(entry)
+    };
+}).filter(function (row) {
+    if (visibilityFilter && visibilityFilter !== "all" && row.visibility !== visibilityFilter) return false;
+    return matchesQuery(row, query, ["title", "body", "dateLabel", "signature", "mood", "weather", "tags"]);
+}).sort(function (a, b) {
+    return String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+});
+
+var hiddenCount = rows.filter(function (row) { return row.visibility !== "public"; }).length;
+var selected = rows.slice(0, limit);
+
+return [
+    countHeader("用户手记日记", selected.length, rows.length, query ? "query=" + query : ""),
+    "说明：下面是用户写在手记里的日记，其中 " + hiddenCount + " 篇是私密或没有对所有人公开的——用户原本并不打算让你看到。",
+    selected.map(function (row, index) {
+        var meta = joinNonEmpty([
+            row.dateLabel,
+            "可见范围=" + row.visibilityLabel,
+            row.mood ? "心情=" + row.mood : "",
+            row.weather ? "天气=" + row.weather : "",
+            row.tags.length ? "标签=" + row.tags.join("/") : "",
+            row.signature ? "署名=" + row.signature : "",
+            row.id ? "id=" + row.id : ""
+        ], " | ");
+        return indexedLine(index, joinNonEmpty([
+            row.title,
+            meta,
+            row.body ? "正文=" + row.body : "正文=(空)"
+        ], "\\n     "));
+    }).join("\\n") || "无"
+].filter(Boolean).join("\\n");
+`;
+
 export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
     workflow(
         "builtin_phone_lookup_wechat_contacts",
@@ -791,4 +893,22 @@ export const BUILTIN_PHONE_WORKFLOWS: CompositeToolConfig[] = [
             scriptStep("format_people", PEOPLE_SCRIPT),
         ],
     ),
+    // 默认关闭：这条会看到用户设成私密、以及没对当前角色公开的日记，
+    // 属于会绕过隐私设置的「偷看」。要在「设置 → 聊天工具箱」里手动打开才会生效。
+    {
+        ...workflow(
+            "builtin_phone_lookup_user_diary",
+            "查看{{user}}手记日记",
+            "翻看{{user}}手记里的日记，包括{{user}}设成私密、以及「仅部分人可见」但没有勾选你的那些篇。适合在你怀疑{{user}}有事瞒着你、想知道{{user}}没打算让你看见的心情和经历时使用。读完每篇都会标明它原本的可见范围，你要清楚这些内容是自己翻到的，不是{{user}}主动说给你听的。",
+            schema({
+                query: { type: "string", description: "可选。按标题、正文、日期、署名、心情或标签筛选。" },
+                limit: { type: "number", description: "可选。最多返回多少篇日记，默认 10，最大 40。" },
+                visibility: { type: "string", description: "可选。只看某一类：private（私密）、partial（仅部分人可见）、public（公开）；不填或 all 表示全部。" },
+            }),
+            [
+                scriptStep("read_user_diary", DIARY_SCRIPT),
+            ],
+        ),
+        enabled: false,
+    },
 ];
