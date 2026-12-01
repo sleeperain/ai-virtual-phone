@@ -23,6 +23,7 @@ import {
   type MomentProfiles,
 } from "@/lib/moment-storage";
 import { resolveUserIdentity } from "@/lib/settings-storage";
+import { characterHandle } from "@/lib/character-handle";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
 import { useDiaryFont } from "./use-diary-font";
@@ -282,7 +283,8 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
                 .sort((a, b) => momentTime(b) - momentTime(a))
                 .map((moment) => {
                   const char = characters.find(c => c.id === moment.characterId);
-                  const phone = char?.wechatID || char?.id || "";
+                  // 和手记一致：ID 用角色名的拼音（同名自动补序号），不再显示手机号格式的微信号
+                  const charHandle = characterHandle(char);
                   const avatar = char?.avatar || "";
                   const contentText = moment.source === "chat"
                     ? (moment.lines ?? []).map(l => (l.kind === "text" ? `${l.speaker === "user" ? "我" : moment.characterName}: ${l.text}` : "[图片]")).join("\n")
@@ -301,7 +303,7 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
                           </div>
                           <div className="diary-flat-card-author-info">
                             <span className="diary-flat-card-author-name">{moment.characterName}</span>
-                            <span className="diary-flat-card-author-id">@{phone}</span>
+                            {charHandle ? <span className="diary-flat-card-author-id">@{charHandle}</span> : null}
                           </div>
                         </div>
 
@@ -448,7 +450,8 @@ function MomentDetailPage({ moment, tone, assetUrls, character, fontStyle, onBac
   const [bookmarked, setBookmarked] = useState(false);
   const authorName = character?.name || moment.characterName;
   const avatar = character?.avatar || "";
-  const phone = character?.wechatID || character?.id || "";
+  // 和列表卡片、手记保持一致：角色名拼音（同名自动补序号）
+  const charHandle = characterHandle(character);
 
   return (
     <section className="diary-app diary-entry-app diary-detail-page is-overlay" style={fontStyle}>
@@ -472,7 +475,7 @@ function MomentDetailPage({ moment, tone, assetUrls, character, fontStyle, onBac
               </div>
               <div className="diary-flat-card-author-info">
                 <span className="diary-flat-card-author-name">{authorName}</span>
-                {phone ? <span className="diary-flat-card-author-id">@{phone}</span> : null}
+                {charHandle ? <span className="diary-flat-card-author-id">@{charHandle}</span> : null}
               </div>
             </div>
 
