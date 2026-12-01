@@ -425,7 +425,8 @@
   transform: none;
 }
 
-/* ---- 配图：按钮上方的两项菜单（文字图片 / 手机相册上传） ---- */
+/* ---- 配图按钮：弹层完全复用「日记权限」那套菜单（.diary-hub-permission-*），
+   这里只需要让它相对按钮定位。 ---- */
 
 .diary-compose-image-tool {
   position: relative;
@@ -433,103 +434,17 @@
   display: inline-flex;
 }
 
-/* 点外面收起菜单：铺满全屏但不挡视觉，层级压在菜单下面 */
-.diary-compose-image-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-}
-
-.diary-compose-image-menu {
-  position: absolute;
+/* 弹层已经由上面那条 .diary-compose-page-bar .diary-hub-permission-menu 规则改成向上开；
+   这里只把对齐方式从「贴右边」改成「贴左边」——配图按钮在工具栏最左侧，
+   用 right: 0 会让菜单往左伸出屏幕。 */
+.diary-compose-page-bar .diary-compose-image-tool .diary-hub-permission-menu {
   left: 0;
-  bottom: calc(100% + 8px);
-  z-index: 41;
+  right: auto;
   min-width: 132px;
-  padding: 4px 0;
-  /* 和权限菜单同一套白底 + 细边 + 轻阴影 */
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 6px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
 }
 
-.diary-compose-image-menu button {
-  padding: 10px 14px;
-  border: 0;
-  background: transparent;
-  color: #252525;
-  font-family: var(--app-font-family);
-  font-size: calc(13.5px * var(--app-text-scale, 1));
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.diary-compose-image-menu button:active:not(:disabled) {
-  background: rgba(0, 0, 0, 0.04);
-}
-
-.diary-compose-image-menu button:disabled {
-  color: rgba(37, 37, 37, 0.32);
-  cursor: default;
-}
-
-/* ---- 相册上传的图片：正方形尖角，点一下在右上角露出 × ---- */
-
-.diary-compose-upload-block {
-  margin: 10px 0;
-}
-
-.diary-compose-upload-thumb {
-  position: relative;
-  display: block;
-  /* 正方形：宽度按内容走，靠 aspect-ratio 撑住高度 */
-  width: min(46%, 132px);
-  aspect-ratio: 1 / 1;
-  padding: 0;
-  border: 0;
-  /* 尖角：不留圆角 */
-  border-radius: 0;
-  overflow: hidden;
-  background: #f1f2f4;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
-
-.diary-compose-upload-thumb img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* 右上角的删除按钮：细描边圆形，白底红叉，压在图片上 */
-.diary-compose-upload-remove {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 20px;
-  height: 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-  color: #b25a5f;
-  cursor: pointer;
-}
-
-.diary-compose-upload-remove:active {
-  background: #ffffff;
-}
+/* 旧的 .diary-compose-upload-block / -thumb / -remove 已废弃：
+   相册图片现在和文字图片一起排在图片条（.diary-compose-media-strip）里。 */
 
 /* ---- 图片条：底部工具栏正上方的一行方格（文字图片 + 相册图片） ---- */
 
@@ -538,7 +453,8 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 12px 0;
+  /* 底下留 8px：方格不贴着底部工具栏那条上边线 */
+  padding: 8px 12px;
   overflow-x: auto;
   overflow-y: hidden;
   background: #ffffff;
@@ -553,15 +469,13 @@
 .diary-compose-media-cell {
   position: relative;
   flex: 0 0 auto;
-  /* 右上角那个「取消」要露在方格外面一点，所以这里留出顶部空间 */
-  padding-top: 9px;
 }
 
 /* 方格：正方形、尖角，和上传图片同一种块头 */
 .diary-compose-media-thumb {
   display: block;
   position: relative;
-  width: 62px;
+  width: 74px;
   aspect-ratio: 1 / 1;
   padding: 0;
   border: 1px solid rgba(0, 0, 0, 0.08);
@@ -600,26 +514,34 @@
   word-break: break-word;
 }
 
-/* 方格右上角的「取消」：小胶囊，压在角上 */
+/* 文字图片左上角那颗「取消」占位：文字往下让开，免得第一行压在按钮上 */
+.diary-compose-media-thumb[data-kind="text"] .diary-compose-media-text {
+  padding-top: 20px;
+}
+
+/* 移除按钮：压在图片内部的左上角，无底色、无边框。
+   文字图片显示「取消」，相册图片显示「×」——都靠文字描边保证压在图上还看得清。 */
 .diary-compose-media-remove {
   position: absolute;
-  top: 0;
-  right: -2px;
-  padding: 1px 6px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 999px;
-  background: #ffffff;
-  color: rgba(37, 37, 37, 0.72);
+  top: 3px;
+  left: 3px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #ffffff;
   font-family: var(--app-font-family);
-  font-size: calc(9.5px * var(--app-text-scale, 1));
-  line-height: 1.5;
+  font-size: calc(10px * var(--app-text-scale, 1));
+  line-height: 1.2;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   -webkit-tap-highlight-color: transparent;
+  /* 浅色照片上也要读得出来 */
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
 }
 
 .diary-compose-media-remove:active {
-  background: #f1f2f4;
+  opacity: 0.7;
 }
 
 /* ---- 文字图片的全屏编辑：黑遮罩 + 白字 ----

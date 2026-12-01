@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronLeft } from "lucide-react";
+import { ChevronDown, ChevronLeft, X } from "lucide-react";
 // 底部工具栏用 mdi 这套（和桌面图标同一套标准图形），不用手绘路径
 import {
   mdiAccount,
@@ -47,7 +47,11 @@ export type ComposeSaveInput = {
   blocks: DiaryEntryBlock[];
 };
 
-type DraftBlock = { localId: string } & DiaryEntryBlock;
+/**
+ * 草稿块：localId 是本地的，previewUrl 只在上传过程中临时用。
+ * 两个都不落库（保存前由 stripDraftBlocks 剥掉）。
+ */
+type DraftBlock = { localId: string; previewUrl?: string } & DiaryEntryBlock;
 
 const DIARY_VISIBILITY_LABELS: Record<DiaryEntryVisibility, string> = {
   private: "私密",
@@ -65,7 +69,7 @@ function toDraftBlocks(blocks: DiaryEntryBlock[]): DraftBlock[] {
 }
 
 function stripDraftBlocks(blocks: DraftBlock[]): DiaryEntryBlock[] {
-  return blocks.map(({ localId: _localId, ...block }) => block as DiaryEntryBlock);
+  return blocks.map(({ localId: _localId, previewUrl: _previewUrl, ...block }) => block as DiaryEntryBlock);
 }
 
 function makeEmptyBlock(type: DiaryEntryBlock["type"]): DraftBlock {
@@ -264,7 +268,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   // 只有图片、没有文字也算有内容（之前 draftBlockHasContent 对只有 assetId 的图返回 false）
   const canSave = Boolean(title.trim()) || draftBlocks.some(draftBlockHasContent);
 
-  const updateBlock = useCallback((localId: string, patch: Partial<DiaryEntryBlock>) => {
+  const updateBlock = useCallback((localId: string, patch: Partial<DiaryEntryBlock> & { previewUrl?: string }) => {
     setDraftBlocks(blocks => blocks.map(block => (block.localId === localId ? { ...block, ...patch } as DraftBlock : block)));
   }, []);
 
@@ -322,7 +326,12 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   const handleAlbumPick = useCallback(async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const room = DIARY_IMAGE_MAX_COUNT - uploadedImageBlocks.length;
-    if (room <= 0) return;
+    if (room <= 0) {
+      window.dispatchEvent(new CustomEvent("global-notice", {
+        detail: `一篇日记最多 ${DIARY_IMAGE_MAX_COUNT} 张图片`,
+      }));
+      return;
+    }
     const picked = Array.from(files).slice(0, room);
     const invalid = picked.map(checkDiaryImageFile).find(Boolean);
     if (invalid) {
@@ -330,33 +339,62 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
       return;
     }
 
+    // 先把方格 + 本地预览（blob URL）挂上去：选完立刻能看到图，
+    // 压缩入库再慢慢做。之前是等压缩完才插块，大图要等好几秒，看着像「上传失败」。
+    const pending = picked.map(file => ({
+      file,
+      localId: makeLocalId(),
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setDraftBlocks(blocks => [
+      ...blocks,
+      ...pending.map(item => ({
+        localId: item.localId,
+        type: "image" as const,
+        description: "",
+        previewUrl: item.previewUrl,
+      })),
+    ]);
+
     setImageUploading(true);
+    let failed = 0;
+    let firstError = "";
     try {
-      const created: string[] = [];
-      for (const file of picked) {
+      // 逐张处理：一张失败不影响其它张
+      for (const item of pending) {
         try {
-          created.push(await saveDiaryImage(file));
+          const { assetId, dataUrl } = await saveDiaryImage(item.file);
+          setUploadedImages(prev => ({ ...prev, [assetId]: dataUrl }));
+          // 入库完成：方格从 blob 预览切成素材库里那份压缩图
+          setDraftBlocks(blocks => blocks.map(block => {
+            if (block.localId !== item.localId) return block;
+            const { previewUrl: _used, ...rest } = block;
+            return { ...rest, assetId } as DraftBlock;
+          }));
         } catch (error) {
+          failed += 1;
+          if (!firstError) firstError = error instanceof Error ? error.message : String(error);
           console.warn("[DiaryCompose] 图片保存失败:", error);
+          // 这张彻底存不进去：撤掉占位方格，别留一个空白格子
+          setDraftBlocks(blocks => {
+            const rest = blocks.filter(block => block.localId !== item.localId);
+            return rest.length > 0 ? rest : [makeEmptyBlock("paragraph")];
+          });
+        } finally {
+          // 等这一轮渲染换成 dataURL 之后再回收 blob URL
+          window.setTimeout(() => URL.revokeObjectURL(item.previewUrl), 2000);
         }
       }
-      if (created.length === 0) {
-        window.dispatchEvent(new CustomEvent("global-notice", { detail: "图片保存失败，请重试" }));
-        return;
-      }
-      const map = await loadDiaryImages(created);
-      setUploadedImages(prev => ({ ...prev, ...map }));
-
-      // 图片在正文里不占地，统一排在末尾（图片条按这个顺序渲染）
-      const newBlocks: DraftBlock[] = created.map(assetId => ({
-        localId: makeLocalId(),
-        type: "image",
-        description: "",
-        assetId,
-      }));
-      setDraftBlocks(blocks => [...blocks, ...newBlocks]);
     } finally {
       setImageUploading(false);
+    }
+
+    if (failed > 0) {
+      window.dispatchEvent(new CustomEvent("global-notice", {
+        detail: failed === pending.length
+          ? `图片保存失败${firstError ? `：${firstError}` : "，请重试"}`
+          : `${failed} 张图片没能保存，其余已经加进来了`,
+      }));
     }
   }, [uploadedImageBlocks.length]);
 
@@ -777,12 +815,13 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
       </div>
 
       {/* 图片条：所有图片（文字图片 + 相册上传）都排在这里——底部栏正上方，横向一行。
-          方格右上角是「取消」，点了就把这张图从这篇日记里去掉。 */}
+          方格左上角是「取消 / ×」，点了就把这张图从这篇日记里去掉。 */}
       {imageBlocks.length > 0 ? (
         <div className="diary-compose-media-strip">
           {imageBlocks.map(block => {
-            const src = block.assetId ? uploadedImages[block.assetId] : "";
-            const isText = !block.assetId;
+            // 相册图在入库前先挂一个 blob URL 占位，所以「有 previewUrl」也算照片而不是文字图
+            const isText = !block.assetId && !block.previewUrl;
+            const src = block.assetId ? (uploadedImages[block.assetId] ?? "") : (block.previewUrl ?? "");
             return (
               <div key={block.localId} className="diary-compose-media-cell">
                 <button
@@ -803,13 +842,15 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                     <img src={src} alt="" draggable={false} />
                   ) : null}
                 </button>
+                {/* 移除按钮压在图片内部左上角，无底色无边框：文字图片是「取消」，相册图是「×」 */}
                 <button
                   type="button"
                   className="diary-compose-media-remove"
+                  data-kind={isText ? "text" : "photo"}
                   onClick={() => removeUploadedImage(block.localId)}
-                  aria-label="取消这张图片"
+                  aria-label={isText ? "取消这张文字图片" : "删除这张图片"}
                 >
-                  取消
+                  {isText ? "取消" : <X size={14} strokeWidth={2.4} />}
                 </button>
               </div>
             );
@@ -875,14 +916,15 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
           >
             <MdiIcon path={mdiFormatListBulleted} />
           </button>
-          {/* 配图：点了在按钮上方弹出两个选项（文字图片 / 手机相册上传） */}
-          <div className="diary-compose-image-tool">
+          {/* 配图：点了在按钮上方弹出两个选项（文字图片 / 手机相册上传）。
+              弹层直接复用「日记权限」那套菜单 UI（diary-hub-permission-*）。 */}
+          <div className="diary-hub-permission diary-compose-image-tool">
             <button
               type="button"
               className={`diary-compose-tool ${imageMenuOpen ? "is-active" : ""}`}
               onClick={() => setImageMenuOpen(open => !open)}
               aria-label="配图"
-              aria-haspopup="menu"
+              aria-haspopup="true"
               aria-expanded={imageMenuOpen}
               title="配图"
             >
@@ -890,8 +932,8 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
             </button>
             {imageMenuOpen ? (
               <>
-                <div className="diary-compose-image-backdrop" onClick={() => setImageMenuOpen(false)} />
-                <div className="diary-compose-image-menu" role="menu">
+                <div className="diary-hub-permission-backdrop" onClick={() => setImageMenuOpen(false)} />
+                <div className="diary-hub-permission-menu" role="menu">
                   <button
                     type="button"
                     role="menuitem"
@@ -975,7 +1017,8 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
             type="button"
             className="diary-hub-send-btn diary-compose-send"
             onClick={handleSave}
-            disabled={!canSave}
+            // 还有图片在压缩入库时不发：没入库的图不会被存进这篇日记
+            disabled={!canSave || imageUploading}
           >
             <MdiIcon path={mdiSend} size={16} />
             发送
