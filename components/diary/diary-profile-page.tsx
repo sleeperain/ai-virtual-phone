@@ -15,6 +15,7 @@ import { mdiMapMarker } from "@mdi/js";
 
 import type { UserIdentity } from "@/components/settings/user-identity";
 import type { Character } from "@/lib/character-types";
+import { characterHandle } from "@/lib/character-handle";
 import type { DiaryEntry, DiaryEntryBlock } from "@/lib/diary-entry-types";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 
@@ -206,9 +207,9 @@ export function DiaryProfilePage({
   );
 
   const name = character ? character.name : (identity?.name || "我");
-  // 角色没有「ID」这一栏，沿用列表卡片那套 @手机号
+  // 角色没有「ID」这一栏，用角色名的拼音（同名时自动补序号），不再用手机号格式的微信号
   const handle = character
-    ? (character.wechatID || character.id || "").trim()
+    ? characterHandle(character)
     : (identity?.handle ?? "").trim();
   // 角色卡没有个性签名 / 所在地字段，这两项只在个人主页出现
   const signature = character ? "" : (identity?.signature ?? "").trim();

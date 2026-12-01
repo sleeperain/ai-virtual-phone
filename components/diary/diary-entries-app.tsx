@@ -45,6 +45,7 @@ import type {
 } from "@/lib/diary-entry-types";
 import { cancelDiaryReply, scheduleDiaryReply } from "@/lib/diary-reply-service";
 import { resolveUserIdentity } from "@/lib/settings-storage";
+import { characterHandle } from "@/lib/character-handle";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid";
@@ -848,19 +849,20 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
 
   const isMine = entry.authorType === "user";
   // 我写的日记：作者名/头像/ID 都跟「当前账号」走（ID 就是「用户设置 → 资料」里那个）；
-  // 日记自己的 username 字段早就没有输入入口了，不再读它；TA 的日记照旧显示 @手机号
-  const phone = character?.wechatID || character?.id || "";
+  // 日记自己的 username 字段早就没有输入入口了，不再读它。
+  // TA 的日记显示角色名的拼音（同名自动补序号），不再露手机号格式的微信号
+  const charHandle = character ? characterHandle(character) : "";
   const authorName = isMine ? (userIdentity?.name || "我") : entry.characterName;
   const avatar = isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
   const username = isMine ? (userIdentity?.handle ?? "").trim() : "";
-  const subline = isMine ? (username ? `@${username}` : "") : `@${phone}`;
+  const subline = isMine ? (username ? `@${username}` : "") : `@${charHandle}`;
   // 底部那把锁：只有「我写的」日记才有可见范围，私密 / 仅部分人可见挂锁，公开的不挂。
   // 角色写的日记没有可见范围这个概念，别给它们凭空挂一把锁。
   const lockLabel = isMine ? visibilityBadge(entry) : null;
 
   return (
     <div className="diary-flat-card-inner">
-      {/* 第一行最左侧是32*32px的角色圆形头像，右侧第一行角色名（黑），第二行小一号字ID（@手机号） */}
+      {/* 第一行最左侧是32*32px的角色圆形头像，右侧第一行角色名（黑），第二行小一号字 ID（@角色名拼音） */}
       <div className="diary-flat-card-author-row">
         {/* 点头像进作者主页：卡片本身是个按钮，头像用 span + role 包一层，避免按钮套按钮 */}
         <span
@@ -1219,10 +1221,10 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
   const isMine = entry.authorType === "user";
   const authorName = isMine ? (userIdentity?.name || "我") : entry.characterName;
   const avatar = isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
-  const phone = character?.wechatID || character?.id || "";
-  // 和列表卡片一致：ID 直接跟「用户设置 → 资料」走
+  // 和列表卡片一致：角色用角色名的拼音，我的日记用「用户设置 → 资料」里的 ID
+  const charHandle = character ? characterHandle(character) : "";
   const username = isMine ? (userIdentity?.handle ?? "").trim() : "";
-  const subline = isMine ? (username ? `@${username}` : "") : `@${phone}`;
+  const subline = isMine ? (username ? `@${username}` : "") : `@${charHandle}`;
   // 权限状态放在时间戳行最右侧；公开的不显示
   const permission = isMine ? visibilityBadge(entry) : null;
 
@@ -1242,7 +1244,7 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
       <div className="diary-detail-scroll">
         <article className="diary-flat-card diary-detail-card">
           <div className="diary-flat-card-inner">
-            {/* 第一行：头像 + 作者名 + 副行（可见范围 / @手机号），与主页卡片一致；点头像进作者主页 */}
+            {/* 第一行：头像 + 作者名 + 副行（@角色名拼音 / 我的 ID），与主页卡片一致；点头像进作者主页 */}
             <div className="diary-flat-card-author-row">
               <span
                 className={`diary-flat-card-avatar ${onOpenProfile ? "is-clickable" : ""}`}
