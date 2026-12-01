@@ -1240,15 +1240,24 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
   const [bookmarked, setBookmarked] = useState(false);
   /** 相册上传的真实图片：assetId → dataURL */
   const [detailImages, setDetailImages] = useState<Record<string, string>>({});
+  /** 读到库里有记录、但 <img> 解不出来的图（历史里没转码就落库的 HEIC 等） */
+  const [detailBroken, setDetailBroken] = useState<Record<string, boolean>>({});
+  /** 图片是否已经从素材库读回来过：读完才敢说某张是「丢了」，否则只是还在读 */
+  const [detailImagesLoaded, setDetailImagesLoaded] = useState(false);
   useEffect(() => {
     const ids = entry.blocks
       .filter((block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image")
       .map(block => block.assetId)
       .filter((id): id is string => Boolean(id));
-    if (ids.length === 0) return;
+    if (ids.length === 0) {
+      setDetailImagesLoaded(true);
+      return;
+    }
     let cancelled = false;
     void loadDiaryImages(ids).then(map => {
-      if (!cancelled) setDetailImages(prev => ({ ...prev, ...map }));
+      if (cancelled) return;
+      setDetailImages(prev => ({ ...prev, ...map }));
+      setDetailImagesLoaded(true);
     });
     return () => { cancelled = true; };
   }, [entry.blocks]);
@@ -1332,10 +1341,22 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
               <div className={mediaGalleryClass(detailMedia.assetIds.length + detailMedia.labels.length)}>
                 {detailMedia.assetIds.map((assetId, imageIndex) => (
                   <div key={`detail-upload-${imageIndex}`} className="diary-media-tile is-photo">
-                    {detailImages[assetId] ? (
+                    {detailImages[assetId] && !detailBroken[assetId] ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={detailImages[assetId]} alt="" draggable={false} />
-                    ) : null}
+                      <img
+                        src={detailImages[assetId]}
+                        alt=""
+                        draggable={false}
+                        onError={() => setDetailBroken(prev => ({ ...prev, [assetId]: true }))}
+                      />
+                    ) : (
+                      // 以前这里渲染成空白格：读者看不出是「图坏了」还是「还没加载完」
+                      <span className="diary-media-tile-hint">
+                        {detailBroken[assetId]
+                          ? "加载失败"
+                          : detailImagesLoaded ? "图片已丢失" : "加载中…"}
+                      </span>
+                    )}
                   </div>
                 ))}
                 {detailMedia.labels.map((label, imageIndex) => (

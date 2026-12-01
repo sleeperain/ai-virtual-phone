@@ -25,6 +25,7 @@ import type {
 import {
   DIARY_IMAGE_MAX_COUNT,
   checkDiaryImageFile,
+  deleteDiaryImage,
   loadDiaryImages,
   saveDiaryImage,
 } from "@/lib/diary-image-storage";
@@ -245,6 +246,14 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   const [imageUploading, setImageUploading] = useState(false);
   /** 解码不出来的图（多为历史里没转码就存进来的 HEIC）：方格上标一句「加载失败」，别留白格子 */
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  /**
+   * 素材库里读不到数据的 assetId。
+   * 之前这些图在图片条里直接渲染成空白，用户既看不见也删不掉；
+   * 现在单独标出来，并给一个「清理失效图片」的出口。
+   */
+  const [lostAssetIds, setLostAssetIds] = useState<Set<string>>(() => new Set());
+  /** 编辑旧日记时，图片是否已经从素材库读回来过（读完才敢判断哪张是「丢了」） */
+  const [imagesLoaded, setImagesLoaded] = useState(false);
   /** 正在全屏编辑的文字图片块 id；null = 没在编辑 */
   const [editingTextImageId, setEditingTextImageId] = useState<string | null>(null);
   /** 黑遮罩里的草稿文字 */
@@ -258,11 +267,17 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
       .filter((block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image")
       .map(block => block.assetId)
       .filter((id): id is string => Boolean(id));
-    if (ids.length === 0) return;
+    if (ids.length === 0) {
+      setImagesLoaded(true);
+      return;
+    }
     let cancelled = false;
     void loadDiaryImages(ids).then(map => {
       if (cancelled) return;
       setUploadedImages(prev => ({ ...prev, ...map }));
+      // 库里读不到的记下来：这些是当初没转码就落库的坏记录（如 HEIC）
+      setLostAssetIds(new Set(ids.filter(id => !map[id])));
+      setImagesLoaded(true);
     });
     return () => { cancelled = true; };
   }, [editingEntry]);
@@ -419,6 +434,38 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   const imageBlocks = draftBlocks.filter(
     (block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image",
   );
+
+  /** 图片条里有没有「库里读不到 / 解不出来」的格子（决定要不要显示清理入口） */
+  const hasInvalidImages = imageBlocks.some(block => {
+    if (!block.assetId) return false;
+    if (lostAssetIds.has(block.assetId)) return true;
+    return Boolean(failedImages[block.localId]);
+  });
+
+  /**
+   * 一次性清掉失效的图片格子：这些图本来也显示不出来，留着只会挡路。
+   * 「加载失败」的那条在素材库里还留着一条坏记录，顺手一起删掉，别白占空间。
+   */
+  const removeInvalidImages = useCallback(() => {
+    // 先在 updater 外面挑出要删的素材：updater 内部做副作用在严格模式下会跑两遍
+    const brokenAssetIds = draftBlocks
+      .filter(block => block.type === "image" && block.assetId && failedImages[block.localId])
+      .map(block => (block as Extract<DiaryEntryBlock, { type: "image" }>).assetId)
+      .filter((id): id is string => Boolean(id));
+
+    setDraftBlocks(blocks => {
+      const rest = blocks.filter(block => {
+        if (block.type !== "image" || !block.assetId) return true;
+        return !lostAssetIds.has(block.assetId) && !failedImages[block.localId];
+      });
+      return rest.length > 0 ? rest : [makeEmptyBlock("paragraph")];
+    });
+
+    // 库里有记录却显示不出来的，才是真占地方的那条；「丢失」的本来就没记录
+    for (const assetId of brokenAssetIds) {
+      void deleteDiaryImage(assetId).catch(() => undefined);
+    }
+  }, [draftBlocks, failedImages, lostAssetIds]);
 
   const openTextImageEditor = useCallback((blockId: string) => {
     const block = draftBlocks.find(item => item.localId === blockId);
@@ -831,23 +878,27 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
             // 相册图在入库前先挂一个 blob URL 占位，所以「有 previewUrl」也算照片而不是文字图
             const isText = !block.assetId && !block.previewUrl;
             const src = block.assetId ? (uploadedImages[block.assetId] ?? "") : (block.previewUrl ?? "");
+            // 素材库里压根没有这条记录：这是「丢了」的图，和「解码失败」不是一回事
+            const isLost = Boolean(block.assetId) && imagesLoaded && lostAssetIds.has(block.assetId as string);
+            const isBroken = Boolean(block.assetId) && Boolean(failedImages[block.localId]);
             return (
               <div key={block.localId} className="diary-compose-media-cell">
                 <button
                   type="button"
                   className="diary-compose-media-thumb"
                   data-kind={isText ? "text" : "photo"}
+                  data-state={isText ? undefined : isLost ? "lost" : isBroken ? "broken" : undefined}
                   onClick={() => {
                     // 上传的图点开无意义；文字图片点方格进黑遮罩放大编辑
                     if (isText) openTextImageEditor(block.localId);
                   }}
-                  aria-label={isText ? "编辑文字图片" : "已上传的图片"}
+                  aria-label={isText ? "编辑文字图片" : isLost || isBroken ? "这张图片已失效" : "已上传的图片"}
                 >
                   {isText ? (
                     <span className="diary-compose-media-text">
                       {block.description.trim() || "输入文字"}
                     </span>
-                  ) : src && !failedImages[block.localId] ? (
+                  ) : src && !isBroken ? (
                     <img
                       src={src}
                       alt=""
@@ -857,9 +908,9 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                     />
                   ) : (
                     <span className="diary-compose-media-hint">
-                      {/* 还没入库（只有 blob 占位）时报错多半是原始格式解不开，后台还在转码，
-                          这时显示「处理中」，等转码成功那个格子的 src 会换成能显示的图 */}
-                      {block.assetId && failedImages[block.localId] ? "加载失败" : "处理中…"}
+                      {/* 三种状态分开说：库里有记录但解不开 = 加载失败；
+                          库里没有这条记录 = 图片已丢失；还在转码 = 处理中 */}
+                      {isLost ? "图片已丢失" : isBroken ? "加载失败" : "处理中…"}
                     </span>
                   )}
                 </button>
@@ -868,6 +919,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                   type="button"
                   className="diary-compose-media-remove"
                   data-kind={isText ? "text" : "photo"}
+                  data-state={isText ? undefined : isLost ? "lost" : isBroken ? "broken" : undefined}
                   onClick={() => removeUploadedImage(block.localId)}
                   aria-label={isText ? "取消这张文字图片" : "删除这张图片"}
                 >
@@ -876,6 +928,16 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
               </div>
             );
           })}
+          {/* 有失效图片时给一条出口：一键把「丢失 / 加载失败」的格子全去掉，不用一张张点 × */}
+          {hasInvalidImages ? (
+            <button
+              type="button"
+              className="diary-compose-media-cleanup"
+              onClick={removeInvalidImages}
+            >
+              清理失效图片
+            </button>
+          ) : null}
         </div>
       ) : null}
 

@@ -32,8 +32,13 @@ export function checkDiaryImageFile(file: File): string | null {
     return null;
 }
 
-/** 兜底重编码的最长边，和 theme-storage 里那套压缩保持一致 */
-const DIARY_IMAGE_MAX_DIMENSION = 2200;
+/**
+ * 兜底重编码的最长边。
+ * 这里刻意比 theme-storage 的 2200 小：走到兜底时往往正是因为原图太大、
+ * 手机 canvas 吃不下内存才失败，同样的尺寸再画一次大概率还是失败。
+ * 1600 对日记里的配图完全够看，还能显著降低峰值内存。
+ */
+const DIARY_IMAGE_MAX_DIMENSION = 1600;
 
 /** 浏览器解不开这张图（最常见的就是 iPhone 的 HEIC）：给用户一句能照做的提示 */
 export class UnsupportedDiaryImageError extends Error {
@@ -135,6 +140,13 @@ async function saveDiaryImageRaw(blob: Blob): Promise<{ assetId: string; dataUrl
         dataUrl,
         updatedAt: new Date().toISOString(),
     }]);
+
+    // 必须回读确认真的写进去了：theme-storage 的 saveAssetRecord 在 IndexedDB
+    // 打不开（无痕模式 / 空间满 / 被浏览器拦）时会**静默返回、不抛错**。
+    // 不回读的话，预览用的是内存里这份 dataURL 看着一切正常，
+    // 重新进日记才变成空白格——用户既看不到也删不掉。
+    const stored = await getThemeAssetDataUrl(assetId);
+    if (!stored) throw new Error("图片没能存进本地存储，请检查是否在无痕模式或空间已满");
     return { assetId, dataUrl };
 }
 
