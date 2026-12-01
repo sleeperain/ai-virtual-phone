@@ -26,10 +26,13 @@ import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
  * 数值是按 mdi 各自的视框几何估的，落地后仍需肉眼再校一档。
  */
 const ICON_CLOCK = 15;
-const ICON_COMMENT = 14;
+const ICON_COMMENT = 15;
 const ICON_HEART = 15;
-const ICON_LOCK = 16;
+const ICON_LOCK = 15;
 const ICON_DOTS = 15;
+
+/** 这排图标统一 15px：比时间戳文字（12px）略大一点，看起来才不虚。 */
+
 
 /**
  * mdi 标准图形，24 格视框、纯色填充。

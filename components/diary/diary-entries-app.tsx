@@ -152,14 +152,13 @@ function mediaGalleryClass(count: number): string {
 }
 
 /**
- * 底部这一排图标的「视觉尺寸」，和个人主页那组数值保持一致（逐个按形状微调，不是统一一个数）：
- * 时钟正圆 15；评论近似方形、面积更大，缩到 14；爱心 15；
- * 锁横向只占 16/24，放到 16 才不至于显小；三点 15。
+ * 底部这一排图标统一 15px，比时间戳文字（12px）略大一点。
+ * 不再按形状逐个调 14 / 16 那种补偿——试过，反而比等大更难看，等大最稳。
  */
 const CARD_ICON_CLOCK = 15;
-const CARD_ICON_COMMENT = 14;
+const CARD_ICON_COMMENT = 15;
 const CARD_ICON_HEART = 15;
-const CARD_ICON_LOCK = 16;
+const CARD_ICON_LOCK = 15;
 const CARD_ICON_DOTS = 15;
 
 /** 横向三点：三个同高、等距的实心圆，圆心都落在 12 这条中线上 */
@@ -1293,10 +1292,13 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
               ))}
             </div>
 
-            {/* 时间 / 锁和列表卡片、个人主页同一枚 mdi 图标，尺寸也按同一套视觉补偿给 */}
+            {/* 时间 / 锁和列表卡片、个人主页同一枚 mdi 图标、同一个 15px。
+                时钟和时分包成一组，组内和行内都是 4px，不会再把图标和文字拉开 */}
             <div className="diary-flat-card-footer">
-              <MdiIcon path={mdiClockOutline} size={CARD_ICON_CLOCK} className="diary-flat-clock-svg" />
-              <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
+              <span className="diary-flat-card-time-group">
+                <MdiIcon path={mdiClockOutline} size={CARD_ICON_CLOCK} className="diary-flat-clock-svg" />
+                <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
+              </span>
               {permission ? (
                 <span className="diary-entry-permission">
                   <LockIcon size={CARD_ICON_LOCK} />

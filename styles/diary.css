@@ -961,19 +961,22 @@
 
 /* 最后一行：左侧小字「🕓 YYYY-MM-DD hh:mm」+ 评论 / 爱心 / 锁，最右侧三点菜单。
    时间戳灰色，图标同灰；整行按 15px 图标配 26px 点击区，垂直居中 */
-/* 间距节奏和个人主页的 .diary-profile-entry-foot 完全一致：元素之间一律 10px，
-   时间那一组内部 4px。原来这里用 8px + 负 margin 凑，才会看着忽宽忽窄 */
+/* 底部这一行的间距：统一 4px。
+   评论 / 爱心 / 锁的盒子都是 26px、图标 15px 居中，两侧各 6px 留白，
+   所以 6 + 4 + 6 = 16px 的图标视觉间距，几对完全一样。
+   时钟与时分也走这个 4px（和组内间隙同值），不会再被拉开。
+   详情页的 footer 也用这个类，所以两处节奏一致。 */
 .diary-flat-card-footer {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
   margin-top: 10px;
   color: #bcbcbc;
   font-size: calc(12px * var(--app-text-scale, 1));
   line-height: 1;
 }
 
-/* 时钟 + 时分成一组：和右边几个按钮之间由 footer 的 10px 负责，组内 4px */
+/* 时钟 + 时分成一组：组内 4px，和右边按钮之间也由 footer 的 4px 负责 */
 .diary-flat-card-time-group {
   display: inline-flex;
   align-items: center;
@@ -981,12 +984,13 @@
   flex: 0 0 auto;
 }
 
-/* 时间戳行最右侧的权限状态：字号与时间戳一致，前面一个锁图标 */
+/* 时间戳行最右侧的权限状态：字号与时间戳一致，前面一个锁图标。
+   锁和字样之间也用 4px，和这行其余间隙同值 */
 .diary-entry-permission {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex: 0 0 auto;
   color: inherit;
   font-size: inherit;
@@ -1044,10 +1048,15 @@
   color: #e0607a;
 }
 
-/* 爱心右边的小锁：只做提示，不占按钮位；颜色跟着这一行的字色（和时间戳一致） */
+/* 爱心右边的小锁：只做提示，不可点。
+   盒子必须和评论 / 爱心一样是 26×26 并且居中——否则图标两边没有留白，
+   「评论↔爱心」会是 6+10+6=22px，而「爱心↔锁」只有 6+10+0=16px，看着一松一紧 */
 .diary-flat-card-lock {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
   flex: 0 0 auto;
   color: inherit;
 }

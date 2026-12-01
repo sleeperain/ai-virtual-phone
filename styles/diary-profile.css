@@ -374,10 +374,12 @@
   word-break: break-word;
 }
 
+/* 和手记条目页同一套节奏：gap 4px，按钮 / 锁的盒子都是 26px、图标 15px 居中，
+   所以每对图标的视觉间距都是 6 + 4 + 6 = 16px */
 .diary-profile-entry-foot {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
   margin-top: 8px;
 }
 
@@ -422,11 +424,14 @@
   color: #e0607a;
 }
 
-/* 爱心右边的小锁：和图标同高、同一个灰，只做提示不占按钮位 */
+/* 爱心右边的小锁：只做提示不可点，但盒子要和评论 / 爱心一样是 26×26 并居中，
+   这样相邻图标的间距才和其它几对一致（否则少了两侧各 6px 的留白） */
 .diary-profile-entry-lock {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 26px;
+  height: 26px;
   flex: 0 0 auto;
   color: #a0a3a8;
 }
