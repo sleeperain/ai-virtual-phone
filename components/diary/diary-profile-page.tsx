@@ -16,8 +16,21 @@ import type { Character } from "@/lib/character-types";
 import type { DiaryEntry, DiaryEntryBlock } from "@/lib/diary-entry-types";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 
-/** 日记卡片底部那一行图标统一用这个尺寸：时间 / 评论 / 爱心 / 三点看起来一样大 */
-const ENTRY_ICON_SIZE = 15;
+/**
+ * 底部这一排图标的「视觉尺寸」——不是统一一个数值，而是按形状逐个微调，
+ * 让它们看起来一样大（同一个 24 格视框里，图形占的面积差很多）：
+ * - 时钟：正圆，基准 15
+ * - 评论：近似方形气泡，同样外框下面积明显比圆大，缩到 14 才和圆等大
+ * - 爱心：轮廓圆润、中间留白多，保持 15
+ * - 锁：竖长条、横向只有 16/24 宽，放到 16 才不至于显小
+ * - 三点：三个小圆点，保持 15
+ * 数值是按 mdi 各自的视框几何估的，落地后仍需肉眼再校一档。
+ */
+const ICON_CLOCK = 15;
+const ICON_COMMENT = 14;
+const ICON_HEART = 15;
+const ICON_LOCK = 16;
+const ICON_DOTS = 15;
 
 /**
  * mdi 标准图形，24 格视框、纯色填充。
@@ -56,7 +69,7 @@ function DayDot() {
  * 横向三点：三个正中、等距的实心圆，圆心落在 12 这条中线上。
  * 不用 mdi 那条路径——它是描边式写法，缩放后三个点偏上下、间距也不均。
  */
-function DotsIcon({ size = ENTRY_ICON_SIZE }: { size?: number }) {
+function DotsIcon({ size = ICON_DOTS }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <circle cx="5.5" cy="12" r="2" fill="currentColor" />
@@ -312,11 +325,11 @@ export function DiaryProfilePage({
                     {text ? <div className="diary-profile-entry-body">{text}</div> : null}
                     <div className="diary-profile-entry-foot">
                       <span className="diary-profile-entry-time">
-                        <MdiIcon path={mdiClockOutline} size={ENTRY_ICON_SIZE} />
+                        <MdiIcon path={mdiClockOutline} size={ICON_CLOCK} />
                         {formatClock(entry.createdAt)}
                       </span>
                       <button type="button" className="diary-profile-entry-btn" aria-label="评论">
-                        <MdiIcon path={mdiCommentOutline} size={ENTRY_ICON_SIZE} />
+                        <MdiIcon path={mdiCommentOutline} size={ICON_COMMENT} />
                       </button>
                       <button
                         type="button"
@@ -325,12 +338,12 @@ export function DiaryProfilePage({
                         aria-pressed={isLiked}
                         onClick={() => setLiked(prev => ({ ...prev, [entry.id]: !prev[entry.id] }))}
                       >
-                        <MdiIcon path={isLiked ? mdiHeart : mdiHeartOutline} size={ENTRY_ICON_SIZE} />
+                        <MdiIcon path={isLiked ? mdiHeart : mdiHeartOutline} size={ICON_HEART} />
                       </button>
                       {/* 爱心右边：非公开的日记带一把小锁，公开的不显示 */}
                       {permission ? (
                         <span className="diary-profile-entry-lock" title={permission} aria-label={permission}>
-                          <MdiIcon path={mdiLock} size={ENTRY_ICON_SIZE} />
+                          <MdiIcon path={mdiLock} size={ICON_LOCK} />
                         </span>
                       ) : null}
                       {/* 三点：点开是「编辑 / 删除」两个按钮的小菜单；别人的日记不给这项 */}

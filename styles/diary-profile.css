@@ -391,14 +391,12 @@
   line-height: 1;
 }
 
-/* 时间 / 评论 / 爱心 / 三点四个图标统一 15px 见方，一律按块级排，
-   免得 SVG 自带的基线缝隙让它们看着高低不齐 */
+/* 图标尺寸由组件按形状逐个给（评论偏方要调小、锁偏窄要调大），
+   CSS 只负责排掉 SVG 自带的基线缝隙；写死宽高会盖掉这些视觉补偿 */
 .diary-profile-entry-time svg,
 .diary-profile-entry-btn svg {
   display: block;
   flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
 }
 
 /* 评论 / 爱心 / 右侧三点：只有图标，无底色无边框 */
