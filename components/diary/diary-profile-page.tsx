@@ -5,9 +5,9 @@ import {
   mdiAccount,
   mdiClockOutline,
   mdiCommentOutline,
-  mdiDotsHorizontal,
   mdiHeart,
   mdiHeartOutline,
+  mdiLock,
   mdiMapMarker,
 } from "@mdi/js";
 
@@ -33,6 +33,20 @@ function DayDot() {
   return (
     <svg className="diary-profile-day-dot" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
       <circle cx="6" cy="6" r="5.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * 横向三点：三个正中、等距的实心圆，圆心落在 12 这条中线上。
+ * 不用 mdi 那条路径——它是描边式写法，缩放后三个点偏上下、间距也不均。
+ */
+function DotsIcon({ size = ENTRY_ICON_SIZE }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="5.5" cy="12" r="2" fill="currentColor" />
+      <circle cx="12" cy="12" r="2" fill="currentColor" />
+      <circle cx="18.5" cy="12" r="2" fill="currentColor" />
     </svg>
   );
 }
@@ -78,6 +92,13 @@ function entryContent(entry: DiaryEntry): EntryContent {
   // 老条目可能只有 body 没有 blocks，那种情况才退回 body；
   // 有 blocks 时正文就别兜 body 了，否则被排除的要点/引用/待办会从 body 里漏回来
   return { images, text: text || (blocks.length === 0 ? (entry.body ?? "").trim() : "") };
+}
+
+/** 可见范围标记：公开返回 null（不显示锁），私密 / 仅部分人可见返回那句短说明 */
+function visibilityBadge(entry: DiaryEntry): string | null {
+  const visibility = entry.visibility ?? "private";
+  if (visibility === "public") return null;
+  return visibility === "partial" ? "仅部分人可见" : "私密";
 }
 
 /** 时间戳的时分，如「00:22」 */
@@ -255,6 +276,8 @@ export function DiaryProfilePage({
                 const { images, text } = entryContent(entry);
                 const isLiked = Boolean(liked[entry.id]);
                 const menuOpen = menuEntryId === entry.id;
+                // 非公开（私密 / 仅部分人可见）才在爱心右边挂一把锁
+                const permission = visibilityBadge(entry);
                 // 最后一篇的三点菜单朝上打开，避免贴着滚动区底部被裁掉
                 const menuUp = dayIndex === days.length - 1 && entryIndex === day.entries.length - 1;
                 return (
@@ -289,6 +312,12 @@ export function DiaryProfilePage({
                       >
                         <MdiIcon path={isLiked ? mdiHeart : mdiHeartOutline} size={ENTRY_ICON_SIZE} />
                       </button>
+                      {/* 爱心右边：非公开的日记带一把小锁，公开的不显示 */}
+                      {permission ? (
+                        <span className="diary-profile-entry-lock" title={permission} aria-label={permission}>
+                          <MdiIcon path={mdiLock} size={ENTRY_ICON_SIZE} />
+                        </span>
+                      ) : null}
                       {/* 三点：点开是「编辑 / 删除」两个按钮的小菜单；别人的日记不给这项 */}
                       {isMe ? (
                       <div className="diary-profile-entry-more-wrap">
@@ -300,7 +329,7 @@ export function DiaryProfilePage({
                           aria-expanded={menuOpen}
                           onClick={() => setMenuEntryId(current => (current === entry.id ? null : entry.id))}
                         >
-                          <MdiIcon path={mdiDotsHorizontal} size={ENTRY_ICON_SIZE} />
+                          <DotsIcon />
                         </button>
                         {menuOpen ? (
                           <>

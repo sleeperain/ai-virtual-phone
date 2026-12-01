@@ -424,6 +424,19 @@
   color: #e0607a;
 }
 
+/* 爱心右边的小锁：和图标同高、同一个灰，只做提示不占按钮位 */
+.diary-profile-entry-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: #a0a3a8;
+}
+
+.diary-profile-entry-lock svg {
+  display: block;
+}
+
 /* 三点菜单：按钮推到最右侧；容器要相对定位，菜单才好挂在自己下面 */
 .diary-profile-entry-more-wrap {
   position: relative;
