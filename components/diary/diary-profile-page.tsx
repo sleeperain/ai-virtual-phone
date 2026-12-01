@@ -15,14 +15,16 @@ import type { DiaryEntry, DiaryEntryBlock } from "@/lib/diary-entry-types";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 
 /**
- * 底部这一排图标的视觉尺寸。基准 15（比 12px 的时间戳文字略大一点）：
- * 评论气泡是近似方形的，同样的外框下比圆形的时钟“显重”，所以单独缩到 14，视觉上才和时钟等大。
+ * 底部这一排图标的视觉尺寸。时间戳文字是 12px，图标要「看起来」比数字大 1～1.5px，
+ * 但 mdi 图形在 24 格视框里只占 18 格左右，所以外框必须给到 18 左右，
+ * 乘 0.75 之后画出来的部分才是 13.5px —— 正好比 12px 的数字大一圈。
+ * 评论是圆角方头气泡，方形的面积比圆大，单独小 1px 才和时钟等大。
  */
-const ICON_CLOCK = 15;
-const ICON_COMMENT = 14;
-const ICON_HEART = 15;
-const ICON_LOCK = 15;
-const ICON_DOTS = 15;
+const ICON_CLOCK = 18;
+const ICON_COMMENT = 17;
+const ICON_HEART = 18;
+const ICON_LOCK = 18;
+const ICON_DOTS = 18;
 
 
 /**

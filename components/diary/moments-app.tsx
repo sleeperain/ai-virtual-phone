@@ -23,9 +23,15 @@ import {
   type MomentProfiles,
 } from "@/lib/moment-storage";
 import { resolveUserIdentity } from "@/lib/settings-storage";
+import { mdiClockOutline } from "@mdi/js";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
+// 时间图标和手记那两页共用同一枚 mdi 图形、同一个尺寸
+import { MdiIcon } from "./diary-profile-page";
 import { useDiaryFont } from "./use-diary-font";
+
+/** 和时间戳文字（12px）比，图标看起来要大 1～1.5px，所以外框给 18 */
+const MOMENT_ICON_CLOCK = 18;
 
 type MomentsAppProps = {
   /** 顶部栏 iFloat 点了回桌面 */
@@ -307,9 +313,17 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
                           {contentText}
                         </div>
 
+                        {/* 和手记条目页同一结构：时钟 + 时长包成一组，
+                            这样 .diary-hub-entries 那条缩进规则才套得上，时间戳才和正文左对齐 */}
                         <div className="diary-flat-card-footer">
-                          <Clock3 size={13} className="diary-flat-clock-svg" aria-hidden="true" />
-                          <time className="diary-flat-card-time">{momentTimestamp(moment)}</time>
+                          <span className="diary-flat-card-time-group">
+                            <MdiIcon
+                              path={mdiClockOutline}
+                              size={MOMENT_ICON_CLOCK}
+                              className="diary-flat-clock-svg"
+                            />
+                            <time className="diary-flat-card-time">{momentTimestamp(moment)}</time>
+                          </span>
                         </div>
                       </div>
                     </article>
