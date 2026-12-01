@@ -921,10 +921,15 @@
   text-align: left;
 }
 
-/* 列表卡片里的正文和时间戳都缩进到人名左边：
+/* 列表卡片里的正文缩进到人名左边：
    外层两个类一起限定的写法，只作用于列表，详情页卡片保持原样 */
-.diary-hub-entries .diary-flat-card-body,
-.diary-hub-entries .diary-flat-card-footer {
+.diary-hub-entries .diary-flat-card-body {
+  margin-left: var(--my-diary-author-indent);
+}
+
+/* 底部那一行整行铺满（三点菜单要贴到卡片最右侧），
+   只把最前面的时钟图标推到人名左边，时间戳就自然和正文左对齐 */
+.diary-hub-entries .diary-flat-card-footer .diary-flat-clock-svg {
   margin-left: var(--my-diary-author-indent);
 }
 
@@ -954,11 +959,12 @@
   color: #707070;
 }
 
-/* 最后一行最左侧为小字“🕓 YYYY-MM-DD hh:mm”，字体颜色为灰色，其中“🕓”采用SVG图标，图标与角色头像左侧对齐 */
+/* 最后一行：左侧小字「🕓 YYYY-MM-DD hh:mm」+ 评论 / 爱心 / 锁，最右侧三点菜单。
+   时间戳灰色，图标同灰；整行按 15px 图标配 26px 点击区，垂直居中 */
 .diary-flat-card-footer {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   margin-top: 10px;
   color: #bcbcbc;
   font-size: calc(12px * var(--app-text-scale, 1));
@@ -990,6 +996,101 @@
 
 .diary-flat-card-time {
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- 卡片底部那一行：时间戳 / 评论 / 爱心 / 锁 在左，三点菜单在最右 ---- */
+
+/* 四个图标统一 15px 见方，一律按块级排，免得 SVG 基线缝隙让它们高低不齐 */
+.diary-flat-card-footer svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+/* 评论 / 爱心 / 三点：只有图标，无底色无边框 */
+.diary-flat-card-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: -6px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #a0a3a8;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.diary-flat-card-action:active {
+  opacity: 0.6;
+}
+
+.diary-flat-card-action.is-liked {
+  color: #e0607a;
+}
+
+/* 爱心右边的小锁：只做提示，不占按钮位 */
+.diary-flat-card-lock {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: #a0a3a8;
+}
+
+/* 三点菜单推到最右侧 */
+.diary-flat-card-more-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.diary-flat-card-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+}
+
+/* 菜单本体：白底尖角小卡，里面只有「删除」一项 */
+.diary-flat-card-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  min-width: 88px;
+  padding: 4px;
+  border-radius: 0;
+  background: #ffffff;
+  box-shadow: 0 8px 22px rgba(24, 30, 34, 0.16), 0 0 0 1px rgba(24, 30, 34, 0.06);
+  display: grid;
+  gap: 2px;
+}
+
+.diary-flat-card-menu > button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 2em;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #4a4f57;
+  font-family: var(--app-font-family);
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.diary-flat-card-menu > button:active {
+  background: rgba(48, 45, 40, 0.06);
+}
+
+.diary-flat-card-menu > button.is-danger {
+  color: #c94040;
 }
 
 .diary-entry-list {

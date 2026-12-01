@@ -9,6 +9,7 @@ import {
   Clock3,
   Heart,
   Lock,
+  MessageCircle,
   NotebookPen,
   Share,
   Trash2,
@@ -142,6 +143,20 @@ function mediaGalleryClass(count: number): string {
   if (count === 1) return "diary-media-gallery is-single";
   if (count === 2 || count === 4) return "diary-media-gallery is-quad";
   return "diary-media-gallery";
+}
+
+/** 卡片底部那一行图标统一 15px，和手记个人主页的条目保持一致 */
+const CARD_ICON_SIZE = 15;
+
+/** 横向三点：三个同高、等距的实心圆，圆心都落在 12 这条中线上 */
+function DotsIcon({ size = CARD_ICON_SIZE }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="5.5" cy="12" r="2" fill="currentColor" />
+      <circle cx="12" cy="12" r="2" fill="currentColor" />
+      <circle cx="18.5" cy="12" r="2" fill="currentColor" />
+    </svg>
+  );
 }
 
 /** 详情页排版：连续的配图块并成一组挪到一处按栅格排，其余板块各自成段、保持原位置 */
@@ -708,6 +723,8 @@ export function DiaryEntriesApp({
                   userIdentity={userIdentity}
                   // 点头像：我的日记进我的主页，TA 的日记进那个角色的主页
                   onOpenProfile={setProfileTarget}
+                  // 三点菜单里的删除：走列表页那个确认弹窗
+                  onDelete={setDeleteCandidateEntry}
                   onClick={(event) => {
                     event.stopPropagation();
                     setActiveEntry(entry);
@@ -774,15 +791,20 @@ export function DiaryEntriesApp({
   );
 }
 
-function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }: {
+function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, onDelete }: {
   entry: DiaryEntry;
   character?: Character;
   userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle"> | null;
   /** 点头像进这一篇作者的（个人 / 角色）主页 */
   onOpenProfile?: () => void;
+  /** 三点菜单里的「删除」 */
+  onDelete?: () => void;
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [canExpand, setCanExpand] = useState(false);
+  /** 「喜欢」只是点亮状态，不入库（和详情页、个人主页一致） */
+  const [liked, setLiked] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
   // 列表卡片只显示段落和引用；待办/要点/涂改这些要进详情页才看得到
@@ -821,7 +843,9 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
   const avatar = isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
   const username = isMine ? (userIdentity?.handle ?? "").trim() : "";
   const subline = isMine ? (username ? `@${username}` : "") : `@${phone}`;
-  const permission = isMine ? visibilityBadge(entry) : null;
+  // 底部那把锁：只有「我写的」日记才有可见范围，私密 / 仅部分人可见挂锁，公开的不挂。
+  // 角色写的日记没有可见范围这个概念，别给它们凭空挂一把锁。
+  const lockLabel = isMine ? visibilityBadge(entry) : null;
 
   return (
     <div className="diary-flat-card-inner">
@@ -887,36 +911,112 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile }
         </div>
       ) : null}
 
-      {/* 最后一行最左侧为小字“🕓 YYYY-MM-DD hh:mm”，最右侧放权限状态（公开不显示） */}
-      <div className="diary-flat-card-footer">
-        <Clock3 size={13} className="diary-flat-clock-svg" aria-hidden="true" />
+      {/* 最后一行：左侧「时间戳 · 评论 · 爱心 · 锁」，最右侧横向三点菜单（菜单里只有删除）。
+          时间戳和正文一样缩进到人名左边，由 CSS 的 --my-diary-author-indent 兜着 */}
+      <div
+        className="diary-flat-card-footer"
+        // 这一行里的按钮各管各的，别冒泡上去触发「打开详情」
+        onClick={event => event.stopPropagation()}
+      >
+        <Clock3 size={CARD_ICON_SIZE} className="diary-flat-clock-svg" aria-hidden="true" />
         <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
-        {permission ? (
-          <span className="diary-entry-permission">
-            <Lock size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span>{permission}</span>
+        <button type="button" className="diary-flat-card-action" aria-label="评论">
+          <MessageCircle size={CARD_ICON_SIZE} strokeWidth={1.8} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className={`diary-flat-card-action ${liked ? "is-liked" : ""}`}
+          aria-label={liked ? "取消喜欢" : "喜欢"}
+          aria-pressed={liked}
+          onClick={() => setLiked(value => !value)}
+        >
+          <Heart
+            size={CARD_ICON_SIZE}
+            strokeWidth={1.8}
+            fill={liked ? "currentColor" : "none"}
+            aria-hidden="true"
+          />
+        </button>
+        {/* 非公开的日记才在爱心右边挂一把锁（公开的不显示） */}
+        {lockLabel ? (
+          <span className="diary-flat-card-lock" title={lockLabel} aria-label={lockLabel}>
+            <Lock size={CARD_ICON_SIZE} strokeWidth={1.8} aria-hidden="true" />
           </span>
         ) : null}
+
+        {/* 三点菜单推到最右侧；点开只有「删除」一项 */}
+        <span className="diary-flat-card-more-wrap">
+          <button
+            type="button"
+            className="diary-flat-card-action"
+            aria-label="更多"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={(event) => {
+              event.stopPropagation();
+              setMenuOpen(open => !open);
+            }}
+          >
+            <DotsIcon />
+          </button>
+          {menuOpen ? (
+            <>
+              <span
+                className="diary-flat-card-menu-backdrop"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setMenuOpen(false);
+                }}
+              />
+              <span className="diary-flat-card-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="is-danger"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setMenuOpen(false);
+                    onDelete?.();
+                  }}
+                >
+                  删除
+                </button>
+              </span>
+            </>
+          ) : null}
+        </span>
       </div>
     </div>
   );
 }
 
-function DiaryEntryCard({ entry, character, userIdentity, onClick, onOpenProfile }: {
+function DiaryEntryCard({ entry, character, userIdentity, onClick, onOpenProfile, onDelete }: {
   entry: DiaryEntry;
   character?: Character;
   userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle"> | null;
-  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  onClick: (event: MouseEvent<HTMLElement>) => void;
   /** 这卡片上头像点了进谁的主页（我 → "user"，角色 → 角色 id） */
   onOpenProfile?: (target: string) => void;
+  /** 三点菜单里的「删除」 */
+  onDelete?: (entry: DiaryEntry) => void;
 }) {
+  // 整张卡可点进详情，但底部那行有评论 / 爱心 / 三点几个真按钮，
+  // 按钮里不能再套按钮，所以这里用 div + role="button"，键盘 Enter / 空格照样能进详情
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       className="diary-flat-card"
       draggable={false}
       onContextMenu={event => event.preventDefault()}
       onClick={onClick}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        // 焦点在里面的按钮上时，键盘事件交给按钮自己处理
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        onClick(event as unknown as MouseEvent<HTMLElement>);
+      }}
     >
       <DiaryEntryCardContent
         entry={entry}
@@ -925,8 +1025,9 @@ function DiaryEntryCard({ entry, character, userIdentity, onClick, onOpenProfile
         onOpenProfile={onOpenProfile
           ? () => onOpenProfile(entry.authorType === "user" ? "user" : entry.characterId)
           : undefined}
+        onDelete={onDelete ? () => onDelete(entry) : undefined}
       />
-    </button>
+    </div>
   );
 }
 
