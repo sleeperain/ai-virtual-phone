@@ -14,6 +14,9 @@
   --dw-red: rgba(240, 238, 232, 0.5);
   --dw-red-soft: rgba(240, 238, 232, 0.3);
   --dw-panel: rgba(16, 16, 19, 0.78);
+  /* 顶部玻璃：顶部栏与角色选择行共用同一套玻璃，保证两行连起来是同一种质感 */
+  --dw-glass: rgba(10, 10, 13, 0.42);
+  --dw-glass-blur: blur(16px);
   --dw-serif: "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", "SimSun", Georgia, serif;
   --dw-latin: "Didot", Georgia, "Times New Roman", serif;
 
@@ -36,10 +39,11 @@
   padding: 1px 16px;
   padding-top: var(--page-header-safe-top, 48px);
   column-gap: 10px;
-  z-index: 20;
-  background: rgba(10, 10, 13, 0.42);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  /* 高于房间里的标注点（20~30），低于共同居所整页（40），避免房间内容穿透玻璃栏 */
+  z-index: 36;
+  background: var(--dw-glass);
+  -webkit-backdrop-filter: var(--dw-glass-blur);
+  backdrop-filter: var(--dw-glass-blur);
   flex-shrink: 0;
 }
 .dwelling-header .dw-back {
@@ -82,13 +86,15 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 8px 16px;
+  padding: 6px 16px;
   flex-shrink: 0;
   position: relative;
-  z-index: 18;
-  background: rgba(10, 10, 13, 0.42);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  /* 必须高于房间里的物品标注点（.dw2-mk 是 20、拖动时 30），
+     否则标注会穿透这一行的玻璃、也会盖住展开的角色菜单 */
+  z-index: 35;
+  background: var(--dw-glass);
+  -webkit-backdrop-filter: var(--dw-glass-blur);
+  backdrop-filter: var(--dw-glass-blur);
 }
 .dwelling-char-picker::-webkit-scrollbar { display: none; }
 .dwelling-char-chip {
@@ -1103,25 +1109,24 @@
 .dwelling-header .dw-header-round:active { color: var(--dw-ink); }
 
 /* ══ 角色选择：右侧按钮 + 下拉名单 ══ */
+/* 角色选择按钮：无边框、无底色，只是这一行玻璃上的一行字 */
 .dw-picker-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   max-width: 100%;
-  padding: 6px 11px;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid var(--dw-line);
-  border-radius: 999px;
+  padding: 5px 0 5px 12px;
+  background: none;
+  border: none;
+  border-radius: 0;
   color: var(--dw-dim);
   font-family: var(--dw-serif);
   font-size: calc(12px * var(--app-text-scale, 1));
   letter-spacing: 2px;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-.dw-picker-toggle[data-open="true"] {
-  color: var(--dw-ink);
-  border-color: var(--dw-line-strong);
-}
+.dw-picker-toggle[data-open="true"] { color: var(--dw-ink); }
 .dw-picker-toggle-name {
   min-width: 0;
   max-width: 160px;
@@ -1134,7 +1139,9 @@
   position: absolute;
   right: 16px;
   top: calc(100% + 4px);
-  z-index: 22;
+  /* 层级由父级 .dwelling-char-picker(35) 决定，已高于房间里的物品标注点；
+     这里只需要压住同一行的按钮 */
+  z-index: 2;
   min-width: 168px;
   max-height: 46vh;
   overflow-y: auto;
