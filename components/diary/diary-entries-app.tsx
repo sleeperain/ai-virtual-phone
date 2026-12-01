@@ -732,6 +732,11 @@ export function DiaryEntriesApp({
                 />
               ))
               : null}
+
+            {/* 最后一条下面留 12px 白：和卡片之间一条细分割线，看着仍是卡片的一部分 */}
+            {tab !== "notices" && (tab === "mine" ? mySortedEntries : friendSortedEntries).length > 0 ? (
+              <div className="diary-hub-entries-tail" aria-hidden="true" />
+            ) : null}
           </div>
         </div>
       </main>

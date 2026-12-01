@@ -1093,6 +1093,13 @@
   color: #c94040;
 }
 
+/* 手记列表最后一条下方的收尾留白：12px 白底，卡片自己的下框线就是它们之间的那条细分割线。
+   （有这一块之后，最后一张卡不再是 :last-child，正好保留它原本被去掉的下边框） */
+.diary-hub-entries-tail {
+  height: 12px;
+  background: #ffffff;
+}
+
 .diary-entry-list {
   display: grid;
   gap: 18px;
