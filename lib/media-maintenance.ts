@@ -20,6 +20,8 @@ import {
   type ThemeAssetRecord,
 } from "./theme-storage";
 import { loadXiaohongshuState, saveXiaohongshuState } from "./xiaohongshu-storage";
+import { loadDiaryEntries, updateDiaryEntry } from "./diary-entry-storage";
+import { DIARY_ENTRIES_UPDATED_EVENT } from "./diary-entry-timer-service";
 import type { XiaohongshuNote, XiaohongshuState } from "./xiaohongshu-types";
 
 export type MediaMaintenanceConfig = {
@@ -40,6 +42,8 @@ export type MediaMaintenanceResult = OrphanThemeCleanupResult & {
   momentImagesCleaned: number;
   xiaohongshuImagesCompressed: number;
   xiaohongshuImagesCleaned: number;
+  /** 手记里相册上传的图片：只统计压缩，删除走孤儿素材回收 */
+  diaryImagesCompressed: number;
   musicTracksCleaned: number;
 };
 
@@ -484,6 +488,48 @@ async function runXiaohongshuImageMaintenance(result: MediaMaintenanceResult, no
   }
 }
 
+/**
+ * 手记里「手机相册上传」的图片。
+ * 只做压缩、不按时间删除——日记是用户长期保存的记录，七天一到悄悄删掉照片会让人崩溃。
+ * 真正没用了的图（日记被删掉、图片被移除）由 cleanupOrphanThemeAssets 当孤儿回收，
+ * 因为 assetId 就写在日记条目里，扫 kv 时能扫到引用。
+ */
+async function runDiaryImageMaintenance(result: MediaMaintenanceResult, nowMs: number, nowIso: string): Promise<void> {
+  const entries = loadDiaryEntries();
+  let compressedCount = 0;
+  for (const entry of entries) {
+    const imageBlocks = entry.blocks.filter(
+      (block): block is Extract<(typeof entry.blocks)[number], { type: "image" }> =>
+        block.type === "image" && Boolean(block.assetId),
+    );
+    if (imageBlocks.length === 0) continue;
+    if (!isOlderThan(entry.createdAt, COMPRESS_AFTER_MS, nowMs)) continue;
+    if (imageBlocks.every(block => block.assetCompressedAt)) continue;
+
+    let changed = false;
+    const nextBlocks = entry.blocks.map(block => {
+      if (block.type !== "image" || !block.assetId || block.assetCompressedAt) return block;
+      changed = true;
+      return { ...block, assetCompressedAt: nowIso };
+    });
+    if (!changed) continue;
+
+    // 先把图压好，再落一个「已压过」的标记，避免每次维护都重复压同一张
+    for (const block of imageBlocks) {
+      if (block.assetCompressedAt || !block.assetId) continue;
+      const compressed = await compressThemeAssetById(block.assetId).catch(() => ({ changed: false, freedBytes: 0 }));
+      result.freedBytes += compressed.freedBytes;
+      if (compressed.changed) compressedCount += 1;
+    }
+    // silent：这是后台维护，不该在「通知」里冒出一条「更新了一则日记」
+    updateDiaryEntry(entry.id, { blocks: nextBlocks, silent: true });
+  }
+  if (compressedCount > 0) {
+    result.diaryImagesCompressed = compressedCount;
+    window.dispatchEvent(new CustomEvent(DIARY_ENTRIES_UPDATED_EVENT));
+  }
+}
+
 async function runMusicMaintenance(result: MediaMaintenanceResult, nowMs: number): Promise<void> {
   const tracks = await loadAllTracks();
   for (const track of tracks) {
@@ -751,6 +797,7 @@ function createEmptyResult(startedAt: string): MediaMaintenanceResult {
     momentImagesCleaned: 0,
     xiaohongshuImagesCompressed: 0,
     xiaohongshuImagesCleaned: 0,
+    diaryImagesCompressed: 0,
     musicTracksCleaned: 0,
     deletedAssets: 0,
     freedBytes: 0,
@@ -776,6 +823,7 @@ export function formatMediaMaintenanceResult(result: MediaMaintenanceResult): st
     + result.momentImagesCleaned
     + result.xiaohongshuImagesCompressed
     + result.xiaohongshuImagesCleaned
+    + (result.diaryImagesCompressed ?? 0)
     + result.musicTracksCleaned
     + result.deletedAssets;
   if (dynamicChanged === 0) return "没有发现需要清理的过期媒体或孤儿主题素材。";
@@ -783,6 +831,8 @@ export function formatMediaMaintenanceResult(result: MediaMaintenanceResult): st
     `聊天图片：压缩 ${result.chatImagesCompressed}，清理 ${result.chatImagesCleaned}`,
     `朋友圈图片：压缩 ${result.momentImagesCompressed}，清理 ${result.momentImagesCleaned}`,
     `小红书图片：压缩 ${result.xiaohongshuImagesCompressed}，清理 ${result.xiaohongshuImagesCleaned}`,
+    // 老版本存下来的运行结果里没有这个字段，兜个 0
+    `手记图片：压缩 ${result.diaryImagesCompressed ?? 0}`,
     `本地音乐：清理 ${result.musicTracksCleaned}`,
     `孤儿主题素材：删除 ${result.deletedAssets}`,
     `预计释放 ${formatStorageBytes(result.freedBytes)}`,
@@ -801,6 +851,7 @@ export async function runMediaMaintenance(options: { force?: boolean; auto?: boo
       await runChatImageMaintenance(result, nowMs, startedAt);
       await runMomentImageMaintenance(result, nowMs, startedAt);
       await runXiaohongshuImageMaintenance(result, nowMs, startedAt);
+      await runDiaryImageMaintenance(result, nowMs, startedAt);
       await runMusicMaintenance(result, nowMs);
       const orphan = await cleanupOrphanThemeAssets();
       result.deletedAssets = orphan.deletedAssets;

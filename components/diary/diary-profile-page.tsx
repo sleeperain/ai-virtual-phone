@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 // 图标用 lucide-react。只有「所在地」那一枚例外：lucide 的 MapPin 是描边空心的，
 // 没有「实心图钉 + 头部中间挖一个空心圆」这个形状，所以那一个用 mdi 的现成图形。
 import {
@@ -17,6 +17,7 @@ import type { UserIdentity } from "@/components/settings/user-identity";
 import type { Character } from "@/lib/character-types";
 import { characterHandle } from "@/lib/character-handle";
 import type { DiaryEntry, DiaryEntryBlock } from "@/lib/diary-entry-types";
+import { loadDiaryImages } from "@/lib/diary-image-storage";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 
 /**
@@ -90,16 +91,21 @@ function mediaGalleryClass(count: number): string {
   return "diary-media-gallery";
 }
 
-/** 一篇日记在主页上的样子：正方形图片格子在上，正文在下 */
-type EntryContent = { images: string[]; text: string };
+/** 一篇日记在主页上的样子：正方形图片格子在上，正文在下。
+ *  images 是文字标签（描述型配图），assetIds 是相册上传的真实图片。 */
+type EntryContent = { images: string[]; assetIds: string[]; text: string };
 
 function entryContent(entry: DiaryEntry): EntryContent {
   const blocks = entry.blocks ?? [];
+  const assetIds = blocks
+    .filter((block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image")
+    .map(block => block.assetId)
+    .filter((id): id is string => Boolean(id));
   const images = blocks.map(imageLabel).filter(label => label.length > 0);
   const text = blocks.map(blockText).filter(value => value.trim().length > 0).join("\n").trim();
   // 老条目可能只有 body 没有 blocks，那种情况才退回 body；
   // 有 blocks 时正文就别兜 body 了，否则被排除的要点/引用/待办会从 body 里漏回来
-  return { images, text: text || (blocks.length === 0 ? (entry.body ?? "").trim() : "") };
+  return { images, assetIds, text: text || (blocks.length === 0 ? (entry.body ?? "").trim() : "") };
 }
 
 /** 可见范围标记：公开返回 null（不显示锁），私密 / 仅部分人可见返回那句短说明 */
@@ -190,6 +196,8 @@ export function DiaryProfilePage({
   const [menuEntryId, setMenuEntryId] = useState<string | null>(null);
   /** 等待二次确认的删除对象 */
   const [deleteCandidate, setDeleteCandidate] = useState<DiaryEntry | null>(null);
+  /** 相册上传的真实图片：assetId → dataURL（只读当前页用到的那些） */
+  const [diaryImages, setDiaryImages] = useState<Record<string, string>>({});
 
   const isMe = !character;
   // 自己的主页取「我写的」，角色的主页取「这一个角色写的」
@@ -202,6 +210,17 @@ export function DiaryProfilePage({
     [character, entries],
   );
   const days = useMemo(() => groupByDay(shownEntries), [shownEntries]);
+
+  // 把这一页里所有相册图片的 dataURL 读出来：只读一次，图片多也不会每篇各读一遍
+  useEffect(() => {
+    const ids = shownEntries.flatMap(entry => entryContent(entry).assetIds);
+    if (ids.length === 0) return;
+    let cancelled = false;
+    void loadDiaryImages(ids).then(map => {
+      if (!cancelled) setDiaryImages(prev => ({ ...prev, ...map }));
+    });
+    return () => { cancelled = true; };
+  }, [shownEntries]);
   // 照片数 = 这些日记里配图块的个数
   const photoCount = useMemo(
     () => shownEntries.reduce(
@@ -288,7 +307,9 @@ export function DiaryProfilePage({
                 <DayDot />
               </div>
               {day.entries.map((entry, entryIndex) => {
-                const { images, text } = entryContent(entry);
+                const { images, assetIds, text } = entryContent(entry);
+                const uploadedUrls = assetIds.map(id => diaryImages[id]).filter(Boolean);
+                const mediaCount = uploadedUrls.length + images.length;
                 const isLiked = Boolean(liked[entry.id]);
                 const menuOpen = menuEntryId === entry.id;
                 // 非公开（私密 / 仅部分人可见）才在爱心右边挂一把锁
@@ -299,8 +320,14 @@ export function DiaryProfilePage({
                   <article key={entry.id} className="diary-profile-entry">
                     {/* 配图排在最上面（标题之上）：灰底尖角、文字居中；
                         一张铺满整行、两张/四张排 2×2，其余三列 */}
-                    {images.length > 0 ? (
-                      <div className={mediaGalleryClass(images.length)}>
+                    {mediaCount > 0 ? (
+                      <div className={mediaGalleryClass(mediaCount)}>
+                        {uploadedUrls.map((url, imageIndex) => (
+                          <div key={`${entry.id}-upload-${imageIndex}`} className="diary-media-tile is-photo">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={url} alt="" draggable={false} />
+                          </div>
+                        ))}
                         {images.map((label, imageIndex) => (
                           <div key={`${entry.id}-image-${imageIndex}`} className="diary-media-tile">
                             <span>{label}</span>
@@ -332,8 +359,9 @@ export function DiaryProfilePage({
                           aria-hidden="true"
                         />
                       </button>
-                      {/* 爱心右边：非公开的日记带一把小锁，公开的不显示 */}
-                      {permission ? (
+                      {/* 角色个人主页里不挂锁：可见范围只影响"角色能不能读到"，
+                          这里看的是角色自己写的日记，锁会让人误会。 */}
+                      {permission && !character ? (
                         <span className="diary-profile-entry-lock" title={permission} aria-label={permission}>
                           <LockIcon size={ICON_LOCK} />
                         </span>

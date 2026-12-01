@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft } from "lucide-react";
+import { ChevronDown, ChevronLeft, X } from "lucide-react";
 // 底部工具栏用 mdi 这套（和桌面图标同一套标准图形），不用手绘路径
 import {
   mdiAccount,
@@ -21,6 +21,12 @@ import type {
   DiaryEntryBlock,
   DiaryEntryVisibility,
 } from "@/lib/diary-entry-types";
+import {
+  DIARY_IMAGE_MAX_COUNT,
+  checkDiaryImageFile,
+  loadDiaryImages,
+  saveDiaryImage,
+} from "@/lib/diary-image-storage";
 
 export type ComposeTarget =
   | { mode: "create"; characterId: string; authorType: DiaryEntryAuthorType }
@@ -86,7 +92,8 @@ function makeTextBlock(
 function draftBlockHasContent(block: DiaryEntryBlock): boolean {
   if (block.type === "paragraph" || block.type === "quote") return block.text.trim().length > 0;
   if (block.type === "correction") return block.text.trim().length > 0 || (block.replacement ?? "").trim().length > 0;
-  if (block.type === "image") return block.description.trim().length > 0;
+  // 相册上传的图没有描述文字也算内容；描述型配图仍然要求写了描述
+  if (block.type === "image") return Boolean(block.assetId) || block.description.trim().length > 0;
   if (block.type === "todo") return block.items.some(item => item.text.trim().length > 0);
   if (block.type === "bullet") return block.items.some(item => item.trim().length > 0);
   return false;
@@ -224,7 +231,32 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
   /** 最近一次光标位置：引用 / 待办 / 要点都只作用在光标所在的这一句（清单里就是这一行） */
   const cursorRef = useRef<{ blockId: string; pos: number; lineIndex?: number } | null>(null);
+  /** 配图按钮上方的小菜单（文字图片 / 手机相册上传） */
+  const [imageMenuOpen, setImageMenuOpen] = useState(false);
+  /** 相册上传：选图用的隐藏 input */
+  const albumInputRef = useRef<HTMLInputElement | null>(null);
+  /** assetId → dataURL，本地预览用（和提交进条目的 assetId 是同一批） */
+  const [uploadedImages, setUploadedImages] = useState<Record<string, string>>({});
+  const [imageUploading, setImageUploading] = useState(false);
+  /** 哪一张正在显示右上角的删除按钮（同时只显示一张，避免满屏叉号） */
+  const [removingImageId, setRemovingImageId] = useState<string | null>(null);
 
+  // 编辑已有日记时，把里面已上传的图片读回来显示
+  useEffect(() => {
+    const ids = (editingEntry?.blocks ?? [])
+      .filter((block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image")
+      .map(block => block.assetId)
+      .filter((id): id is string => Boolean(id));
+    if (ids.length === 0) return;
+    let cancelled = false;
+    void loadDiaryImages(ids).then(map => {
+      if (cancelled) return;
+      setUploadedImages(prev => ({ ...prev, ...map }));
+    });
+    return () => { cancelled = true; };
+  }, [editingEntry]);
+
+  // 只有图片、没有文字也算有内容（之前 draftBlockHasContent 对只有 assetId 的图返回 false）
   const canSave = Boolean(title.trim()) || draftBlocks.some(draftBlockHasContent);
 
   const updateBlock = useCallback((localId: string, patch: Partial<DiaryEntryBlock>) => {
@@ -274,6 +306,70 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
     // 焦点留在图片框上，先把描述写完；要接着写正文就点下面那段
     setFocusedId(image.localId);
   }, [focusedId]);
+
+  /** 现在这篇里已有的相册图片块数量（上限 9） */
+  const uploadedImageBlocks = draftBlocks.filter(
+    (block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image" && Boolean(block.assetId),
+  );
+
+  /**
+   * 相册上传：压缩后存进素材库，再在光标下方按顺序插入图片块。
+   * 压缩逻辑完全复用朋友圈那套（saveDiaryImage → theme-storage），
+   * 所以设置里的自动压缩清理也会一并覆盖这些图。
+   */
+  const handleAlbumPick = useCallback(async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const room = DIARY_IMAGE_MAX_COUNT - uploadedImageBlocks.length;
+    if (room <= 0) return;
+    const picked = Array.from(files).slice(0, room);
+    const invalid = picked.map(checkDiaryImageFile).find(Boolean);
+    if (invalid) {
+      window.dispatchEvent(new CustomEvent("global-notice", { detail: invalid }));
+      return;
+    }
+
+    setImageUploading(true);
+    try {
+      const created: string[] = [];
+      for (const file of picked) {
+        try {
+          created.push(await saveDiaryImage(file));
+        } catch (error) {
+          console.warn("[DiaryCompose] 图片保存失败:", error);
+        }
+      }
+      if (created.length === 0) {
+        window.dispatchEvent(new CustomEvent("global-notice", { detail: "图片保存失败，请重试" }));
+        return;
+      }
+      const map = await loadDiaryImages(created);
+      setUploadedImages(prev => ({ ...prev, ...map }));
+
+      // 一次插入多张时，按顺序接在锚点后面
+      const newBlocks: DraftBlock[] = created.map(assetId => ({
+        localId: makeLocalId(),
+        type: "image",
+        description: "",
+        assetId,
+      }));
+      setDraftBlocks(blocks => {
+        const index = blocks.findIndex(item => item.localId === focusedId);
+        const at = index < 0 ? blocks.length : index + 1;
+        return [...blocks.slice(0, at), ...newBlocks, ...blocks.slice(at)];
+      });
+      if (newBlocks.length > 0) setFocusedId(newBlocks[newBlocks.length - 1].localId);
+    } finally {
+      setImageUploading(false);
+    }
+  }, [focusedId, uploadedImageBlocks.length]);
+
+  /** 删掉一张已上传的图片（只从这篇里移除，素材由媒体维护在无引用时回收） */
+  const removeUploadedImage = useCallback((localId: string) => {
+    setDraftBlocks(blocks => {
+      const rest = blocks.filter(block => block.localId !== localId);
+      return rest.length > 0 ? rest : [makeEmptyBlock("paragraph")];
+    });
+  }, []);
 
   /** 点在正文区空白处（图片框下面、最后一段之后）：就在末尾补一个空段落并聚焦 */
   const appendParagraph = useCallback(() => {
@@ -423,6 +519,19 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
 
   return (
     <section className="diary-app diary-entry-app diary-compose-page">
+      {/* 相册上传用的隐藏文件框：多选，最多 9 张 */}
+      <input
+        ref={albumInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={event => {
+          const files = event.target.files;
+          event.target.value = "";
+          void handleAlbumPick(files);
+        }}
+      />
       {/* 顶部栏：和详情页一样，左边返回、中间标题 */}
       <header className="diary-app-header diary-entry-header diary-detail-header">
         <button type="button" className="diary-icon-btn" onClick={onBack} aria-label="返回">
@@ -634,6 +743,47 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                 );
               }
 
+              // 相册上传的真实图片：正方形尖角预览，点图出现右上角「×」删除
+              if (block.type === "image" && block.assetId) {
+                const src = uploadedImages[block.assetId];
+                const removing = removingImageId === block.localId;
+                return (
+                  <div key={block.localId} className="diary-compose-upload-block" onFocusCapture={setFocus}>
+                    <button
+                      type="button"
+                      className="diary-compose-upload-thumb"
+                      data-removing={removing ? "true" : undefined}
+                      onClick={() => setRemovingImageId(removing ? null : block.localId)}
+                      aria-label={removing ? "收起删除按钮" : "点击显示删除按钮"}
+                    >
+                      {src ? <img src={src} alt="" draggable={false} /> : null}
+                      {removing ? (
+                        <span
+                          className="diary-compose-upload-remove"
+                          role="button"
+                          tabIndex={0}
+                          aria-label="删除这张图片"
+                          onClick={event => {
+                            event.stopPropagation();
+                            setRemovingImageId(null);
+                            removeUploadedImage(block.localId);
+                          }}
+                          onKeyDown={event => {
+                            if (event.key !== "Enter" && event.key !== " ") return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            setRemovingImageId(null);
+                            removeUploadedImage(block.localId);
+                          }}
+                        >
+                          <X size={13} strokeWidth={2.2} />
+                        </span>
+                      ) : null}
+                    </button>
+                  </div>
+                );
+              }
+
               return (
                 <div key={block.localId} className="diary-compose-page-image" onFocusCapture={setFocus}>
                   <AutoTextarea
@@ -687,9 +837,48 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
           >
             <MdiIcon path={mdiFormatListBulleted} />
           </button>
-          <button type="button" className="diary-compose-tool" onClick={insertImage} aria-label="配图" title="配图">
-            <MdiIcon path={mdiCameraOutline} />
-          </button>
+          {/* 配图：点了在按钮上方弹出两个选项（文字图片 / 手机相册上传） */}
+          <div className="diary-compose-image-tool">
+            <button
+              type="button"
+              className={`diary-compose-tool ${imageMenuOpen ? "is-active" : ""}`}
+              onClick={() => setImageMenuOpen(open => !open)}
+              aria-label="配图"
+              aria-haspopup="menu"
+              aria-expanded={imageMenuOpen}
+              title="配图"
+            >
+              <MdiIcon path={mdiCameraOutline} />
+            </button>
+            {imageMenuOpen ? (
+              <>
+                <div className="diary-compose-image-backdrop" onClick={() => setImageMenuOpen(false)} />
+                <div className="diary-compose-image-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setImageMenuOpen(false);
+                      insertImage();
+                    }}
+                  >
+                    文字图片
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={imageUploading || uploadedImageBlocks.length >= DIARY_IMAGE_MAX_COUNT}
+                    onClick={() => {
+                      setImageMenuOpen(false);
+                      albumInputRef.current?.click();
+                    }}
+                  >
+                    {imageUploading ? "上传中…" : "手机相册上传"}
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
         </div>
 
         <div className="diary-compose-page-actions">

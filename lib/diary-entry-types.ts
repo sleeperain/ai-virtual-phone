@@ -18,7 +18,18 @@ export type DiaryEntryBlock =
   | { type: "todo"; title?: string; items: DiaryEntryTodoItem[] }
   /** 要点：一串 • 列表项，不能勾 */
   | { type: "bullet"; title?: string; items: string[] }
-  | { type: "image"; caption?: string; description: string };
+  | {
+      type: "image";
+      caption?: string;
+      description: string;
+      /**
+       * 用户从相册上传的真实图片：存阅读图片库 / 主题图片库的 asset id（data URL 在库里）。
+       * 老数据没有这个字段，只有 description（描述型配图，聊天里生成的那种）。
+       */
+      assetId?: string;
+      /** 自动维护把这批图片重新压缩过的时刻（有了就不再重复压） */
+      assetCompressedAt?: string;
+    };
 
 /** 用户写日记时选的可见范围：私密 / 公开 / 仅部分人可见 */
 export type DiaryEntryVisibility = "private" | "public" | "partial";

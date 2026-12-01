@@ -46,6 +46,7 @@ import type {
 import { cancelDiaryReply, scheduleDiaryReply } from "@/lib/diary-reply-service";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { characterHandle } from "@/lib/character-handle";
+import { loadDiaryImages } from "@/lib/diary-image-storage";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid";
@@ -129,7 +130,11 @@ function formatEntryDateTime(value: string): string {
 function blockPlainText(block: DiaryEntryBlock): string {
   if (block.type === "paragraph" || block.type === "quote") return block.text;
   if (block.type === "correction") return block.replacement || block.text;
-  if (block.type === "image") return block.caption || block.description;
+  // 相册上传的图没有文字描述，摊平成「[照片]」，让 AI 知道这篇里有图
+  if (block.type === "image") {
+    if (block.assetId && !block.description.trim() && !(block.caption ?? "").trim()) return "[照片]";
+    return block.caption || block.description;
+  }
   if (block.type === "todo") return block.items.map(item => item.text).join(" / ");
   if (block.type === "bullet") return block.items.join(" / ");
   return "";
@@ -169,7 +174,8 @@ function DotsIcon({ size = CARD_ICON_DOTS }: { size?: number }) {
 /** 详情页排版：连续的配图块并成一组挪到一处按栅格排，其余板块各自成段、保持原位置 */
 type DetailGroup =
   | { kind: "block"; block: DiaryEntryBlock; index: number }
-  | { kind: "images"; labels: string[]; index: number };
+  /** labels = 描述型配图的文字标签；assetIds = 相册上传的真实图片 */
+  | { kind: "images"; labels: string[]; assetIds: string[]; index: number };
 
 function groupDetailBlocks(blocks: DiaryEntryBlock[]): DetailGroup[] {
   const groups: DetailGroup[] = [];
@@ -179,9 +185,19 @@ function groupDetailBlocks(blocks: DiaryEntryBlock[]): DetailGroup[] {
       return;
     }
     const label = mediaLabel(block);
+    const assetId = block.assetId ?? "";
     const last = groups[groups.length - 1];
-    if (last && last.kind === "images") last.labels.push(label);
-    else groups.push({ kind: "images", labels: [label], index });
+    if (last && last.kind === "images") {
+      if (assetId) last.assetIds.push(assetId);
+      else last.labels.push(label);
+      return;
+    }
+    groups.push({
+      kind: "images",
+      labels: assetId ? [] : [label],
+      assetIds: assetId ? [assetId] : [],
+      index,
+    });
   });
   return groups;
 }
@@ -838,6 +854,24 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
     [entry.blocks],
   );
 
+  // 相册上传的真实图片：读出来渲染成正方形格子
+  const assetIds = useMemo(
+    () => entry.blocks
+      .filter((block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image")
+      .map(block => block.assetId)
+      .filter((id): id is string => Boolean(id)),
+    [entry.blocks],
+  );
+  const [uploadedUrls, setUploadedUrls] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (assetIds.length === 0) return;
+    let cancelled = false;
+    void loadDiaryImages(assetIds).then(map => {
+      if (!cancelled) setUploadedUrls(prev => ({ ...prev, ...map }));
+    });
+    return () => { cancelled = true; };
+  }, [assetIds]);
+
   useEffect(() => {
     const el = bodyRef.current;
     if (!el) return;
@@ -891,9 +925,18 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
         </div>
       </div>
 
-      {/* 配图：正文上方的格子，一张铺满整行、两张/四张排 2×2，其余三列 */}
-      {images.length > 0 ? (
-        <div className={mediaGalleryClass(images.length)}>
+      {/* 配图：正文上方的格子，一张铺满整行、两张/四张排 2×2，其余三列。
+          相册上传的真实图片排在描述型配图前面 */}
+      {images.length + assetIds.length > 0 ? (
+        <div className={mediaGalleryClass(images.length + assetIds.length)}>
+          {assetIds.map((id, index) => (
+            <div key={`${entry.id}-upload-${index}`} className="diary-media-tile is-photo">
+              {uploadedUrls[id] ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={uploadedUrls[id]} alt="" draggable={false} />
+              ) : null}
+            </div>
+          ))}
           {images.map((label, index) => (
             <div key={`${entry.id}-image-${index}`} className="diary-media-tile">
               <span>{label}</span>
@@ -1218,6 +1261,20 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
   // 「喜欢」「小纸条」只是点亮状态，不入库（跟参考代码一致）
   const [liked, setLiked] = useState(false);
   const [bookmarked, setBookmarked] = useState(false);
+  /** 相册上传的真实图片：assetId → dataURL */
+  const [detailImages, setDetailImages] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const ids = entry.blocks
+      .filter((block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image")
+      .map(block => block.assetId)
+      .filter((id): id is string => Boolean(id));
+    if (ids.length === 0) return;
+    let cancelled = false;
+    void loadDiaryImages(ids).then(map => {
+      if (!cancelled) setDetailImages(prev => ({ ...prev, ...map }));
+    });
+    return () => { cancelled = true; };
+  }, [entry.blocks]);
   const isMine = entry.authorType === "user";
   const authorName = isMine ? (userIdentity?.name || "我") : entry.characterName;
   const avatar = isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
@@ -1279,7 +1336,15 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
             <div className="diary-entry-blocks diary-detail-blocks">
               {groupDetailBlocks(entry.blocks).map(item => (
                 item.kind === "images" ? (
-                  <div key={`images-${item.index}`} className={mediaGalleryClass(item.labels.length)}>
+                  <div key={`images-${item.index}`} className={mediaGalleryClass(item.assetIds.length + item.labels.length)}>
+                    {item.assetIds.map((assetId, imageIndex) => (
+                      <div key={`${item.index}-upload-${imageIndex}`} className="diary-media-tile is-photo">
+                        {detailImages[assetId] ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={detailImages[assetId]} alt="" draggable={false} />
+                        ) : null}
+                      </div>
+                    ))}
                     {item.labels.map((label, imageIndex) => (
                       <div key={`${item.index}-${imageIndex}`} className="diary-media-tile">
                         <span>{label}</span>

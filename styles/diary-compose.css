@@ -454,6 +454,129 @@
   transform: none;
 }
 
+/* ---- 配图：按钮上方的两项菜单（文字图片 / 手机相册上传） ---- */
+
+.diary-compose-image-tool {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+}
+
+/* 点外面收起菜单：铺满全屏但不挡视觉，层级压在菜单下面 */
+.diary-compose-image-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.diary-compose-image-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  z-index: 41;
+  min-width: 132px;
+  padding: 4px 0;
+  /* 和权限菜单同一套白底 + 细边 + 轻阴影 */
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.diary-compose-image-menu button {
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: #252525;
+  font-family: var(--app-font-family);
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.diary-compose-image-menu button:active:not(:disabled) {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.diary-compose-image-menu button:disabled {
+  color: rgba(37, 37, 37, 0.32);
+  cursor: default;
+}
+
+/* ---- 相册上传的图片：正方形尖角，点一下在右上角露出 × ---- */
+
+.diary-compose-upload-block {
+  margin: 10px 0;
+}
+
+.diary-compose-upload-thumb {
+  position: relative;
+  display: block;
+  /* 正方形：宽度按内容走，靠 aspect-ratio 撑住高度 */
+  width: min(46%, 132px);
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 0;
+  /* 尖角：不留圆角 */
+  border-radius: 0;
+  overflow: hidden;
+  background: #f1f2f4;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.diary-compose-upload-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 右上角的删除按钮：细描边圆形，白底红叉，压在图片上 */
+.diary-compose-upload-remove {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  color: #b25a5f;
+  cursor: pointer;
+}
+
+.diary-compose-upload-remove:active {
+  background: #ffffff;
+}
+
+/* ---- 相册图片在「列表卡片 / 详情页 / 个人主页」三处的栅格格子 ----
+   原来的 .diary-media-tile 是灰底 + 文字（描述型配图）；带 .is-photo 就是真实图片，
+   去掉内边距、尖角、铺满格子。 */
+
+.diary-media-tile.is-photo {
+  padding: 0;
+  overflow: hidden;
+  background: #f1f2f4;
+}
+
+.diary-media-tile.is-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 /* ---- 设置页「写日记用」的两行 ---- */
 
 .diary-settings-field {

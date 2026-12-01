@@ -120,11 +120,15 @@ function normalizeBlocks(value: unknown, fallbackBody: string): DiaryEntryBlock[
 
       if (type === "image" || type === "picture" || type === "photo") {
         const description = cleanMultilineText(record.description ?? record.prompt ?? record.text ?? record.alt, 420);
-        if (!description) return null;
+        const assetId = cleanText(record.assetId, 160);
+        if (!description && !assetId) return null;
+        const assetCompressedAt = cleanText(record.assetCompressedAt, 40);
         return {
           type: "image",
           caption: cleanText(record.caption ?? record.title, 80),
           description,
+          ...(assetId ? { assetId } : {}),
+          ...(assetCompressedAt ? { assetCompressedAt } : {}),
         };
       }
 

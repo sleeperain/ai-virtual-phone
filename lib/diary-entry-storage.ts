@@ -182,11 +182,16 @@ function normalizeBlocks(value: unknown, fallbackBody = ""): DiaryEntryBlock[] {
       }
       if (type === "image" || type === "picture" || type === "photo") {
         const description = cleanMultilineText(record.description ?? record.prompt ?? record.text ?? record.alt, 420);
-        if (!description) return null;
+        // 相册上传的真实图片：有 assetId 就不需要描述文字，二者有其一即可
+        const assetId = cleanText(record.assetId, 160);
+        if (!description && !assetId) return null;
+        const assetCompressedAt = cleanText(record.assetCompressedAt, 40);
         return {
           type: "image",
           caption: cleanText(record.caption ?? record.title, 80),
           description,
+          ...(assetId ? { assetId } : {}),
+          ...(assetCompressedAt ? { assetCompressedAt } : {}),
         };
       }
       if (type === "quote") {
