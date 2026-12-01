@@ -19,10 +19,25 @@ import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 /** 日记卡片底部那一行图标统一用这个尺寸：时间 / 评论 / 爱心 / 三点看起来一样大 */
 const ENTRY_ICON_SIZE = 15;
 
-/** mdi 标准图形，24 格视框、纯色填充 */
-function MdiIcon({ path, size = 16 }: { path: string; size?: number }) {
+/**
+ * mdi 标准图形，24 格视框、纯色填充。
+ * 导出去给手记条目页 / 详情页复用：时间、评论、爱心、锁这四个图标全走这一套，
+ * 免得一处是 mdi 实心、一处是 lucide 线框，点进去风格都不一样。
+ */
+export function MdiIcon({ path, size = 16, className }: {
+  path: string;
+  size?: number;
+  className?: string;
+}) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
       <path d={path} fill="currentColor" />
     </svg>
   );

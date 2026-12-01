@@ -989,9 +989,10 @@
   opacity: 0.85;
 }
 
+/* 时间那一枚图标跟着这一行的字色走（原来固定 #c2c2c2，比时间戳的 #bcbcbc 更浅） */
 .diary-flat-clock-svg {
   flex-shrink: 0;
-  color: #c2c2c2;
+  color: inherit;
 }
 
 .diary-flat-card-time {
@@ -1017,7 +1018,8 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #a0a3a8;
+  /* 评论 / 爱心也跟这一行的字色（#bcbcbc）走，四个图标才是一套的 */
+  color: inherit;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -1030,12 +1032,12 @@
   color: #e0607a;
 }
 
-/* 爱心右边的小锁：只做提示，不占按钮位 */
+/* 爱心右边的小锁：只做提示，不占按钮位；颜色跟着这一行的字色（和时间戳一致） */
 .diary-flat-card-lock {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  color: #a0a3a8;
+  color: inherit;
 }
 
 /* 三点菜单推到最右侧 */

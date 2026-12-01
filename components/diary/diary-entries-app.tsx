@@ -1,6 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+// 时间 / 评论 / 爱心 / 锁这四个小图标改用 mdi 那一套（和个人主页完全同一枚图形），
+// 其余图标保持原样不动。
+import {
+  mdiClockOutline,
+  mdiCommentOutline,
+  mdiHeart,
+  mdiHeartOutline,
+  mdiLock,
+} from "@mdi/js";
 import {
   Bookmark,
   Bot,
@@ -8,8 +17,6 @@ import {
   ChevronLeft,
   Clock3,
   Heart,
-  Lock,
-  MessageCircle,
   NotebookPen,
   Share,
   Trash2,
@@ -48,7 +55,7 @@ import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid";
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
 import { DiaryComposePage, type ComposeSaveInput, type ComposeTarget } from "./diary-compose-page";
-import { DiaryProfilePage } from "./diary-profile-page";
+import { DiaryProfilePage, MdiIcon } from "./diary-profile-page";
 import { useDiaryFont } from "./use-diary-font";
 
 /** 手记首页的三个页签：日记=我写的、朋友=TA写的、通知=近期动态 */
@@ -923,10 +930,10 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
         // 这一行里的按钮各管各的，别冒泡上去触发「打开详情」
         onClick={event => event.stopPropagation()}
       >
-        <Clock3 size={CARD_ICON_SIZE} className="diary-flat-clock-svg" aria-hidden="true" />
+        <MdiIcon path={mdiClockOutline} size={CARD_ICON_SIZE} className="diary-flat-clock-svg" />
         <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
         <button type="button" className="diary-flat-card-action" aria-label="评论">
-          <MessageCircle size={CARD_ICON_SIZE} strokeWidth={1.8} aria-hidden="true" />
+          <MdiIcon path={mdiCommentOutline} size={CARD_ICON_SIZE} />
         </button>
         <button
           type="button"
@@ -935,17 +942,12 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
           aria-pressed={liked}
           onClick={() => setLiked(value => !value)}
         >
-          <Heart
-            size={CARD_ICON_SIZE}
-            strokeWidth={1.8}
-            fill={liked ? "currentColor" : "none"}
-            aria-hidden="true"
-          />
+          <MdiIcon path={liked ? mdiHeart : mdiHeartOutline} size={CARD_ICON_SIZE} />
         </button>
-        {/* 非公开的日记才在爱心右边挂一把锁（公开的不显示） */}
+        {/* 非公开的日记才在爱心右边挂一把锁（公开的不显示）；颜色跟这行的字一样（currentColor） */}
         {lockLabel ? (
           <span className="diary-flat-card-lock" title={lockLabel} aria-label={lockLabel}>
-            <Lock size={CARD_ICON_SIZE} strokeWidth={1.8} aria-hidden="true" />
+            <MdiIcon path={mdiLock} size={CARD_ICON_SIZE} />
           </span>
         ) : null}
 
@@ -1281,12 +1283,13 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
               ))}
             </div>
 
+            {/* 时间 / 锁和列表卡片、个人主页同一枚 mdi 图标，尺寸也统一到 15px */}
             <div className="diary-flat-card-footer">
-              <Clock3 size={13} className="diary-flat-clock-svg" aria-hidden="true" />
+              <MdiIcon path={mdiClockOutline} size={CARD_ICON_SIZE} className="diary-flat-clock-svg" />
               <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
               {permission ? (
                 <span className="diary-entry-permission">
-                  <Lock size={14} strokeWidth={1.8} aria-hidden="true" />
+                  <MdiIcon path={mdiLock} size={CARD_ICON_SIZE} />
                   <span>{permission}</span>
                 </span>
               ) : null}
