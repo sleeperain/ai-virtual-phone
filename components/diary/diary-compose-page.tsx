@@ -243,6 +243,8 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   /** assetId → dataURL，本地预览用（和提交进条目的 assetId 是同一批） */
   const [uploadedImages, setUploadedImages] = useState<Record<string, string>>({});
   const [imageUploading, setImageUploading] = useState(false);
+  /** 解码不出来的图（多为历史里没转码就存进来的 HEIC）：方格上标一句「加载失败」，别留白格子 */
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   /** 正在全屏编辑的文字图片块 id；null = 没在编辑 */
   const [editingTextImageId, setEditingTextImageId] = useState<string | null>(null);
   /** 黑遮罩里的草稿文字 */
@@ -365,6 +367,13 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
         try {
           const { assetId, dataUrl } = await saveDiaryImage(item.file);
           setUploadedImages(prev => ({ ...prev, [assetId]: dataUrl }));
+          // 转码好了：清掉占位期间可能记下的失败标记，让方格重新去加载这张图
+          setFailedImages(prev => {
+            if (!prev[item.localId]) return prev;
+            const next = { ...prev };
+            delete next[item.localId];
+            return next;
+          });
           // 入库完成：方格从 blob 预览切成素材库里那份压缩图
           setDraftBlocks(blocks => blocks.map(block => {
             if (block.localId !== item.localId) return block;
@@ -838,9 +847,21 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                     <span className="diary-compose-media-text">
                       {block.description.trim() || "输入文字"}
                     </span>
-                  ) : src ? (
-                    <img src={src} alt="" draggable={false} />
-                  ) : null}
+                  ) : src && !failedImages[block.localId] ? (
+                    <img
+                      src={src}
+                      alt=""
+                      draggable={false}
+                      // 解码失败就在格子上说清楚，而不是一直空着让人以为还在加载
+                      onError={() => setFailedImages(prev => ({ ...prev, [block.localId]: true }))}
+                    />
+                  ) : (
+                    <span className="diary-compose-media-hint">
+                      {/* 还没入库（只有 blob 占位）时报错多半是原始格式解不开，后台还在转码，
+                          这时显示「处理中」，等转码成功那个格子的 src 会换成能显示的图 */}
+                      {block.assetId && failedImages[block.localId] ? "加载失败" : "处理中…"}
+                    </span>
+                  )}
                 </button>
                 {/* 移除按钮压在图片内部左上角，无底色无边框：文字图片是「取消」，相册图是「×」 */}
                 <button

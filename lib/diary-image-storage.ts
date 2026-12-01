@@ -32,6 +32,73 @@ export function checkDiaryImageFile(file: File): string | null {
     return null;
 }
 
+/** 兜底重编码的最长边，和 theme-storage 里那套压缩保持一致 */
+const DIARY_IMAGE_MAX_DIMENSION = 2200;
+
+/** 浏览器解不开这张图（最常见的就是 iPhone 的 HEIC）：给用户一句能照做的提示 */
+export class UnsupportedDiaryImageError extends Error {
+    constructor() {
+        super("这个格式浏览器解不开（常见于 iPhone 的 HEIC），请先在相册里转成 JPG 再传");
+        this.name = "UnsupportedDiaryImageError";
+    }
+}
+
+/** 这个地址能不能被浏览器真正解码出来（HEIC 的 dataURL 存得进去，<img> 却显示不出来） */
+export function canDecodeImageSource(src: string): Promise<boolean> {
+    return new Promise((resolve) => {
+        if (!src || typeof Image === "undefined") {
+            resolve(false);
+            return;
+        }
+        const image = new Image();
+        image.onload = () => resolve(image.naturalWidth > 0 && image.naturalHeight > 0);
+        image.onerror = () => resolve(false);
+        image.src = src;
+    });
+}
+
+/**
+ * 把能解码的图片重编码成 JPEG。
+ *
+ * 兜底路径靠它保证「存进去的图一定显示得出来」：原样存原图 dataURL 时，
+ * 记录是写进素材库了，可 <img> 解不出来，用户看到的就是
+ * 「方格在那儿、图永远转圈加载不出来、界面一点都不卡」。
+ */
+async function reencodeToJpeg(blob: Blob): Promise<Blob | null> {
+    if (typeof document === "undefined") return null;
+    const url = URL.createObjectURL(blob);
+    try {
+        const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const element = new Image();
+            element.onload = () => resolve(element);
+            element.onerror = () => reject(new Error("Failed to decode image"));
+            element.src = url;
+        });
+        const largestSide = Math.max(image.naturalWidth, image.naturalHeight);
+        const scale = largestSide > DIARY_IMAGE_MAX_DIMENSION ? DIARY_IMAGE_MAX_DIMENSION / largestSide : 1;
+        const width = Math.max(1, Math.round(image.naturalWidth * scale));
+        const height = Math.max(1, Math.round(image.naturalHeight * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        if (!context) return null;
+        // 透明底（PNG / WebP）转 JPEG 会变黑，先铺一层白
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, width, height);
+        context.drawImage(image, 0, 0, width, height);
+
+        return await new Promise<Blob | null>((resolve) => {
+            canvas.toBlob((result) => resolve(result), "image/jpeg", 0.9);
+        });
+    } catch {
+        return null;
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+
 function blobToDataUrl(blob: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -49,13 +116,14 @@ function createRawAssetId(): string {
 }
 
 /**
- * 兜底：不经过 canvas 重编码，直接把原图存成素材记录的 dataURL。
+ * 把一张**已经确认能解码**的图落库（调用方见 reencodeToJpeg）。
  *
- * 为什么需要这条：theme-storage 的压缩要先 loadImageFromBlob 解码，碰到 HEIC、
- * 部分安卓相册返回的特殊格式或超大图时 canvas 会解码失败抛错，于是"上传老是失败"。
- * 这里退一步先把图存进来，能看能存最重要——压缩交给设置里的自动维护再处理。
+ * 走这条的前提是 theme-storage 那套压缩没成：它要先 loadImageFromBlob 解码，
+ * 碰到部分安卓相册返回的特殊格式或超大图会直接抛错。这里退一步用重编码好的
+ * JPEG 落库——注意不能原样存原始 dataURL，HEIC 那种存进去也永远显示不出来。
  */
 async function saveDiaryImageRaw(blob: Blob): Promise<{ assetId: string; dataUrl: string }> {
+    // 调用方保证传进来的 blob 已经能解码（见 reencodeToJpeg）：这里只负责落库
     const dataUrl = await blobToDataUrl(blob);
     if (!dataUrl.startsWith("data:")) throw new Error("读取图片失败");
     const mimeType = blob.type || (/^data:([^;]+);base64,/.exec(dataUrl)?.[1] ?? "image/jpeg");
@@ -78,21 +146,22 @@ async function saveDiaryImageRaw(blob: Blob): Promise<{ assetId: string; dataUrl
 export async function saveDiaryImage(
     file: File | Blob,
 ): Promise<{ assetId: string; dataUrl: string }> {
-    let lastError: unknown = null;
+    // 主路径：复用朋友圈那套压缩（canvas 重编码成 JPEG / WebP，一定能显示）
     try {
         const assetId = await saveThemeAssetFromBlob(file, "chat_bg");
         const dataUrl = await getThemeAssetDataUrl(assetId);
-        if (dataUrl) return { assetId, dataUrl };
+        // 存进去了不代表显示得出来：GIF / HEIC 这类不经 canvas 的会原样落库
+        if (dataUrl && await canDecodeImageSource(dataUrl)) return { assetId, dataUrl };
+        // 落库了却解不出来：删掉这条，免得留一条永远显示成空白的记录
+        if (assetId) await deleteThemeAsset(assetId).catch(() => undefined);
     } catch (error) {
-        lastError = error;
-        console.warn("[DiaryImage] 压缩保存失败，改用原图兜底:", error);
+        console.warn("[DiaryImage] 压缩保存失败，改用重编码兜底:", error);
     }
-    try {
-        return await saveDiaryImageRaw(file);
-    } catch (error) {
-        console.warn("[DiaryImage] 原图兜底也失败:", error);
-        throw lastError ?? error;
-    }
+
+    // 兜底：自己解一次再重编码成 JPEG。解不开就直说，别存一条永远显示不出来的记录
+    const reencoded = await reencodeToJpeg(file);
+    if (!reencoded) throw new UnsupportedDiaryImageError();
+    return saveDiaryImageRaw(reencoded);
 }
 
 export async function loadDiaryImages(assetIds: string[]): Promise<Record<string, string>> {

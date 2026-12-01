@@ -514,6 +514,21 @@
   word-break: break-word;
 }
 
+/* 方格里的状态文字：等压缩入库、或者这张图解码不出来时的提示 */
+.diary-compose-media-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  color: #9a9ea6;
+  font-family: var(--app-font-family);
+  font-size: calc(10px * var(--app-text-scale, 1));
+  line-height: 1.4;
+  text-align: center;
+}
+
 /* 文字图片左上角那颗「取消」占位：文字往下让开，免得第一行压在按钮上 */
 .diary-compose-media-thumb[data-kind="text"] .diary-compose-media-text {
   padding-top: 20px;
