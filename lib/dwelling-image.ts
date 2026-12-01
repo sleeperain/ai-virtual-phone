@@ -1,5 +1,6 @@
 import type { DwellingRoom } from "./dwelling-storage";
 import { loadDwellingImageEnabled } from "./dwelling-storage";
+import { resolveDwellingOwnerKey } from "./dwelling-cohab";
 import { loadImageGenerationSettings } from "./settings-storage";
 import { generateImageFromConfiguredApi } from "./image-generation-service";
 
@@ -51,7 +52,8 @@ export type DwellingRoomImageResult = { assetId: string | null; error?: string }
 
 const inflightByRoom = new Map<string, Promise<DwellingRoomImageResult>>();
 
-function roomKey(characterId: string, roomId: string) { return `${characterId}_${roomId}`; }
+// 共同居所的成员共用同一间房：按居所键合并并发请求，避免多人同时进入时重复生图
+function roomKey(characterId: string, roomId: string) { return `${resolveDwellingOwnerKey(characterId)}_${roomId}`; }
 
 export function isDwellingRoomImageGenerating(characterId: string, roomId: string): boolean {
     return inflightByRoom.has(roomKey(characterId, roomId));

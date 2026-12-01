@@ -1,4 +1,5 @@
 import Dexie from "dexie";
+import { resolveDwellingOwnerKey } from "./dwelling-cohab";
 
 // ── Types ──────────────────────────────────────
 
@@ -101,20 +102,22 @@ export async function hydrateDwellingStorage(): Promise<void> {
 // ── Sync cache read (for prompt injection) ────
 
 export function readDwellingLayoutCache(characterId: string): CachedLayout | null {
-    return _layoutCache.get(characterId) ?? null;
+    // 共同居所：成员角色读到的是整个居所共用的那份布局
+    return _layoutCache.get(resolveDwellingOwnerKey(characterId)) ?? null;
 }
 
 // ── Layout CRUD ───────────────────────────────
 
 export async function loadDwellingLayout(characterId: string): Promise<CachedLayout | null> {
-    const cached = _layoutCache.get(characterId);
+    const key = resolveDwellingOwnerKey(characterId);
+    const cached = _layoutCache.get(key);
     if (cached) return cached;
 
     try {
-        const row = await db.layouts.get(characterId);
+        const row = await db.layouts.get(key);
         if (row) {
             const entry = { layout: row.data, updatedAt: row.updatedAt };
-            _layoutCache.set(characterId, entry);
+            _layoutCache.set(key, entry);
             return entry;
         }
     } catch (e) {
@@ -136,10 +139,11 @@ export async function listDwellingLayouts(): Promise<Array<{ characterId: string
 
 export async function saveDwellingLayout(characterId: string, layout: DwellingLayout): Promise<void> {
     const updatedAt = new Date().toISOString();
-    _layoutCache.set(characterId, { layout, updatedAt });
+    const key = resolveDwellingOwnerKey(characterId);
+    _layoutCache.set(key, { layout, updatedAt });
     try {
         await db.layouts.put({
-            characterId,
+            characterId: key,
             data: layout,
             updatedAt,
         });
@@ -151,15 +155,17 @@ export async function saveDwellingLayout(characterId: string, layout: DwellingLa
 // ── Clear data for a character ────────────────
 
 export async function clearDwellingData(characterId: string): Promise<void> {
-    _layoutCache.delete(characterId);
+    // 共同居所的成员清数据 = 清整个居所那份共享布局（调用方在 UI 上会说明影响范围）
+    const ownerKey = resolveDwellingOwnerKey(characterId);
+    _layoutCache.delete(ownerKey);
     // Clear item HTML cache for this character
     for (const key of _itemHtmlCache.keys()) {
-        if (key.startsWith(characterId + "_")) _itemHtmlCache.delete(key);
+        if (key.startsWith(ownerKey + "_")) _itemHtmlCache.delete(key);
     }
     try {
         await Promise.all([
-            db.layouts.delete(characterId),
-            db.itemHtml.where("characterId").equals(characterId).delete(),
+            db.layouts.delete(ownerKey),
+            db.itemHtml.where("characterId").equals(ownerKey).delete(),
         ]);
     } catch (e) {
         console.warn("[DwellingStorage] clearData error:", e);
@@ -169,7 +175,8 @@ export async function clearDwellingData(characterId: string): Promise<void> {
 // ── Item HTML CRUD ────────────────────────────
 
 function htmlKey(characterId: string, roomId: string, itemId: string) {
-    return `${characterId}_${roomId}_${itemId}`;
+    // 共同居所：物品探索结果跟着居所走，谁探索过大家都能看到
+    return `${resolveDwellingOwnerKey(characterId)}_${roomId}_${itemId}`;
 }
 
 export function readItemHtmlCache(characterId: string, roomId: string, itemId: string): string | null {
@@ -189,7 +196,7 @@ export async function saveItemHtml(characterId: string, roomId: string, itemId: 
 /** Load all item HTML for a character into a map keyed by `${roomId}_${itemId}` */
 export function loadAllItemHtmlForChar(characterId: string): Record<string, string> {
     const result: Record<string, string> = {};
-    const prefix = characterId + "_";
+    const prefix = resolveDwellingOwnerKey(characterId) + "_";
     for (const [key, html] of _itemHtmlCache.entries()) {
         if (key.startsWith(prefix)) {
             // key is `${charId}_${roomId}_${itemId}`, strip charId prefix

@@ -1,5 +1,6 @@
 import type { DwellingFurniture, DwellingLayout, DwellingMarker, DwellingPosition } from "./dwelling-storage";
 import { loadDwellingLayout } from "./dwelling-storage";
+import { findCohabForCharacter, resolveCohabGeneratorId, type CohabEntry } from "./dwelling-cohab";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
 import {
@@ -215,6 +216,60 @@ export function formatDwellingContext(layout: DwellingLayout, updatedAt: string)
     return lines.join("\n");
 }
 
+// ── Cohabitation（共同居所）上下文 ────────────
+
+/** 单个成员塞进提示词的设定摘录上限：多人同住不能把所有人的角色卡全文都塞进去 */
+const COHAB_MEMBER_BRIEF_LIMIT = 420;
+
+function compactText(text: string | undefined, limit: number): string {
+    if (!text) return "";
+    return text.replace(/\s+/g, " ").trim().slice(0, limit);
+}
+
+/**
+ * 把「共同居所」写成一段上下文：有哪些人、各自留下的痕迹、生成时的分工。
+ * 走 dwellingContext 注入（内置预设里的 ◇ 栖所 marker），因此不需要改内置预设、
+ * 也不会因为升预设版本覆盖掉用户的自定义内容。
+ */
+export function buildCohabContext(entry: CohabEntry, generatorCharId: string): string {
+    const all = loadCharacters();
+    const members = entry.memberIds
+        .map(id => all.find(c => c.id === id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c));
+    if (members.length === 0) return "";
+
+    const names = members.map(m => m.name).join("、");
+    const lines: string[] = [
+        "<cohab_context>",
+        `这是共同居所「${entry.name}」：${names} 一起住在这里，不是任何一个人的独居住所。`,
+        "本次生成的是这整个家的房间布局，请当成多人共同生活的完整住宅来写。",
+        "",
+        "共同居住的成员：",
+    ];
+    for (const m of members) {
+        const isSubject = m.id === generatorCharId;
+        lines.push(`- ${m.name}${isSubject ? "（本次以 ta 的视角整理，但房子是大家的）" : ""}`);
+        const personality = compactText(m.personality, 120);
+        if (personality) lines.push(`  性格：${personality}`);
+        const brief = compactText(m.briefPersona || m.persona, COHAB_MEMBER_BRIEF_LIMIT);
+        if (brief) lines.push(`  设定：${brief}`);
+    }
+    lines.push("");
+    lines.push("生成要求：");
+    lines.push("- 房间结构必须同时容纳所有人：既有共同使用的公共空间（客厅、厨房、餐厅、卫生间、阳台等），也要有每个人的私人空间或私人角落（卧室、书桌、床头、衣柜一侧等）");
+    lines.push("- 公共空间里的物品要体现多人共处的生活痕迹（成对或多份的物件、共用的东西、谁给谁留的东西、一点点摩擦的痕迹），不要写成单人独居");
+    lines.push("- 每个成员的房间或角落要能一眼看出属于谁，符合各自的人设、习惯和彼此的关系");
+    lines.push("- 布局是这个家的共同契约：房间结构、家具、标注点位置要稳定反映这个家的样貌，不要偏袒某一个人，也不要把其他成员写成陌生人或客人");
+    lines.push("- 输出格式与约束同下：仍然只输出纯 JSON；房间 3~6 个，每个房间 2~5 件家具，每件家具 2~4 个物品");
+    lines.push("</cohab_context>");
+    return lines.join("\n");
+}
+
+function joinContextBlocks(...blocks: Array<string | undefined>): string | undefined {
+    const parts = blocks.map(b => (b ?? "").trim()).filter(Boolean);
+    return parts.length ? parts.join("\n\n") : undefined;
+}
+
 // ── Generate room layout ──────────────────────
 
 export type DwellingRefreshMode = "full" | "items";
@@ -224,12 +279,21 @@ export async function generateDwellingLayout(
     mode: DwellingRefreshMode = "full",
     signal?: AbortSignal,
 ): Promise<{ layout: DwellingLayout | null; error?: string }> {
-    const { apiConfig, preset, worldBooks, regexes } = resolveDwellingConfigs(characterId);
+    // 共同居所：所有成员共用一份布局，生成统一由居所的「生成用角色」执行，
+    // 这样 {{char}}、API 与预设绑定都稳定，不会点谁就换一套风格。
+    const cohab = findCohabForCharacter(characterId);
+    const subjectCharId = resolveCohabGeneratorId(cohab, characterId);
+    const cohabContext = cohab ? buildCohabContext(cohab, subjectCharId) : "";
+
+    const { apiConfig, preset, worldBooks, regexes } = resolveDwellingConfigs(subjectCharId);
     if (!apiConfig) return { layout: null, error: "未找到可用的 API 配置" };
 
-    // Load existing layout for context injection
-    const oldCached = await loadDwellingLayout(characterId);
-    const dwellingContext = oldCached ? formatDwellingContext(oldCached.layout, oldCached.updatedAt) : undefined;
+    // Load existing layout for context injection（存储层会把成员角色解析到居所那份布局）
+    const oldCached = await loadDwellingLayout(subjectCharId);
+    const dwellingContext = joinContextBlocks(
+        cohabContext,
+        oldCached ? formatDwellingContext(oldCached.layout, oldCached.updatedAt) : undefined,
+    );
 
     // items mode requires existing layout
     if (mode === "items" && !oldCached) mode = "full";
@@ -237,10 +301,10 @@ export async function generateDwellingLayout(
     const appTags = ["dwelling", mode === "items" ? "items" : "full"];
 
     try {
-        const llmMessages = await buildDwellingMessages(characterId, preset, worldBooks, regexes, appTags, dwellingContext);
+        const llmMessages = await buildDwellingMessages(subjectCharId, preset, worldBooks, regexes, appTags, dwellingContext);
 
         const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
-            characterName: loadCharacters().find(c => c.id === characterId)?.name,
+            characterName: loadCharacters().find(c => c.id === subjectCharId)?.name,
         }, {
             appId: "dwelling",
             appTags,
@@ -308,11 +372,15 @@ export async function generateItemHtml(
     if (!apiConfig) return { html: null, error: "未找到可用的 API 配置" };
     const appTags = ["dwelling", "explore"];
 
+    // 探索者本人（谁点开的就按谁的视角与记忆写），但要知道这是共同居所里的东西
+    const cohab = findCohabForCharacter(characterId);
+    const cohabContext = cohab ? buildCohabContext(cohab, characterId) : undefined;
+
     try {
         const llmMessages = await buildDwellingMessages(
             characterId, preset, worldBooks, regexes,
             appTags,
-            undefined,
+            cohabContext,
             { dwellingRoom: roomName, dwellingFurniture: furnitureLabel, dwellingItem: itemName, dwellingItemPreview: itemPreview },
         );
         const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
@@ -333,22 +401,29 @@ export async function previewDwellingPromptPayload(
     characterId: string,
     mode: DwellingRefreshMode | "explore" = "full",
 ): Promise<{ messages: LLMMessage[]; characterName: string; model: string; presetName: string }> {
-    const { apiConfig, preset, worldBooks, regexes } = resolveDwellingConfigs(characterId);
+    // 共同居所：预览要和实际生成完全一致（同一个生成用角色 + 居所上下文）
+    const cohab = findCohabForCharacter(characterId);
+    const subjectCharId = resolveCohabGeneratorId(cohab, characterId);
+    const cohabContext = cohab ? buildCohabContext(cohab, subjectCharId) : undefined;
+    const { apiConfig, preset, worldBooks, regexes } = resolveDwellingConfigs(subjectCharId);
     if (!apiConfig) throw new Error("未找到可用的 API 配置");
-    const character = loadCharacters().find(c => c.id === characterId);
-    const cached = await loadDwellingLayout(characterId);
-    const dwellingContext = cached ? formatDwellingContext(cached.layout, cached.updatedAt) : undefined;
+    const character = loadCharacters().find(c => c.id === subjectCharId);
+    const cached = await loadDwellingLayout(subjectCharId);
+    const dwellingContext = joinContextBlocks(
+        cohabContext,
+        cached ? formatDwellingContext(cached.layout, cached.updatedAt) : undefined,
+    );
     const appTags = mode === "explore"
         ? ["dwelling", "explore"]
         : ["dwelling", mode === "items" ? "items" : "full"];
     const llmMessages = mode === "explore"
         ? await buildDwellingMessages(
-            characterId,
+            subjectCharId,
             preset,
             worldBooks,
             regexes,
             appTags,
-            undefined,
+            cohabContext,
             {
                 dwellingRoom: cached?.layout.rooms[0]?.name ?? "房间",
                 dwellingFurniture: cached?.layout.rooms[0]?.furniture[0]?.label ?? "家具",
@@ -356,7 +431,7 @@ export async function previewDwellingPromptPayload(
                 dwellingItemPreview: cached?.layout.rooms[0]?.furniture[0]?.items[0]?.preview ?? "物品外观与细节",
             },
         )
-        : await buildDwellingMessages(characterId, preset, worldBooks, regexes, appTags, dwellingContext);
+        : await buildDwellingMessages(subjectCharId, preset, worldBooks, regexes, appTags, dwellingContext);
 
     return {
         messages: previewMessagesForApi(apiConfig, preset, llmMessages),

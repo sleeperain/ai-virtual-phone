@@ -20,6 +20,8 @@ import { pinyin } from "pinyin-pro";
 import { getDwellingImageAvailability, generateDwellingRoomImage, cancelDwellingRoomImage } from "@/lib/dwelling-image";
 import { deleteMediaRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { RoomView, type DwellingRoomImageStatus } from "./room-view";
+import { CohabPage } from "./cohab-page";
+import { findCohabForCharacter, getCohabEntry } from "@/lib/dwelling-cohab";
 import { StoryHtmlRenderer } from "@/components/ui/story-html-renderer";
 
 type DwellingAppProps = {
@@ -70,6 +72,27 @@ function getCharState(charId: string): CharState {
 
 function itemKey(roomId: string, itemId: string) { return `${roomId}_${itemId}`; }
 
+/**
+ * 共同居所：一份布局被几个成员共享，谁刷新了都要把同一居所的其他人同步过来，
+ * 否则切换角色会看到旧的房间。
+ */
+function syncCohabSiblings(charId: string, layout: DwellingLayout | null) {
+    const entry = findCohabForCharacter(charId);
+    if (!entry) return;
+    for (const id of entry.memberIds) {
+        if (id === charId) continue;
+        const s = getCharState(id);
+        s.layout = layout;
+        s.loaded = true;
+        s.error = null;
+        s.itemHtmlCache = layout ? loadAllItemHtmlForChar(id) : {};
+        if (!layout) {
+            s.imageErrors = {};
+            s.generatingImageRooms.clear();
+        }
+    }
+}
+
 /** mediaRef → object URL（会话级缓存，图不多，不主动 revoke） */
 const roomImageUrls = new Map<string, string>();
 
@@ -97,6 +120,8 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     const [itemDetail, setItemDetail] = useState<ItemDetail | null>(null);
     const [imageEnabled, setImageEnabled] = useState(true);
     const [imageConfigured, setImageConfigured] = useState(false);
+    /** 顶栏最右侧「同居」入口：进入共同居所页面 */
+    const [showCohab, setShowCohab] = useState(false);
     const activeCharIdRef = useRef<string | null>(null);
     const activeRoomIdxRef = useRef(0);
     // 一键探索可能跑好几分钟，结束时要读最新的可见状态和回调，不能用发起时的闭包
@@ -207,6 +232,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             cs.itemHtmlCache = {};
         }
         await saveDwellingLayout(charId, newLayout);
+        syncCohabSiblings(charId, newLayout);
         rerender();
         if (!visible && onIdle) onIdle();
     }, [visible, onIdle]);
@@ -215,6 +241,8 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         if (!activeCharId) return;
         const cs = getCharState(activeCharId);
         if (cs.isGenerating) return;
+        // 共同居所：布局由「同居」页面统一维护，角色页只允许刷新物品
+        if (findCohabForCharacter(activeCharId)) mode = "items";
         setItemDetail(null);
         if (mode === "full") {
             for (const ref of collectRoomImageRefs(cs.layout)) void deleteMediaRef(ref);
@@ -234,6 +262,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         cs.itemHtmlCache = {};
         cs.error = null;
         cs.imageErrors = {};
+        syncCohabSiblings(activeCharId, null);
         setActiveRoomIdx(0);
         setItemDetail(null);
         rerender();
@@ -426,14 +455,50 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         rerender();
     }
 
+    // ── 共同居所 ──
+    function enterCohabCharacter(charId: string) {
+        setActiveCharId(charId);
+        setActiveRoomIdx(0);
+        setItemDetail(null);
+        setShowCohab(false);
+    }
+
+    /** 居所页面生成/清空布局后，把同一居所所有成员的内存状态对齐 */
+    function handleCohabLayoutSaved(entryId: string, layout: DwellingLayout | null) {
+        const entry = getCohabEntry(entryId);
+        if (!entry) return;
+        for (const id of entry.memberIds) {
+            const s = getCharState(id);
+            s.layout = layout;
+            s.loaded = true;
+            s.error = null;
+            s.itemHtmlCache = layout ? loadAllItemHtmlForChar(id) : {};
+            s.imageErrors = {};
+            s.generatingImageRooms.clear();
+        }
+        setActiveRoomIdx(0);
+        setItemDetail(null);
+        rerender();
+    }
+
     const cs = activeCharId ? getCharState(activeCharId) : null;
     const activeRoom = cs?.layout?.rooms[activeRoomIdx] ?? null;
+    /** 当前角色所属的共同居所（有值 = 布局由居所统一维护） */
+    const activeCohab = activeCharId ? findCohabForCharacter(activeCharId) : null;
 
     return (
         <div className="dwelling-app" data-haspicker={characters.length > 1 ? "true" : undefined}>
+            {showCohab && (
+                <CohabPage
+                    onBack={() => setShowCohab(false)}
+                    onEnterCharacter={enterCohabCharacter}
+                    onLayoutSaved={handleCohabLayoutSaved}
+                />
+            )}
             <div className="dwelling-header">
                 <button className="dw-back" onClick={onClose}><ChevronLeft size={18} /></button>
                 <h1>栖 所<span className="dw-title-en">DWELLING</span></h1>
+                <button className="dw-header-action" onClick={() => setShowCohab(true)} title="共同居所" aria-label="共同居所">同居</button>
             </div>
 
             {characters.length > 1 && (
@@ -478,9 +543,9 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             )}
             {activeCharId && cs?.loaded && !cs.layout && !cs.isGenerating && (
                 <div className="dwelling-empty">
-                    <span>还未生成 ta 的房间</span>
+                    <span>{activeCohab ? "还没生成这个家的房间" : "还未生成 ta 的房间"}</span>
                     <button className="dwelling-generate-btn" onClick={() => doGenerate(activeCharId)}>
-                        <Wand2 size={16} />生成房间
+                        <Wand2 size={16} />{activeCohab ? "生成共居住所" : "生成房间"}
                     </button>
                 </div>
             )}
@@ -502,9 +567,12 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                         <button className="dw-tab-action" onClick={() => setShowRefreshConfirm(true)} disabled={cs.isGenerating || cs.batchExploring} title="重新生成">
                             <RefreshCw size={13} />
                         </button>
-                        <button className="dw-tab-action dw-tab-action-danger" onClick={() => setShowDeleteConfirm(true)} disabled={cs.isGenerating || cs.batchExploring} title="删除布局">
-                            <Trash2 size={13} />
-                        </button>
+                        {/* 共同居所的房间属于所有成员，清理由「同居」页面统一做 */}
+                        {!activeCohab && (
+                            <button className="dw-tab-action dw-tab-action-danger" onClick={() => setShowDeleteConfirm(true)} disabled={cs.isGenerating || cs.batchExploring} title="删除布局">
+                                <Trash2 size={13} />
+                            </button>
+                        )}
                     </div>
                 </div>
             )}
@@ -600,12 +668,20 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                                     <small>保留房间和家具，只更新物品</small>
                                 </span>
                             </button>
-                            <button className="dw-confirm-option" onClick={() => { setShowRefreshConfirm(false); handleRefresh("full"); }}>
-                                <span className="dw-confirm-option-text">
-                                    <strong>完全重建</strong>
-                                    <small>重新生成所有房间、家具和物品</small>
-                                </span>
-                            </button>
+                            {!activeCohab && (
+                                <button className="dw-confirm-option" onClick={() => { setShowRefreshConfirm(false); handleRefresh("full"); }}>
+                                    <span className="dw-confirm-option-text">
+                                        <strong>完全重建</strong>
+                                        <small>重新生成所有房间、家具和物品</small>
+                                    </span>
+                                </button>
+                            )}
+                            {activeCohab && (
+                                <div className="dw-confirm-note">
+                                    这是共同居所「{activeCohab.name}」<br />
+                                    房间和家具由「同居」页面统一维护，这里只改动屋里的物品
+                                </div>
+                            )}
                             <button className="dw-confirm-btn dw-confirm-btn-cancel" style={{ marginTop: 4 }} onClick={() => setShowRefreshConfirm(false)}>取消</button>
                         </div>
                     </div>
