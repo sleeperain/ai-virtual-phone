@@ -154,7 +154,8 @@ function mediaGalleryClass(count: number): string {
  */
 const CARD_ICON_CLOCK = 15;
 const CARD_ICON_CLOCK_DETAIL = 16;
-const CARD_ICON_COMMENT = 15;
+/** 评论气泡是方头的，同样外框下比圆形的时钟显大，所以比其余几个小 1px */
+const CARD_ICON_COMMENT = 14;
 const CARD_ICON_HEART = 15;
 const CARD_ICON_LOCK = 15;
 const CARD_ICON_DOTS = 15;

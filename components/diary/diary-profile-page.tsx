@@ -1,16 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-// 手记里所有图标统一用 lucide-react 这一套（描边式），不再混 mdi、也不再手绘路径
+// 图标用 lucide-react。只有「所在地」那一枚例外：lucide 的 MapPin 是描边空心的，
+// 没有「实心图钉 + 头部中间挖一个空心圆」这个形状，所以那一个用 mdi 的现成图形。
 import {
   CircleUserRound,
   Clock,
   Heart,
   Lock,
-  MapPin,
   MessageSquare,
   MoreHorizontal,
 } from "lucide-react";
+import { mdiMapMarker } from "@mdi/js";
 
 import type { UserIdentity } from "@/components/settings/user-identity";
 import type { Character } from "@/lib/character-types";
@@ -22,7 +23,8 @@ import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
  * 现在整排都是 lucide（描边式，笔画几乎占满外框），所以四个图标给同一个 15 就等大。
  */
 const ICON_CLOCK = 15;
-const ICON_COMMENT = 15;
+/** 评论气泡是方头的，同样外框下比圆形的时钟显大，所以比其余几个小 1px */
+const ICON_COMMENT = 14;
 const ICON_HEART = 15;
 const ICON_LOCK = 15;
 const ICON_DOTS = 15;
@@ -248,7 +250,10 @@ export function DiaryProfilePage({
 
           {location ? (
             <p className="diary-profile-location">
-              <MapPin size={15} strokeWidth={1.8} aria-hidden="true" />
+              {/* 实心图钉，头部中间是一个空心圆点 */}
+              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d={mdiMapMarker} fill="currentColor" />
+              </svg>
               <span>{location}</span>
             </p>
           ) : null}
