@@ -8,6 +8,9 @@ import {
   mdiHeartOutline,
   mdiMapMarker,
 } from "@mdi/js";
+// 评论和锁改用标准图标库（lucide-react）里的现成图形，不再手绘路径：
+// MessageSquare 是方形圆角空心气泡，Lock 是空心锁、本身没有钥匙孔
+import { Lock as LockGlyph, MessageSquare } from "lucide-react";
 
 import type { UserIdentity } from "@/components/settings/user-identity";
 import type { Character } from "@/lib/character-types";
@@ -15,15 +18,15 @@ import type { DiaryEntry, DiaryEntryBlock } from "@/lib/diary-entry-types";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 
 /**
- * 底部这一排图标的视觉尺寸。时间戳文字是 12px，图标要「看起来」只比数字大 1px 左右。
- * mdi 的圆（钟表 / 爱心 / 点）在 24 格视框里只占 18 格，17 × 0.75 ≈ 12.75，
- * 正好比 12px 大不到 1px，不会再显得大一圈。
- * 评论是圆角方头气泡，方形比圆「显大」，外框单独给 15 才和钟表视觉等大。
+ * 底部这一排图标的视觉尺寸。时间戳文字是 12px，图标只比数字大 1px 左右。
+ * 两套图形的算法不一样：
+ * - mdi 是填充式，圆在 24 格视框里只占 18 格，外框 17 → 实际笔画约 12.75px；
+ * - lucide 是描边式，笔画几乎占满外框，所以评论 / 锁给 15 就和那 12.75 的圆差不多大。
  */
 const ICON_CLOCK = 17;
-const ICON_COMMENT = 16;
+const ICON_COMMENT = 15;
 const ICON_HEART = 17;
-const ICON_LOCK = 17;
+const ICON_LOCK = 15;
 const ICON_DOTS = 17;
 
 /**
@@ -51,58 +54,31 @@ export function MdiIcon({ path, size = 16, className }: {
 }
 
 /**
- * 评论：空心气泡，四角圆润（不用 mdiCommentOutline，那枚方头四角是尖的）。
- * 和时钟 / 爱心 / 锁一样都是描边式，重量才一致。
+ * 评论：直接用标准图标库里的 MessageSquare（方形、四角圆角、空心描边），不再自己画。
+ * lucide 是描边式，可见笔画几乎占满整个外框，所以外框给 15 才和 17 的 mdi 圆等大。
  */
-export function CommentIcon({ size = 16, className }: { size?: number; className?: string }) {
+export function CommentIcon({ size = 15, className }: { size?: number; className?: string }) {
   return (
-    <svg
+    <MessageSquare
       className={className}
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
+      size={size}
+      strokeWidth={1.8}
       aria-hidden="true"
-      focusable="false"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {/* 整枚图标是一条闭合轮廓（圆角方气泡 + 左下尾巴一并画完）。
-          之前把尾巴单画成一个三角形，描边在十几像素下两笔会糊在一起像实心；
-          现在尾巴就是轮廓的一段，内部是透的，不会再看出填充面 */}
-      <path
-        d="M7 4H17A4 4 0 0 1 21 8V13A4 4 0 0 1 17 17H12L5.4 21.8L7 17A4 4 0 0 0 3 13V8A4 4 0 0 0 7 4Z"
-      />
-    </svg>
+    />
   );
 }
 
 /**
- * 锁：空心锁，锁梁和锁体都只描边。
- * 不用 mdiLock——那枚图形正中挖了一个钥匙孔，缩到十几像素时只剩一个灰点。
+ * 锁：用标准图标库里的 Lock（空心锁梁 + 空心锁体，本来就没有钥匙孔），不再自己画。
  */
-export function LockIcon({ size = 17, className }: { size?: number; className?: string }) {
+export function LockIcon({ size = 15, className }: { size?: number; className?: string }) {
   return (
-    <svg
+    <LockGlyph
       className={className}
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
+      size={size}
+      strokeWidth={1.8}
       aria-hidden="true"
-      focusable="false"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {/* 锁梁：半圆拱 */}
-      <path d="M7.8 10.6V7.6a4.2 4.2 0 0 1 8.4 0v3" />
-      {/* 锁体：空心方框，中间不挖钥匙孔 */}
-      <rect x="4.6" y="10.6" width="14.8" height="9.8" rx="2.2" />
-    </svg>
+    />
   );
 }
 

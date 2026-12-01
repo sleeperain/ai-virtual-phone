@@ -151,16 +151,16 @@ function mediaGalleryClass(count: number): string {
 }
 
 /**
- * 底部这一排图标的视觉尺寸。时间戳文字 12px，图标只比数字大 1px 左右：
- * mdi 的圆在 24 格视框里占 18 格，17 × 0.75 ≈ 12.75，刚好比 12px 大不到 1px。
- * 评论是空心圆角方头，方形「显大」，外框给 16 才和钟表视觉等大。
- * 详情页那一行内容少，时间图标给 18，比列表卡片大一档就够，不再往 19 上推。
+ * 底部这一排图标的视觉尺寸。时间戳文字 12px，图标只比数字大 1px 左右。
+ * - mdi 填充式（时钟 / 爱心 / 三点）：圆占 18/24 格，外框 17 → 实际笔画约 12.75px
+ * - lucide 描边式（评论 / 锁）：笔画几乎占满外框，给 15 才和上面那个圆等大
+ * 详情页那一行内容少，时间图标给 18，比列表卡片大一档。
  */
 const CARD_ICON_CLOCK = 17;
 const CARD_ICON_CLOCK_DETAIL = 18;
-const CARD_ICON_COMMENT = 16;
+const CARD_ICON_COMMENT = 15;
 const CARD_ICON_HEART = 17;
-const CARD_ICON_LOCK = 17;
+const CARD_ICON_LOCK = 15;
 const CARD_ICON_DOTS = 17;
 
 /** 横向三点：三个同高、等距的实心圆，圆心都落在 12 这条中线上 */
