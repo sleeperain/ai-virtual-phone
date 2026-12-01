@@ -930,8 +930,11 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
         // 这一行里的按钮各管各的，别冒泡上去触发「打开详情」
         onClick={event => event.stopPropagation()}
       >
-        <MdiIcon path={mdiClockOutline} size={CARD_ICON_SIZE} className="diary-flat-clock-svg" />
-        <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
+        {/* 时钟和时分成一组（内部 4px），和个人主页的 .diary-profile-entry-time 一个节奏 */}
+        <span className="diary-flat-card-time-group">
+          <MdiIcon path={mdiClockOutline} size={CARD_ICON_SIZE} className="diary-flat-clock-svg" />
+          <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
+        </span>
         <button type="button" className="diary-flat-card-action" aria-label="评论">
           <MdiIcon path={mdiCommentOutline} size={CARD_ICON_SIZE} />
         </button>

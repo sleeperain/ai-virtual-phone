@@ -928,8 +928,8 @@
 }
 
 /* 底部那一行整行铺满（三点菜单要贴到卡片最右侧），
-   只把最前面的时钟图标推到人名左边，时间戳就自然和正文左对齐 */
-.diary-hub-entries .diary-flat-card-footer .diary-flat-clock-svg {
+   只把「时钟 + 时间」这一组推到人名左边，时间戳就自然和正文左对齐 */
+.diary-hub-entries .diary-flat-card-footer .diary-flat-card-time-group {
   margin-left: var(--my-diary-author-indent);
 }
 
@@ -961,14 +961,24 @@
 
 /* 最后一行：左侧小字「🕓 YYYY-MM-DD hh:mm」+ 评论 / 爱心 / 锁，最右侧三点菜单。
    时间戳灰色，图标同灰；整行按 15px 图标配 26px 点击区，垂直居中 */
+/* 间距节奏和个人主页的 .diary-profile-entry-foot 完全一致：元素之间一律 10px，
+   时间那一组内部 4px。原来这里用 8px + 负 margin 凑，才会看着忽宽忽窄 */
 .diary-flat-card-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   margin-top: 10px;
   color: #bcbcbc;
   font-size: calc(12px * var(--app-text-scale, 1));
   line-height: 1;
+}
+
+/* 时钟 + 时分成一组：和右边几个按钮之间由 footer 的 10px 负责，组内 4px */
+.diary-flat-card-time-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
 }
 
 /* 时间戳行最右侧的权限状态：字号与时间戳一致，前面一个锁图标 */
@@ -1001,10 +1011,12 @@
 
 /* ---- 卡片底部那一行：时间戳 / 评论 / 爱心 / 锁 在左，三点菜单在最右 ---- */
 
-/* 四个图标统一 15px 见方，一律按块级排，免得 SVG 基线缝隙让它们高低不齐 */
+/* 四个图标统一 15px 见方（和个人主页同值），block 排掉 SVG 基线缝隙 */
 .diary-flat-card-footer svg {
   display: block;
   flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
 }
 
 /* 评论 / 爱心 / 三点：只有图标，无底色无边框 */
@@ -1014,7 +1026,8 @@
   justify-content: center;
   width: 26px;
   height: 26px;
-  margin: -6px 0;
+  /* 和个人主页的 .diary-profile-entry-btn 一样是 26px 方框、不加负 margin。
+     之前用 margin: -6px 0 压高度，结果横向间距被吃掉、看着比右边宽 */
   padding: 0;
   border: 0;
   background: transparent;
