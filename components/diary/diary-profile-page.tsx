@@ -120,8 +120,8 @@ type DayGroup = { key: string; label: string; sortValue: number; entries: DiaryE
 
 /**
  * 同一天归到一张卡：日期标题「3月8日 2026」。
- * 排序都是「早的在上」：日期块按日期升序，每个日期块里也按时间升序，
- * 和翻纸质本子一样，越往后写的越靠下。
+ * 排序都是「最近的在上」：日期块按日期倒序，每个日期块里也按时间倒序，
+ * 刚写的日记永远出现在最上面。
  */
 function groupByDay(entries: DiaryEntry[]): DayGroup[] {
   const buckets = new Map<string, DiaryEntry[]>();
@@ -135,8 +135,9 @@ function groupByDay(entries: DiaryEntry[]): DayGroup[] {
   }
   return Array.from(buckets.entries())
     .map(([key, list]) => {
+      // 组内也是最近的在前
       const sorted = [...list].sort(
-        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
       const first = new Date(sorted[0].createdAt);
       return {
@@ -147,7 +148,7 @@ function groupByDay(entries: DiaryEntry[]): DayGroup[] {
         entries: sorted,
       };
     })
-    .sort((a, b) => a.sortValue - b.sortValue);
+    .sort((a, b) => b.sortValue - a.sortValue);
 }
 
 /**
