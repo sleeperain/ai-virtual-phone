@@ -123,7 +123,7 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
         void refreshEntries();
     }
 
-    function handleEditorSubmit(input: { name: string; memberIds: string[]; generatorCharId?: string }) {
+    function handleEditorSubmit(input: { name: string; address: string; memberIds: string[]; generatorCharId?: string }) {
         if (editor?.mode === "edit") updateCohabEntry(editor.entry.id, input);
         else createCohabEntry(input);
         setEditor(null);
@@ -142,7 +142,7 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
             <div className="dwelling-header">
                 <button className="dw-back" onClick={onBack} aria-label="返回"><ChevronLeft size={18} /></button>
                 <h1>同 居<span className="dw-title-en">TOGETHER</span></h1>
-                <button className="dw-header-action" onClick={() => setEditor({ mode: "create" })} title="新增共同居所" aria-label="新增共同居所">
+                <button className="dw-back dw-header-round" onClick={() => setEditor({ mode: "create" })} title="新增共同居所" aria-label="新增共同居所">
                     <Plus size={16} />
                 </button>
             </div>
@@ -200,6 +200,10 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
                                         {isBusy ? "生成中…" : ready ? "已生成" : "未生成"}
                                     </span>
                                 </div>
+
+                                {entry.address && (
+                                    <div className="dw-cohab-address">{entry.address}</div>
+                                )}
 
                                 <div className="dw-cohab-members">
                                     {members.map(m => (
@@ -321,10 +325,11 @@ function CohabEditor({
     characters: Character[];
     entries: CohabEntry[];
     initial?: CohabEntry;
-    onSubmit: (input: { name: string; memberIds: string[]; generatorCharId?: string }) => void;
+    onSubmit: (input: { name: string; address: string; memberIds: string[]; generatorCharId?: string }) => void;
     onCancel: () => void;
 }) {
     const [name, setName] = useState(initial?.name ?? "");
+    const [address, setAddress] = useState(initial?.address ?? "");
     const [memberIds, setMemberIds] = useState<string[]>(initial?.memberIds ?? []);
     const [generatorCharId, setGeneratorCharId] = useState<string | undefined>(initial?.generatorCharId);
 
@@ -342,6 +347,7 @@ function CohabEditor({
         if (memberIds.length === 0) return;
         onSubmit({
             name: name.trim(),
+            address: address.trim(),
             memberIds,
             generatorCharId: generatorCharId && memberIds.includes(generatorCharId) ? generatorCharId : memberIds[0],
         });
@@ -364,6 +370,18 @@ function CohabEditor({
                         placeholder="比如：合租公寓"
                         autoFocus
                         onChange={e => setName(e.target.value)}
+                        onKeyDown={e => { if (e.key === "Enter") submit(); }}
+                    />
+                </label>
+
+                <label className="dw-cohab-field">
+                    <span>家庭地址（可选）</span>
+                    <input
+                        className="dw-cohab-input"
+                        value={address}
+                        maxLength={80}
+                        placeholder="可留空，比如：上海市静安区 xx 路 12 号 5 楼"
+                        onChange={e => setAddress(e.target.value)}
                         onKeyDown={e => { if (e.key === "Enter") submit(); }}
                     />
                 </label>

@@ -12,6 +12,8 @@ export type CohabEntry = {
     id: string;
     /** 居所名称，可随时改名 */
     name: string;
+    /** 家庭地址（可选，可以为空）；填了会注入到生成提示词里 */
+    address?: string;
     /** 共同居住的角色 id（一个角色只会属于一个居所） */
     memberIds: string[];
     /** 生成布局时使用谁的角色卡与 API/预设绑定（缺省用第一个成员） */
@@ -53,9 +55,11 @@ function sanitizeEntry(raw: unknown): CohabEntry | null {
     if (memberIds.length === 0) return null;
     const generator = typeof obj.generatorCharId === "string" ? obj.generatorCharId : undefined;
     const createdAt = typeof obj.createdAt === "string" ? obj.createdAt : nowIso();
+    const address = typeof obj.address === "string" ? obj.address.trim().slice(0, 80) : "";
     return {
         id,
         name: (typeof obj.name === "string" && obj.name.trim()) || "共同居所",
+        address: address || undefined,
         memberIds,
         generatorCharId: generator && memberIds.includes(generator) ? generator : memberIds[0],
         createdAt,
@@ -178,11 +182,12 @@ function stripMembersFromOthers(entries: CohabEntry[], ownerId: string, memberId
     return out;
 }
 
-export function createCohabEntry(input: { name?: string; memberIds: string[]; generatorCharId?: string }): CohabEntry {
+export function createCohabEntry(input: { name?: string; address?: string; memberIds: string[]; generatorCharId?: string }): CohabEntry {
     const memberIds = sanitizeMemberIds(input.memberIds);
     const entry: CohabEntry = {
         id: `cb_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
         name: (input.name ?? "").trim() || "共同居所",
+        address: (input.address ?? "").trim().slice(0, 80) || undefined,
         memberIds,
         generatorCharId: input.generatorCharId && memberIds.includes(input.generatorCharId) ? input.generatorCharId : memberIds[0],
         createdAt: nowIso(),
@@ -195,7 +200,7 @@ export function createCohabEntry(input: { name?: string; memberIds: string[]; ge
 
 export function updateCohabEntry(
     id: string,
-    patch: { name?: string; memberIds?: string[]; generatorCharId?: string },
+    patch: { name?: string; address?: string; memberIds?: string[]; generatorCharId?: string },
 ): CohabEntry | null {
     const current = loadCohabEntries();
     const existing = current.find(e => e.id === id);
@@ -207,6 +212,9 @@ export function updateCohabEntry(
     const updated: CohabEntry = {
         ...existing,
         name: patch.name !== undefined ? ((patch.name ?? "").trim() || existing.name) : existing.name,
+        address: patch.address !== undefined
+            ? ((patch.address ?? "").trim().slice(0, 80) || undefined)
+            : existing.address,
         memberIds,
         generatorCharId: wantGen && memberIds.includes(wantGen) ? wantGen : memberIds[0],
         updatedAt: nowIso(),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { ChevronLeft, Compass, RefreshCw, Trash2, Wand2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, Compass, Home, RefreshCw, Trash2, Wand2, X } from "lucide-react";
 import type { Character } from "@/lib/character-types";
 import { loadCharacters } from "@/lib/character-storage";
 import type { DwellingLayout, DwellingRoom, DwellingFurniture, DwellingFurnitureItem } from "@/lib/dwelling-storage";
@@ -16,7 +16,6 @@ import {
     collectRoomImageRefs,
 } from "@/lib/dwelling-storage";
 import { generateDwellingLayout, generateItemHtml, type DwellingRefreshMode } from "@/lib/dwelling-engine";
-import { pinyin } from "pinyin-pro";
 import { getDwellingImageAvailability, generateDwellingRoomImage, cancelDwellingRoomImage } from "@/lib/dwelling-image";
 import { deleteMediaRef, loadMediaObjectUrl } from "@/lib/media-cache-storage";
 import { RoomView, type DwellingRoomImageStatus } from "./room-view";
@@ -96,17 +95,6 @@ function syncCohabSiblings(charId: string, layout: DwellingLayout | null) {
 /** mediaRef → object URL（会话级缓存，图不多，不主动 revoke） */
 const roomImageUrls = new Map<string, string>();
 
-/** 角色名 → 大写拼音（chip 下行幽灵字） */
-const charEnCache = new Map<string, string>();
-function charChipEn(name: string): string {
-    let en = charEnCache.get(name);
-    if (en === undefined) {
-        try { en = pinyin(name, { toneType: "none" }).toUpperCase(); } catch { en = ""; }
-        charEnCache.set(name, en);
-    }
-    return en;
-}
-
 export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     const [characters, setCharacters] = useState<Character[]>([]);
     const [activeCharId, setActiveCharId] = useState<string | null>(null);
@@ -122,6 +110,8 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     const [imageConfigured, setImageConfigured] = useState(false);
     /** 顶栏最右侧「同居」入口：进入共同居所页面 */
     const [showCohab, setShowCohab] = useState(false);
+    /** 角色选择：点按钮展开名单菜单 */
+    const [charMenuOpen, setCharMenuOpen] = useState(false);
     const activeCharIdRef = useRef<string | null>(null);
     const activeRoomIdxRef = useRef(0);
     // 一键探索可能跑好几分钟，结束时要读最新的可见状态和回调，不能用发起时的闭包
@@ -147,6 +137,18 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     useEffect(() => {
         activeRoomIdxRef.current = activeRoomIdx;
     }, [activeRoomIdx]);
+
+    // 角色菜单：点菜单外面任意处收起
+    useEffect(() => {
+        if (!charMenuOpen) return;
+        const onDown = (e: PointerEvent) => {
+            const target = e.target as HTMLElement | null;
+            if (target?.closest(".dwelling-char-picker")) return;
+            setCharMenuOpen(false);
+        };
+        document.addEventListener("pointerdown", onDown);
+        return () => document.removeEventListener("pointerdown", onDown);
+    }, [charMenuOpen]);
 
     useEffect(() => {
         if (visible) {
@@ -498,22 +500,57 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             <div className="dwelling-header">
                 <button className="dw-back" onClick={onClose}><ChevronLeft size={18} /></button>
                 <h1>栖 所<span className="dw-title-en">DWELLING</span></h1>
-                <button className="dw-header-action" onClick={() => setShowCohab(true)} title="共同居所" aria-label="共同居所">同居</button>
+                <button className="dw-back dw-header-round" onClick={() => setShowCohab(true)} title="同居（共同居所）" aria-label="同居（共同居所）">
+                    <Home size={16} />
+                </button>
             </div>
 
             {characters.length > 1 && (
                 <div className="dwelling-char-picker">
-                    {characters.map(c => {
-                        const s = getCharState(c.id);
-                        return (
-                            <button key={c.id} className="dwelling-char-chip"
-                                data-active={activeCharId === c.id ? "true" : undefined}
-                                onClick={() => { setActiveCharId(c.id); setActiveRoomIdx(0); setItemDetail(null); }}>
-                                <span className="dw-chip-zh">{c.name}{s.isGenerating ? " …" : s.layout ? " ✓" : ""}</span>
-                                {charChipEn(c.name) && <span className="dw-chip-en">{charChipEn(c.name)}</span>}
-                            </button>
-                        );
-                    })}
+                    <button
+                        className="dw-picker-toggle"
+                        onClick={() => setCharMenuOpen(open => !open)}
+                        data-open={charMenuOpen ? "true" : undefined}
+                        aria-haspopup="listbox"
+                        aria-expanded={charMenuOpen}
+                    >
+                        <span className="dw-picker-toggle-name">
+                            {characters.find(c => c.id === activeCharId)?.name ?? "选择角色"}
+                        </span>
+                        <ChevronDown size={13} />
+                    </button>
+                    {charMenuOpen && (
+                        <>
+                            <div className="dw-picker-menu" role="listbox">
+                                {characters.map(c => {
+                                    const s = getCharState(c.id);
+                                    const selected = activeCharId === c.id;
+                                    return (
+                                        <button
+                                            key={c.id}
+                                            className="dw-picker-item"
+                                            role="option"
+                                            aria-selected={selected}
+                                            data-active={selected ? "true" : undefined}
+                                            onClick={() => {
+                                                setActiveCharId(c.id);
+                                                setActiveRoomIdx(0);
+                                                setItemDetail(null);
+                                                setCharMenuOpen(false);
+                                            }}
+                                        >
+                                            {/* 勾选位固定宽度，保证每个人名都对齐 */}
+                                            <span className="dw-picker-check">{selected && <Check size={13} />}</span>
+                                            <span className="dw-picker-item-name">{c.name}</span>
+                                            {(s.isGenerating || s.layout) && (
+                                                <span className="dw-picker-item-state">{s.isGenerating ? "…" : "✓"}</span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </>
+                    )}
                 </div>
             )}
 

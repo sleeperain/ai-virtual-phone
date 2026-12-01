@@ -239,13 +239,20 @@ export function buildCohabContext(entry: CohabEntry, generatorCharId: string): s
     if (members.length === 0) return "";
 
     const names = members.map(m => m.name).join("、");
+    const address = (entry.address ?? "").trim();
     const lines: string[] = [
         "<cohab_context>",
         `这是共同居所「${entry.name}」：${names} 一起住在这里，不是任何一个人的独居住所。`,
+    ];
+    if (address) {
+        lines.push(`家庭地址：${address}`);
+        lines.push("房间布局与房间质感要符合这个地址所暗示的地段、户型、楼层、年代和居住条件（例如城市/街区氛围、老房子还是新房、公寓楼还是独栋），不要写成与地址不符的住宅；地址本身不必写进房间描述里。");
+    }
+    lines.push(
         "本次生成的是这整个家的房间布局，请当成多人共同生活的完整住宅来写。",
         "",
         "共同居住的成员：",
-    ];
+    );
     for (const m of members) {
         const isSubject = m.id === generatorCharId;
         lines.push(`- ${m.name}${isSubject ? "（本次以 ta 的视角整理，但房子是大家的）" : ""}`);

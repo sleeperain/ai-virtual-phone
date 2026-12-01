@@ -79,11 +79,10 @@
 /* ── Character picker ── */
 .dwelling-char-picker {
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  padding: 0 16px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  padding: 8px 16px;
   flex-shrink: 0;
   position: relative;
   z-index: 18;
@@ -1096,27 +1095,99 @@
   text-align: left;
 }
 
-/* ══ 顶部栏右侧入口（同居） ══ */
-.dwelling-header .dw-header-action {
+/* ══ 顶部栏右侧圆形入口（同居 / 新增居所）——与返回键同一套圆形样式 ══ */
+.dwelling-header .dw-header-round {
   justify-self: end;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 9px;
-  display: flex;
+  margin: 0;
+}
+.dwelling-header .dw-header-round:active { color: var(--dw-ink); }
+
+/* ══ 角色选择：右侧按钮 + 下拉名单 ══ */
+.dw-picker-toggle {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px 11px;
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid var(--dw-line);
   border-radius: 999px;
   color: var(--dw-dim);
   font-family: var(--dw-serif);
-  font-size: calc(11px * var(--app-text-scale, 1));
+  font-size: calc(12px * var(--app-text-scale, 1));
   letter-spacing: 2px;
   cursor: pointer;
-  flex-shrink: 0;
 }
-.dwelling-header .dw-header-action:active { color: var(--dw-ink); }
+.dw-picker-toggle[data-open="true"] {
+  color: var(--dw-ink);
+  border-color: var(--dw-line-strong);
+}
+.dw-picker-toggle-name {
+  min-width: 0;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dw-picker-toggle svg { flex-shrink: 0; opacity: 0.7; }
+.dw-picker-menu {
+  position: absolute;
+  right: 16px;
+  top: calc(100% + 4px);
+  z-index: 22;
+  min-width: 168px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: 4px;
+  background: rgba(14, 14, 17, 0.96);
+  border: 1px solid var(--dw-line);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  scrollbar-width: none;
+}
+.dw-picker-menu::-webkit-scrollbar { display: none; }
+.dw-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 8px;
+  background: transparent;
+  border: none;
+  color: var(--dw-dim);
+  font-family: var(--dw-serif);
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  letter-spacing: 2px;
+  text-align: left;
+  cursor: pointer;
+}
+.dw-picker-item[data-active="true"] {
+  color: var(--dw-ink);
+  background: rgba(255, 255, 255, 0.07);
+}
+.dw-picker-check {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dw-picker-item-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dw-picker-item-state {
+  flex-shrink: 0;
+  color: var(--dw-faint);
+  font-size: calc(10px * var(--app-text-scale, 1));
+}
 
 /* ══ 共同居所页面 ══ */
 .dw-cohab-page {
@@ -1199,6 +1270,13 @@
   padding: 7px 12px 6px;
   border: 1px solid var(--dw-ghost);
   background: rgba(255, 255, 255, 0.03);
+}
+.dw-cohab-address {
+  color: var(--dw-dim);
+  font-size: calc(11px * var(--app-text-scale, 1));
+  letter-spacing: 1px;
+  line-height: 1.7;
+  word-break: break-all;
 }
 .dw-cohab-note,
 .dw-cohab-tip {
