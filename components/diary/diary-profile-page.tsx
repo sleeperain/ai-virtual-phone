@@ -1,16 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
+// 手记里所有图标统一用 lucide-react 这一套（描边式），不再混 mdi、也不再手绘路径
 import {
-  mdiAccount,
-  mdiClockOutline,
-  mdiHeart,
-  mdiHeartOutline,
-  mdiMapMarker,
-} from "@mdi/js";
-// 评论和锁改用标准图标库（lucide-react）里的现成图形，不再手绘路径：
-// MessageSquare 是方形圆角空心气泡，Lock 是空心锁、本身没有钥匙孔
-import { Lock as LockGlyph, MessageSquare } from "lucide-react";
+  CircleUserRound,
+  Clock,
+  Heart,
+  Lock,
+  MapPin,
+  MessageSquare,
+  MoreHorizontal,
+} from "lucide-react";
 
 import type { UserIdentity } from "@/components/settings/user-identity";
 import type { Character } from "@/lib/character-types";
@@ -19,67 +19,27 @@ import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 
 /**
  * 底部这一排图标的视觉尺寸。时间戳文字是 12px，图标只比数字大 1px 左右。
- * 两套图形的算法不一样：
- * - mdi 是填充式，圆在 24 格视框里只占 18 格，外框 17 → 实际笔画约 12.75px；
- * - lucide 是描边式，笔画几乎占满外框，所以评论 / 锁给 15 就和那 12.75 的圆差不多大。
+ * 现在整排都是 lucide（描边式，笔画几乎占满外框），所以四个图标给同一个 15 就等大。
  */
-const ICON_CLOCK = 17;
+const ICON_CLOCK = 15;
 const ICON_COMMENT = 15;
-const ICON_HEART = 17;
+const ICON_HEART = 15;
 const ICON_LOCK = 15;
-const ICON_DOTS = 17;
+const ICON_DOTS = 15;
 
 /**
- * mdi 标准图形，24 格视框、纯色填充。
- * 导出去给手记条目页 / 详情页复用：时间、评论、爱心、锁这四个图标全走这一套，
- * 免得一处是 mdi 实心、一处是 lucide 线框，点进去风格都不一样。
+ * 评论：lucide 的 MessageSquare（方形、四角圆角、空心描边）。
+ * 导出去给手记条目页 / 详情页复用，四处图标因此是同一套图形。
  */
-export function MdiIcon({ path, size = 16, className }: {
-  path: string;
-  size?: number;
-  className?: string;
-}) {
+export function CommentIcon({ size = ICON_COMMENT, className }: { size?: number; className?: string }) {
   return (
-    <svg
-      className={className}
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d={path} fill="currentColor" />
-    </svg>
+    <MessageSquare className={className} size={size} strokeWidth={1.8} aria-hidden="true" />
   );
 }
 
-/**
- * 评论：直接用标准图标库里的 MessageSquare（方形、四角圆角、空心描边），不再自己画。
- * lucide 是描边式，可见笔画几乎占满整个外框，所以外框给 15 才和 17 的 mdi 圆等大。
- */
-export function CommentIcon({ size = 15, className }: { size?: number; className?: string }) {
-  return (
-    <MessageSquare
-      className={className}
-      size={size}
-      strokeWidth={1.8}
-      aria-hidden="true"
-    />
-  );
-}
-
-/**
- * 锁：用标准图标库里的 Lock（空心锁梁 + 空心锁体，本来就没有钥匙孔），不再自己画。
- */
-export function LockIcon({ size = 15, className }: { size?: number; className?: string }) {
-  return (
-    <LockGlyph
-      className={className}
-      size={size}
-      strokeWidth={1.8}
-      aria-hidden="true"
-    />
-  );
+/** 锁：lucide 的 Lock（空心锁梁 + 空心锁体，本身没有钥匙孔） */
+export function LockIcon({ size = ICON_LOCK, className }: { size?: number; className?: string }) {
+  return <Lock className={className} size={size} strokeWidth={1.8} aria-hidden="true" />;
 }
 
 /** 日期两侧那个黄色小圆点：实心圆，尺寸走 CSS（跟随文字缩放） */
@@ -91,18 +51,9 @@ function DayDot() {
   );
 }
 
-/**
- * 横向三点：三个正中、等距的实心圆，圆心落在 12 这条中线上。
- * 不用 mdi 那条路径——它是描边式写法，缩放后三个点偏上下、间距也不均。
- */
+/** 横向三点：lucide 的 MoreHorizontal */
 function DotsIcon({ size = ICON_DOTS }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="5.5" cy="12" r="2" fill="currentColor" />
-      <circle cx="12" cy="12" r="2" fill="currentColor" />
-      <circle cx="18.5" cy="12" r="2" fill="currentColor" />
-    </svg>
-  );
+  return <MoreHorizontal size={size} strokeWidth={1.8} aria-hidden="true" />;
 }
 
 /**
@@ -288,7 +239,7 @@ export function DiaryProfilePage({
               // eslint-disable-next-line @next/next/no-img-element
               <img src={avatar} alt={name} />
             ) : (
-              <MdiIcon path={mdiAccount} size={30} />
+              <CircleUserRound size={30} strokeWidth={1.5} aria-hidden="true" />
             )}
           </span>
           <p className="diary-profile-name">{name}</p>
@@ -297,8 +248,7 @@ export function DiaryProfilePage({
 
           {location ? (
             <p className="diary-profile-location">
-              {/* 实心图钉、头部中间挖一个空心圆 */}
-              <MdiIcon path={mdiMapMarker} size={15} />
+              <MapPin size={15} strokeWidth={1.8} aria-hidden="true" />
               <span>{location}</span>
             </p>
           ) : null}
@@ -351,7 +301,7 @@ export function DiaryProfilePage({
                     {text ? <div className="diary-profile-entry-body">{text}</div> : null}
                     <div className="diary-profile-entry-foot">
                       <span className="diary-profile-entry-time">
-                        <MdiIcon path={mdiClockOutline} size={ICON_CLOCK} />
+                        <Clock size={ICON_CLOCK} strokeWidth={1.8} aria-hidden="true" />
                         {formatClock(entry.createdAt)}
                       </span>
                       <button type="button" className="diary-profile-entry-btn" aria-label="评论">
@@ -364,7 +314,12 @@ export function DiaryProfilePage({
                         aria-pressed={isLiked}
                         onClick={() => setLiked(prev => ({ ...prev, [entry.id]: !prev[entry.id] }))}
                       >
-                        <MdiIcon path={isLiked ? mdiHeart : mdiHeartOutline} size={ICON_HEART} />
+                        <Heart
+                          size={ICON_HEART}
+                          strokeWidth={1.8}
+                          fill={isLiked ? "currentColor" : "none"}
+                          aria-hidden="true"
+                        />
                       </button>
                       {/* 爱心右边：非公开的日记带一把小锁，公开的不显示 */}
                       {permission ? (

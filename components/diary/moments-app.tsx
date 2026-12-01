@@ -23,15 +23,12 @@ import {
   type MomentProfiles,
 } from "@/lib/moment-storage";
 import { resolveUserIdentity } from "@/lib/settings-storage";
-import { mdiClockOutline } from "@mdi/js";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
-// 时间图标和手记那两页共用同一枚 mdi 图形、同一个尺寸
-import { MdiIcon } from "./diary-profile-page";
 import { useDiaryFont } from "./use-diary-font";
 
-/** 和时间戳文字（12px）比，图标只大 1px 左右，外框给 17（17 × 0.75 ≈ 12.75） */
-const MOMENT_ICON_CLOCK = 17;
+/** 和时间戳文字（12px）比，图标只大 1px 左右 */
+const MOMENT_ICON_CLOCK = 15;
 
 type MomentsAppProps = {
   /** 顶部栏 iFloat 点了回桌面 */
@@ -317,10 +314,11 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
                             这样 .diary-hub-entries 那条缩进规则才套得上，时间戳才和正文左对齐 */}
                         <div className="diary-flat-card-footer">
                           <span className="diary-flat-card-time-group">
-                            <MdiIcon
-                              path={mdiClockOutline}
+                            <Clock3
                               size={MOMENT_ICON_CLOCK}
                               className="diary-flat-clock-svg"
+                              strokeWidth={1.8}
+                              aria-hidden="true"
                             />
                             <time className="diary-flat-card-time">{momentTimestamp(moment)}</time>
                           </span>
@@ -493,14 +491,14 @@ function MomentDetailPage({ moment, tone, assetUrls, character, fontStyle, onBac
               </div>
             )}
 
-            {/* 和列表卡片、手记详情页同一枚图标、同一个尺寸、同一套分组结构，
-                不再是原来那个 13px 的 lucide 小钟 */}
+            {/* 和列表卡片、手记详情页同一枚图标、同一个尺寸、同一套分组结构 */}
             <div className="diary-flat-card-footer">
               <span className="diary-flat-card-time-group">
-                <MdiIcon
-                  path={mdiClockOutline}
+                <Clock3
                   size={MOMENT_ICON_CLOCK}
                   className="diary-flat-clock-svg"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
                 />
                 <time className="diary-flat-card-time">{momentTimestamp(moment)}</time>
               </span>

@@ -1,13 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
-// 时间 / 评论 / 爱心 / 锁这四个小图标改用 mdi 那一套（和个人主页完全同一枚图形），
-// 其余图标保持原样不动。
-import {
-  mdiClockOutline,
-  mdiHeart,
-  mdiHeartOutline,
-} from "@mdi/js";
+// 这个文件里的图标全部用 lucide-react，不再混 mdi
 import {
   Bookmark,
   Bot,
@@ -15,6 +9,9 @@ import {
   ChevronLeft,
   Clock3,
   Heart,
+  Lock,
+  MessageSquare,
+  MoreHorizontal,
   NotebookPen,
   Share,
   Trash2,
@@ -152,26 +149,19 @@ function mediaGalleryClass(count: number): string {
 
 /**
  * 底部这一排图标的视觉尺寸。时间戳文字 12px，图标只比数字大 1px 左右。
- * - mdi 填充式（时钟 / 爱心 / 三点）：圆占 18/24 格，外框 17 → 实际笔画约 12.75px
- * - lucide 描边式（评论 / 锁）：笔画几乎占满外框，给 15 才和上面那个圆等大
- * 详情页那一行内容少，时间图标给 18，比列表卡片大一档。
+ * 全排都是 lucide（描边式，笔画几乎占满外框），所以四个图标给同一个 15 就等大。
+ * 详情页那一行内容少，时间图标给 16，比列表卡片大一档。
  */
-const CARD_ICON_CLOCK = 17;
-const CARD_ICON_CLOCK_DETAIL = 18;
+const CARD_ICON_CLOCK = 15;
+const CARD_ICON_CLOCK_DETAIL = 16;
 const CARD_ICON_COMMENT = 15;
-const CARD_ICON_HEART = 17;
+const CARD_ICON_HEART = 15;
 const CARD_ICON_LOCK = 15;
-const CARD_ICON_DOTS = 17;
+const CARD_ICON_DOTS = 15;
 
-/** 横向三点：三个同高、等距的实心圆，圆心都落在 12 这条中线上 */
+/** 横向三点：lucide 的 MoreHorizontal（导出的 DotsIcon 名称不变，调用处不用改） */
 function DotsIcon({ size = CARD_ICON_DOTS }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="5.5" cy="12" r="2" fill="currentColor" />
-      <circle cx="12" cy="12" r="2" fill="currentColor" />
-      <circle cx="18.5" cy="12" r="2" fill="currentColor" />
-    </svg>
-  );
+  return <MoreHorizontal size={size} strokeWidth={1.8} aria-hidden="true" />;
 }
 
 /** 详情页排版：连续的配图块并成一组挪到一处按栅格排，其余板块各自成段、保持原位置 */
@@ -940,11 +930,11 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
       >
         {/* 时钟和时分成一组（内部 4px），和个人主页的 .diary-profile-entry-time 一个节奏 */}
         <span className="diary-flat-card-time-group">
-          <MdiIcon path={mdiClockOutline} size={CARD_ICON_CLOCK} className="diary-flat-clock-svg" />
+          <Clock3 size={CARD_ICON_CLOCK} className="diary-flat-clock-svg" strokeWidth={1.8} aria-hidden="true" />
           <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
         </span>
         <button type="button" className="diary-flat-card-action" aria-label="评论">
-          <CommentIcon size={CARD_ICON_COMMENT} />
+          <MessageSquare size={CARD_ICON_COMMENT} strokeWidth={1.8} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -953,7 +943,12 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
           aria-pressed={liked}
           onClick={() => setLiked(value => !value)}
         >
-          <MdiIcon path={liked ? mdiHeart : mdiHeartOutline} size={CARD_ICON_HEART} />
+          <Heart
+            size={CARD_ICON_HEART}
+            strokeWidth={1.8}
+            fill={liked ? "currentColor" : "none"}
+            aria-hidden="true"
+          />
         </button>
         {/* 非公开的日记才在爱心右边挂一把锁（公开的不显示）；颜色跟这行的字一样（currentColor） */}
         {lockLabel ? (
@@ -1294,20 +1289,21 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
               ))}
             </div>
 
-            {/* 时间 / 锁和列表卡片、个人主页同一枚 mdi 图标；详情页时间图标单独放大到 17。
+            {/* 时间 / 锁和列表卡片、个人主页同一枚 lucide 图标；详情页时间图标大一号。
                 时钟和时分包成一组，组内和行内都是 4px，不会把图标和文字拉开 */}
             <div className="diary-flat-card-footer">
               <span className="diary-flat-card-time-group">
-                <MdiIcon
-                  path={mdiClockOutline}
+                <Clock3
                   size={CARD_ICON_CLOCK_DETAIL}
                   className="diary-flat-clock-svg"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
                 />
                 <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
               </span>
               {permission ? (
                 <span className="diary-entry-permission">
-                  <LockIcon size={CARD_ICON_LOCK} />
+                  <Lock size={CARD_ICON_LOCK} strokeWidth={1.8} aria-hidden="true" />
                   <span>{permission}</span>
                 </span>
               ) : null}
