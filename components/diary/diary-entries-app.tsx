@@ -151,18 +151,17 @@ function mediaGalleryClass(count: number): string {
 }
 
 /**
- * 底部这一排图标的视觉尺寸。时间戳文字 12px，图标看起来要比数字大 1～1.5px；
- * 但 mdi 图形在 24 格视框里只占 18 格左右，所以外框给到 18，
- * 乘 0.75 的实际笔画才是 13.5px，比 12px 的数字大一圈。
- * 评论是圆角方头气泡，方形面积比圆大，单独小 1px 才视觉等大。
- * 详情页那一行内容少、图标也放大到 19，压得住整行。
+ * 底部这一排图标的视觉尺寸。时间戳文字 12px，图标只比数字大 1px 左右：
+ * mdi 的圆在 24 格视框里占 18 格，17 × 0.75 ≈ 12.75，刚好比 12px 大不到 1px。
+ * 评论是空心圆角方头，方形「显大」，外框给 16 才和钟表视觉等大。
+ * 详情页那一行内容少，时间图标给 18，比列表卡片大一档就够，不再往 19 上推。
  */
-const CARD_ICON_CLOCK = 18;
-const CARD_ICON_CLOCK_DETAIL = 19;
-const CARD_ICON_COMMENT = 17;
-const CARD_ICON_HEART = 18;
-const CARD_ICON_LOCK = 18;
-const CARD_ICON_DOTS = 18;
+const CARD_ICON_CLOCK = 17;
+const CARD_ICON_CLOCK_DETAIL = 18;
+const CARD_ICON_COMMENT = 16;
+const CARD_ICON_HEART = 17;
+const CARD_ICON_LOCK = 17;
+const CARD_ICON_DOTS = 17;
 
 /** 横向三点：三个同高、等距的实心圆，圆心都落在 12 这条中线上 */
 function DotsIcon({ size = CARD_ICON_DOTS }: { size?: number }) {

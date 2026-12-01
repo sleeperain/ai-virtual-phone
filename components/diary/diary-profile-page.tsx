@@ -15,17 +15,16 @@ import type { DiaryEntry, DiaryEntryBlock } from "@/lib/diary-entry-types";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 
 /**
- * 底部这一排图标的视觉尺寸。时间戳文字是 12px，图标要「看起来」比数字大 1～1.5px，
- * 但 mdi 图形在 24 格视框里只占 18 格左右，所以外框必须给到 18 左右，
- * 乘 0.75 之后画出来的部分才是 13.5px —— 正好比 12px 的数字大一圈。
- * 评论是圆角方头气泡，方形的面积比圆大，单独小 1px 才和时钟等大。
+ * 底部这一排图标的视觉尺寸。时间戳文字是 12px，图标要「看起来」只比数字大 1px 左右。
+ * mdi 的圆（钟表 / 爱心 / 点）在 24 格视框里只占 18 格，17 × 0.75 ≈ 12.75，
+ * 正好比 12px 大不到 1px，不会再显得大一圈。
+ * 评论是圆角方头气泡，方形比圆「显大」，外框单独给 15 才和钟表视觉等大。
  */
-const ICON_CLOCK = 18;
-const ICON_COMMENT = 17;
-const ICON_HEART = 18;
-const ICON_LOCK = 18;
-const ICON_DOTS = 18;
-
+const ICON_CLOCK = 17;
+const ICON_COMMENT = 16;
+const ICON_HEART = 17;
+const ICON_LOCK = 17;
+const ICON_DOTS = 17;
 
 /**
  * mdi 标准图形，24 格视框、纯色填充。
@@ -52,10 +51,10 @@ export function MdiIcon({ path, size = 16, className }: {
 }
 
 /**
- * 评论：圆角方头气泡 + 左下小尾巴。
- * 不用 mdiCommentOutline——那枚气泡的四个角是尖的，缩到十几像素时棱角很扎眼。
+ * 评论：空心气泡，四角圆润（不用 mdiCommentOutline，那枚方头四角是尖的）。
+ * 和时钟 / 爱心 / 锁一样都是描边式，重量才一致。
  */
-export function CommentIcon({ size = 14, className }: { size?: number; className?: string }) {
+export function CommentIcon({ size = 16, className }: { size?: number; className?: string }) {
   return (
     <svg
       className={className}
@@ -64,20 +63,25 @@ export function CommentIcon({ size = 14, className }: { size?: number; className
       viewBox="0 0 24 24"
       aria-hidden="true"
       focusable="false"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     >
-      {/* 气泡主体：四角 4.2 圆角 */}
-      <rect x="3.2" y="4.4" width="17.6" height="13.4" rx="4.2" fill="currentColor" />
-      {/* 左下的小尾巴，和主体连成一块 */}
-      <path d="M7.4 16.4h4.6l-4.6 4.4z" fill="currentColor" />
+      {/* 气泡主体：四角 4 圆角，只描边不填充 */}
+      <rect x="2.6" y="3.8" width="18.8" height="13.4" rx="4" />
+      {/* 左下的小尾巴，顶边正好压在气泡下边框上，连成一条轮廓 */}
+      <path d="M7.6 17.2 6.6 21.4 11.4 17.2" />
     </svg>
   );
 }
 
 /**
- * 锁：自己画，不用 mdiLock——那枚图形正中挖了一个钥匙孔（空心圆），
- * 缩到十几像素时只剩一个灰点，很难看。这里锁梁用弧线描边、锁体是实心方块，中间不挖孔。
+ * 锁：空心锁，锁梁和锁体都只描边。
+ * 不用 mdiLock——那枚图形正中挖了一个钥匙孔，缩到十几像素时只剩一个灰点。
  */
-export function LockIcon({ size = 16, className }: { size?: number; className?: string }) {
+export function LockIcon({ size = 17, className }: { size?: number; className?: string }) {
   return (
     <svg
       className={className}
@@ -86,17 +90,16 @@ export function LockIcon({ size = 16, className }: { size?: number; className?: 
       viewBox="0 0 24 24"
       aria-hidden="true"
       focusable="false"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     >
-      {/* 锁梁：开口朝下的半圆，圆头收边 */}
-      <path
-        d="M8 11V7.6a4 4 0 0 1 8 0V11"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      {/* 锁体：一整块实心方块，不留钥匙孔 */}
-      <rect x="4.6" y="10.4" width="14.8" height="10.6" rx="1.4" fill="currentColor" />
+      {/* 锁梁：半圆拱 */}
+      <path d="M7.8 10.6V7.6a4.2 4.2 0 0 1 8.4 0v3" />
+      {/* 锁体：空心方框，中间不挖钥匙孔 */}
+      <rect x="4.6" y="10.6" width="14.8" height="9.8" rx="2.2" />
     </svg>
   );
 }

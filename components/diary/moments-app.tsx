@@ -30,8 +30,8 @@ import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-setti
 import { MdiIcon } from "./diary-profile-page";
 import { useDiaryFont } from "./use-diary-font";
 
-/** 和时间戳文字（12px）比，图标看起来要大 1～1.5px，所以外框给 18 */
-const MOMENT_ICON_CLOCK = 18;
+/** 和时间戳文字（12px）比，图标只大 1px 左右，外框给 17（17 × 0.75 ≈ 12.75） */
+const MOMENT_ICON_CLOCK = 17;
 
 type MomentsAppProps = {
   /** 顶部栏 iFloat 点了回桌面 */
