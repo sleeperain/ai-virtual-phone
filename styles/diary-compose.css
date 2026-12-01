@@ -248,38 +248,9 @@
   opacity: 0.6;
 }
 
-/* 配图：一个方框 */
-.diary-compose-page-image {
-  position: relative;
-  display: grid;
-  gap: 6px;
-  padding: 10px;
-  border: 1px dashed rgba(0, 0, 0, 0.16);
-  border-radius: 4px;
-  background: #fafbfc;
-}
-
-/* 配图方框里的「取消」沿用上面那条统一规则（右下角），这里不再单独定位 */
-
-.diary-compose-page-image-input {
-  display: block;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  resize: none;
-  overflow: hidden;
-  color: rgba(37, 37, 37, 0.78);
-  font-family: var(--diary-entry-font-family);
-  font-size: calc(15px * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
-  line-height: 1.65;
-  outline: none;
-  box-sizing: border-box;
-}
-
-.diary-compose-page-image-input::placeholder {
-  color: #b9bcc2;
-}
+/* 配图方框（.diary-compose-page-image / -input）已经不用了：
+   图片统一收到底部栏上方的图片条（.diary-compose-media-strip），
+   文字在黑色遮罩里编辑（.diary-text-image-overlay）。 */
 
 /* 待办 / 要点：每行行首一个勾选框或圆点，行内文字可写 */
 .diary-compose-page-list {
@@ -558,6 +529,159 @@
 
 .diary-compose-upload-remove:active {
   background: #ffffff;
+}
+
+/* ---- 图片条：底部工具栏正上方的一行方格（文字图片 + 相册图片） ---- */
+
+.diary-compose-media-strip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #ffffff;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.diary-compose-media-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.diary-compose-media-cell {
+  position: relative;
+  flex: 0 0 auto;
+  /* 右上角那个「取消」要露在方格外面一点，所以这里留出顶部空间 */
+  padding-top: 9px;
+}
+
+/* 方格：正方形、尖角，和上传图片同一种块头 */
+.diary-compose-media-thumb {
+  display: block;
+  position: relative;
+  width: 62px;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 0;
+  overflow: hidden;
+  background: #f4f5f7;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.diary-compose-media-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 文字图片：底色压深、白字居中，缩略显示前几行 */
+.diary-compose-media-thumb[data-kind="text"] {
+  background: #2b2b31;
+  border-color: rgba(0, 0, 0, 0.16);
+}
+
+.diary-compose-media-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  padding: 6px;
+  color: #ffffff;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc(10px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  text-align: left;
+  word-break: break-word;
+}
+
+/* 方格右上角的「取消」：小胶囊，压在角上 */
+.diary-compose-media-remove {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  padding: 1px 6px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 999px;
+  background: #ffffff;
+  color: rgba(37, 37, 37, 0.72);
+  font-family: var(--app-font-family);
+  font-size: calc(9.5px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.diary-compose-media-remove:active {
+  background: #f1f2f4;
+}
+
+/* ---- 文字图片的全屏编辑：黑遮罩 + 白字 ----
+   视觉沿用朋友圈那套全屏预览（components/chat/media-preview-overlay.tsx）：
+   0.85 黑底、白字、下方一排胶囊按钮。 */
+
+.diary-text-image-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+}
+
+.diary-text-image-input {
+  width: min(85vw, 420px);
+  max-height: 60vh;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc(15px * var(--app-text-scale, 1));
+  line-height: 1.9;
+  text-align: center;
+  resize: none;
+  outline: none;
+  overflow-y: auto;
+}
+
+.diary-text-image-input::placeholder {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.diary-text-image-actions {
+  display: flex;
+  gap: 12px;
+}
+
+/* 胶囊按钮：和 MediaPreviewOverlay 里那排操作按钮同一套样式 */
+.diary-text-image-btn {
+  padding: 8px 20px;
+  border: none;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.15);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  opacity: 0.85;
+  font-family: var(--app-font-family);
+  font-size: calc(14px * var(--app-text-scale, 1));
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.diary-text-image-btn:active {
+  opacity: 1;
 }
 
 /* ---- 相册图片在「列表卡片 / 详情页 / 个人主页」三处的栅格格子 ----

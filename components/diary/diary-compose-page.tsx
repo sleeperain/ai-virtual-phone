@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronDown, ChevronLeft } from "lucide-react";
 // 底部工具栏用 mdi 这套（和桌面图标同一套标准图形），不用手绘路径
 import {
   mdiAccount,
@@ -238,8 +239,12 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   /** assetId → dataURL，本地预览用（和提交进条目的 assetId 是同一批） */
   const [uploadedImages, setUploadedImages] = useState<Record<string, string>>({});
   const [imageUploading, setImageUploading] = useState(false);
-  /** 哪一张正在显示右上角的删除按钮（同时只显示一张，避免满屏叉号） */
-  const [removingImageId, setRemovingImageId] = useState<string | null>(null);
+  /** 正在全屏编辑的文字图片块 id；null = 没在编辑 */
+  const [editingTextImageId, setEditingTextImageId] = useState<string | null>(null);
+  /** 黑遮罩里的草稿文字 */
+  const [textImageDraft, setTextImageDraft] = useState("");
+  /** 进入编辑前这段文字原本是什么：点「取消」时用它判断要不要直接丢掉这个空方格 */
+  const textImageOriginalRef = useRef("");
 
   // 编辑已有日记时，把里面已上传的图片读回来显示
   useEffect(() => {
@@ -292,20 +297,17 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   const insertCorrection = useCallback(() => insertAfterAnchor(makeEmptyBlock("correction")), [insertAfterAnchor]);
 
   /**
-   * 配图：光标下方插入一个方框，方框下面再挂一个空段落。
-   * 否则图片插在最后时下面没地方可点，正文就写不下去了。
+   * 文字图片：不再往正文里塞方框（排版上图片统一收在底部栏上方的图片条），
+   * 只往草稿末尾挂一个空的图片块，然后直接进黑遮罩写文字。
    */
   const insertImage = useCallback(() => {
+    // 文字图片不再插进正文流：先在图片条末尾放一个空方格，然后直接进黑遮罩写文字
     const image = makeEmptyBlock("image");
-    const paragraph = makeEmptyBlock("paragraph");
-    setDraftBlocks(blocks => {
-      const index = blocks.findIndex(item => item.localId === focusedId);
-      const at = index < 0 ? blocks.length : index + 1;
-      return [...blocks.slice(0, at), image, paragraph, ...blocks.slice(at)];
-    });
-    // 焦点留在图片框上，先把描述写完；要接着写正文就点下面那段
-    setFocusedId(image.localId);
-  }, [focusedId]);
+    setDraftBlocks(blocks => [...blocks, image]);
+    textImageOriginalRef.current = "";
+    setTextImageDraft("");
+    setEditingTextImageId(image.localId);
+  }, []);
 
   /** 现在这篇里已有的相册图片块数量（上限 9） */
   const uploadedImageBlocks = draftBlocks.filter(
@@ -313,7 +315,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   );
 
   /**
-   * 相册上传：压缩后存进素材库，再在光标下方按顺序插入图片块。
+   * 相册上传：压缩后存进素材库，再按顺序追加图片块。
    * 压缩逻辑完全复用朋友圈那套（saveDiaryImage → theme-storage），
    * 所以设置里的自动压缩清理也会一并覆盖这些图。
    */
@@ -345,31 +347,53 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
       const map = await loadDiaryImages(created);
       setUploadedImages(prev => ({ ...prev, ...map }));
 
-      // 一次插入多张时，按顺序接在锚点后面
+      // 图片在正文里不占地，统一排在末尾（图片条按这个顺序渲染）
       const newBlocks: DraftBlock[] = created.map(assetId => ({
         localId: makeLocalId(),
         type: "image",
         description: "",
         assetId,
       }));
-      setDraftBlocks(blocks => {
-        const index = blocks.findIndex(item => item.localId === focusedId);
-        const at = index < 0 ? blocks.length : index + 1;
-        return [...blocks.slice(0, at), ...newBlocks, ...blocks.slice(at)];
-      });
-      if (newBlocks.length > 0) setFocusedId(newBlocks[newBlocks.length - 1].localId);
+      setDraftBlocks(blocks => [...blocks, ...newBlocks]);
     } finally {
       setImageUploading(false);
     }
-  }, [focusedId, uploadedImageBlocks.length]);
+  }, [uploadedImageBlocks.length]);
 
-  /** 删掉一张已上传的图片（只从这篇里移除，素材由媒体维护在无引用时回收） */
+  /** 删掉一张图片（上传图只从这篇里移除，素材由媒体维护在无引用时回收） */
   const removeUploadedImage = useCallback((localId: string) => {
     setDraftBlocks(blocks => {
       const rest = blocks.filter(block => block.localId !== localId);
       return rest.length > 0 ? rest : [makeEmptyBlock("paragraph")];
     });
   }, []);
+
+  /** 图片条里的全部图片块（上传图 + 文字图），顺序即添加顺序 */
+  const imageBlocks = draftBlocks.filter(
+    (block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image",
+  );
+
+  const openTextImageEditor = useCallback((blockId: string) => {
+    const block = draftBlocks.find(item => item.localId === blockId);
+    if (!block || block.type !== "image") return;
+    textImageOriginalRef.current = block.description;
+    setTextImageDraft(block.description);
+    setEditingTextImageId(blockId);
+  }, [draftBlocks]);
+
+  /** 黑遮罩「保存」：把文字写回这个图片块 */
+  const saveTextImage = useCallback(() => {
+    if (!editingTextImageId) return;
+    updateBlock(editingTextImageId, { description: textImageDraft.trim() });
+    setEditingTextImageId(null);
+  }, [editingTextImageId, textImageDraft, updateBlock]);
+
+  /** 黑遮罩「取消」：放弃这次的文字。本来就没写过的空方格直接丢掉，免得留个白格子 */
+  const cancelTextImage = useCallback(() => {
+    if (!editingTextImageId) return;
+    if (!textImageOriginalRef.current.trim()) removeBlock(editingTextImageId);
+    setEditingTextImageId(null);
+  }, [editingTextImageId, removeBlock]);
 
   /** 点在正文区空白处（图片框下面、最后一段之后）：就在末尾补一个空段落并聚焦 */
   const appendParagraph = useCallback(() => {
@@ -552,7 +576,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
           if (target.closest(
             "input, textarea, button, label, "
             + ".diary-compose-page-title-row, .diary-compose-page-meta, "
-            + ".diary-compose-page-correction, .diary-compose-page-list, .diary-compose-page-image",
+            + ".diary-compose-page-correction, .diary-compose-page-list",
           )) return;
           appendParagraph();
         }}
@@ -623,6 +647,9 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                 setFocusedId(block.localId);
                 setPendingFocusId(null);
               };
+
+              // 图片不进正文流：文字图片和相册图片统一排在底部栏上方的图片条里
+              if (block.type === "image") return null;
 
               if (block.type === "paragraph" || block.type === "quote") {
                 return (
@@ -743,65 +770,76 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                 );
               }
 
-              // 相册上传的真实图片：正方形尖角预览，点图出现右上角「×」删除
-              if (block.type === "image" && block.assetId) {
-                const src = uploadedImages[block.assetId];
-                const removing = removingImageId === block.localId;
-                return (
-                  <div key={block.localId} className="diary-compose-upload-block" onFocusCapture={setFocus}>
-                    <button
-                      type="button"
-                      className="diary-compose-upload-thumb"
-                      data-removing={removing ? "true" : undefined}
-                      onClick={() => setRemovingImageId(removing ? null : block.localId)}
-                      aria-label={removing ? "收起删除按钮" : "点击显示删除按钮"}
-                    >
-                      {src ? <img src={src} alt="" draggable={false} /> : null}
-                      {removing ? (
-                        <span
-                          className="diary-compose-upload-remove"
-                          role="button"
-                          tabIndex={0}
-                          aria-label="删除这张图片"
-                          onClick={event => {
-                            event.stopPropagation();
-                            setRemovingImageId(null);
-                            removeUploadedImage(block.localId);
-                          }}
-                          onKeyDown={event => {
-                            if (event.key !== "Enter" && event.key !== " ") return;
-                            event.preventDefault();
-                            event.stopPropagation();
-                            setRemovingImageId(null);
-                            removeUploadedImage(block.localId);
-                          }}
-                        >
-                          <X size={13} strokeWidth={2.2} />
-                        </span>
-                      ) : null}
-                    </button>
-                  </div>
-                );
-              }
-
-              return (
-                <div key={block.localId} className="diary-compose-page-image" onFocusCapture={setFocus}>
-                  <AutoTextarea
-                    className="diary-compose-page-image-input"
-                    value={block.description}
-                    placeholder="描述这张想放的图片…"
-                    onChange={description => updateBlock(block.localId, { description })}
-                    onFocus={setFocus}
-                  />
-                  <button type="button" className="diary-compose-page-cancel" onClick={() => removeBlock(block.localId)}>
-                    取消
-                  </button>
-                </div>
-              );
+              return null;
             })}
           </div>
         </div>
       </div>
+
+      {/* 图片条：所有图片（文字图片 + 相册上传）都排在这里——底部栏正上方，横向一行。
+          方格右上角是「取消」，点了就把这张图从这篇日记里去掉。 */}
+      {imageBlocks.length > 0 ? (
+        <div className="diary-compose-media-strip">
+          {imageBlocks.map(block => {
+            const src = block.assetId ? uploadedImages[block.assetId] : "";
+            const isText = !block.assetId;
+            return (
+              <div key={block.localId} className="diary-compose-media-cell">
+                <button
+                  type="button"
+                  className="diary-compose-media-thumb"
+                  data-kind={isText ? "text" : "photo"}
+                  onClick={() => {
+                    // 上传的图点开无意义；文字图片点方格进黑遮罩放大编辑
+                    if (isText) openTextImageEditor(block.localId);
+                  }}
+                  aria-label={isText ? "编辑文字图片" : "已上传的图片"}
+                >
+                  {isText ? (
+                    <span className="diary-compose-media-text">
+                      {block.description.trim() || "输入文字"}
+                    </span>
+                  ) : src ? (
+                    <img src={src} alt="" draggable={false} />
+                  ) : null}
+                </button>
+                <button
+                  type="button"
+                  className="diary-compose-media-remove"
+                  onClick={() => removeUploadedImage(block.localId)}
+                  aria-label="取消这张图片"
+                >
+                  取消
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* 文字图片的全屏编辑：黑遮罩 + 白字，视觉沿用朋友圈那套全屏预览（MediaPreviewOverlay） */}
+      {editingTextImageId && typeof document !== "undefined" ? createPortal(
+        <div className="diary-text-image-overlay" onClick={cancelTextImage}>
+          <textarea
+            className="diary-text-image-input"
+            value={textImageDraft}
+            autoFocus
+            placeholder="写点什么…"
+            aria-label="文字图片内容"
+            onClick={event => event.stopPropagation()}
+            onChange={event => setTextImageDraft(event.target.value)}
+          />
+          <div className="diary-text-image-actions" onClick={event => event.stopPropagation()}>
+            <button type="button" className="diary-text-image-btn" onClick={cancelTextImage}>
+              取消
+            </button>
+            <button type="button" className="diary-text-image-btn" onClick={saveTextImage}>
+              保存
+            </button>
+          </div>
+        </div>,
+        document.body,
+      ) : null}
 
       {/* 底部栏：左边插入类工具，右边权限 + 发送 */}
       <div className="diary-compose-page-bar">

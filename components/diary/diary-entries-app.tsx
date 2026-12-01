@@ -171,35 +171,12 @@ function DotsIcon({ size = CARD_ICON_DOTS }: { size?: number }) {
   return <MoreHorizontal size={size} strokeWidth={1.8} aria-hidden="true" />;
 }
 
-/** 详情页排版：连续的配图块并成一组挪到一处按栅格排，其余板块各自成段、保持原位置 */
-type DetailGroup =
-  | { kind: "block"; block: DiaryEntryBlock; index: number }
-  /** labels = 描述型配图的文字标签；assetIds = 相册上传的真实图片 */
-  | { kind: "images"; labels: string[]; assetIds: string[]; index: number };
-
-function groupDetailBlocks(blocks: DiaryEntryBlock[]): DetailGroup[] {
-  const groups: DetailGroup[] = [];
-  blocks.forEach((block, index) => {
-    if (block.type !== "image") {
-      groups.push({ kind: "block", block, index });
-      return;
-    }
-    const label = mediaLabel(block);
-    const assetId = block.assetId ?? "";
-    const last = groups[groups.length - 1];
-    if (last && last.kind === "images") {
-      if (assetId) last.assetIds.push(assetId);
-      else last.labels.push(label);
-      return;
-    }
-    groups.push({
-      kind: "images",
-      labels: assetId ? [] : [label],
-      assetIds: assetId ? [assetId] : [],
-      index,
-    });
-  });
-  return groups;
+/**
+ * 详情页排版：正文只排文字类块，所有图片（相册上传 + 文字图片）统一收在
+ * 正文后面、时间戳前面那一块九宫格里——所以这里只把文字块按原顺序挑出来。
+ */
+function detailTextBlocks(blocks: DiaryEntryBlock[]): DiaryEntryBlock[] {
+  return blocks.filter(block => block.type !== "image");
 }
 
 export function DiaryEntriesApp({
@@ -1275,6 +1252,17 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
     });
     return () => { cancelled = true; };
   }, [entry.blocks]);
+  // 详情页的图片单独汇总：上传的真实图片 + 文字图片，统一排在正文之后
+  const detailMedia = useMemo(() => {
+    const assetIds: string[] = [];
+    const labels: string[] = [];
+    for (const block of entry.blocks) {
+      if (block.type !== "image") continue;
+      if (block.assetId) assetIds.push(block.assetId);
+      else labels.push(mediaLabel(block));
+    }
+    return { assetIds, labels };
+  }, [entry.blocks]);
   const isMine = entry.authorType === "user";
   const authorName = isMine ? (userIdentity?.name || "我") : entry.characterName;
   const avatar = isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
@@ -1331,31 +1319,32 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
 
             {/* 详情页不显示心情/天气/标签这些记号 */}
 
-            {/* 完整内容：详情页把所有板块都铺开，不再只显示段落和引用。
-                配图块保持在原来的位置，只是把连续的那几张并成一组按栅格排 */}
+            {/* 完整内容：详情页把文字板块全部铺开；图片统一挪到后面按九宫格排 */}
             <div className="diary-entry-blocks diary-detail-blocks">
-              {groupDetailBlocks(entry.blocks).map(item => (
-                item.kind === "images" ? (
-                  <div key={`images-${item.index}`} className={mediaGalleryClass(item.assetIds.length + item.labels.length)}>
-                    {item.assetIds.map((assetId, imageIndex) => (
-                      <div key={`${item.index}-upload-${imageIndex}`} className="diary-media-tile is-photo">
-                        {detailImages[assetId] ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={detailImages[assetId]} alt="" draggable={false} />
-                        ) : null}
-                      </div>
-                    ))}
-                    {item.labels.map((label, imageIndex) => (
-                      <div key={`${item.index}-${imageIndex}`} className="diary-media-tile">
-                        <span>{label}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <DiaryBlockView key={`${item.block.type}-${item.index}`} block={item.block} />
-                )
+              {/* 正文只排文字类块；图片统一收在正文后面那一块九宫格里 */}
+              {detailTextBlocks(entry.blocks).map((block, index) => (
+                <DiaryBlockView key={`${block.type}-${index}`} block={block} />
               ))}
             </div>
+
+            {/* 图片统一放在正文后面、时间戳前面，按九宫格排 */}
+            {detailMedia.assetIds.length + detailMedia.labels.length > 0 ? (
+              <div className={mediaGalleryClass(detailMedia.assetIds.length + detailMedia.labels.length)}>
+                {detailMedia.assetIds.map((assetId, imageIndex) => (
+                  <div key={`detail-upload-${imageIndex}`} className="diary-media-tile is-photo">
+                    {detailImages[assetId] ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={detailImages[assetId]} alt="" draggable={false} />
+                    ) : null}
+                  </div>
+                ))}
+                {detailMedia.labels.map((label, imageIndex) => (
+                  <div key={`detail-label-${imageIndex}`} className="diary-media-tile">
+                    <span>{label}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
 
             {/* 时间 / 锁和列表卡片、个人主页同一枚 lucide 图标；详情页时间图标大一号。
                 时钟和时分包成一组，组内和行内都是 4px，不会把图标和文字拉开 */}
