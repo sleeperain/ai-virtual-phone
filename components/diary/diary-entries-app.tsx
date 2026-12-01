@@ -8,7 +8,6 @@ import {
   mdiCommentOutline,
   mdiHeart,
   mdiHeartOutline,
-  mdiLock,
 } from "@mdi/js";
 import {
   Bookmark,
@@ -55,7 +54,7 @@ import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid";
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
 import { DiaryComposePage, type ComposeSaveInput, type ComposeTarget } from "./diary-compose-page";
-import { DiaryProfilePage, MdiIcon } from "./diary-profile-page";
+import { DiaryProfilePage, LockIcon, MdiIcon } from "./diary-profile-page";
 import { useDiaryFont } from "./use-diary-font";
 
 /** 手记首页的三个页签：日记=我写的、朋友=TA写的、通知=近期动态 */
@@ -958,7 +957,7 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
         {/* 非公开的日记才在爱心右边挂一把锁（公开的不显示）；颜色跟这行的字一样（currentColor） */}
         {lockLabel ? (
           <span className="diary-flat-card-lock" title={lockLabel} aria-label={lockLabel}>
-            <MdiIcon path={mdiLock} size={CARD_ICON_LOCK} />
+            <LockIcon size={CARD_ICON_LOCK} />
           </span>
         ) : null}
 
@@ -1300,7 +1299,7 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
               <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
               {permission ? (
                 <span className="diary-entry-permission">
-                  <MdiIcon path={mdiLock} size={CARD_ICON_LOCK} />
+                  <LockIcon size={CARD_ICON_LOCK} />
                   <span>{permission}</span>
                 </span>
               ) : null}

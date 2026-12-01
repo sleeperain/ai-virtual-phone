@@ -7,7 +7,6 @@ import {
   mdiCommentOutline,
   mdiHeart,
   mdiHeartOutline,
-  mdiLock,
   mdiMapMarker,
 } from "@mdi/js";
 
@@ -52,6 +51,34 @@ export function MdiIcon({ path, size = 16, className }: {
       focusable="false"
     >
       <path d={path} fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * 锁：自己画，不用 mdiLock——那枚图形正中挖了一个钥匙孔（空心圆），
+ * 缩到十几像素时只剩一个灰点，很难看。这里锁梁用弧线描边、锁体是实心方块，中间不挖孔。
+ */
+export function LockIcon({ size = 16, className }: { size?: number; className?: string }) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {/* 锁梁：开口朝下的半圆，圆头收边 */}
+      <path
+        d="M8 11V7.6a4 4 0 0 1 8 0V11"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      {/* 锁体：一整块实心方块，不留钥匙孔 */}
+      <rect x="4.6" y="10.4" width="14.8" height="10.6" rx="1.4" fill="currentColor" />
     </svg>
   );
 }
@@ -343,7 +370,7 @@ export function DiaryProfilePage({
                       {/* 爱心右边：非公开的日记带一把小锁，公开的不显示 */}
                       {permission ? (
                         <span className="diary-profile-entry-lock" title={permission} aria-label={permission}>
-                          <MdiIcon path={mdiLock} size={ICON_LOCK} />
+                          <LockIcon size={ICON_LOCK} />
                         </span>
                       ) : null}
                       {/* 三点：点开是「编辑 / 删除」两个按钮的小菜单；别人的日记不给这项 */}
