@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import {
   mdiAccount,
   mdiClockOutline,
-  mdiCommentOutline,
   mdiHeart,
   mdiHeartOutline,
   mdiMapMarker,
@@ -16,22 +15,14 @@ import type { DiaryEntry, DiaryEntryBlock } from "@/lib/diary-entry-types";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 
 /**
- * 底部这一排图标的「视觉尺寸」——不是统一一个数值，而是按形状逐个微调，
- * 让它们看起来一样大（同一个 24 格视框里，图形占的面积差很多）：
- * - 时钟：正圆，基准 15
- * - 评论：近似方形气泡，同样外框下面积明显比圆大，缩到 14 才和圆等大
- * - 爱心：轮廓圆润、中间留白多，保持 15
- * - 锁：竖长条、横向只有 16/24 宽，放到 16 才不至于显小
- * - 三点：三个小圆点，保持 15
- * 数值是按 mdi 各自的视框几何估的，落地后仍需肉眼再校一档。
+ * 底部这一排图标的视觉尺寸。基准 15（比 12px 的时间戳文字略大一点）：
+ * 评论气泡是近似方形的，同样的外框下比圆形的时钟“显重”，所以单独缩到 14，视觉上才和时钟等大。
  */
 const ICON_CLOCK = 15;
-const ICON_COMMENT = 15;
+const ICON_COMMENT = 14;
 const ICON_HEART = 15;
 const ICON_LOCK = 15;
 const ICON_DOTS = 15;
-
-/** 这排图标统一 15px：比时间戳文字（12px）略大一点，看起来才不虚。 */
 
 
 /**
@@ -54,6 +45,28 @@ export function MdiIcon({ path, size = 16, className }: {
       focusable="false"
     >
       <path d={path} fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * 评论：圆角方头气泡 + 左下小尾巴。
+ * 不用 mdiCommentOutline——那枚气泡的四个角是尖的，缩到十几像素时棱角很扎眼。
+ */
+export function CommentIcon({ size = 14, className }: { size?: number; className?: string }) {
+  return (
+    <svg
+      className={className}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {/* 气泡主体：四角 4.2 圆角 */}
+      <rect x="3.2" y="4.4" width="17.6" height="13.4" rx="4.2" fill="currentColor" />
+      {/* 左下的小尾巴，和主体连成一块 */}
+      <path d="M7.4 16.4h4.6l-4.6 4.4z" fill="currentColor" />
     </svg>
   );
 }
@@ -359,7 +372,7 @@ export function DiaryProfilePage({
                         {formatClock(entry.createdAt)}
                       </span>
                       <button type="button" className="diary-profile-entry-btn" aria-label="评论">
-                        <MdiIcon path={mdiCommentOutline} size={ICON_COMMENT} />
+                        <CommentIcon size={ICON_COMMENT} />
                       </button>
                       <button
                         type="button"

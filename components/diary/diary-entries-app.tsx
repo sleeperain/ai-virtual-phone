@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 // 其余图标保持原样不动。
 import {
   mdiClockOutline,
-  mdiCommentOutline,
   mdiHeart,
   mdiHeartOutline,
 } from "@mdi/js";
@@ -54,7 +53,7 @@ import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
 import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid";
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
 import { DiaryComposePage, type ComposeSaveInput, type ComposeTarget } from "./diary-compose-page";
-import { DiaryProfilePage, LockIcon, MdiIcon } from "./diary-profile-page";
+import { CommentIcon, DiaryProfilePage, LockIcon, MdiIcon } from "./diary-profile-page";
 import { useDiaryFont } from "./use-diary-font";
 
 /** 手记首页的三个页签：日记=我写的、朋友=TA写的、通知=近期动态 */
@@ -152,11 +151,13 @@ function mediaGalleryClass(count: number): string {
 }
 
 /**
- * 底部这一排图标统一 15px，比时间戳文字（12px）略大一点。
- * 不再按形状逐个调 14 / 16 那种补偿——试过，反而比等大更难看，等大最稳。
+ * 底部这一排图标的视觉尺寸。基准 15（比 12px 的时间戳文字略大一点）：
+ * 评论气泡近似方头，同样外框下比圆形钟表显重，所以单独缩到 14 才视觉等大。
+ * 详情页的时间戳图标再放大一档到 17，那一行字少，图标大一点才压得住。
  */
 const CARD_ICON_CLOCK = 15;
-const CARD_ICON_COMMENT = 15;
+const CARD_ICON_CLOCK_DETAIL = 17;
+const CARD_ICON_COMMENT = 14;
 const CARD_ICON_HEART = 15;
 const CARD_ICON_LOCK = 15;
 const CARD_ICON_DOTS = 15;
@@ -942,7 +943,7 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
           <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
         </span>
         <button type="button" className="diary-flat-card-action" aria-label="评论">
-          <MdiIcon path={mdiCommentOutline} size={CARD_ICON_COMMENT} />
+          <CommentIcon size={CARD_ICON_COMMENT} />
         </button>
         <button
           type="button"
@@ -1292,11 +1293,15 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
               ))}
             </div>
 
-            {/* 时间 / 锁和列表卡片、个人主页同一枚 mdi 图标、同一个 15px。
-                时钟和时分包成一组，组内和行内都是 4px，不会再把图标和文字拉开 */}
+            {/* 时间 / 锁和列表卡片、个人主页同一枚 mdi 图标；详情页时间图标单独放大到 17。
+                时钟和时分包成一组，组内和行内都是 4px，不会把图标和文字拉开 */}
             <div className="diary-flat-card-footer">
               <span className="diary-flat-card-time-group">
-                <MdiIcon path={mdiClockOutline} size={CARD_ICON_CLOCK} className="diary-flat-clock-svg" />
+                <MdiIcon
+                  path={mdiClockOutline}
+                  size={CARD_ICON_CLOCK_DETAIL}
+                  className="diary-flat-clock-svg"
+                />
                 <time className="diary-flat-card-time">{formatEntryDateTime(entry.createdAt)}</time>
               </span>
               {permission ? (
