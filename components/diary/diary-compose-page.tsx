@@ -27,8 +27,10 @@ import {
   checkDiaryImageFile,
   deleteDiaryImage,
   loadDiaryImages,
+  probeDiaryImageStorage,
   saveDiaryImage,
 } from "@/lib/diary-image-storage";
+import { appToastId, showAppToast } from "@/lib/app-toast";
 
 export type ComposeTarget =
   | { mode: "create"; characterId: string; authorType: DiaryEntryAuthorType }
@@ -254,6 +256,12 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   const [lostAssetIds, setLostAssetIds] = useState<Set<string>>(() => new Set());
   /** 编辑旧日记时，图片是否已经从素材库读回来过（读完才敢判断哪张是「丢了」） */
   const [imagesLoaded, setImagesLoaded] = useState(false);
+  /**
+   * 这张图彻底存不进去（格式解不开 / 本地存储写不进）时的原因，localId → 文案。
+   * 失败也把方格留在图片条里：之前是直接删掉占位块，用户看不到任何痕迹，
+   * 反馈里就成了「压根没显示任何，也无从删起」。
+   */
+  const [uploadErrors, setUploadErrors] = useState<Record<string, string>>({});
   /** 正在全屏编辑的文字图片块 id；null = 没在编辑 */
   const [editingTextImageId, setEditingTextImageId] = useState<string | null>(null);
   /** 黑遮罩里的草稿文字 */
@@ -344,15 +352,27 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
     if (!files || files.length === 0) return;
     const room = DIARY_IMAGE_MAX_COUNT - uploadedImageBlocks.length;
     if (room <= 0) {
-      window.dispatchEvent(new CustomEvent("global-notice", {
-        detail: `一篇日记最多 ${DIARY_IMAGE_MAX_COUNT} 张图片`,
-      }));
+      // 统一走 lib/app-toast：之前用的 global-notice 事件没有任何宿主监听，
+      // 提示全被吞了，用户只能看到「什么反应都没有」
+      showAppToast({ id: appToastId("diary-image"), text: `一篇日记最多 ${DIARY_IMAGE_MAX_COUNT} 张图片` });
       return;
     }
     const picked = Array.from(files).slice(0, room);
     const invalid = picked.map(checkDiaryImageFile).find(Boolean);
     if (invalid) {
-      window.dispatchEvent(new CustomEvent("global-notice", { detail: invalid }));
+      showAppToast({ id: appToastId("diary-image"), text: invalid });
+      return;
+    }
+
+    // 先确认本地素材库能写：写不进去的话后面每张都会失败，
+    // 提前说清楚，比让用户盯着「处理中」等半天强
+    const storageProblem = await probeDiaryImageStorage();
+    if (storageProblem) {
+      showAppToast({
+        id: appToastId("diary-image"),
+        text: `图片存不进去：${storageProblem}`,
+        duration: 6000,
+      });
       return;
     }
 
@@ -399,11 +419,18 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
           failed += 1;
           if (!firstError) firstError = error instanceof Error ? error.message : String(error);
           console.warn("[DiaryCompose] 图片保存失败:", error);
-          // 这张彻底存不进去：撤掉占位方格，别留一个空白格子
-          setDraftBlocks(blocks => {
-            const rest = blocks.filter(block => block.localId !== item.localId);
-            return rest.length > 0 ? rest : [makeEmptyBlock("paragraph")];
-          });
+          // 这张存不进去：方格留着并标出「上传失败」，让用户看得见也删得掉。
+          // 之前这里直接把块删了，界面恢复原样，用户完全无从察觉发生了什么。
+          setUploadErrors(prev => ({
+            ...prev,
+            [item.localId]: error instanceof Error ? error.message : "上传失败",
+          }));
+          setDraftBlocks(blocks => blocks.map(block => {
+            if (block.localId !== item.localId) return block;
+            // 这个 blob 预览本来就解不出来，清掉免得一直转圈
+            const { previewUrl: _broken, ...rest } = block;
+            return rest as DraftBlock;
+          }));
         } finally {
           // 等这一轮渲染换成 dataURL 之后再回收 blob URL
           window.setTimeout(() => URL.revokeObjectURL(item.previewUrl), 2000);
@@ -414,11 +441,14 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
     }
 
     if (failed > 0) {
-      window.dispatchEvent(new CustomEvent("global-notice", {
-        detail: failed === pending.length
+      showAppToast({
+        id: appToastId("diary-image"),
+        text: failed === pending.length
           ? `图片保存失败${firstError ? `：${firstError}` : "，请重试"}`
           : `${failed} 张图片没能保存，其余已经加进来了`,
-      }));
+        // 失败原因通常较长，多留一会儿让用户看清
+        duration: 4200,
+      });
     }
   }, [uploadedImageBlocks.length]);
 
@@ -428,6 +458,13 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
       const rest = blocks.filter(block => block.localId !== localId);
       return rest.length > 0 ? rest : [makeEmptyBlock("paragraph")];
     });
+    // 连同这一格的失败原因一起清掉，别留着影响下次复用
+    setUploadErrors(prev => {
+      if (!prev[localId]) return prev;
+      const next = { ...prev };
+      delete next[localId];
+      return next;
+    });
   }, []);
 
   /** 图片条里的全部图片块（上传图 + 文字图），顺序即添加顺序 */
@@ -435,8 +472,13 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
     (block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image",
   );
 
-  /** 图片条里有没有「库里读不到 / 解不出来」的格子（决定要不要显示清理入口） */
+  /**
+   * 图片条里有没有坏格子（决定要不要显示清理入口）。
+   * 三种都算：上传直接失败（没有 assetId，只有 uploadErrors）、库里读不到、
+   * 库里有但解不出来。漏掉第一种的话，失败格会一直留在图片条里清不掉。
+   */
   const hasInvalidImages = imageBlocks.some(block => {
+    if (uploadErrors[block.localId]) return true;
     if (!block.assetId) return false;
     if (lostAssetIds.has(block.assetId)) return true;
     return Boolean(failedImages[block.localId]);
@@ -455,17 +497,29 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
 
     setDraftBlocks(blocks => {
       const rest = blocks.filter(block => {
-        if (block.type !== "image" || !block.assetId) return true;
+        if (block.type !== "image") return true;
+        // 上传直接失败的格子：没有 assetId，靠 uploadErrors 认出来
+        if (uploadErrors[block.localId]) return false;
+        if (!block.assetId) return true;
         return !lostAssetIds.has(block.assetId) && !failedImages[block.localId];
       });
       return rest.length > 0 ? rest : [makeEmptyBlock("paragraph")];
+    });
+
+    // 失败格的错误文案也要一起清掉，否则同一个 localId 复用时状态会串
+    setUploadErrors(prev => {
+      const next = { ...prev };
+      for (const block of draftBlocks) {
+        if (next[block.localId]) delete next[block.localId];
+      }
+      return next;
     });
 
     // 库里有记录却显示不出来的，才是真占地方的那条；「丢失」的本来就没记录
     for (const assetId of brokenAssetIds) {
       void deleteDiaryImage(assetId).catch(() => undefined);
     }
-  }, [draftBlocks, failedImages, lostAssetIds]);
+  }, [draftBlocks, failedImages, lostAssetIds, uploadErrors]);
 
   const openTextImageEditor = useCallback((blockId: string) => {
     const block = draftBlocks.find(item => item.localId === blockId);
@@ -875,8 +929,10 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
       {imageBlocks.length > 0 ? (
         <div className="diary-compose-media-strip">
           {imageBlocks.map(block => {
-            // 相册图在入库前先挂一个 blob URL 占位，所以「有 previewUrl」也算照片而不是文字图
-            const isText = !block.assetId && !block.previewUrl;
+            // 相册图在入库前先挂一个 blob URL 占位，所以「有 previewUrl」也算照片而不是文字图。
+            // 存失败的格子要显式排除掉，否则会被当成（可编辑的）文字图片。
+            const uploadError = uploadErrors[block.localId];
+            const isText = !block.assetId && !block.previewUrl && !uploadError;
             const src = block.assetId ? (uploadedImages[block.assetId] ?? "") : (block.previewUrl ?? "");
             // 素材库里压根没有这条记录：这是「丢了」的图，和「解码失败」不是一回事
             const isLost = Boolean(block.assetId) && imagesLoaded && lostAssetIds.has(block.assetId as string);
@@ -887,14 +943,17 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                   type="button"
                   className="diary-compose-media-thumb"
                   data-kind={isText ? "text" : "photo"}
-                  data-state={isText ? undefined : isLost ? "lost" : isBroken ? "broken" : undefined}
+                  data-state={uploadError ? "failed" : isText ? undefined : isLost ? "lost" : isBroken ? "broken" : undefined}
                   onClick={() => {
                     // 上传的图点开无意义；文字图片点方格进黑遮罩放大编辑
                     if (isText) openTextImageEditor(block.localId);
                   }}
-                  aria-label={isText ? "编辑文字图片" : isLost || isBroken ? "这张图片已失效" : "已上传的图片"}
+                  aria-label={uploadError ? `上传失败：${uploadError}` : isText ? "编辑文字图片" : isLost || isBroken ? "这张图片已失效" : "已上传的图片"}
                 >
-                  {isText ? (
+                  {uploadError ? (
+                    // 失败原因挂在 title 上：手机上长按/悬停也能看到完整文案
+                    <span className="diary-compose-media-hint" title={uploadError}>上传失败</span>
+                  ) : isText ? (
                     <span className="diary-compose-media-text">
                       {block.description.trim() || "输入文字"}
                     </span>
@@ -919,7 +978,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                   type="button"
                   className="diary-compose-media-remove"
                   data-kind={isText ? "text" : "photo"}
-                  data-state={isText ? undefined : isLost ? "lost" : isBroken ? "broken" : undefined}
+                  data-state={uploadError ? "failed" : isText ? undefined : isLost ? "lost" : isBroken ? "broken" : undefined}
                   onClick={() => removeUploadedImage(block.localId)}
                   aria-label={isText ? "取消这张文字图片" : "删除这张图片"}
                 >

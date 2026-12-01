@@ -518,7 +518,8 @@
    必须给一个看得见的底和线——之前这种格子渲染成纯白空框，用户根本找不到它在哪。
    虚线边表示「这一格是坏的」，和正常实线边区分开。 */
 .diary-compose-media-thumb[data-state="lost"],
-.diary-compose-media-thumb[data-state="broken"] {
+.diary-compose-media-thumb[data-state="broken"],
+.diary-compose-media-thumb[data-state="failed"] {
   border: 1px dashed #c9ccd2;
   background: #f7f7f8;
 }
@@ -528,10 +529,21 @@
   color: #9a9ea6;
 }
 
+/* 上传失败：偏红一点的虚线，和「丢了 / 解不开」区分开，一眼知道是这次没传上 */
+.diary-compose-media-thumb[data-state="failed"] {
+  border-color: #d9b4b4;
+  background: #fbf6f6;
+}
+
+.diary-compose-media-thumb[data-state="failed"] .diary-compose-media-hint {
+  color: #b07a7a;
+}
+
 /* 失效格子的「×」换成深色：白字压在浅灰底上看不见。
    用按钮自己的 data-state 选中，不用 :has()（部分旧内核不支持）。 */
 .diary-compose-media-remove[data-state="lost"],
-.diary-compose-media-remove[data-state="broken"] {
+.diary-compose-media-remove[data-state="broken"],
+.diary-compose-media-remove[data-state="failed"] {
   color: #6f747c;
   text-shadow: none;
   filter: none;

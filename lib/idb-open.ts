@@ -28,8 +28,11 @@ export function openIndexedDbAtLeast(
       }
       req.onupgradeneeded = (event) => onUpgrade(req.result, event.oldVersion, req.transaction);
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-      req.onblocked = () => reject(req.error);
+      req.onerror = () => reject(req.error ?? new Error(`打开数据库失败：${name}`));
+      // blocked 时 req.error 恒为 null，原来 reject(null) 会让调用方的 .catch(() => null)
+      // 把错误彻底吞掉，最后表现成「写入静默失败、界面上什么都没有」。
+      // 这里给一个有意义的错误，至少能顺着日志/提示查到是被占用还是被拦。
+      req.onblocked = () => reject(new Error(`数据库 ${name} 被其他页面或标签页占用，暂时打不开`));
     });
 
   return openAt(minVersion).catch((err: unknown) => {

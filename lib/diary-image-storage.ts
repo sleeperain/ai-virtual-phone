@@ -1,16 +1,22 @@
 // lib/diary-image-storage.ts
 // 手记里「从手机相册上传」的图片。
 //
-// 复用朋友圈那套：压缩走 chat-asset-storage → theme-storage 的 normalizeRasterBlob
-// （最长边 2200、JPEG/WebP 逐级降质量到 2MB 以内），落库在 ai_phone_theme_db_v1。
-// 因为存在同一个主题素材库，设置里的「自动压缩清理图片」和「清理未引用素材」
-// 都会自动覆盖到这些图：日记条目里的 assetId 就是引用，删掉日记后变孤儿会被回收。
+// 压缩与落库都在本文件里自己完成（reencodeToJpeg → writeThemeAssetRecords），
+// 存在主题素材库 ai_phone_theme_db_v1 里，和朋友圈图片同一个库：
+// 设置里的「自动压缩清理图片」和「清理未引用素材」因此也能覆盖到这些图——
+// 日记条目里的 assetId 就是引用，删掉日记后变孤儿会被回收。
+//
+// 为什么不复用 theme-storage 的 saveThemeAssetFromBlob：它对 PNG 走无损
+// canvas.toBlob("image/png")，既不缩边也不限体积，一张手机截图 base64 后
+// 十几 MB，写 IndexedDB 极慢甚至写不进去；而且它内部在数据库打不开时是
+// 静默返回的，调用方会误以为成功。这里统一重编码成 JPEG + 落库后回读校验。
 
 import {
+    checkAnimatedAssetSize,
     deleteThemeAsset,
     getThemeAssetDataUrl,
     getThemeAssetMap,
-    saveThemeAssetFromBlob,
+    isAnimatedImageBlob,
     writeThemeAssetRecords,
 } from "./theme-storage";
 import type { DiaryEntry, DiaryEntryBlock } from "./diary-entry-types";
@@ -48,19 +54,8 @@ export class UnsupportedDiaryImageError extends Error {
     }
 }
 
-/** 这个地址能不能被浏览器真正解码出来（HEIC 的 dataURL 存得进去，<img> 却显示不出来） */
-export function canDecodeImageSource(src: string): Promise<boolean> {
-    return new Promise((resolve) => {
-        if (!src || typeof Image === "undefined") {
-            resolve(false);
-            return;
-        }
-        const image = new Image();
-        image.onload = () => resolve(image.naturalWidth > 0 && image.naturalHeight > 0);
-        image.onerror = () => resolve(false);
-        image.src = src;
-    });
-}
+/** 目标体积：单张压到这里以内，写 IndexedDB 才快得起来 */
+const DIARY_IMAGE_TARGET_BYTES = 2 * 1024 * 1024;
 
 /**
  * 把能解码的图片重编码成 JPEG。
@@ -94,9 +89,18 @@ async function reencodeToJpeg(blob: Blob): Promise<Blob | null> {
         context.fillRect(0, 0, width, height);
         context.drawImage(image, 0, 0, width, height);
 
-        return await new Promise<Blob | null>((resolve) => {
-            canvas.toBlob((result) => resolve(result), "image/jpeg", 0.9);
+        const encode = (quality: number) => new Promise<Blob | null>((resolve) => {
+            canvas.toBlob((result) => resolve(result), "image/jpeg", quality);
         });
+
+        // 质量逐级往下压，直到落在目标体积内：宁可糊一点，也不能大到写不进库
+        let quality = 0.9;
+        let encoded = await encode(quality);
+        while (encoded && encoded.size > DIARY_IMAGE_TARGET_BYTES && quality > 0.5) {
+            quality = Number((quality - 0.1).toFixed(2));
+            encoded = await encode(quality);
+        }
+        return encoded;
     } catch {
         return null;
     } finally {
@@ -121,11 +125,11 @@ function createRawAssetId(): string {
 }
 
 /**
- * 把一张**已经确认能解码**的图落库（调用方见 reencodeToJpeg）。
+ * 把一张**已经确认能解码**的图落库。
  *
- * 走这条的前提是 theme-storage 那套压缩没成：它要先 loadImageFromBlob 解码，
- * 碰到部分安卓相册返回的特殊格式或超大图会直接抛错。这里退一步用重编码好的
- * JPEG 落库——注意不能原样存原始 dataURL，HEIC 那种存进去也永远显示不出来。
+ * 普通图片传进来的都是 reencodeToJpeg 产出的 JPEG；动图（GIF）例外，
+ * 它必须保留原始编码，否则会被 canvas 拍成静帧。
+ * 无论哪种，落库后都回读校验一次——存不进去必须当场报错。
  */
 async function saveDiaryImageRaw(blob: Blob): Promise<{ assetId: string; dataUrl: string }> {
     // 调用方保证传进来的 blob 已经能解码（见 reencodeToJpeg）：这里只负责落库
@@ -158,22 +162,51 @@ async function saveDiaryImageRaw(blob: Blob): Promise<{ assetId: string; dataUrl
 export async function saveDiaryImage(
     file: File | Blob,
 ): Promise<{ assetId: string; dataUrl: string }> {
-    // 主路径：复用朋友圈那套压缩（canvas 重编码成 JPEG / WebP，一定能显示）
-    try {
-        const assetId = await saveThemeAssetFromBlob(file, "chat_bg");
-        const dataUrl = await getThemeAssetDataUrl(assetId);
-        // 存进去了不代表显示得出来：GIF / HEIC 这类不经 canvas 的会原样落库
-        if (dataUrl && await canDecodeImageSource(dataUrl)) return { assetId, dataUrl };
-        // 落库了却解不出来：删掉这条，免得留一条永远显示成空白的记录
-        if (assetId) await deleteThemeAsset(assetId).catch(() => undefined);
-    } catch (error) {
-        console.warn("[DiaryImage] 压缩保存失败，改用重编码兜底:", error);
+    // 动图必须原样保留（canvas 只能取到第一帧），体积超限就让用户换一张
+    if (isAnimatedImageBlob(file)) {
+        const tooLarge = checkAnimatedAssetSize(file);
+        if (tooLarge) throw new Error(tooLarge);
+        return saveDiaryImageRaw(file);
     }
 
-    // 兜底：自己解一次再重编码成 JPEG。解不开就直说，别存一条永远显示不出来的记录
+    // 其余一律自己压成 JPEG 再落库。
+    //
+    // 这里刻意不走 theme-storage 的 saveThemeAssetFromBlob：它对 PNG 走的是
+    // 无损 canvas.toBlob("image/png")，既不缩小尺寸也不限体积。一张 2200px 的
+    // 手机截图 base64 后动辄十几 MB，写 IndexedDB 极慢甚至写不进去——
+    // 表现就是「上传完加载半天不显示」，重进日记还变成空白格。
     const reencoded = await reencodeToJpeg(file);
     if (!reencoded) throw new UnsupportedDiaryImageError();
     return saveDiaryImageRaw(reencoded);
+}
+
+/**
+ * 本地素材库能不能写：写一条极小的记录再读回来。
+ *
+ * 为什么要探这个：theme-storage 的 saveAssetRecord 在数据库打不开时**静默返回**，
+ * 不回读的话整个上传链路看起来全是成功的，用户却什么也看不到。
+ * 上传前先探一次，不通就直接说清楚，别让人白等一场。
+ */
+export async function probeDiaryImageStorage(): Promise<string | null> {
+    if (typeof indexedDB === "undefined") return "这个浏览器环境不支持本地存储（IndexedDB）";
+    const assetId = createRawAssetId();
+    try {
+        // 1×1 的透明 PNG，几十字节，不会占空间
+        await writeThemeAssetRecords([{
+            id: assetId,
+            type: "chat_bg",
+            mimeType: "image/png",
+            dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            updatedAt: new Date().toISOString(),
+        }]);
+        const stored = await getThemeAssetDataUrl(assetId);
+        if (!stored) return "本地素材库写不进去（可能开了无痕模式，或浏览器禁止了本站存储）";
+        return null;
+    } catch (error) {
+        return error instanceof Error ? error.message : "本地素材库不可用";
+    } finally {
+        await deleteThemeAsset(assetId).catch(() => undefined);
+    }
 }
 
 export async function loadDiaryImages(assetIds: string[]): Promise<Record<string, string>> {
