@@ -496,12 +496,9 @@
   object-fit: cover;
 }
 
-/* 只有一张图时：方格尺寸不变（仍是上面那个 74px 正方形），只是把图片
-   完整地放进方格里 —— 用 contain 而不是 cover，所以不裁切。
-   横图上下、竖图左右会留白，这是「看得全整张图」的代价，不是边框。 */
-.diary-compose-media-strip[data-count="1"] .diary-compose-media-thumb[data-kind="photo"]:not([data-state]) img {
-  object-fit: contain;
-}
+/* 单张图片也填满 74px 方格：和方格里的通用规则一致（cover），不留白。
+   这里不再写单张专属的覆盖规则 —— 之前那版 contain 会让图片四周留白，
+   看着像图片没铺满格子。 */
 
 /* 文字图片：底色压深、白字居中，缩略显示前几行（文字块本身是深色卡片，保留底） */
 .diary-compose-media-thumb[data-kind="text"] {
