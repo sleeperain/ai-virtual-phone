@@ -944,7 +944,8 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
           {uploadErrorText ? (
             <p className="diary-compose-media-error">{uploadErrorText}</p>
           ) : null}
-          <div className="diary-compose-media-strip">
+          {/* data-count 给样式用：只有一张图时按原比例完整显示，不做九宫格裁切 */}
+          <div className="diary-compose-media-strip" data-count={imageBlocks.length}>
           {imageBlocks.map(block => {
             // 相册图在入库前先挂一个 blob URL 占位，所以「有 previewUrl」也算照片而不是文字图。
             // 存失败的格子要显式排除掉，否则会被当成（可编辑的）文字图片。

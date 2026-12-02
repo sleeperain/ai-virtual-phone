@@ -471,17 +471,19 @@
   flex: 0 0 auto;
 }
 
-/* 方格：正方形、尖角，和上传图片同一种块头 */
+/* 方格：正方形、尖角，和上传图片同一种块头。
+   不加边框、不加灰底——图片自己就是主体，外面套一圈线看着像「多了个框」。
+   需要可见边界的只有失效格（见下面 [data-state] 那组规则）。 */
 .diary-compose-media-thumb {
   display: block;
   position: relative;
   width: 74px;
   aspect-ratio: 1 / 1;
   padding: 0;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 0;
   border-radius: 0;
   overflow: hidden;
-  background: #f4f5f7;
+  background: transparent;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
@@ -494,10 +496,23 @@
   object-fit: cover;
 }
 
-/* 文字图片：底色压深、白字居中，缩略显示前几行 */
+/* 只有一张图时：按原比例完整显示，不裁切。
+   高度仍与其它方格一致（74px），宽度随图片比例走，所以既看得全也不会突然变大。 */
+.diary-compose-media-strip[data-count="1"] .diary-compose-media-thumb[data-kind="photo"]:not([data-state]) {
+  width: auto;
+  aspect-ratio: auto;
+  height: 74px;
+}
+
+.diary-compose-media-strip[data-count="1"] .diary-compose-media-thumb[data-kind="photo"]:not([data-state]) img {
+  width: auto;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* 文字图片：底色压深、白字居中，缩略显示前几行（文字块本身是深色卡片，保留底） */
 .diary-compose-media-thumb[data-kind="text"] {
   background: #2b2b31;
-  border-color: rgba(0, 0, 0, 0.16);
 }
 
 .diary-compose-media-text {
@@ -697,7 +712,8 @@
 .diary-media-tile.is-photo {
   padding: 0;
   overflow: hidden;
-  background: #f1f2f4;
+  /* 不铺灰底：图片自己就是主体，灰底只会在图片没铺满时露出一圈像边框的边 */
+  background: transparent;
 }
 
 .diary-media-tile.is-photo img {
