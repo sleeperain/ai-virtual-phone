@@ -348,7 +348,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
    * 压缩逻辑完全复用朋友圈那套（saveDiaryImage → theme-storage），
    * 所以设置里的自动压缩清理也会一并覆盖这些图。
    */
-  const handleAlbumPick = useCallback(async (files: FileList | null) => {
+  const handleAlbumPick = useCallback(async (files: File[] | null) => {
     if (!files || files.length === 0) return;
     const room = DIARY_IMAGE_MAX_COUNT - uploadedImageBlocks.length;
     if (room <= 0) {
@@ -357,23 +357,23 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
       showAppToast({ id: appToastId("diary-image"), text: `一篇日记最多 ${DIARY_IMAGE_MAX_COUNT} 张图片` });
       return;
     }
-    const picked = Array.from(files).slice(0, room);
+    const picked = files.slice(0, room);
     const invalid = picked.map(checkDiaryImageFile).find(Boolean);
     if (invalid) {
       showAppToast({ id: appToastId("diary-image"), text: invalid });
       return;
     }
 
-    // 先确认本地素材库能写：写不进去的话后面每张都会失败，
-    // 提前说清楚，比让用户盯着「处理中」等半天强
+    // 顺手探一下本地素材库：不通就给个预警，但不阻断上传。
+    // 阻断会让「探测本身误判」变成又一次「点了完全没反应」，
+    // 真正的失败后面每张图都会各自报错，信息不会丢。
     const storageProblem = await probeDiaryImageStorage();
     if (storageProblem) {
       showAppToast({
         id: appToastId("diary-image"),
-        text: `图片存不进去：${storageProblem}`,
-        duration: 6000,
+        text: `本地素材库可能写不进去：${storageProblem}。仍会尝试上传`,
+        duration: 5000,
       });
-      return;
     }
 
     // 先把方格 + 本地预览（blob URL）挂上去：选完立刻能看到图，
@@ -483,6 +483,13 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
     if (lostAssetIds.has(block.assetId)) return true;
     return Boolean(failedImages[block.localId]);
   });
+
+  /**
+   * 最近一次上传失败的原因，直接印在图片条上方。
+   * toast 依赖宿主组件挂载，万一没挂上就什么都看不到；
+   * 这条文字写在页面里，一定能看见，也方便直接截图反馈。
+   */
+  const uploadErrorText = Object.values(uploadErrors)[0] ?? "";
 
   /**
    * 一次性清掉失效的图片格子：这些图本来也显示不出来，留着只会挡路。
@@ -699,7 +706,12 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
         multiple
         className="hidden"
         onChange={event => {
-          const files = event.target.files;
+          // 必须先把 FileList 快照成普通数组，再清 value。
+          // 给 input.value 赋空串会清掉已选文件，FileList 跟着变空；
+          // 之前传的是 FileList 引用，上传函数第一行就因为 length === 0 直接 return，
+          // 于是不报错、不提示、界面毫无变化——「什么都没发生」的真凶就在这里。
+          // （朋友圈那页没这毛病，因为它先取出了 File 对象本身再清 value。）
+          const files = Array.from(event.target.files ?? []);
           event.target.value = "";
           void handleAlbumPick(files);
         }}
@@ -927,7 +939,12 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
       {/* 图片条：所有图片（文字图片 + 相册上传）都排在这里——底部栏正上方，横向一行。
           方格左上角是「取消 / ×」，点了就把这张图从这篇日记里去掉。 */}
       {imageBlocks.length > 0 ? (
-        <div className="diary-compose-media-strip">
+        <>
+          {/* 失败原因直接印在图片条上方：不依赖 toast 宿主，一定能看见 */}
+          {uploadErrorText ? (
+            <p className="diary-compose-media-error">{uploadErrorText}</p>
+          ) : null}
+          <div className="diary-compose-media-strip">
           {imageBlocks.map(block => {
             // 相册图在入库前先挂一个 blob URL 占位，所以「有 previewUrl」也算照片而不是文字图。
             // 存失败的格子要显式排除掉，否则会被当成（可编辑的）文字图片。
@@ -997,7 +1014,8 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
               清理失效图片
             </button>
           ) : null}
-        </div>
+          </div>
+        </>
       ) : null}
 
       {/* 文字图片的全屏编辑：黑遮罩 + 白字，视觉沿用朋友圈那套全屏预览（MediaPreviewOverlay） */}

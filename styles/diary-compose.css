@@ -514,6 +514,19 @@
   word-break: break-word;
 }
 
+/* 上传失败原因：写在图片条上方的一行小字，不依赖 toast 一定能看见 */
+.diary-compose-media-error {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 6px 12px;
+  background: #fbf6f6;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  color: #b07a7a;
+  font-family: var(--app-font-family);
+  font-size: calc(11px * var(--app-text-scale, 1));
+  line-height: 1.5;
+}
+
 /* 失效的方格：库里读不到（lost）或解不出来（broken）。
    必须给一个看得见的底和线——之前这种格子渲染成纯白空框，用户根本找不到它在哪。
    虚线边表示「这一格是坏的」，和正常实线边区分开。 */
