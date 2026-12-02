@@ -937,7 +937,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
       </div>
 
       {/* 图片条：所有图片（文字图片 + 相册上传）都排在这里——底部栏正上方，横向一行。
-          方格左上角是「取消 / ×」，点了就把这张图从这篇日记里去掉。 */}
+          方格右上角是「取消 / ×」，点了就把这张图从这篇日记里去掉。 */}
       {imageBlocks.length > 0 ? (
         <>
           {/* 失败原因直接印在图片条上方：不依赖 toast 宿主，一定能看见 */}
@@ -991,7 +991,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                     </span>
                   )}
                 </button>
-                {/* 移除按钮压在图片内部左上角，无底色无边框：文字图片是「取消」，相册图是「×」 */}
+                {/* 移除按钮压在图片内部右上角，无底色无边框：文字图片是「取消」，相册图是「×」 */}
                 <button
                   type="button"
                   className="diary-compose-media-remove"

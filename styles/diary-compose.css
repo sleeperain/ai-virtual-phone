@@ -496,17 +496,32 @@
   object-fit: cover;
 }
 
-/* 只有一张图时：按原比例完整显示，不裁切。
-   高度仍与其它方格一致（74px），宽度随图片比例走，所以既看得全也不会突然变大。 */
+/* 只有一张图时：按图片原尺寸显示，不裁切、不缩成小方格。
+   小图保持原始像素大小；大图最多铺满图片条宽度、高度不超过 42vh，
+   免得一张竖图把整个编辑页顶掉。
+   注意这里是「图多大容器就多大」，所以图片条要改成居中排布。 */
+.diary-compose-media-strip[data-count="1"] {
+  justify-content: center;
+}
+
+.diary-compose-media-strip[data-count="1"] .diary-compose-media-cell {
+  max-width: 100%;
+}
+
 .diary-compose-media-strip[data-count="1"] .diary-compose-media-thumb[data-kind="photo"]:not([data-state]) {
   width: auto;
+  height: auto;
   aspect-ratio: auto;
-  height: 74px;
+  max-width: 100%;
 }
 
 .diary-compose-media-strip[data-count="1"] .diary-compose-media-thumb[data-kind="photo"]:not([data-state]) img {
+  display: block;
   width: auto;
-  height: 100%;
+  height: auto;
+  max-width: 100%;
+  /* 竖长图限高：原尺寸显示但别占满整屏 */
+  max-height: 42vh;
   object-fit: contain;
 }
 
@@ -613,17 +628,17 @@
   text-align: center;
 }
 
-/* 文字图片左上角那颗「取消」占位：文字往下让开，免得第一行压在按钮上 */
+/* 文字图片右上角那颗「取消」占位：文字往下让开，免得第一行压在按钮上 */
 .diary-compose-media-thumb[data-kind="text"] .diary-compose-media-text {
   padding-top: 20px;
 }
 
-/* 移除按钮：压在图片内部的左上角，无底色、无边框。
+/* 移除按钮：压在图片内部的右上角，无底色、无边框。
    文字图片显示「取消」，相册图片显示「×」——都靠文字描边保证压在图上还看得清。 */
 .diary-compose-media-remove {
   position: absolute;
   top: 3px;
-  left: 3px;
+  right: 3px;
   padding: 2px 4px;
   border: 0;
   border-radius: 0;
@@ -721,6 +736,37 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* 只有一张图时按图片原尺寸显示（列表卡片 / 详情页 / 个人主页共用）：
+   退出九宫格的等分栅格，改成按内容排，图片不再被裁成正方形。
+   改成 flex 是为了不依赖各页栅格原本的列定义，单张本来也不需要分列。 */
+.diary-media-gallery.is-single {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.diary-media-gallery.is-single .diary-media-tile.is-photo {
+  flex: 0 0 auto;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  aspect-ratio: auto;
+}
+
+.diary-media-gallery.is-single .diary-media-tile.is-photo img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  /* 原尺寸显示，但竖长图别把整页顶掉 */
+  max-height: 60vh;
+  object-fit: contain;
+}
+
+/* 单张是「描述型配图」（灰底文字格）时仍然铺满整行 */
+.diary-media-gallery.is-single .diary-media-tile:not(.is-photo) {
+  flex: 1 1 auto;
 }
 
 /* 详情页里读不到 / 解不出来的图：显示一句提示，别留空白格让人以为还在加载 */
