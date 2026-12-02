@@ -496,32 +496,10 @@
   object-fit: cover;
 }
 
-/* 只有一张图时：按图片原尺寸显示，不裁切、不缩成小方格。
-   小图保持原始像素大小；大图最多铺满图片条宽度、高度不超过 42vh，
-   免得一张竖图把整个编辑页顶掉。
-   注意这里是「图多大容器就多大」，所以图片条要改成居中排布。 */
-.diary-compose-media-strip[data-count="1"] {
-  justify-content: center;
-}
-
-.diary-compose-media-strip[data-count="1"] .diary-compose-media-cell {
-  max-width: 100%;
-}
-
-.diary-compose-media-strip[data-count="1"] .diary-compose-media-thumb[data-kind="photo"]:not([data-state]) {
-  width: auto;
-  height: auto;
-  aspect-ratio: auto;
-  max-width: 100%;
-}
-
+/* 只有一张图时：方格尺寸不变（仍是上面那个 74px 正方形），只是把图片
+   完整地放进方格里 —— 用 contain 而不是 cover，所以不裁切。
+   横图上下、竖图左右会留白，这是「看得全整张图」的代价，不是边框。 */
 .diary-compose-media-strip[data-count="1"] .diary-compose-media-thumb[data-kind="photo"]:not([data-state]) img {
-  display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  /* 竖长图限高：原尺寸显示但别占满整屏 */
-  max-height: 42vh;
   object-fit: contain;
 }
 
