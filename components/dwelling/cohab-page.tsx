@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, ChevronLeft, Pencil, Plus, RefreshCw, Trash2, Users, Wand2 } from "lucide-react";
+import { Check, ChevronLeft, Plus, RefreshCw, Trash2, Wand2 } from "lucide-react";
 import type { Character } from "@/lib/character-types";
 import { loadCharacters } from "@/lib/character-storage";
 import type { DwellingLayout } from "@/lib/dwelling-storage";
@@ -40,6 +40,30 @@ type EditorState =
     | { mode: "edit"; entry: CohabEntry }
     | null;
 
+/**
+ * 方框 + 笔（编辑）。手绘而不是用图标库：lucide 各版本里这个图标的名字来回改过
+ * （PenSquare / SquarePen），直接写死路径就不用担心依赖版本对不上。
+ */
+function SquarePenIcon({ size = 14 }: { size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"
+            aria-hidden="true" focusable="false">
+            <path d="M11 4H5.5A2.5 2.5 0 0 0 3 6.5v12A2.5 2.5 0 0 0 5.5 21h12A2.5 2.5 0 0 0 20 18.5V13" />
+            <path d="M17.6 3.4a2 2 0 0 1 2.8 2.8L13.8 12.8l-3.6.8.8-3.6z" />
+        </svg>
+    );
+}
+
+/** 详情页里的日期：只到分钟，空值不硬编 */
+function formatCohabTime(iso: string | undefined): string {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPageProps) {
     const [characters, setCharacters] = useState<Character[]>([]);
     const [entries, setEntries] = useState<CohabEntry[]>([]);
@@ -47,9 +71,8 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
     const [generatingId, setGeneratingId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [editor, setEditor] = useState<EditorState>(null);
-    /** 行内改名：正在改的居所 id 与输入值 */
-    const [renameId, setRenameId] = useState<string | null>(null);
-    const [renameValue, setRenameValue] = useState("");
+    /** 正在看详情的居所 id；null = 停留在列表页 */
+    const [activeEntryId, setActiveEntryId] = useState<string | null>(null);
     const [confirmRebuild, setConfirmRebuild] = useState<CohabEntry | null>(null);
     const [confirmRemove, setConfirmRemove] = useState<CohabEntry | null>(null);
 
@@ -120,21 +143,6 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
         onLayoutSaved?.(entry.id, null);
     }, [onLayoutSaved]);
 
-    function startRename(entry: CohabEntry) {
-        setRenameId(entry.id);
-        setRenameValue(entry.name);
-    }
-
-    function commitRename() {
-        if (!renameId) return;
-        const current = entries.find(e => e.id === renameId);
-        const next = renameValue.trim();
-        setRenameId(null);
-        if (!current || !next || next === current.name) return;
-        updateCohabEntry(renameId, { name: next });
-        void refreshEntries();
-    }
-
     function handleEditorSubmit(input: { name: string; address: string; memberIds: string[]; generatorCharId?: string }) {
         // 成员被挪走后，原居所可能被摘空而作废。这时先把原居所那份布局（含已探索
         // 物品）搬到新家，否则它就成了谁都解析不到的孤儿数据——表现就是「房间和
@@ -164,18 +172,49 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
         await dropLayout(entry);
         deleteCohabEntry(entry.id);
         setConfirmRemove(null);
+        // 详情页里解散的：退回列表，别停在一个已经不存在条目上
+        if (activeEntryId === entry.id) setActiveEntryId(null);
         void refreshEntries();
     }
 
+    /** 正在看详情的居所（条目被删掉时自动退回列表页） */
+    const detailEntry = activeEntryId ? entries.find(e => e.id === activeEntryId) ?? null : null;
+    const detailMembers = detailEntry ? membersOf(detailEntry) : [];
+    const detailReady = detailEntry ? Boolean(hasLayout[detailEntry.id]) : false;
+    const detailBusy = detailEntry ? generatingId === detailEntry.id : false;
+    const detailGenerator = detailEntry && detailMembers.length > 0
+        ? detailMembers.find(m => m.id === detailEntry.generatorCharId) ?? detailMembers[0]
+        : null;
+
     return (
         <div className="dw-cohab-page">
-            <div className="dwelling-header">
-                <button className="dw-back" onClick={onBack} aria-label="返回"><ChevronLeft size={18} /></button>
-                <h1 className="dw-title-wide">共同居所<span className="dw-title-en">TOGETHER</span></h1>
-                <button className="dw-back dw-header-round" onClick={() => setEditor({ mode: "create" })} title="新增共同居所" aria-label="新增共同居所">
-                    <Plus size={16} />
-                </button>
-            </div>
+            {detailEntry ? (
+                <div className="dwelling-header">
+                    <button className="dw-back" onClick={() => setActiveEntryId(null)} aria-label="返回共同居所列表"><ChevronLeft size={18} /></button>
+                    <h1 className="dw-title-wide">
+                        <span className="dw-header-name">{detailEntry.name}</span>
+                        <span className="dw-title-en">TOGETHER</span>
+                    </h1>
+                    {/* 顶部栏最右侧：编辑（样式复用返回按钮） */}
+                    <button
+                        className="dw-back dw-header-round"
+                        onClick={() => setEditor({ mode: "edit", entry: detailEntry })}
+                        disabled={detailBusy}
+                        title="编辑共同居所"
+                        aria-label="编辑共同居所"
+                    >
+                        <SquarePenIcon size={14} />
+                    </button>
+                </div>
+            ) : (
+                <div className="dwelling-header">
+                    <button className="dw-back" onClick={onBack} aria-label="返回"><ChevronLeft size={18} /></button>
+                    <h1 className="dw-title-wide">共同居所<span className="dw-title-en">TOGETHER</span></h1>
+                    <button className="dw-back dw-header-round" onClick={() => setEditor({ mode: "create" })} title="新增共同居所" aria-label="新增共同居所">
+                        <Plus size={16} />
+                    </button>
+                </div>
+            )}
 
             {error && (
                 <div className="dw-confirm-overlay">
@@ -190,110 +229,119 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
                 </div>
             )}
 
-            {entries.length === 0 && (
-                <div className="dwelling-empty">
-                    <span>还没有共同居所<br />把住在一起的角色归到一处，生成同一个家</span>
-                    <button className="dwelling-generate-btn" onClick={() => setEditor({ mode: "create" })}>
-                        <Plus size={16} />新增共同居所
-                    </button>
-                </div>
-            )}
+            {detailEntry ? (
+                /* ── 详情页：一个居所的完整信息与操作 ── */
+                <div className="dw-cohab-detail">
+                    <div className="dw-cohab-detail-top">
+                        <span className="dw-cohab-detail-name">{detailEntry.name}</span>
+                        <span className="dw-cohab-state" data-ready={detailReady ? "true" : undefined}>
+                            {detailBusy ? "生成中…" : detailReady ? "已生成" : "未生成"}
+                        </span>
+                    </div>
 
-            {entries.length > 0 && (
-                <div className="dw-cohab-list">
-                    {entries.map(entry => {
-                        const members = membersOf(entry);
-                        const isBusy = generatingId === entry.id;
-                        const ready = Boolean(hasLayout[entry.id]);
-                        return (
-                            <div className="dw-cohab-card" key={entry.id}>
-                                <div className="dw-cohab-card-head">
-                                    {renameId === entry.id ? (
-                                        <input
-                                            className="dw-cohab-name-input"
-                                            value={renameValue}
-                                            autoFocus
-                                            maxLength={24}
-                                            onChange={e => setRenameValue(e.target.value)}
-                                            onBlur={commitRename}
-                                            onKeyDown={e => {
-                                                if (e.key === "Enter") commitRename();
-                                                if (e.key === "Escape") setRenameId(null);
-                                            }}
-                                        />
-                                    ) : (
-                                        <button className="dw-cohab-name" onClick={() => startRename(entry)} title="点击改名">
-                                            {entry.name}<Pencil size={11} />
-                                        </button>
-                                    )}
-                                    <span className="dw-cohab-state" data-ready={ready ? "true" : undefined}>
-                                        {isBusy ? "生成中…" : ready ? "已生成" : "未生成"}
+                    <div className="dw-cohab-fields">
+                        <div className="dw-cohab-field-row">
+                            <span className="dw-cohab-field-label">住址</span>
+                            <span className="dw-cohab-field-value">{detailEntry.address || "未填写"}</span>
+                        </div>
+                        <div className="dw-cohab-field-row">
+                            <span className="dw-cohab-field-label">居民</span>
+                            <span className="dw-cohab-field-value">
+                                {detailMembers.length > 0 ? (
+                                    <span className="dw-cohab-members">
+                                        {detailMembers.map(m => (
+                                            <button
+                                                key={m.id}
+                                                className="dwelling-char-chip dw-cohab-member"
+                                                onClick={() => onEnterCharacter(m.id)}
+                                                title={`进入 ${m.name} 的栖所`}
+                                            >
+                                                <span className="dw-chip-zh">{m.name}</span>
+                                            </button>
+                                        ))}
                                     </span>
-                                </div>
-
-                                {entry.address && (
-                                    <div className="dw-cohab-address">{entry.address}</div>
+                                ) : (
+                                    <span className="dw-cohab-hint">成员角色都没了</span>
                                 )}
+                            </span>
+                        </div>
+                        <div className="dw-cohab-field-row">
+                            <span className="dw-cohab-field-label">生成视角</span>
+                            <span className="dw-cohab-field-value">{detailGenerator?.name ?? "—"}</span>
+                        </div>
+                        <div className="dw-cohab-field-row">
+                            <span className="dw-cohab-field-label">建立于</span>
+                            <span className="dw-cohab-field-value">{formatCohabTime(detailEntry.createdAt)}</span>
+                        </div>
+                        <div className="dw-cohab-field-row">
+                            <span className="dw-cohab-field-label">更新于</span>
+                            <span className="dw-cohab-field-value">{formatCohabTime(detailEntry.updatedAt)}</span>
+                        </div>
+                    </div>
 
-                                <div className="dw-cohab-members">
-                                    {members.map(m => (
-                                        <button
-                                            key={m.id}
-                                            className="dwelling-char-chip dw-cohab-member"
-                                            onClick={() => onEnterCharacter(m.id)}
-                                            title={`进入 ${m.name} 的栖所`}
-                                        >
-                                            <span className="dw-chip-zh">{m.name}</span>
-                                        </button>
-                                    ))}
-                                    {members.length === 0 && <span className="dw-cohab-hint">成员角色都没了</span>}
-                                </div>
+                    <div className="dw-cohab-actions">
+                        <button
+                            className="dw-cohab-btn"
+                            onClick={() => void handleGenerate(detailEntry, detailReady ? "items" : "full")}
+                            disabled={detailBusy || detailMembers.length === 0}
+                            title={detailReady ? "保持房间与家具，只更新屋里物品" : "生成完整住所布局"}
+                        >
+                            {detailReady ? <RefreshCw size={13} /> : <Wand2 size={13} />}
+                            {detailReady ? "刷新物品" : "生成住所"}
+                        </button>
+                        <button
+                            className="dw-cohab-btn"
+                            onClick={() => setConfirmRebuild(detailEntry)}
+                            disabled={detailBusy || !detailReady}
+                        >
+                            <Wand2 size={13} />重建
+                        </button>
+                        <button
+                            className="dw-cohab-btn dw-cohab-btn-danger"
+                            onClick={() => setConfirmRemove(detailEntry)}
+                            disabled={detailBusy}
+                        >
+                            <Trash2 size={13} />解散
+                        </button>
+                    </div>
 
-                                {members.length > 1 && (
-                                    <div className="dw-cohab-note">
-                                        共住 {members.length} 人 · 生成与刷新都作用于同一个家
-                                    </div>
-                                )}
-
-                                <div className="dw-cohab-actions">
-                                    <button
-                                        className="dw-cohab-btn"
-                                        onClick={() => void handleGenerate(entry, ready ? "items" : "full")}
-                                        disabled={isBusy || members.length === 0}
-                                        title={ready ? "保持房间与家具，只更新屋里物品" : "生成完整住所布局"}
-                                    >
-                                        {ready ? <RefreshCw size={13} /> : <Wand2 size={13} />}
-                                        {ready ? "刷新物品" : "生成住所"}
-                                    </button>
-                                    <button
-                                        className="dw-cohab-btn"
-                                        onClick={() => setConfirmRebuild(entry)}
-                                        disabled={isBusy || !ready}
-                                    >
-                                        <Wand2 size={13} />重建
-                                    </button>
-                                    <button
-                                        className="dw-cohab-btn"
-                                        onClick={() => setEditor({ mode: "edit", entry })}
-                                        disabled={isBusy}
-                                    >
-                                        <Users size={13} />成员
-                                    </button>
-                                    <button
-                                        className="dw-cohab-btn dw-cohab-btn-danger"
-                                        onClick={() => setConfirmRemove(entry)}
-                                        disabled={isBusy}
-                                    >
-                                        <Trash2 size={13} />删除
-                                    </button>
-                                </div>
-                            </div>
-                        );
-                    })}
                     <div className="dw-cohab-tip">
                         同住的成员在各自栖所里看到的是同一个家；成员页里刷新只会改动屋里的物品，布局统一在这里维护。
                     </div>
                 </div>
+            ) : (
+                <>
+                    {entries.length === 0 && (
+                        <div className="dwelling-empty">
+                            <span>还没有共同居所<br />把住在一起的角色归到一处，生成同一个家</span>
+                            <button className="dwelling-generate-btn" onClick={() => setEditor({ mode: "create" })}>
+                                <Plus size={16} />新增共同居所
+                            </button>
+                        </div>
+                    )}
+
+                    {entries.length > 0 && (
+                        <div className="dw-cohab-list">
+                            {entries.map(entry => {
+                                const residentNames = membersOf(entry).map(m => m.name).join("、");
+                                return (
+                                    <button
+                                        key={entry.id}
+                                        className="dw-cohab-item"
+                                        onClick={() => setActiveEntryId(entry.id)}
+                                    >
+                                        <span className="dw-cohab-item-name">{entry.name}</span>
+                                        <span className="dw-cohab-item-line">住址：{entry.address || "未填写"}</span>
+                                        <span className="dw-cohab-item-line">居民：{residentNames || "无"}</span>
+                                    </button>
+                                );
+                            })}
+                            <div className="dw-cohab-tip">
+                                点开一个居所可以查看详情、生成房间与解散；成员在各自栖所里看到的是同一个家。
+                            </div>
+                        </div>
+                    )}
+                </>
             )}
 
             {editor && (

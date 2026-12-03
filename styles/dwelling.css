@@ -59,6 +59,7 @@
   padding: 0;
   flex-shrink: 0;
 }
+.dwelling-header .dw-back:disabled { opacity: 0.35; cursor: default; }
 .dwelling-header h1 {
   font-size: calc(15px*var(--app-text-scale,1));
   font-weight: 600;
@@ -83,6 +84,13 @@
   text-indent: 5px;
   color: var(--dw-faint);
   margin-top: 2px;
+}
+/* 标题里放了居所名：名字可能很长，这里单独省略，别顶到两边的圆按钮 */
+.dwelling-header h1 .dw-header-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ── Character picker ── */
@@ -1224,48 +1232,98 @@
   scrollbar-width: none;
 }
 .dw-cohab-list::-webkit-scrollbar { display: none; }
-.dw-cohab-card {
-  border: 1px solid var(--dw-line);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.014));
-  padding: 12px 13px 11px;
+/* 列表条目：只有名称、住址、居民三行，统一左对齐；点开进详情页 */
+.dw-cohab-item {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-}
-.dw-cohab-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.dw-cohab-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: transparent;
-  border: none;
-  padding: 0;
+  gap: 5px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 13px 14px 12px;
+  border: 1px solid var(--dw-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.014));
   color: var(--dw-ink);
   font-family: var(--dw-serif);
+  text-align: left;
+  cursor: pointer;
+}
+.dw-cohab-item-name {
   font-size: calc(14px * var(--app-text-scale, 1));
   letter-spacing: 3px;
-  cursor: pointer;
+  line-height: 1.5;
+  color: var(--dw-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dw-cohab-item-line {
+  /* 比名称小一号 */
+  font-size: calc(12px * var(--app-text-scale, 1));
+  letter-spacing: 1px;
+  line-height: 1.6;
+  color: var(--dw-dim);
+  text-align: left;
+  word-break: break-word;
+}
+
+/* 详情页 */
+.dw-cohab-detail {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scrollbar-width: none;
+}
+.dw-cohab-detail::-webkit-scrollbar { display: none; }
+.dw-cohab-detail-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dw-cohab-detail-name {
   min-width: 0;
+  font-size: calc(17px * var(--app-text-scale, 1));
+  letter-spacing: 3px;
+  line-height: 1.5;
+  color: var(--dw-ink);
+  word-break: break-word;
+}
+.dw-cohab-fields {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--dw-ghost);
+}
+.dw-cohab-field-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--dw-ghost);
+}
+.dw-cohab-field-label {
+  flex-shrink: 0;
+  width: 60px;
+  color: var(--dw-faint);
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  letter-spacing: 2px;
+  line-height: 1.8;
   text-align: left;
 }
-.dw-cohab-name svg { opacity: 0.35; flex-shrink: 0; }
-.dw-cohab-name-input {
+.dw-cohab-field-value {
   flex: 1;
   min-width: 0;
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--dw-line-strong);
   color: var(--dw-ink);
-  font-family: var(--dw-serif);
-  font-size: calc(14px * var(--app-text-scale, 1));
-  letter-spacing: 2px;
-  padding: 4px 8px;
-  outline: none;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  letter-spacing: 1px;
+  line-height: 1.8;
+  text-align: left;
+  word-break: break-word;
 }
+.dw-cohab-field-value .dw-cohab-members { gap: 6px; }
 .dw-cohab-state {
   flex-shrink: 0;
   color: var(--dw-faint);
@@ -1283,14 +1341,6 @@
   border: 1px solid var(--dw-ghost);
   background: rgba(255, 255, 255, 0.03);
 }
-.dw-cohab-address {
-  color: var(--dw-dim);
-  font-size: calc(11px * var(--app-text-scale, 1));
-  letter-spacing: 1px;
-  line-height: 1.7;
-  word-break: break-all;
-}
-.dw-cohab-note,
 .dw-cohab-tip {
   color: var(--dw-faint);
   font-size: calc(10.5px * var(--app-text-scale, 1));
