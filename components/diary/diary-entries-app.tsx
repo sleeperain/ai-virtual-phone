@@ -468,7 +468,7 @@ export function DiaryEntriesApp({
       <DiaryComposePage
         target={composeTarget}
         characters={characters}
-        // 编辑页顶部那个作者名同样用个人主页昵称，别和列表卡片显示成两个名字
+        // 只是新日记落库时存进 signature 的默认值，界面上不显示
         defaultSignature={userIdentity?.name || "我"}
         userAvatar={userIdentity?.avatarUrl || ""}
         onSave={saveComposeEntry}
