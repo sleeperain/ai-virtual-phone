@@ -1,0 +1,143 @@
+"use client";
+
+/**
+ * 手记里的「天气」字段（写日记时手填的那行文字，如「晴」「小雨」）的图标展示。
+ *
+ * 完全本地：只读日记数据里已有的文字，不请求任何接口、不拿 IP、不联网。
+ * 所以不存在行踪泄露的问题 —— 显示什么完全取决于写日记时填了什么。
+ */
+
+export type WeatherIconKind = "clear" | "partly" | "cloudy" | "fog" | "rain" | "snow" | "thunder";
+
+/**
+ * 把天气文字归类到几种图标。
+ *
+ * 匹配顺序很重要：先判「雷」和「雪」，再判「雨」——
+ * 否则「雷阵雨」会被「雨」先吃掉、「雨夹雪」会被「雨」先吃掉。
+ * 认不出来的文字返回 null，调用方就不画图标（改成直接显示原文，至少不丢信息）。
+ */
+export function weatherIconKindFromText(text: string): WeatherIconKind | null {
+    const value = (text || "").trim().toLowerCase();
+    if (!value) return null;
+
+    if (/雷|thunder|storm/.test(value)) return "thunder";
+    if (/雪|snow|sleet|冰雹|hail/.test(value)) return "snow";
+    if (/雾|霾|沙尘|扬沙|fog|mist|haze|smoke/.test(value)) return "fog";
+    if (/雨|rain|drizzle|shower/.test(value)) return "rain";
+    if (/阴|cloudy|overcast/.test(value)) return "cloudy";
+    // 「多云」「少云」「晴转多云」都归到「多云」这枚「太阳带云」
+    if (/多云|少云|云|partly|cloud/.test(value)) return "partly";
+    if (/晴|sun|clear|hot/.test(value)) return "clear";
+    return null;
+}
+
+/**
+ * 天气图标：统一 24 格、描边式，和 lucide 那枚时钟同一路视觉重量。
+ * 尺寸由调用方给 —— 传时间戳用的同一个常量，两者就一样大。
+ */
+export function WeatherIcon({ kind, size }: { kind: WeatherIconKind; size: number }) {
+    const common = {
+        // 复用时间戳那枚时钟图标的类：尺寸和颜色因此和它完全一致
+        className: "diary-flat-clock-svg",
+        width: size,
+        height: size,
+        viewBox: "0 0 24 24",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 1.8,
+        strokeLinecap: "round" as const,
+        strokeLinejoin: "round" as const,
+        "aria-hidden": true,
+        focusable: "false" as const,
+    };
+
+    if (kind === "clear") {
+        return (
+            <svg {...common}>
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M18.4 5.6l-1.3 1.3M6.9 17.1l-1.3 1.3" />
+            </svg>
+        );
+    }
+
+    if (kind === "partly") {
+        return (
+            <svg {...common}>
+                {/* 左上角半颗太阳，右下压一朵云 */}
+                <circle cx="8" cy="7.4" r="2.8" />
+                <path d="M8 2.8v1.3M3.4 7.4h1.3M4.9 4.3l.9.9" />
+                <path d="M10.6 18.6h7a3 3 0 0 0 .3-5.99A4.3 4.3 0 0 0 10 12.4a2.9 2.9 0 0 0 .6 6.2z" />
+            </svg>
+        );
+    }
+
+    if (kind === "fog") {
+        return (
+            <svg {...common}>
+                <path d="M6 8.4h12M4 12.4h16M6.6 16.4h10.8" />
+            </svg>
+        );
+    }
+
+    if (kind === "rain") {
+        return (
+            <svg {...common}>
+                <path d="M7 14.6h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 8.9 3.1 3.1 0 0 0 7 14.6z" />
+                <path d="M8.4 17.2v2.2M12 17.2v2.6M15.6 17.2v2.2" />
+            </svg>
+        );
+    }
+
+    if (kind === "snow") {
+        return (
+            <svg {...common}>
+                <path d="M7 14.2h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 8.5 3.1 3.1 0 0 0 7 14.2z" />
+                <path d="M8.4 17.4v2M7.5 18.4h1.8M12 18.4v2.4M11 19.6h2M15.6 17.4v2M14.7 18.4h1.8" />
+            </svg>
+        );
+    }
+
+    if (kind === "thunder") {
+        return (
+            <svg {...common}>
+                <path d="M7 14.2h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 8.5 3.1 3.1 0 0 0 7 14.2z" />
+                <path d="M13 15.4l-2.4 3.6h2.8l-1.6 2.6" />
+            </svg>
+        );
+    }
+
+    // cloudy：单朵云，兜底形状
+    return (
+        <svg {...common}>
+            <path d="M7 17.2h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 11.5 3.1 3.1 0 0 0 7 17.2z" />
+        </svg>
+    );
+}
+
+/**
+ * 手记页时间戳上方那行天气图标。
+ *
+ * - 只读日记自己的 `weather` 文字字段，不联网、不取 IP；
+ * - 能认出天气类型就画图标，认不出就退回显示原文（不丢信息）；
+ * - 没填天气就返回 null，这一行完全不出现。
+ */
+export function DiaryWeatherIcon({ weather, size }: { weather: string; size: number }) {
+    const text = (weather || "").trim();
+    if (!text) return null;
+
+    const kind = weatherIconKindFromText(text);
+
+    return (
+        <div className="diary-weather-line">
+            {kind ? (
+                <>
+                    <WeatherIcon kind={kind} size={size} />
+                    {/* 图标只是外观，文字留成可读标签：读屏和长按都能知道具体是「小雨」还是「暴雨」 */}
+                    <span className="diary-flat-card-time">{text}</span>
+                </>
+            ) : (
+                <span className="diary-flat-card-time">{text}</span>
+            )}
+        </div>
+    );
+}

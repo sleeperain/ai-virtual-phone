@@ -53,6 +53,7 @@ import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid"
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
 import { DiaryComposePage, type ComposeSaveInput, type ComposeTarget } from "./diary-compose-page";
 import { CommentIcon, DiaryProfilePage, LockIcon, MdiIcon } from "./diary-profile-page";
+import { DiaryWeatherIcon } from "./diary-weather-icon";
 import { useDiaryFont } from "./use-diary-font";
 
 /** 手记首页的三个页签：日记=我写的、朋友=TA写的、通知=近期动态 */
@@ -944,6 +945,10 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
         </div>
       ) : null}
 
+      {/* 时间戳上方那行天气：图标 + 原文。
+          读的是写日记时手填的 weather 字段，纯本地，不联网也不取 IP */}
+      <DiaryWeatherIcon weather={entry.weather} size={CARD_ICON_CLOCK} />
+
       {/* 最后一行：左侧「时间戳 · 评论 · 爱心 · 锁」，最右侧横向三点菜单（菜单里只有删除）。
           时间戳和正文一样缩进到人名左边，由 CSS 的 --my-diary-author-indent 兜着 */}
       <div
@@ -1366,6 +1371,10 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
                 ))}
               </div>
             ) : null}
+
+            {/* 时间戳上方那行天气图标：同样读日记自己的 weather 字段，纯本地。
+                图标尺寸跟着详情页这枚大一号的时钟走 */}
+            <DiaryWeatherIcon weather={entry.weather} size={CARD_ICON_CLOCK_DETAIL} />
 
             {/* 时间 / 锁和列表卡片、个人主页同一枚 lucide 图标；详情页时间图标大一号。
                 时钟和时分包成一组，组内和行内都是 4px，不会把图标和文字拉开 */}
