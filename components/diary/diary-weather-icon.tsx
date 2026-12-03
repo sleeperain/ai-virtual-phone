@@ -153,10 +153,11 @@ export function DiaryWeatherIcon({
     const kind = weatherIconKindFromText(weatherText);
 
     return (
-        // 整行沿用时间戳那行的容器节奏（diary-flat-card-footer 同样的 4px 内间距），
-        // 两个字段各自包一层 diary-flat-card-time-group —— 和时间戳的
-        // 「时钟图标 + 时分」是同一套结构与类名，所以间距、对齐、颜色天然一致。
-        <div className="diary-weather-line">
+        // 容器直接套用时间戳那一行的类（.diary-flat-card-footer）：
+        // 字号、字体、颜色、左缩进全部由它决定，所以和时间戳必然对齐、同大小。
+        // 之前只复用了里面的 time-group，容器是自己写的，于是字号退回正文、
+        // 左边缘也少了一层缩进 —— 那正是「没对齐、字还变大了」的原因。
+        <div className="diary-flat-card-footer diary-weather-line">
             <span className="diary-flat-card-time-group">
                 {/* 认得出天气类型就画图标；认不出（比如手填了「闷」）就只留文字，不硬塞一个错图标 */}
                 {kind ? <WeatherIcon kind={kind} size={size} /> : null}
