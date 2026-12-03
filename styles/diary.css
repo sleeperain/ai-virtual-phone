@@ -1022,6 +1022,16 @@
   font-size: calc(12.5px * var(--app-text-scale, 1));
 }
 
+/* 天气那一行和它下面的时间戳行之间：
+   两行都是 12px 级别的小字、行高 1，但各自带 10px 的 margin-top，
+   于是两行中间空了 10px，看着像两块不相干的信息。
+   这里把时间戳那行的上间距收到 3px，两行读成一组。
+   选择器要求紧跟在 .diary-weather-meta 后面才命中——没有天气那行时
+   DiaryWeatherIcon 整个不渲染，时间戳距正文仍是原来的 10px，不受影响 */
+.diary-weather-meta + .diary-flat-card-footer {
+  margin-top: 3px;
+}
+
 /* ---- 卡片底部那一行：时间戳 / 评论 / 爱心 / 锁 在左，三点菜单在最右 ---- */
 
 /* 每个图标的尺寸由组件按形状逐个给（视觉对齐需要微调），CSS 只负责排掉基线缝隙。
