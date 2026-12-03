@@ -15,6 +15,8 @@ import {
   type DiaryReplyMode,
   type DiaryReplyRules,
 } from "./diary-entry-types";
+import { loadMomentProfiles } from "./moment-storage";
+import { resolveUserIdentity } from "./settings-storage";
 
 const ENTRIES_KEY = "ai_phone_diary_entries_v1";
 const TIMER_KEY = "ai_phone_diary_entry_timer_settings_v1";
@@ -259,6 +261,33 @@ export function saveDiarySignature(signature: string): void {
   const value = String(signature ?? "").trim().slice(0, 40);
   if (value) kvSet(DIARY_SIGNATURE_KEY, value);
   else kvRemove(DIARY_SIGNATURE_KEY);
+}
+
+/**
+ * 一篇「我的日记」在提示词里该显示的署名 —— 以「用户设置 → 署名」的**当前值**为准。
+ *
+ * 条目自己存的 `signature` 是写这篇那一刻抄下来的快照：后来在设置里改了名字，
+ * 旧条目里那份不会跟着变，注入给角色的就一直是个过期署名。
+ * 所以按设置现读现算，顺序是：
+ *   1. 这本的「我」（userByCharacter[角色 id]）；
+ *   2. 默认的「我」（profiles.user）；
+ *   3. 当前账号名（设置里那位「我」没填时的既有约定）；
+ *   4. 老的全局签名键（旧版本写日记时抄的那份）；
+ *   5. 条目里的快照（最后的兜底，比什么都没有强）。
+ */
+export function resolveDiaryUserSignature(entry: Pick<DiaryEntry, "characterId" | "signature">): string {
+  if (typeof window === "undefined") return (entry.signature ?? "").trim();
+  const profiles = loadMomentProfiles();
+  const perBook = (profiles.userByCharacter[entry.characterId]?.name ?? "").trim();
+  if (perBook) return perBook;
+  const globalName = (profiles.user.name ?? "").trim();
+  if (globalName) return globalName;
+  // 设置里那位「我」也没填：按设置页自己写的说明，用当前账号名
+  const account = (resolveUserIdentity(undefined, "diary")?.name ?? "").trim();
+  if (account) return account;
+  const legacy = loadDiarySignature();
+  if (legacy) return legacy;
+  return (entry.signature ?? "").trim();
 }
 
 export function loadDiaryEntryFontAssetId(kind: DiaryFontKind = "character"): string | null {

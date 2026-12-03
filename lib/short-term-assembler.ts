@@ -16,7 +16,7 @@ import { buildTwoLevelMomentThreads } from "./moments-comment-threading";
 import { loadVnProjectionEntries } from "./vn-storage";
 import { loadMapProjectionEntries, loadMapSharedProjectionEntries } from "./map-storage";
 import { loadGameProjectionEntries } from "./game-storage";
-import { loadDiaryEntries } from "./diary-entry-storage";
+import { loadDiaryEntries, resolveDiaryUserSignature } from "./diary-entry-storage";
 import { canCharacterSeeUserDiary, type DiaryEntry, type DiaryEntryBlock } from "./diary-entry-types";
 import { loadNoteWallProjectionEntries } from "./notewall-memory";
 import { loadXiaohongshuProjectionEntries } from "./xiaohongshu-memory";
@@ -142,21 +142,67 @@ function formatDiaryBlockForTimeline(block: DiaryEntryBlock): string {
     return "";
 }
 
+/** 配图单独摘成一句「配图：…」：正文段落里不再混进图片描述，读起来才是一篇正常的日记 */
+function diaryTimelineImages(entry: DiaryEntry): string[] {
+    return entry.blocks
+        .filter((block): block is Extract<DiaryEntryBlock, { type: "image" }> => block.type === "image")
+        .map(block => {
+            const caption = (block.caption ?? "").trim();
+            const description = (block.description ?? "").trim();
+            // 相册上传的图没有描述文字；图和图注都有时两个都留，只留一个时给哪个都行
+            if (caption && description && caption !== description) return `${caption}（${description}）`;
+            // 都没有也别整段跳过：说明这里确实有张照片
+            return caption || description || "照片";
+        });
+}
+
+/** 正文只拼文字块——图片由 diaryTimelineImages 统一收口到末尾那句「配图」 */
+function diaryTimelineText(entry: DiaryEntry): string {
+    const fromBlocks = entry.blocks
+        .filter(block => block.type !== "image")
+        .map(formatDiaryBlockForTimeline)
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+    return fromBlocks || entry.body.trim();
+}
+
+/**
+ * 一条日记在提示词里长什么样。
+ *
+ * 目标是「用户写了一篇日记：正文；配图：…」这种简洁形式，所以：
+ *
+ * - **标题留空就不写**。以前这里是 `entry.title.trim() || "未命名日记"`，
+ *   于是没写标题的日记会被注入成《未命名日记》——用户根本没起过这个名字，
+ *   模型却当成日记真叫这个。现在标题为空就整段不带书名号。
+ * - **不写「写给某某」**。用户日记的 `characterId` 只是存储归属（写的时候借列表第一位
+ *   角色挂上去），不代表写给谁看；公开是所有人都能看到，说成「写给第一个角色」
+ *   会让模型以为这篇只属于那一个角色。
+ * - **署名现读现算**。条目里的 `signature` 是写那一刻的快照，后来改了署名它不跟，
+ *   注入的会一直是旧名字（见 resolveDiaryUserSignature）。
+ * - **配图单独一句**。以前图片描述混在正文里，和段落黏在一起分不清哪是文字哪是图。
+ */
 function formatDiaryEntryForTimeline(entry: DiaryEntry, timeAware: boolean, timestampOptions?: PromptTimestampOptions): string {
-    const body = entry.blocks.map(formatDiaryBlockForTimeline).filter(Boolean).join(" ") || entry.body;
+    const text = diaryTimelineText(entry);
+    const images = diaryTimelineImages(entry);
     const markers = Array.from(new Set([
         entry.mood,
         entry.weather,
         ...entry.tags,
     ].map(item => item.trim()).filter(Boolean))).slice(0, 4);
     const markerText = markers.length > 0 ? `（${markers.join(" / ")}）` : "";
-    const title = entry.title.trim() || "未命名日记";
-    const text = clipTimelineText(body || title, 900);
-    const signaturePart = entry.authorType === "user" && entry.signature.trim() ? `（署名：${entry.signature.trim()}）` : "";
-    // 「我的日记」是用户手写给角色看的，不能说成是角色自己写的——那样会让模型误以为
+    // 标题留空就整段不写，不编一个「未命名日记」塞给模型
+    const title = entry.title.trim();
+    const titlePart = title ? `《${title}》` : "";
+    // 「我的日记」是用户手写的，不能说成是角色自己写的——那样会让模型误以为
     // 这是角色自己的日记，读到里面对角色说的话时会自相矛盾。
-    const byline = entry.authorType === "user" ? `用户写了一篇给${entry.characterName}的日记` : `${entry.characterName}写了一篇日记`;
-    return `${formatPromptEventLabel("日记", entry.createdAt, timeAware, timestampOptions)} ${byline}《${title}》${markerText}：${text}${signaturePart}`;
+    // 但也别写「给某某的」：公开日记所有角色都能看到，不是写给某一个角色的。
+    const byline = entry.authorType === "user" ? "用户写了一篇日记" : `${entry.characterName}写了一篇日记`;
+    const imagePart = images.length > 0 ? `；配图：${images.join("；")}` : "";
+    const signature = entry.authorType === "user" ? resolveDiaryUserSignature(entry) : "";
+    const signaturePart = signature ? `（署名：${signature}）` : "";
+    const bodyText = clipTimelineText(text || title, 900);
+    return `${formatPromptEventLabel("日记", entry.createdAt, timeAware, timestampOptions)} ${byline}${titlePart}${markerText}：${bodyText}${imagePart}${signaturePart}`;
 }
 
 /**
@@ -676,7 +722,9 @@ export function loadNativeTimeline(
             id: diaryEntry.id,
             sourceApp: "diary",
             sourceDetail: "diary_entry",
-            authorType: "character",
+            // 用户手写的那本要标成 user，不能一律 character：
+            // 记忆区等按这个字段区分「谁写的」，标错会显示成角色写的
+            authorType: diaryEntry.authorType,
             timestamp: diaryEntry.createdAt,
             content: formatDiaryEntryForTimeline(diaryEntry, timeAware, timestampOptions),
         });

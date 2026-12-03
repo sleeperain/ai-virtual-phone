@@ -18,6 +18,7 @@ import {
   loadDiaryEntries,
   loadDiaryReplyRules,
   resolveDiaryReplyRule,
+  resolveDiaryUserSignature,
 } from "./diary-entry-storage";
 import { canCharacterSeeUserDiary, type DiaryEntry } from "./diary-entry-types";
 import { bgSetInterval, bgSetTimeout } from "./bg-timer";
@@ -172,11 +173,17 @@ function diaryReplyDirective(entry: DiaryEntry): string {
   return [
     `[NATIVE_DIARY_REPLY:${entry.id}]`,
     "以下是用户写给你、还没有被回应过的私人日记。请在正常回应用户这一轮内容的同时，自然带出对这篇日记的回应，让用户能看出你确实读过；不要逐条复述、不要写成新日记、不要输出 JSON，也不要提到「提醒」「日记合并」这类字眼，就像你自己想起这件事一样自然融进这轮回复。",
-    `日记标题：${entry.title}`,
+    // 标题留空就整行不写：以前这里会渲染成「日记标题：」后面跟着空白，
+    // 和短期记忆里那个「未命名日记」是同一类毛病
+    entry.title.trim() ? `日记标题：${entry.title.trim()}` : "",
     `日期：${entry.dateLabel || entry.createdAt}`,
     entry.mood ? `心情：${entry.mood}` : "",
     entry.weather ? `天气：${entry.weather}` : "",
-    entry.signature ? `署名：${entry.signature}` : "",
+    // 署名按「用户设置 → 署名」的当前值算，不用条目里那份写日记时的快照
+    (() => {
+      const signature = resolveDiaryUserSignature(entry);
+      return signature ? `署名：${signature}` : "";
+    })(),
     "日记正文：",
     clip(entry.body, 2600),
   ].filter(Boolean).join("\n");
