@@ -123,9 +123,13 @@ export function WeatherIcon({ kind, size }: { kind: WeatherIconKind; size: numbe
  *
  * 三种数据全部来自本地档案与日记本身，不联网、不取 IP、不读定位。
  *
- * 要不要显示是「整行」级别的判断：天气、心情/所在地里**任意一个为空，这一行就整行不出现**。
- * 不做「缺一段就只显示另一段」的半截展示 —— 一行只出一个图标、或只出一段地区文字，
- * 反而更容易被看成是渲染出错了。
+ * 要不要显示是「整行」级别的判断，三个条件缺一个就整行不出现：
+ * 1. 天气字段为空；
+ * 2. 心情 / 所在地为空；
+ * 3. 天气文字认不出对应图标（例如手填了「闷」）。
+ *
+ * 不做「缺一段就显示另一段」的半截展示 —— 一行只有一段文字、
+ * 或者有文字却没有图标，反而更容易被看成是渲染出错了。
  */
 export function DiaryWeatherIcon({
     weather,
@@ -149,8 +153,11 @@ export function DiaryWeatherIcon({
     // 三段缺任意一段就整行不显示：天气没写、或者地区/心情没写，都不出这一行
     if (!weatherText || !tailText) return null;
 
-    // 到这里 weatherText 和 tailText 都确定非空
+    // 天气文字必须能认成一种图标，否则整行不显示。
+    // 认不出来的（比如手填了「闷」「还行」）宁可不画这一行，
+    // 也不要出现「有文字没图标」的残缺样子。
     const kind = weatherIconKindFromText(weatherText);
+    if (!kind) return null;
 
     return (
         // 容器直接套用时间戳那一行的类（.diary-flat-card-footer）：
@@ -159,8 +166,7 @@ export function DiaryWeatherIcon({
         // 左边缘也少了一层缩进 —— 那正是「没对齐、字还变大了」的原因。
         <div className="diary-flat-card-footer diary-weather-line">
             <span className="diary-flat-card-time-group">
-                {/* 认得出天气类型就画图标；认不出（比如手填了「闷」）就只留文字，不硬塞一个错图标 */}
-                {kind ? <WeatherIcon kind={kind} size={size} /> : null}
+                <WeatherIcon kind={kind} size={size} />
                 {/* 天气原文保留：图标只是外观，「小雨」和「暴雨」是同一个图标，靠文字区分 */}
                 <span className="diary-flat-card-time">{weatherText}</span>
             </span>
