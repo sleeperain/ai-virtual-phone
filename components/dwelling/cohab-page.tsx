@@ -64,7 +64,9 @@ function formatCohabTime(iso: string | undefined): string {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPageProps) {
+// onEnterCharacter 仍然保留在 props 里（宿主在用），但详情页的居民现在按纯文字
+// 展示，不再从这里跳进成员的栖所，所以不取用。
+export function CohabPage({ onBack, onLayoutSaved }: CohabPageProps) {
     const [characters, setCharacters] = useState<Character[]>([]);
     const [entries, setEntries] = useState<CohabEntry[]>([]);
     const [hasLayout, setHasLayout] = useState<Record<string, boolean>>({});
@@ -247,22 +249,9 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
                         <div className="dw-cohab-field-row">
                             <span className="dw-cohab-field-label">居民</span>
                             <span className="dw-cohab-field-value">
-                                {detailMembers.length > 0 ? (
-                                    <span className="dw-cohab-members">
-                                        {detailMembers.map(m => (
-                                            <button
-                                                key={m.id}
-                                                className="dwelling-char-chip dw-cohab-member"
-                                                onClick={() => onEnterCharacter(m.id)}
-                                                title={`进入 ${m.name} 的栖所`}
-                                            >
-                                                <span className="dw-chip-zh">{m.name}</span>
-                                            </button>
-                                        ))}
-                                    </span>
-                                ) : (
-                                    <span className="dw-cohab-hint">成员角色都没了</span>
-                                )}
+                                {detailMembers.length > 0
+                                    ? detailMembers.map(m => m.name).join("、")
+                                    : <span className="dw-cohab-hint">成员角色都没了</span>}
                             </span>
                         </div>
                         <div className="dw-cohab-field-row">
@@ -433,6 +422,13 @@ function CohabEditor({
 
     const effectiveGenerator = generatorCharId && memberIds.includes(generatorCharId) ? generatorCharId : memberIds[0];
 
+    /**
+     * 可选角色：已经住在别的居所里的人直接不列出来（一个角色只能住一个家，
+     * 摆出来点不动只会让人以为坏了）。编辑时本居所自己的成员仍然保留——
+     * occupiedBy 已经把「自己这条」排除掉了。
+     */
+    const availableCharacters = characters.filter(c => !occupiedBy(c.id));
+
     return (
         <div className="dw-confirm-overlay">
             <div className="dw-confirm-shade" onClick={onCancel} />
@@ -467,26 +463,27 @@ function CohabEditor({
                 <div className="dw-cohab-field">
                     <span>同住角色</span>
                     <div className="dw-cohab-picks">
-                        {characters.map(c => {
-                            const occupied = occupiedBy(c.id);
+                        {availableCharacters.map(c => {
                             const active = memberIds.includes(c.id);
                             return (
                                 <button
                                     key={c.id}
                                     className="dw-cohab-pick"
                                     data-active={active ? "true" : undefined}
-                                    data-disabled={occupied ? "true" : undefined}
-                                    disabled={Boolean(occupied)}
                                     onClick={() => toggle(c.id)}
-                                    title={occupied ? `已住在「${occupied.name}」` : undefined}
                                 >
                                     <span>{c.name}</span>
                                     {active && <Check size={12} />}
-                                    {occupied && <small>已在{occupied.name}</small>}
                                 </button>
                             );
                         })}
-                        {characters.length === 0 && <span className="dw-cohab-hint">还没有角色，先去创建一个吧</span>}
+                        {availableCharacters.length === 0 && (
+                            <span className="dw-cohab-hint">
+                                {characters.length === 0
+                                    ? "还没有角色，先去创建一个吧"
+                                    : (initial ? "没有其他可加入的角色了" : "所有角色都已经住在别的居所里了")}
+                            </span>
+                        )}
                     </div>
                 </div>
 

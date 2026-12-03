@@ -1323,7 +1323,7 @@
   text-align: left;
   word-break: break-word;
 }
-.dw-cohab-field-value .dw-cohab-members { gap: 6px; }
+
 .dw-cohab-state {
   flex-shrink: 0;
   color: var(--dw-faint);
@@ -1331,16 +1331,6 @@
   letter-spacing: 1px;
 }
 .dw-cohab-state[data-ready="true"] { color: var(--dw-dim); }
-.dw-cohab-members {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.dw-cohab-member {
-  padding: 7px 12px 6px;
-  border: 1px solid var(--dw-ghost);
-  background: rgba(255, 255, 255, 0.03);
-}
 .dw-cohab-tip {
   color: var(--dw-faint);
   font-size: calc(10.5px * var(--app-text-scale, 1));
@@ -1419,13 +1409,7 @@
   background: rgba(255, 255, 255, 0.1);
   border-color: var(--dw-line-strong);
 }
-.dw-cohab-pick[data-disabled="true"] { opacity: 0.3; cursor: default; }
-.dw-cohab-pick small {
-  flex-basis: 100%;
-  color: var(--dw-faint);
-  font-size: calc(9.5px * var(--app-text-scale, 1));
-  letter-spacing: 0;
-}
+
 .dw-cohab-hint {
   color: var(--dw-faint);
   font-size: calc(11px * var(--app-text-scale, 1));
