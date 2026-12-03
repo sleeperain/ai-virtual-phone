@@ -225,7 +225,9 @@ async function checkPendingReplies(): Promise<void> {
     const entries = loadDiaryEntries();
     for (const task of due) {
       const entry = entries.find(item => item.id === task.userEntryId && item.authorType === "user");
-      if (!entry) {
+      // 日记被删了、或者排队之后被改成私密／取消了对这个角色的授权：
+      // 两种情况都丢掉这条任务，别让它到点把正文发出去
+      if (!entry || !stillVisibleTo(entry, task.characterId)) {
         pending = pending.filter(item => item.id !== task.id);
         savePending(pending);
         continue;
@@ -244,6 +246,21 @@ async function checkPendingReplies(): Promise<void> {
   } finally {
     pendingBusy = false;
   }
+}
+
+/**
+ * 排队之后、真正触发之前，再确认一次这篇日记对这个角色还可见。
+ *
+ * 排队时（scheduleDiaryReply）看过一次可见范围，但那之后用户可能又改了：
+ * 公开 → 私密、或者把某个角色从「仅部分人可见」的名单里取消勾选。
+ * 不复查的话，到点时日记正文照样会被塞进提示词，角色照样会回应
+ * —— 用户明明已经收回权限了，内容还是漏了出去。
+ *
+ * 所以这里以「当前」的可见范围为准：读不到就当作这篇日记不该再出现，丢掉这条任务。
+ */
+function stillVisibleTo(entry: DiaryEntry, characterId: string): boolean {
+  if (entry.authorType !== "user") return false;
+  return canCharacterSeeUserDiary(entry, characterId);
 }
 
 // ── 对外：日记创建后调用这个，按规则决定要不要安排回应 ────
@@ -365,8 +382,21 @@ function injectMergeIfDue(payload: LlmRequestPayload, messages: { role: string; 
   if (due.length === 0) return false;
 
   const entries = loadDiaryEntries();
-  const blocks = due
-    .map(record => entries.find(entry => entry.id === record.userEntryId && entry.authorType === "user"))
+  // 排队之后被改成私密／取消授权的不再带进来（和延时回应那条同口径）；
+  // 日记已经被删掉的也一样按「读不到」处理。这些记录同时从队列里清掉——
+  // 留着只会在每次请求时被反复检查一遍，还占着 120 天的过期窗口。
+  const droppedRecordIds = new Set<string>();
+  const visibleDue = due.filter(record => {
+    const entry = entries.find(item => item.id === record.userEntryId && item.authorType === "user");
+    if (entry && stillVisibleTo(entry, record.characterId)) return true;
+    droppedRecordIds.add(record.id);
+    return false;
+  });
+  if (droppedRecordIds.size > 0) {
+    saveMergeQueue(kept.filter(record => !droppedRecordIds.has(record.id)));
+  }
+  const blocks = visibleDue
+    .map(record => entries.find(item => item.id === record.userEntryId && item.authorType === "user"))
     .filter((entry): entry is DiaryEntry => Boolean(entry))
     .map(diaryReplyDirective);
   if (blocks.length === 0) return false;
@@ -378,7 +408,8 @@ function injectMergeIfDue(payload: LlmRequestPayload, messages: { role: string; 
     "不要把这段提示当成系统消息、提醒或队列来复述；就像你自己想起这件事一样自然地融进这轮回复。",
   ].join("\n\n"), MERGE_MARKER);
 
-  activeMergeAttempts.push({ sessionId: payload.sessionId ?? "", fingerprint, recordIds: due.map(record => record.id), createdAt: Date.now() });
+  // 只记这次真正带出去的记录：被丢掉的已经在上面清出队列了，不该再等回应标记
+  activeMergeAttempts.push({ sessionId: payload.sessionId ?? "", fingerprint, recordIds: visibleDue.map(record => record.id), createdAt: Date.now() });
   while (activeMergeAttempts.length > 40) activeMergeAttempts.shift();
   return true;
 }
