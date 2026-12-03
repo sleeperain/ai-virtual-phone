@@ -153,13 +153,20 @@ export function DiaryWeatherIcon({
     const kind = weatherIconKindFromText(weatherText);
 
     return (
+        // 整行沿用时间戳那行的容器节奏（diary-flat-card-footer 同样的 4px 内间距），
+        // 两个字段各自包一层 diary-flat-card-time-group —— 和时间戳的
+        // 「时钟图标 + 时分」是同一套结构与类名，所以间距、对齐、颜色天然一致。
         <div className="diary-weather-line">
-            {/* 认得出天气类型就画图标；认不出（比如手填了「闷」）就只留文字，不硬塞一个错图标 */}
-            {kind ? <WeatherIcon kind={kind} size={size} /> : null}
-            {/* 天气原文保留：图标只是外观，「小雨」和「暴雨」是同一个图标，靠文字区分 */}
-            <span className="diary-flat-card-time">{weatherText}</span>
+            <span className="diary-flat-card-time-group">
+                {/* 认得出天气类型就画图标；认不出（比如手填了「闷」）就只留文字，不硬塞一个错图标 */}
+                {kind ? <WeatherIcon kind={kind} size={size} /> : null}
+                {/* 天气原文保留：图标只是外观，「小雨」和「暴雨」是同一个图标，靠文字区分 */}
+                <span className="diary-flat-card-time">{weatherText}</span>
+            </span>
             {/* 第二段：我的日记显示所在地，角色的日记显示心情（都是纯文字，不配图标） */}
-            <span className="diary-flat-card-time">{tailText}</span>
+            <span className="diary-flat-card-time-group">
+                <span className="diary-flat-card-time">{tailText}</span>
+            </span>
         </div>
     );
 }
