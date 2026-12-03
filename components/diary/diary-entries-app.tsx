@@ -53,6 +53,7 @@ import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid"
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
 import { DiaryComposePage, type ComposeSaveInput, type ComposeTarget } from "./diary-compose-page";
 import { CommentIcon, DiaryProfilePage, LockIcon, MdiIcon } from "./diary-profile-page";
+import { DiaryWeatherIcon } from "./diary-weather-icon";
 import { useDiaryFont } from "./use-diary-font";
 
 /** 手记首页的三个页签：日记=我写的、朋友=TA写的、通知=近期动态 */
@@ -799,7 +800,8 @@ export function DiaryEntriesApp({
 function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, onDelete }: {
   entry: DiaryEntry;
   character?: Character;
-  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle"> | null;
+  /** location 供时间戳上方那行显示「我的所在地」，其余字段照旧 */
+  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle" | "location"> | null;
   /** 点头像进这一篇作者的（个人 / 角色）主页 */
   onOpenProfile?: () => void;
   /** 三点菜单里的「删除」 */
@@ -944,6 +946,17 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
         </div>
       ) : null}
 
+      {/* 时间戳上方那一行：天气图标 + 我的所在地 / TA的心情。
+          组件内部用的就是下面这行同款容器与 time-group，所以缩进、字号、
+          颜色、行高、图标大小全部跟时间戳一致 */}
+      <DiaryWeatherIcon
+        weather={entry.weather}
+        mood={entry.mood}
+        location={userIdentity?.location}
+        isMine={isMine}
+        size={CARD_ICON_CLOCK}
+      />
+
       {/* 最后一行：左侧「时间戳 · 评论 · 爱心 · 锁」，最右侧横向三点菜单（菜单里只有删除）。
           时间戳和正文一样缩进到人名左边，由 CSS 的 --my-diary-author-indent 兜着 */}
       <div
@@ -1029,7 +1042,8 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
 function DiaryEntryCard({ entry, character, userIdentity, onClick, onOpenProfile, onDelete }: {
   entry: DiaryEntry;
   character?: Character;
-  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle"> | null;
+  /** 原样转给 DiaryEntryCardContent，location 供时间戳上方那行用 */
+  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle" | "location"> | null;
   onClick: (event: MouseEvent<HTMLElement>) => void;
   /** 这卡片上头像点了进谁的主页（我 → "user"，角色 → 角色 id） */
   onOpenProfile?: (target: string) => void;
@@ -1226,7 +1240,8 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
 function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBack, onEdit, onDelete, onOpenProfile }: {
   entry: DiaryEntry;
   character?: Character;
-  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle"> | null;
+  /** location 供时间戳上方那行显示「我的所在地」，其余字段照旧 */
+  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle" | "location"> | null;
   fontStyle?: CSSProperties;
   onBack: () => void;
   onEdit: () => void;
@@ -1366,6 +1381,17 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
                 ))}
               </div>
             ) : null}
+
+            {/* 时间戳上方那一行：天气图标 + 我的所在地 / TA的心情。
+                和下面时间戳同一个容器与 time-group，所以样式完全一致；
+                详情页时间图标大一号，这里也跟着用同一个常量 */}
+            <DiaryWeatherIcon
+              weather={entry.weather}
+              mood={entry.mood}
+              location={userIdentity?.location}
+              isMine={isMine}
+              size={CARD_ICON_CLOCK_DETAIL}
+            />
 
             {/* 时间 / 锁和列表卡片、个人主页同一枚 lucide 图标；详情页时间图标大一号。
                 时钟和时分包成一组，组内和行内都是 4px，不会把图标和文字拉开 */}
