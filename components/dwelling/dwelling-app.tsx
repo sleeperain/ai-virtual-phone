@@ -9,8 +9,9 @@ import {
     loadDwellingLayout,
     saveDwellingLayout,
     clearDwellingData,
+    clearDwellingItemHtml,
     saveItemHtml,
-    loadAllItemHtmlForChar,
+    loadAllItemHtmlForCharAsync,
     loadDwellingImageEnabled,
     saveDwellingImageEnabled,
     collectRoomImageRefs,
@@ -75,7 +76,7 @@ function itemKey(roomId: string, itemId: string) { return `${roomId}_${itemId}`;
  * 共同居所：一份布局被几个成员共享，谁刷新了都要把同一居所的其他人同步过来，
  * 否则切换角色会看到旧的房间。
  */
-function syncCohabSiblings(charId: string, layout: DwellingLayout | null) {
+async function syncCohabSiblings(charId: string, layout: DwellingLayout | null) {
     const entry = findCohabForCharacter(charId);
     if (!entry) return;
     for (const id of entry.memberIds) {
@@ -84,7 +85,7 @@ function syncCohabSiblings(charId: string, layout: DwellingLayout | null) {
         s.layout = layout;
         s.loaded = true;
         s.error = null;
-        s.itemHtmlCache = layout ? loadAllItemHtmlForChar(id) : {};
+        s.itemHtmlCache = layout ? await loadAllItemHtmlForCharAsync(id) : {};
         if (!layout) {
             s.imageErrors = {};
             s.generatingImageRooms.clear();
@@ -167,11 +168,12 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                 const cs = getCharState(c.id);
                 if (cs.loaded) continue;
                 const cached = await loadDwellingLayout(c.id);
+                // 物品正文必须走异步版：内存缓存还没水合时，同步读只会得到空表，
+                // 界面就会把「读不出来」显示成「没探索过」，看着像内容丢了
+                const items = await loadAllItemHtmlForCharAsync(c.id);
                 cs.loaded = true;
-                if (cached) {
-                    cs.layout = cached.layout;
-                    cs.itemHtmlCache = loadAllItemHtmlForChar(c.id);
-                }
+                if (cached) cs.layout = cached.layout;
+                cs.itemHtmlCache = items;
             }
             rerender();
         })();
@@ -185,19 +187,21 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         let cancelled = false;
         (async () => {
             const cached = await loadDwellingLayout(activeCharId);
+            const items = await loadAllItemHtmlForCharAsync(activeCharId);
             if (cancelled) return;
             cs.loaded = true;
-            if (cached) {
-                cs.layout = cached.layout;
-                cs.itemHtmlCache = loadAllItemHtmlForChar(activeCharId);
-            }
+            if (cached) cs.layout = cached.layout;
+            cs.itemHtmlCache = items;
             rerender();
         })();
         return () => { cancelled = true; };
     }, [activeCharId]);
 
-    const doGenerate = useCallback(async (charId: string, mode: DwellingRefreshMode = "full") => {
+    const doGenerate = useCallback(async (charId: string, mode: DwellingRefreshMode = "full"): Promise<boolean> => {
         const cs = getCharState(charId);
+        // 重建前先记住旧布局与旧房间图引用：只有新内容真的生成出来才去动库里的旧数据
+        const previousLayout = cs.layout;
+        const previousImageRefs = collectRoomImageRefs(previousLayout);
         cs.isGenerating = true;
         cs.error = null;
         if (mode === "full") {
@@ -210,9 +214,14 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         cs.isGenerating = false;
         if (!newLayout) {
             cs.error = genError || "生成失败";
+            // 重建失败不等于家没了：把内存里的旧布局放回来（库里本来就没动过）
+            if (mode === "full" && previousLayout) {
+                cs.layout = previousLayout;
+                cs.itemHtmlCache = await loadAllItemHtmlForCharAsync(charId);
+            }
             rerender();
             if (!visible && onIdle) onIdle();
-            return;
+            return false;
         }
         cs.layout = newLayout;
         cs.loaded = true;
@@ -233,10 +242,20 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         } else {
             cs.itemHtmlCache = {};
         }
-        await saveDwellingLayout(charId, newLayout);
-        syncCohabSiblings(charId, newLayout);
+        const saved = await saveDwellingLayout(charId, newLayout);
+        // 重新生成了房间：旧房间图与旧物品正文都没用了，但必须等新布局写成功
+        // 才清——以前是先清库后生成，一次失败整个家就空了。
+        if (mode === "full") {
+            for (const ref of previousImageRefs) void deleteMediaRef(ref);
+            if (saved) await clearDwellingItemHtml(charId);
+        }
+        if (!saved) {
+            cs.error = "房间已生成，但写入本地数据库失败（存储可能已满或被其它页面占用），刷新后会丢失。建议先导出备份。";
+        }
+        await syncCohabSiblings(charId, newLayout);
         rerender();
         if (!visible && onIdle) onIdle();
+        return true;
     }, [visible, onIdle]);
 
     async function handleRefresh(mode: DwellingRefreshMode) {
@@ -246,11 +265,8 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         // 共同居所：布局由「同居」页面统一维护，角色页只允许刷新物品
         if (findCohabForCharacter(activeCharId)) mode = "items";
         setItemDetail(null);
-        if (mode === "full") {
-            for (const ref of collectRoomImageRefs(cs.layout)) void deleteMediaRef(ref);
-            cs.imageErrors = {};
-            await clearDwellingData(activeCharId);
-        }
+        if (mode === "full") cs.imageErrors = {};
+        // 不再预先清库：生成成功的那一刻 doGenerate 才覆盖旧布局、清旧图与旧物品正文
         await doGenerate(activeCharId, mode);
     }
 
@@ -264,7 +280,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         cs.itemHtmlCache = {};
         cs.error = null;
         cs.imageErrors = {};
-        syncCohabSiblings(activeCharId, null);
+        void syncCohabSiblings(activeCharId, null);
         setActiveRoomIdx(0);
         setItemDetail(null);
         rerender();
@@ -368,13 +384,17 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
         const { html, error } = await generateItemHtml(charId, room.name, furniture.label, item.name, item.preview);
 
         cs.loadingItemKeys.delete(key);
+        let saveFailed = false;
         if (html) {
             cs.itemHtmlCache[key] = html;
-            void saveItemHtml(charId, roomId, item.id, html);
+            // 落盘失败必须让用户知道：否则内容只在这次会话的内存里，
+            // 刷新页面就真的没了，而界面还显示着「已探索」
+            saveFailed = !(await saveItemHtml(charId, roomId, item.id, html));
             const currentRoom = activeCharIdRef.current === charId ? cs.layout?.rooms[activeRoomIdxRef.current] : null;
             if (currentRoom?.id === roomId) openItemDetail(room, furniture, item, html);
         }
-        cs.lastItemError = error || null;
+        cs.lastItemError = error
+            || (saveFailed ? "探索内容已生成，但写入本地数据库失败（存储可能已满或被其它页面占用），刷新后会丢失，建议先备份数据" : null);
         rerender();
     }
 
@@ -430,11 +450,17 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
                 rerender();
                 const { html, error } = await generateItemHtml(charId, room.name, furniture.label, item.name, item.preview);
                 cs.loadingItemKeys.delete(key);
+                let saveFailed = false;
                 if (html && cs.layout === layout) {
                     cs.itemHtmlCache[key] = html;
-                    void saveItemHtml(charId, room.id, item.id, html);
+                    saveFailed = !(await saveItemHtml(charId, room.id, item.id, html));
                 }
                 cs.batchDone += 1;
+                if (saveFailed) {
+                    // 写不进库就继续跑下去毫无意义：内容会随刷新消失，还会白烧额度
+                    cs.lastItemError = "边探索边写库失败（存储可能已满或被其它页面占用），已停下。建议先导出备份再重试";
+                    break;
+                }
                 if (!html) {
                     // 失败多半是接口或额度问题，继续只会接着失败、白白消耗，直接停下
                     cs.lastItemError = error || "探索失败";
@@ -466,7 +492,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
     }
 
     /** 居所页面生成/清空布局后，把同一居所所有成员的内存状态对齐 */
-    function handleCohabLayoutSaved(entryId: string, layout: DwellingLayout | null) {
+    async function handleCohabLayoutSaved(entryId: string, layout: DwellingLayout | null) {
         const entry = getCohabEntry(entryId);
         if (!entry) return;
         for (const id of entry.memberIds) {
@@ -474,7 +500,7 @@ export function DwellingApp({ onClose, visible, onIdle }: DwellingAppProps) {
             s.layout = layout;
             s.loaded = true;
             s.error = null;
-            s.itemHtmlCache = layout ? loadAllItemHtmlForChar(id) : {};
+            s.itemHtmlCache = layout ? await loadAllItemHtmlForCharAsync(id) : {};
             s.imageErrors = {};
             s.generatingImageRooms.clear();
         }

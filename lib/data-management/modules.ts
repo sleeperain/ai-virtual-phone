@@ -369,6 +369,9 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "wb-settings",
           "wb-tripo-api-key",
           "checkphone-settings",
+          // 栖所共同居所的成员关系：必须和 AiPhoneDwellingDB 里的布局同进同退。
+          // 少了它，布局还在库里但没有角色能解析到，界面显示整个家消失。
+          "dwelling_cohab_entries_v1",
           "ai_phone_game_state_v1",
           "ai_phone_game_hall_drafts_v1",
           "ai_phone_black_market_state_v1",
@@ -382,6 +385,12 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "mixology_profile_v1",
         ],
         prefixes: ["map_world_theme_", "map_adventure_summary_", "ai_phone_black_market_theater_events_"],
+      },
+      {
+        // 栖所的生图开关是纯前端偏好，一直留在 localStorage 里
+        type: "localStorage",
+        label: "栖所偏好",
+        keys: ["dwelling_image_gen_enabled"],
       },
     ],
   },

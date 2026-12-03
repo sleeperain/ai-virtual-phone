@@ -6,17 +6,21 @@ import type { Character } from "@/lib/character-types";
 import { loadCharacters } from "@/lib/character-storage";
 import type { DwellingLayout } from "@/lib/dwelling-storage";
 import {
+    adoptDwellingData,
     clearDwellingData,
+    clearDwellingItemHtml,
     collectRoomImageRefs,
     loadDwellingLayout,
     saveDwellingLayout,
 } from "@/lib/dwelling-storage";
 import { deleteMediaRef } from "@/lib/media-cache-storage";
+import { isKvHydrated } from "@/lib/kv-db";
 import { generateDwellingLayout } from "@/lib/dwelling-engine";
 import {
     cohabLayoutKey,
     createCohabEntry,
     deleteCohabEntry,
+    loadCohabEntries,
     pruneMissingMembers,
     updateCohabEntry,
     type CohabEntry,
@@ -52,8 +56,11 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
     const refreshEntries = useCallback(async () => {
         const chars = loadCharacters();
         setCharacters(chars);
-        // 角色被删掉后不该留在居所里当幽灵成员
-        const list = pruneMissingMembers(chars.map(c => c.id));
+        // 角色被删掉后不该留在居所里当幽灵成员。但只有「角色数据确实读出来了」
+        // 才能这么判断：kv 没水合完/水合失败时 loadCharacters() 返回空数组，
+        // 照剪不误就是把所有居所当成成员全没了直接删掉（数据文件级别的误删）。
+        const canPrune = isKvHydrated() && chars.length > 0;
+        const list = canPrune ? pruneMissingMembers(chars.map(c => c.id)) : loadCohabEntries();
         setEntries(list);
         const flags: Record<string, boolean> = {};
         for (const entry of list) {
@@ -80,20 +87,25 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
         setError(null);
         try {
             const key = cohabLayoutKey(entry.id);
-            if (mode === "full") {
-                const cached = await loadDwellingLayout(key);
-                for (const ref of collectRoomImageRefs(cached?.layout ?? null)) void deleteMediaRef(ref);
-                await clearDwellingData(key);
-            }
+            const previous = mode === "full" ? await loadDwellingLayout(key) : null;
             // 生成统一由居所的「生成用角色」执行（引擎内部解析），这里传任意成员即可
             const { layout, error: genError } = await generateDwellingLayout(entry.memberIds[0], mode);
             if (!layout) {
+                // 生成失败绝不能动库里的旧布局：以前是先清后生成，API 一报错
+                // 整个家（含成员各自探索过的物品）就被清空了
                 setError(genError || "生成失败");
                 return;
             }
-            await saveDwellingLayout(key, layout);
+            const saved = await saveDwellingLayout(key, layout);
+            if (saved) {
+                // 新布局已经替换上去了，这时才清旧房间图与旧物品正文
+                for (const ref of collectRoomImageRefs(previous?.layout ?? null)) void deleteMediaRef(ref);
+                if (mode === "full") await clearDwellingItemHtml(key);
+            } else {
+                setError("住所已生成，但写入本地数据库失败（存储可能已满或被其它页面占用），刷新后会丢失。建议先导出备份。");
+            }
             setHasLayout(prev => ({ ...prev, [entry.id]: true }));
-            onLayoutSaved?.(entry.id, layout);
+            await onLayoutSaved?.(entry.id, layout);
         } finally {
             setGeneratingId(null);
         }
@@ -124,9 +136,27 @@ export function CohabPage({ onBack, onEnterCharacter, onLayoutSaved }: CohabPage
     }
 
     function handleEditorSubmit(input: { name: string; address: string; memberIds: string[]; generatorCharId?: string }) {
-        if (editor?.mode === "edit") updateCohabEntry(editor.entry.id, input);
-        else createCohabEntry(input);
+        // 成员被挪走后，原居所可能被摘空而作废。这时先把原居所那份布局（含已探索
+        // 物品）搬到新家，否则它就成了谁都解析不到的孤儿数据——表现就是「房间和
+        // 探索过的内容凭空消失」，而库里其实还留着。
+        const before = loadCohabEntries();
+        const oldHomes = new Map<string, string>();
+        for (const id of input.memberIds) {
+            const old = before.find(e => e.memberIds.includes(id));
+            if (old) oldHomes.set(id, old.id);
+        }
+
+        const saved = editor?.mode === "edit"
+            ? updateCohabEntry(editor.entry.id, input)
+            : createCohabEntry(input);
         setEditor(null);
+
+        if (saved) {
+            const survivors = new Set(loadCohabEntries().map(e => e.id));
+            const orphanIds = [...new Set(oldHomes.values())].filter(id => !survivors.has(id) && id !== saved.id);
+            const sourceId = orphanIds.find(id => oldHomes.get(input.memberIds[0] ?? "") === id) ?? orphanIds[0];
+            if (sourceId) void adoptDwellingData(cohabLayoutKey(sourceId), cohabLayoutKey(saved.id));
+        }
         void refreshEntries();
     }
 

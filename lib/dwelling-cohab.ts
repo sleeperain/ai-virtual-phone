@@ -6,7 +6,13 @@
 //   因此生图引用、物品 HTML 缓存、备份导出等既有逻辑全部原样复用。
 // - 成员角色查询自己房间时，通过 resolveDwellingOwnerKey() 解析到居所键，
 //   所以聊天/查手机里注入的「栖所」上下文也自动变成共同居所的布局，无需改提示词装配。
-// - 数据存 localStorage（成员关系很小、且需要在同步上下文中解析），随浏览器数据一起更新。
+// - 成员关系存在 kv（IndexedDB）里并登记进数据管理层：它必须和布局一起被备份、
+//   一起被清理。以前它是个裸 localStorage 键，只有「缓存与未分类数据」兜底收它，
+//   于是清一次缓存就把成员关系清掉、布局还在库里没人解析得到 = 整个家消失；
+//   备份只勾常用模块时也带不走它，换设备后房间全看不见。
+// - 同步读取：kv 有内存缓存，水合完成后可以同步读。
+
+import { isKvHydrated, kvGet, kvSet, registerKvMigration } from "./kv-db";
 
 export type CohabEntry = {
     id: string;
@@ -23,6 +29,8 @@ export type CohabEntry = {
 };
 
 const STORAGE_KEY = "dwelling_cohab_entries_v1";
+// 旧版本把它写在 localStorage：登记迁移，启动水合时自动搬进 kv 并清掉旧键
+registerKvMigration(STORAGE_KEY);
 
 /** 居所布局在栖所存储里的键前缀（和角色 id 区分开） */
 export const COHAB_KEY_PREFIX = "cohab:";
@@ -70,7 +78,7 @@ function sanitizeEntry(raw: unknown): CohabEntry | null {
 function readFromStorage(): CohabEntry[] {
     if (typeof window === "undefined") return [];
     try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
+        const raw = kvGet(STORAGE_KEY);
         if (!raw) return [];
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) return [];
@@ -101,8 +109,14 @@ function readFromStorage(): CohabEntry[] {
 function persist(entries: CohabEntry[]): void {
     if (typeof window === "undefined") return;
     _cache = entries;
+    // kv 还没水合完成时读不到旧数据，此刻落盘等于拿新数据整包覆盖真实内容
+    // （和 kv-db 注释里说的同一个坑）。这时候只更新内存，等水合后再写。
+    if (!isKvHydrated()) {
+        console.warn("[DwellingCohab] kv 尚未水合完成，本次修改暂只保存在内存中");
+        return;
+    }
     try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+        kvSet(STORAGE_KEY, JSON.stringify(entries));
     } catch (e) {
         console.warn("[DwellingCohab] write error:", e);
     }
@@ -112,8 +126,9 @@ function persist(entries: CohabEntry[]): void {
 
 export function loadCohabEntries(): CohabEntry[] {
     if (_cache) return _cache;
-    // SSR 阶段读不到 localStorage：不要把它缓存成空数组，否则客户端永远拿不到数据
-    if (typeof window === "undefined") return [];
+    // SSR 阶段 / kv 还没水合：读不到不等于没有，绝不能把这个空结果缓存下来，
+    // 否则本会话里永远认为「一个居所都没有」，随后的写入还会把它落盘成真的空
+    if (typeof window === "undefined" || !isKvHydrated()) return [];
     _cache = readFromStorage();
     return _cache;
 }
