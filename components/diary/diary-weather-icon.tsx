@@ -35,7 +35,7 @@ export function weatherIconKindFromText(text: string): WeatherIconKind | null {
  * 天气图标：统一 24 格、描边式，和 lucide 那枚时钟同一路视觉重量。
  * 尺寸由调用方给 —— 传时间戳用的同一个常量，两者就一样大。
  */
-export function WeatherIcon({ kind, size }: { kind: WeatherIconKind; size: number }) {
+export function WeatherIcon({ kind, size, label }: { kind: WeatherIconKind; size: number; label?: string }) {
     const common = {
         // 复用时间戳那枚时钟图标的类：尺寸和颜色因此和它完全一致
         className: "diary-flat-clock-svg",
@@ -47,7 +47,8 @@ export function WeatherIcon({ kind, size }: { kind: WeatherIconKind; size: numbe
         strokeWidth: 1.8,
         strokeLinecap: "round" as const,
         strokeLinejoin: "round" as const,
-        "aria-hidden": true,
+        // 天气只画图标不写文字，所以原文挂在 aria-label 上，读屏仍能听到「小雨」
+        ...(label ? { role: "img" as const, "aria-label": label } : { "aria-hidden": true as const }),
         focusable: "false" as const,
     };
 
@@ -165,11 +166,9 @@ export function DiaryWeatherIcon({
         // 之前只复用了里面的 time-group，容器是自己写的，于是字号退回正文、
         // 左边缘也少了一层缩进 —— 那正是「没对齐、字还变大了」的原因。
         <div className="diary-flat-card-footer diary-weather-line">
-            <span className="diary-flat-card-time-group">
-                <WeatherIcon kind={kind} size={size} />
-                {/* 天气原文保留：图标只是外观，「小雨」和「暴雨」是同一个图标，靠文字区分 */}
-                <span className="diary-flat-card-time">{weatherText}</span>
-            </span>
+            {/* 天气只出图标：既然已经转成图形，再跟一段「晴」是重复信息。
+                原文仍挂在 aria-label 上，读屏能听到具体是什么天气 */}
+            <WeatherIcon kind={kind} size={size} label={weatherText} />
             {/* 第二段：我的日记显示所在地，角色的日记显示心情（都是纯文字，不配图标） */}
             <span className="diary-flat-card-time-group">
                 <span className="diary-flat-card-time">{tailText}</span>
