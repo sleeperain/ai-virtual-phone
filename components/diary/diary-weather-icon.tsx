@@ -115,29 +115,53 @@ export function WeatherIcon({ kind, size }: { kind: WeatherIconKind; size: numbe
 }
 
 /**
- * 手记页时间戳上方那行天气图标。
+ * 手记页时间戳上方那一行：`图标 文字`，两段文字各由作者身份决定。
  *
- * - 只读日记自己的 `weather` 文字字段，不联网、不取 IP；
- * - 能认出天气类型就画图标，认不出就退回显示原文（不丢信息）；
- * - 没填天气就返回 null，这一行完全不出现。
+ * - **我写的日记**：天气图标 + `entry.weather`，后面接「用户设置 → 资料 → 所在地」。
+ *   所在地是用户自己在个人主页填的文本，不是设备 IP —— 填什么显示什么。
+ * - **角色写的日记**：角色没有所在地这个概念，改为显示 `entry.mood`（心情）。
+ *
+ * 三种数据全部来自本地档案与日记本身，不联网、不取 IP、不读定位。
+ * 哪一段为空就不画哪一段；两段都空整行不出现。
  */
-export function DiaryWeatherIcon({ weather, size }: { weather: string; size: number }) {
-    const text = (weather || "").trim();
-    if (!text) return null;
+export function DiaryWeatherIcon({
+    weather,
+    mood,
+    location,
+    isMine,
+    size,
+}: {
+    weather: string;
+    /** 仅角色日记使用：心情文字 */
+    mood?: string;
+    /** 仅我的日记使用：个人主页填的所在地 */
+    location?: string;
+    isMine: boolean;
+    size: number;
+}) {
+    const weatherText = (weather || "").trim();
+    // 我 → 所在地；角色 → 心情
+    const tailText = isMine ? (location || "").trim() : (mood || "").trim();
 
-    const kind = weatherIconKindFromText(text);
+    if (!weatherText && !tailText) return null;
+
+    const kind = weatherText ? weatherIconKindFromText(weatherText) : null;
 
     return (
         <div className="diary-weather-line">
-            {kind ? (
-                <>
-                    <WeatherIcon kind={kind} size={size} />
-                    {/* 图标只是外观，文字留成可读标签：读屏和长按都能知道具体是「小雨」还是「暴雨」 */}
-                    <span className="diary-flat-card-time">{text}</span>
-                </>
-            ) : (
-                <span className="diary-flat-card-time">{text}</span>
-            )}
+            {weatherText ? (
+                kind ? (
+                    <>
+                        <WeatherIcon kind={kind} size={size} />
+                        {/* 图标只是外观，文字留成可读标签：读屏和长按都能知道具体是「小雨」还是「暴雨」 */}
+                        <span className="diary-flat-card-time">{weatherText}</span>
+                    </>
+                ) : (
+                    <span className="diary-flat-card-time">{weatherText}</span>
+                )
+            ) : null}
+            {/* 第二段：我的日记显示所在地，角色的日记显示心情（都是纯文字，不配图标） */}
+            {tailText ? <span className="diary-flat-card-time">{tailText}</span> : null}
         </div>
     );
 }
