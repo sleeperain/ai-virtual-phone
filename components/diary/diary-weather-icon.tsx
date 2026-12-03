@@ -122,7 +122,10 @@ export function WeatherIcon({ kind, size }: { kind: WeatherIconKind; size: numbe
  * - **角色写的日记**：角色没有所在地这个概念，改为显示 `entry.mood`（心情）。
  *
  * 三种数据全部来自本地档案与日记本身，不联网、不取 IP、不读定位。
- * 哪一段为空就不画哪一段；两段都空整行不出现。
+ *
+ * 要不要显示是「整行」级别的判断：天气、心情/所在地里**任意一个为空，这一行就整行不出现**。
+ * 不做「缺一段就只显示另一段」的半截展示 —— 一行只出一个图标、或只出一段地区文字，
+ * 反而更容易被看成是渲染出错了。
  */
 export function DiaryWeatherIcon({
     weather,
@@ -143,25 +146,20 @@ export function DiaryWeatherIcon({
     // 我 → 所在地；角色 → 心情
     const tailText = isMine ? (location || "").trim() : (mood || "").trim();
 
-    if (!weatherText && !tailText) return null;
+    // 三段缺任意一段就整行不显示：天气没写、或者地区/心情没写，都不出这一行
+    if (!weatherText || !tailText) return null;
 
-    const kind = weatherText ? weatherIconKindFromText(weatherText) : null;
+    // 到这里 weatherText 和 tailText 都确定非空
+    const kind = weatherIconKindFromText(weatherText);
 
     return (
         <div className="diary-weather-line">
-            {weatherText ? (
-                kind ? (
-                    <>
-                        <WeatherIcon kind={kind} size={size} />
-                        {/* 图标只是外观，文字留成可读标签：读屏和长按都能知道具体是「小雨」还是「暴雨」 */}
-                        <span className="diary-flat-card-time">{weatherText}</span>
-                    </>
-                ) : (
-                    <span className="diary-flat-card-time">{weatherText}</span>
-                )
-            ) : null}
+            {/* 认得出天气类型就画图标；认不出（比如手填了「闷」）就只留文字，不硬塞一个错图标 */}
+            {kind ? <WeatherIcon kind={kind} size={size} /> : null}
+            {/* 天气原文保留：图标只是外观，「小雨」和「暴雨」是同一个图标，靠文字区分 */}
+            <span className="diary-flat-card-time">{weatherText}</span>
             {/* 第二段：我的日记显示所在地，角色的日记显示心情（都是纯文字，不配图标） */}
-            {tailText ? <span className="diary-flat-card-time">{tailText}</span> : null}
+            <span className="diary-flat-card-time">{tailText}</span>
         </div>
     );
 }
