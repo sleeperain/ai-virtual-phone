@@ -53,7 +53,6 @@ import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid"
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
 import { DiaryComposePage, type ComposeSaveInput, type ComposeTarget } from "./diary-compose-page";
 import { CommentIcon, DiaryProfilePage, LockIcon, MdiIcon } from "./diary-profile-page";
-import { DiaryWeatherIcon } from "./diary-weather-icon";
 import { useDiaryFont } from "./use-diary-font";
 
 /** 手记首页的三个页签：日记=我写的、朋友=TA写的、通知=近期动态 */
@@ -800,8 +799,7 @@ export function DiaryEntriesApp({
 function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, onDelete }: {
   entry: DiaryEntry;
   character?: Character;
-  /** location 用于时间戳上方那行「我的所在地」，其余字段照旧 */
-  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle" | "location"> | null;
+  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle"> | null;
   /** 点头像进这一篇作者的（个人 / 角色）主页 */
   onOpenProfile?: () => void;
   /** 三点菜单里的「删除」 */
@@ -945,16 +943,6 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
           )}
         </div>
       ) : null}
-
-      {/* 时间戳上方那行：天气图标 + 我的所在地 / TA的心情。
-          数据全来自日记本身和本地资料，不联网也不取 IP */}
-      <DiaryWeatherIcon
-        weather={entry.weather}
-        mood={entry.mood}
-        location={userIdentity?.location}
-        isMine={isMine}
-        size={CARD_ICON_CLOCK}
-      />
 
       {/* 最后一行：左侧「时间戳 · 评论 · 爱心 · 锁」，最右侧横向三点菜单（菜单里只有删除）。
           时间戳和正文一样缩进到人名左边，由 CSS 的 --my-diary-author-indent 兜着 */}
@@ -1238,8 +1226,7 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
 function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBack, onEdit, onDelete, onOpenProfile }: {
   entry: DiaryEntry;
   character?: Character;
-  /** location 用于时间戳上方那行「我的所在地」，其余字段照旧 */
-  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle" | "location"> | null;
+  userIdentity?: Pick<UserIdentity, "name" | "avatarUrl" | "handle"> | null;
   fontStyle?: CSSProperties;
   onBack: () => void;
   onEdit: () => void;
@@ -1379,16 +1366,6 @@ function DiaryEntryDetailPage({ entry, character, userIdentity, fontStyle, onBac
                 ))}
               </div>
             ) : null}
-
-            {/* 时间戳上方那行：天气图标 + 我的所在地 / TA的心情，纯本地。
-                图标尺寸跟着详情页这枚大一号的时钟走 */}
-            <DiaryWeatherIcon
-              weather={entry.weather}
-              mood={entry.mood}
-              location={userIdentity?.location}
-              isMine={isMine}
-              size={CARD_ICON_CLOCK_DETAIL}
-            />
 
             {/* 时间 / 锁和列表卡片、个人主页同一枚 lucide 图标；详情页时间图标大一号。
                 时钟和时分包成一组，组内和行内都是 4px，不会把图标和文字拉开 */}
