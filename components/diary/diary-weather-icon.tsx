@@ -22,9 +22,9 @@
  * | 图标消除基线缝隙、不被压缩 | `.diary-flat-card-footer svg` |
  * | 图标颜色跟随文字 | `.diary-flat-clock-svg { color: inherit }` |
  *
- * 之前几版之所以一直对不上：容器是自己写的 `.diary-weather-line`，
- * 不带 `.diary-flat-card-footer`，于是字号回退成正文、行高变成 1.7、
- * 43px 缩进的祖先选择器也不匹配——四项全丢，只能靠猜。
+ * 例外只有两处，都是为了"看起来一样大"：
+ * 1. 本文件给根节点多挂一个 `.diary-weather-meta`，那一行的文字补半档字号；
+ * 2. 天气图标的笔画按形状各自放大（见下面的 place / strokeFor 注释）。
  */
 
 export type WeatherIconKind = "clear" | "partly" | "cloudy" | "fog" | "rain" | "snow" | "thunder";
@@ -52,8 +52,39 @@ export function weatherIconKindFromText(text: string): WeatherIconKind | null {
 }
 
 /**
+ * 视觉尺寸为什么需要单独调：
+ *
+ * 这枚图标和时间戳那枚 lucide 时钟拿走的是同一个 `size`（列表 15、详情 16），
+ * 画框也都是 24 格。但 lucide 的 Clock3 外圈半径 10，墨迹几乎铺满 20 格；
+ * 而这套手画的小天气图，云只有 9~12 格宽、雾是三条横线——
+ * 同一个 15px 外框，肉眼看到的墨迹差出一倍，所以天气图标显得比时钟小一圈。
+ *
+ * 解法不是改调用方传进来的 size（那会让外框也变大、行高被撑开），
+ * 而是把 `viewBox` 里的笔画本身放大、重新摆到画框中央。
+ *
+ * ## 两个注意点
+ *
+ * 1. **描边会跟着 scale 一起放大**。放大 k 倍而不补偿，线就从 1.8 变成 1.8k，
+ *    明显比时钟粗。所以每组都带 `strokeWidth={strokeFor(k)}`，把屏幕上的
+ *    线宽拉回 1.8 画框单位——跟时钟一模一样。
+ * 2. **雨 / 雪 / 雷的纵向太长**（云下面还挂着水滴、雪花、闪电），
+ *    整体放大到云够宽时下沿会被画框裁掉。所以这类拆成两组：
+ *    云一组放大并上移，降水一组缩小并下移，各占画框上下半区。
+ */
+
+/** 线条视觉粗细：屏幕上恒为 1.8 画框单位（与时钟那枚同一重量），组内按 k 反算 */
+const strokeFor = (k: number) => Number((1.8 / k).toFixed(2));
+
+/** 把形状放大 k 倍：以原本的视觉中心 (fromX, fromY) 为准，搬到 (toX, toY) */
+const place = (k: number, fromX: number, fromY: number, toX: number, toY: number) =>
+    `translate(${toX} ${toY}) scale(${k}) translate(${-fromX} ${-fromY})`;
+
+/**
  * 天气图标：统一 24 格、描边式，和 lucide 那枚时钟同一路视觉重量。
- * 尺寸由调用方给 —— 传时间戳用的同一个常量，两者就一样大。
+ * 外框尺寸由调用方给（传时间戳用的同一个常量），墨迹大小由各组 transform 决定。
+ *
+ * 下面每个 place 里的中心点都是按该形状原始路径算出来的包围盒中心，
+ * 目标点则保证放大后的墨迹（含描边）落在 0~24 画框内、且上下留白均匀。
  */
 export function WeatherIcon({ kind, size, label }: { kind: WeatherIconKind; size: number; label?: string }) {
     const common = {
@@ -64,6 +95,7 @@ export function WeatherIcon({ kind, size, label }: { kind: WeatherIconKind; size
         viewBox: "0 0 24 24",
         fill: "none",
         stroke: "currentColor",
+        // clear 不缩放的兜底值；其余分支在 <g> 上按 strokeFor 覆盖
         strokeWidth: 1.8,
         strokeLinecap: "round" as const,
         strokeLinejoin: "round" as const,
@@ -73,6 +105,7 @@ export function WeatherIcon({ kind, size, label }: { kind: WeatherIconKind; size
     };
 
     if (kind === "clear") {
+        // 晴：太阳 + 八向光芒，原始路径本来就铺到 3~21 格，和时钟几乎等大，保持 1:1
         return (
             <svg {...common}>
                 <circle cx="12" cy="12" r="4" />
@@ -82,55 +115,78 @@ export function WeatherIcon({ kind, size, label }: { kind: WeatherIconKind; size
     }
 
     if (kind === "partly") {
+        // 晴转多云：太阳（左上）+ 云（右下）整体放大 1.12，原始中心 (10.65, 10.7)
         return (
             <svg {...common}>
-                {/* 左上角半颗太阳，右下压一朵云 */}
-                <circle cx="8" cy="7.4" r="2.8" />
-                <path d="M8 2.8v1.3M3.4 7.4h1.3M4.9 4.3l.9.9" />
-                <path d="M10.6 18.6h7a3 3 0 0 0 .3-5.99A4.3 4.3 0 0 0 10 12.4a2.9 2.9 0 0 0 .6 6.2z" />
+                <g transform={place(1.12, 10.65, 10.7, 12, 12)} strokeWidth={strokeFor(1.12)}>
+                    {/* 左上角半颗太阳，右下压一朵云 */}
+                    <circle cx="8" cy="7.4" r="2.8" />
+                    <path d="M8 2.8v1.3M3.4 7.4h1.3M4.9 4.3l.9.9" />
+                    <path d="M10.6 18.6h7a3 3 0 0 0 .3-5.99A4.3 4.3 0 0 0 10 12.4a2.9 2.9 0 0 0 .6 6.2z" />
+                </g>
             </svg>
         );
     }
 
     if (kind === "fog") {
+        // 雾：三条横线，宽度已近满框，只放大到 1.1 并补一点线宽，否则比其余几枚发虚
         return (
             <svg {...common}>
-                <path d="M6 8.4h12M4 12.4h16M6.6 16.4h10.8" />
+                <g transform={place(1.1, 12, 12.4, 12, 12)} strokeWidth={strokeFor(1.1)}>
+                    <path d="M6 8.4h12M4 12.4h16M6.6 16.4h10.8" />
+                </g>
             </svg>
         );
     }
 
     if (kind === "rain") {
+        // 雨：云放大 1.4（原来只有 9.6 格宽），雨滴单独缩小 1.15 挂到下半区
         return (
             <svg {...common}>
-                <path d="M7 14.6h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 8.9 3.1 3.1 0 0 0 7 14.6z" />
-                <path d="M8.4 17.2v2.2M12 17.2v2.6M15.6 17.2v2.2" />
+                <g transform={place(1.4, 11.5, 10.05, 12, 9.7)} strokeWidth={strokeFor(1.4)}>
+                    <path d="M7 14.6h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 8.9 3.1 3.1 0 0 0 7 14.6z" />
+                </g>
+                <g transform={place(1.15, 12, 18.5, 12, 19.1)} strokeWidth={strokeFor(1.15)}>
+                    <path d="M8.4 17.2v2.2M12 17.2v2.6M15.6 17.2v2.2" />
+                </g>
             </svg>
         );
     }
 
     if (kind === "snow") {
+        // 雪：云同上半区放大 1.4，雪花缩小 1.1 挂到下半区
         return (
             <svg {...common}>
-                <path d="M7 14.2h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 8.5 3.1 3.1 0 0 0 7 14.2z" />
-                <path d="M8.4 17.4v2M7.5 18.4h1.8M12 18.4v2.4M11 19.6h2M15.6 17.4v2M14.7 18.4h1.8" />
+                <g transform={place(1.4, 11.5, 9.64, 12, 9.5)} strokeWidth={strokeFor(1.4)}>
+                    <path d="M7 14.2h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 8.5 3.1 3.1 0 0 0 7 14.2z" />
+                </g>
+                <g transform={place(1.1, 12, 19.1, 12, 19.7)} strokeWidth={strokeFor(1.1)}>
+                    <path d="M8.4 17.4v2M7.5 18.4h1.8M12 18.4v2.4M11 19.6h2M15.6 17.4v2M14.7 18.4h1.8" />
+                </g>
             </svg>
         );
     }
 
     if (kind === "thunder") {
+        // 雷：云放大 1.4，闪电单独挂到下半区（原闪电纵向到 21.6，跟着云一起放大会被裁掉）
         return (
             <svg {...common}>
-                <path d="M7 14.2h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 8.5 3.1 3.1 0 0 0 7 14.2z" />
-                <path d="M13 15.4l-2.4 3.6h2.8l-1.6 2.6" />
+                <g transform={place(1.4, 11.5, 9.64, 12, 9.5)} strokeWidth={strokeFor(1.4)}>
+                    <path d="M7 14.2h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 8.5 3.1 3.1 0 0 0 7 14.2z" />
+                </g>
+                <g transform={place(1.1, 12, 18.5, 12, 19.2)} strokeWidth={strokeFor(1.1)}>
+                    <path d="M13 15.4l-2.4 3.6h2.8l-1.6 2.6" />
+                </g>
             </svg>
         );
     }
 
-    // cloudy：单朵云，兜底形状
+    // cloudy（阴）：单朵云，没有降水可让位，可以直接放大到 1.65 铺满画框
     return (
         <svg {...common}>
-            <path d="M7 17.2h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 11.5 3.1 3.1 0 0 0 7 17.2z" />
+            <g transform={place(1.65, 11.5, 12.65, 12, 12)} strokeWidth={strokeFor(1.65)}>
+                <path d="M7 17.2h9.4a3.4 3.4 0 0 0 .3-6.79A4.8 4.8 0 0 0 7.9 11.5 3.1 3.1 0 0 0 7 17.2z" />
+            </g>
         </svg>
     );
 }
@@ -176,7 +232,8 @@ export function DiaryWeatherIcon({
         // 容器就是时间戳那一行的类，内部只有一个 time-group：
         // 43px 缩进、12px 字号、#bcbcbc、行高 1、图标 4px 间距全部由
         // styles/diary.css 里既有的规则给出，本组件不设任何样式。
-        <div className="diary-flat-card-footer">
+        // 额外那个 .diary-weather-meta 只用来给这一行的字补半档字号。
+        <div className="diary-flat-card-footer diary-weather-meta">
             <span className="diary-flat-card-time-group">
                 <WeatherIcon kind={kind} size={size} label={weatherText} />
                 <span className="diary-flat-card-time">{tailText}</span>
