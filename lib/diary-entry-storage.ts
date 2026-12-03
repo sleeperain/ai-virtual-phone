@@ -15,7 +15,6 @@ import {
   type DiaryReplyMode,
   type DiaryReplyRules,
 } from "./diary-entry-types";
-import { loadMomentProfiles } from "./moment-storage";
 import { resolveUserIdentity } from "./settings-storage";
 
 const ENTRIES_KEY = "ai_phone_diary_entries_v1";
@@ -264,30 +263,28 @@ export function saveDiarySignature(signature: string): void {
 }
 
 /**
- * 一篇「我的日记」在提示词里该显示的署名 —— 以「用户设置 → 署名」的**当前值**为准。
+ * 一篇「我的日记」在提示词里该显示的署名 —— 就是**用户个人主页的昵称**
+ * （「用户设置 → 资料 → 昵称」，也就是 UserIdentity.name）。
  *
- * 条目自己存的 `signature` 是写这篇那一刻抄下来的快照：后来在设置里改了名字，
- * 旧条目里那份不会跟着变，注入给角色的就一直是个过期署名。
- * 所以按设置现读现算，顺序是：
- *   1. 这本的「我」（userByCharacter[角色 id]）；
- *   2. 默认的「我」（profiles.user）；
- *   3. 当前账号名（设置里那位「我」没填时的既有约定）；
- *   4. 老的全局签名键（旧版本写日记时抄的那份）；
- *   5. 条目里的快照（最后的兜底，比什么都没有强）。
+ * 为什么不用条目里存的 `signature`：
+ * 那是写这篇那一刻抄下来的快照，后来在个人主页改了昵称它不跟着变，
+ * 注入给角色的一直是个过期名字。
+ *
+ * 为什么不用片刻纪事分享卡片那套署名（moment profiles 的分组）：
+ * 那是分享图片用的，跟「我在日记里叫什么」不是一回事；手记列表卡片上的作者名
+ * 也一直是个人主页昵称（`userIdentity?.name`），注入跟着同一份走才对得上。
+ *
+ * 兜底顺序：
+ *   1. 个人主页昵称；
+ *   2. 条目里的快照（还没设昵称、或老数据）；
+ *   3. 「我」——和列表卡片上 `userIdentity?.name || "我"` 的兜底一致。
  */
-export function resolveDiaryUserSignature(entry: Pick<DiaryEntry, "characterId" | "signature">): string {
-  if (typeof window === "undefined") return (entry.signature ?? "").trim();
-  const profiles = loadMomentProfiles();
-  const perBook = (profiles.userByCharacter[entry.characterId]?.name ?? "").trim();
-  if (perBook) return perBook;
-  const globalName = (profiles.user.name ?? "").trim();
-  if (globalName) return globalName;
-  // 设置里那位「我」也没填：按设置页自己写的说明，用当前账号名
-  const account = (resolveUserIdentity(undefined, "diary")?.name ?? "").trim();
-  if (account) return account;
-  const legacy = loadDiarySignature();
-  if (legacy) return legacy;
-  return (entry.signature ?? "").trim();
+export function resolveDiaryUserSignature(entry: Pick<DiaryEntry, "signature">): string {
+  const snapshot = (entry.signature ?? "").trim();
+  if (typeof window === "undefined") return snapshot;
+  const nickname = (resolveUserIdentity(undefined, "diary")?.name ?? "").trim();
+  if (nickname) return nickname;
+  return snapshot || "我";
 }
 
 export function loadDiaryEntryFontAssetId(kind: DiaryFontKind = "character"): string | null {

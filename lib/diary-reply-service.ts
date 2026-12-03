@@ -179,7 +179,7 @@ function diaryReplyDirective(entry: DiaryEntry): string {
     `日期：${entry.dateLabel || entry.createdAt}`,
     entry.mood ? `心情：${entry.mood}` : "",
     entry.weather ? `天气：${entry.weather}` : "",
-    // 署名按「用户设置 → 署名」的当前值算，不用条目里那份写日记时的快照
+    // 署名按用户个人主页的昵称算，不用条目里那份写日记时的快照
     (() => {
       const signature = resolveDiaryUserSignature(entry);
       return signature ? `署名：${signature}` : "";

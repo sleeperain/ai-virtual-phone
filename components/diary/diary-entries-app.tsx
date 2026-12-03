@@ -30,7 +30,6 @@ import {
   createDiaryEntry,
   deleteDiaryEntry,
   loadDiaryEntries,
-  loadDiarySignature,
   loadDiaryUsername,
   saveDiarySignature,
   saveDiaryUsername,
@@ -355,8 +354,9 @@ export function DiaryEntriesApp({
         mood: input.mood,
         weather: input.weather,
         tags: input.tags,
-        // 用户写的日记署名是自己（没填就用设置里配的、再兜底当前账号名）
-        signature: input.signature || (authorType === "user" ? (loadDiarySignature() || userIdentity?.name || "我") : ""),
+        // 用户写的日记署个人主页的昵称（和列表卡片上显示的作者名同一份）；
+        // 以前这里优先读旧的全局签名键，改名之后存下来的还是旧名字
+        signature: authorType === "user" ? (userIdentity?.name || "我") : "",
         visibility: input.visibility,
         visibleTo: input.visibleTo,
         body,
@@ -468,7 +468,8 @@ export function DiaryEntriesApp({
       <DiaryComposePage
         target={composeTarget}
         characters={characters}
-        defaultSignature={loadDiarySignature() || userIdentity?.name || "我"}
+        // 编辑页顶部那个作者名同样用个人主页昵称，别和列表卡片显示成两个名字
+        defaultSignature={userIdentity?.name || "我"}
         userAvatar={userIdentity?.avatarUrl || ""}
         onSave={saveComposeEntry}
         onBack={() => setComposeTarget(null)}
