@@ -307,6 +307,15 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     } catch { /* 读不到就按默认走 */ }
     return "supabase";
   });
+  // 切换按钮上的状态圆点要反映 GitHub 是否已配置；卡片内部保存配置后经回调同步回来，
+  // 否则用户填完 token 切回来看到的还是灰点。
+  const [githubConfigured, setGithubConfigured] = useState(() => {
+    try {
+      return isGitHubBackupConfigured(loadGitHubBackupConfig());
+    } catch {
+      return false;
+    }
+  });
   const [cloudConfig, setCloudConfig] = useState<CloudBackupConfig>(DEFAULT_CLOUD_BACKUP_CONFIG);
   const [cloudBackingUp, setCloudBackingUp] = useState(false);
   const [cloudProgress, setCloudProgress] = useState<{ percent: number; detail: string } | null>(null);
@@ -812,19 +821,21 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       <div className="data-section">
         <DataSectionTitle
           aside={(
-            <div className="flex items-center gap-2" role="tablist" aria-label="备份通道">
+            <div className="data-seg" role="tablist" aria-label="备份通道">
               {([
-                { id: "supabase" as const, label: "Supabase" },
-                { id: "github" as const, label: "Github" },
+                { id: "supabase" as const, label: "Supabase", configured: isCloudBackupConfigured(cloudConfig) },
+                { id: "github" as const, label: "Github", configured: githubConfigured },
               ]).map((option) => (
                 <button
                   key={option.id}
                   type="button"
                   role="tab"
                   aria-selected={cloudChannel === option.id}
-                  className={`ui-btn py-1 px-3 ts-12 ${cloudChannel === option.id ? "ui-btn-primary" : "ui-btn-outline"}`}
+                  className="data-seg-tab"
+                  data-active={cloudChannel === option.id ? "true" : undefined}
                   onClick={() => setCloudChannel(option.id)}
                 >
+                  <span className="data-seg-dot" data-on={option.configured ? "true" : undefined} aria-hidden="true" />
                   {option.label}
                 </button>
               ))}
@@ -991,6 +1002,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
             <GitHubBackupCard
               onNotice={onNotice}
               onRestoreDone={(summary) => setRestartNotice({ title: "恢复完成，请彻底重启应用", summary })}
+              onConfiguredChange={setGithubConfigured}
             />
           )}
         </div>

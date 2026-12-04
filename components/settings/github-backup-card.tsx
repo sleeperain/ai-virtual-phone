@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CloudDownload, CloudUpload, Github, Loader2, Save, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronRight, CloudDownload, CloudUpload, Github, Loader2, Lock, Save, ShieldCheck } from "lucide-react";
 import { Input, Select, Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { testGitHubConnection } from "@/lib/github-backup/client";
@@ -13,6 +13,7 @@ import {
   saveGitHubBackupConfig,
   type GitHubBackupConfig,
 } from "@/lib/github-backup/config";
+import { createEncryptionSalt, isEncryptionSupported } from "@/lib/github-backup/crypto";
 import {
   listGitHubBackups,
   loadGitHubBackupState,
@@ -62,9 +63,11 @@ type Props = {
   onNotice?: (message: string) => void;
   /** 恢复完成后由父级弹出「请彻底重启」提示（与 Supabase 恢复走同一条路径）。 */
   onRestoreDone?: (summary: string) => void;
+  /** 配置是否完整，供父级切换按钮上的状态圆点使用。 */
+  onConfiguredChange?: (configured: boolean) => void;
 };
 
-export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
+export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }: Props) {
   const [config, setConfig] = useState<GitHubBackupConfig>(DEFAULT_GITHUB_BACKUP_CONFIG);
   const [draft, setDraft] = useState<GitHubBackupConfig>(DEFAULT_GITHUB_BACKUP_CONFIG);
   const [editing, setEditing] = useState(false);
@@ -83,6 +86,10 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
   const [restoring, setRestoring] = useState(false);
   const [restoreList, setRestoreList] = useState<GitHubBackupListItem[]>([]);
   const [restorePending, setRestorePending] = useState<GitHubBackupListItem | null>(null);
+  /** 恢复加密备份时用户当场输入的口令（换设备场景下本机没有配置）。 */
+  const [restorePassphrase, setRestorePassphrase] = useState("");
+  /** 加密开关旁的确认：开启前必须让用户明确知道「口令丢了就完了」。 */
+  const [encryptPending, setEncryptPending] = useState(false);
 
   useEffect(() => {
     const loaded = loadGitHubBackupConfig();
@@ -96,6 +103,11 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
 
   const configured = isGitHubBackupConfigured(config);
   const busy = backingUp || restoring;
+
+  // 把「是否已配置」同步给父级，切换按钮上的状态圆点才不会一直是灰的。
+  useEffect(() => {
+    onConfiguredChange?.(configured);
+  }, [configured, onConfiguredChange]);
 
   const persist = useCallback((next: GitHubBackupConfig): GitHubBackupConfig => {
     const saved = saveGitHubBackupConfig(next);
@@ -117,7 +129,23 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
       onNotice?.("请填写 GitHub token。");
       return null;
     }
-    const saved = persist({ ...draft, owner: parsed.owner, repo: parsed.repo });
+    // 开了加密却没有口令/salt：拦住。否则引擎会走到「上了保险箱却没锁」的状态。
+    if (draft.encrypt && !draft.passphrase.trim()) {
+      onNotice?.("已开启备份加密，请先设置加密口令。");
+      return null;
+    }
+    const next: GitHubBackupConfig = {
+      ...draft,
+      owner: parsed.owner,
+      repo: parsed.repo,
+      // salt 只在首次开启加密时生成一次：换 salt 等于换密钥，历史对象就解不开了。
+      encryptSalt: draft.encrypt && !draft.encryptSalt ? createEncryptionSalt() : draft.encryptSalt,
+    };
+    if (!next.encrypt) {
+      next.passphrase = "";
+      next.encryptSalt = "";
+    }
+    const saved = persist(next);
     setDraft(saved);
     setEditing(false);
     setTestMessage(null);
@@ -191,7 +219,11 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
     try {
       const target = persist(config);
       // 恢复是救命路径：同 ID 以备份为准，本机额外数据保留。
-      const result = await restoreFromGitHubBackup(target, item.path, { overwrite: true, onProgress: setProgress });
+      const result = await restoreFromGitHubBackup(target, item.path, {
+        overwrite: true,
+        passphrase: restorePassphrase.trim() || undefined,
+        onProgress: setProgress,
+      });
       const restored = result.added + result.overwritten;
       if (restored === 0 && result.errors.length > 0) {
         throw new Error(`GitHub 恢复失败：${result.errors[0]}`);
@@ -241,16 +273,16 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
 
         {editing && (
           <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
-            <div className="flex items-center gap-2">
-              <span className="menu-desc flex-1" style={{ lineHeight: 1.6 }}>配置只需要一个私有仓库 + 一个 token，照着下面做一次就行。</span>
+            {!helpOpen && (
               <button
                 type="button"
-                className="ui-btn ui-btn-outline shrink-0 py-1 px-3 ts-12"
-                onClick={() => setHelpOpen(!helpOpen)}
+                className="data-text-link"
+                onClick={() => setHelpOpen(true)}
               >
-                {helpOpen ? "收起教程" : "看配置教程"}
+                点击查看配置教程
+                <ChevronRight size={13} strokeWidth={2.5} aria-hidden="true" />
               </button>
-            </div>
+            )}
 
             {helpOpen && (
               <div className="data-cloud-status" style={{ display: "block", lineHeight: 1.8 }}>
@@ -327,6 +359,15 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
                   <br />
                   GitHub 备份自身的 token <b>不会</b>被写进备份，避免「钥匙和保险箱放在一起」。
                 </div>
+                <button
+                  type="button"
+                  className="data-text-link-plain"
+                  style={{ marginTop: 12 }}
+                  onClick={() => setHelpOpen(false)}
+                >
+                  <ChevronDown size={13} strokeWidth={2.5} aria-hidden="true" />
+                  收起教程
+                </button>
               </div>
             )}
             <label className="data-cloud-field">
@@ -367,6 +408,49 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
                 />
               </span>
             </div>
+            <div className="menu-item data-readonly-item" style={{ padding: "8px 0" }}>
+              <div className="menu-label-group">
+                <span className="menu-label">备份加密</span>
+                <span className="menu-desc">上传前用口令加密，仓库里只存密文。口令丢失则备份永久无法恢复。</span>
+              </div>
+              <span className="menu-right">
+                <Toggle
+                  checked={draft.encrypt}
+                  onChange={(checked) => {
+                    // 从关到开：先让用户确认「口令丢了救不回来」再生成 salt。
+                    if (checked && !draft.encrypt) { setEncryptPending(true); return; }
+                    // 从开到关：口令和 salt 一起清掉，避免残留后被误当成可用密钥。
+                    setDraft({ ...draft, encrypt: false, passphrase: "", encryptSalt: "" });
+                  }}
+                />
+              </span>
+            </div>
+
+            {draft.encrypt && (
+              <>
+                <label className="data-cloud-field">
+                  <span className="menu-desc ml-1">加密口令（务必自己记住，无法找回）</span>
+                  <Input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="设置一个只有你知道的口令"
+                    value={draft.passphrase}
+                    onChange={(e) => setDraft({ ...draft, passphrase: e.target.value })}
+                  />
+                </label>
+                {draft.passphrase.trim() && !isEncryptionSupported() && (
+                  <div className="data-cloud-result is-err" role="status">
+                    当前页面不是 HTTPS 环境，浏览器不提供加密能力，无法使用备份加密。
+                  </div>
+                )}
+                {config.encrypt && draft.passphrase !== config.passphrase && (
+                  <div className="data-cloud-result is-err" role="status">
+                    口令已改动：新备份用新口令，但之前的备份仍然只能用旧口令恢复。
+                  </div>
+                )}
+              </>
+            )}
+
             <div className="data-cloud-actions">
               <button type="button" className={`ui-btn ui-btn-primary ${testing ? "is-busy" : ""}`} onClick={() => void runTest()} disabled={testing || busy}>
                 {testing ? <><Loader2 size={16} className="animate-spin" /> 测试中…</> : <><ShieldCheck size={16} /> 保存并测试</>}
@@ -413,6 +497,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
           <div className="data-cloud-status">
             上次备份：{formatTime(state.lastCreatedAt)}
             {typeof state.lastTotalBytes === "number" ? ` · ${formatBytes(state.lastTotalBytes)}` : ""}
+            {config.encrypt ? " · 已加密" : ""}
             {state.lastResult === "skipped" ? " · 无变化已跳过" : ""}
           </div>
         )}
@@ -423,6 +508,20 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
         {showRestore && (
           <div className="data-cloud-restore">
             <div className="data-cloud-status">恢复会合并写入：同 ID 以备份为准，本机额外数据会保留。</div>
+            {/* 换设备场景：本机没有加密配置，口令只能当场输入。
+                有加密备份时就把输入框摆出来，不必等点完恢复再报错。 */}
+            {restoreList.some((item) => item.encrypted) && (
+              <label className="data-cloud-field">
+                <span className="menu-desc ml-1">备份口令（加密备份必填）</span>
+                <Input
+                  type="password"
+                  autoComplete="off"
+                  placeholder="输入当初设置的加密口令"
+                  value={restorePassphrase}
+                  onChange={(e) => setRestorePassphrase(e.target.value)}
+                />
+              </label>
+            )}
             {restoring ? (
               <div className="data-cloud-progress" role="status">
                 <div className="data-cloud-progress-track">
@@ -451,10 +550,13 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
                     <button
                       type="button"
                       className="ui-btn ui-btn-outline py-1 px-3 ts-12"
-                      onClick={() => setRestorePending(item)}
+                      onClick={() => {
+                        setRestorePassphrase(config.encrypt ? config.passphrase : "");
+                        setRestorePending(item);
+                      }}
                       disabled={busy || Boolean(item.error)}
                     >
-                      恢复
+                      {item.encrypted ? <><Lock size={12} /> 恢复</> : "恢复"}
                     </button>
                   </li>
                 ))}
@@ -507,15 +609,30 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
         </label>
       </div>
 
+      {encryptPending && (
+        <ConfirmDialog
+          title="确认开启备份加密？"
+          message={"开启后，备份内容会用你的口令加密后再上传，仓库里只存密文。\n\n⚠️ 口令不会保存在任何服务器上，一旦忘记，已加密的备份将永久无法恢复，任何人（包括你自己和我们）都救不回来。请务必记在安全的地方。\n\n开启后会自动生成一个固定的密钥盐值（salt），后续备份共用同一把密钥。是否继续？"}
+          icon={Lock}
+          variant="danger"
+          confirmLabel="我已记住口令，开启"
+          onConfirm={() => {
+            setEncryptPending(false);
+            setDraft({ ...draft, encrypt: true, encryptSalt: draft.encryptSalt || createEncryptionSalt() });
+          }}
+          onCancel={() => setEncryptPending(false)}
+        />
+      )}
+
       {restorePending && (
         <ConfirmDialog
           title="确认从 GitHub 恢复？"
-          message={`将把 ${formatTime(restorePending.createdAt)} 这份 GitHub 备份合并到本机数据；本机没有的数据会新增，同 ID 数据以备份为准，本机额外数据会保留。建议先「立即备份」当前数据。是否继续？`}
+          message={`将把 ${formatTime(restorePending.createdAt)} 这份 GitHub 备份合并到本机数据；本机没有的数据会新增，同 ID 数据以备份为准，本机额外数据会保留。建议先「立即备份」当前数据。是否继续？${restorePending.encrypted ? "\n\n⚠️ 这份备份已加密，恢复前会在下一步要求输入口令。" : ""}`}
           icon={CloudDownload}
           variant="action"
           confirmLabel="确认恢复"
           onConfirm={() => void confirmRestore(restorePending)}
-          onCancel={() => setRestorePending(null)}
+          onCancel={() => { setRestorePending(null); setRestorePassphrase(""); }}
         />
       )}
     </>

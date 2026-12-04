@@ -36,6 +36,16 @@ export type GitHubBackupConfig = {
   keepCount: number;
   /** 剔除图片/多媒体，备份体积可降一个数量级。 */
   excludeMedia: boolean;
+  /** 上传前用口令加密备份内容（仓库里只存密文）。 */
+  encrypt: boolean;
+  /**
+   * 加密口令。只存在本机配置里，且该配置文件本身被排除在任何备份之外
+   * （见 data-management/modules.ts 的 GITHUB_BACKUP_CREDENTIAL_KV_KEYS）。
+   * ⚠️ 口令丢失 = 云端备份永久无法恢复，没有任何找回手段。
+   */
+  passphrase: string;
+  /** base64 salt，开启加密时生成一次后固定，保证多份备份用同一把密钥。 */
+  encryptSalt: string;
   /** 默认 https://api.github.com；GitHub Enterprise 可覆盖。 */
   apiBase?: string;
 };
@@ -50,6 +60,9 @@ export const DEFAULT_GITHUB_BACKUP_CONFIG: GitHubBackupConfig = {
   intervalHours: 24,
   keepCount: 3,
   excludeMedia: false,
+  encrypt: false,
+  passphrase: "",
+  encryptSalt: "",
   apiBase: "https://api.github.com",
 };
 
@@ -107,6 +120,9 @@ export function normalizeGitHubBackupConfig(parsed: Partial<GitHubBackupConfig>)
     intervalHours: clampInterval(parsed.intervalHours),
     keepCount: clampKeepCount(parsed.keepCount),
     excludeMedia: parsed.excludeMedia !== false,
+    encrypt: Boolean(parsed.encrypt),
+    passphrase: typeof parsed.passphrase === "string" ? parsed.passphrase : "",
+    encryptSalt: typeof parsed.encryptSalt === "string" ? parsed.encryptSalt : "",
     apiBase: typeof parsed.apiBase === "string" && parsed.apiBase.trim()
       ? parsed.apiBase.trim().replace(/\/+$/, "")
       : DEFAULT_GITHUB_BACKUP_CONFIG.apiBase,
@@ -138,7 +154,25 @@ export function isGitHubBackupConfigured(config: GitHubBackupConfig): boolean {
   );
 }
 
+/**
+ * 加密是否真正可用。开了开关却没口令（或没有 salt）时必须报错而不是
+ * 「静默按未加密上传」——那等于用户以为加了密，实际明文躺在仓库里。
+ */
+export function isEncryptionReady(config: GitHubBackupConfig): boolean {
+  return config.encrypt && Boolean(config.passphrase.trim()) && Boolean(config.encryptSalt.trim());
+}
+
 /** 配置身份指纹：换仓库后旧的运行状态（上次备份时间/哈希）必须作废。 */
 export function gitHubBackupIdentity(config: GitHubBackupConfig): string {
   return `${config.owner}/${config.repo}@${config.branch}`;
+}
+
+/**
+ * 更换口令就是更换密钥，历史对象全部解不开。返回 true 表示口令发生了变化，
+ * 调用方应当提示用户：之前的备份仍然只能用旧口令恢复。
+ */
+export function passphraseChanged(prev: GitHubBackupConfig, next: GitHubBackupConfig): boolean {
+  return prev.encrypt && next.encrypt
+    && prev.passphrase !== next.passphrase
+    && Boolean(prev.passphrase) && Boolean(next.passphrase);
 }

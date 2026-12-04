@@ -17,8 +17,17 @@ import {
   GITHUB_BACKUP_MANIFESTS_DIR,
   GITHUB_BACKUP_OBJECTS_DIR,
   gitHubBackupIdentity,
+  isEncryptionReady,
   type GitHubBackupConfig,
 } from "./config";
+import {
+  createCipher,
+  cipherDescriptor,
+  decryptBytes,
+  encryptBytes,
+  type BackupCipher,
+  type ManifestEncryption,
+} from "./crypto";
 
 /**
  * 备份到 GitHub 私有仓库的引擎。
@@ -69,6 +78,8 @@ export type GitHubBackupManifest = {
   combinedHash: string;
   modules: GitHubBackupManifestModule[];
   media: GitHubBackupManifestMedia[];
+  /** 存在即表示对象内容已加密；salt 随清单一起存，换设备靠它派生同一把密钥。 */
+  encryption?: ManifestEncryption;
 };
 
 export type GitHubBackupState = {
@@ -222,6 +233,8 @@ export type GitHubBackupListItem = {
   createdAt: string;
   totalBytes: number;
   totalRecords: number;
+  /** 该备份是否加密；恢复时需要口令。 */
+  encrypted?: boolean;
   error?: string;
 };
 
@@ -244,6 +257,7 @@ export async function listGitHubBackups(config: GitHubBackupConfig): Promise<Git
         createdAt: manifest.createdAt,
         totalBytes: manifest.totalBytes,
         totalRecords: manifest.totalRecords,
+        encrypted: Boolean(manifest.encryption),
       });
     } catch (error) {
       items.push({
@@ -305,6 +319,17 @@ async function runGitHubBackupInternal(
   const previous = loadGitHubBackupState();
   const state: GitHubBackupState = previous.identity === identity ? previous : { identity };
 
+  // 开了加密就必须能真加密：口令/salt 缺失时直接报错，
+  // 绝不「静默退回明文上传」——那会让用户以为加了密，其实明文躺在仓库里。
+  if (config.encrypt && !isEncryptionReady(config)) {
+    throw new Error("备份加密已开启，但口令或 salt 不完整。请在配置里重新设置加密口令。");
+  }
+  let cipher: BackupCipher | null = null;
+  if (config.encrypt) {
+    onProgress({ percent: 1, detail: "派生加密密钥…" });
+    cipher = await createCipher(config.passphrase.trim(), config.encryptSalt.trim());
+  }
+
   const head = await ensureBackupBranch(config);
   // 一次性拿到全仓库路径表：对象是否已存在、有哪些清单，全从这里判断。
   onProgress({ percent: 3, detail: "读取仓库文件列表…" });
@@ -319,8 +344,10 @@ async function runGitHubBackupInternal(
 
   const uploadObject = async (path: string, bytes: Uint8Array): Promise<void> => {
     if (treeMap.has(path) || plannedPaths.has(path)) return;
-    // 防御：内容哈希理论上同名同内容，但若仓库里已有同名对象就复用，避免重复提交。
-    const sha = await createBlob(config, bytes);
+    // 路径用的是明文哈希：同一内容在多份备份间复用，所以已存在的对象直接跳过。
+    // 加密时 salt 跨备份固定，密钥不变，复用的旧密文仍解得开。
+    const payload = cipher ? await encryptBytes(cipher, bytes) : bytes;
+    const sha = await createBlob(config, payload);
     pending.push({ path, sha });
     plannedPaths.add(path);
     uploadedObjects += 1;
@@ -432,7 +459,10 @@ async function runGitHubBackupInternal(
     });
   }
 
-  const combinedHash = await sha256TextHex(moduleHashes.join("|"));
+  // 把「是否加密」算进变更指纹：用户开关加密后，数据内容没变但存储格式变了，
+  // 必须产生一份新备份，否则会被「无变化」逻辑跳过、云端仍只有旧的明文对象。
+  const storageShape = config.encrypt ? "aes-gcm-256" : "plain";
+  const combinedHash = await sha256TextHex(`${storageShape}|${moduleHashes.join("|")}`);
 
   // 没有任何新对象 → 数据没变化，不产生新备份（避免刷出一堆相同快照）
   if (!options.force && uploadedObjects === 0 && state.lastCombinedHash === combinedHash && state.lastManifestPath) {
@@ -458,6 +488,7 @@ async function runGitHubBackupInternal(
     combinedHash,
     modules: manifestModules,
     media: Array.from(manifestMedia.values()),
+    ...(cipher ? { encryption: cipherDescriptor(cipher) } : {}),
   };
   const newManifestPath = manifestPath(config, stamp);
   const manifestSha = await createBlob(config, new TextEncoder().encode(JSON.stringify(manifest)));
@@ -557,10 +588,21 @@ function concatBytes(chunks: Uint8Array[]): Uint8Array {
   return out;
 }
 
+export type GitHubRestoreOptions = {
+  overwrite?: boolean;
+  moduleIds?: DataModuleId[];
+  onProgress?: (p: GitHubProgress) => void;
+  /**
+   * 恢复口令。加密备份必须提供；不给就退回本机配置里存的口令
+   * （换设备场景下本机没有配置，只能由用户当场输入）。
+   */
+  passphrase?: string;
+};
+
 export async function restoreFromGitHubBackup(
   config: GitHubBackupConfig,
   manifestPathToRestore: string,
-  options: { overwrite?: boolean; moduleIds?: DataModuleId[]; onProgress?: (p: GitHubProgress) => void } = {},
+  options: GitHubRestoreOptions = {},
 ): Promise<GitHubRestoreResult> {
   return withOperationLock("restore", () => restoreFromGitHubBackupInternal(config, manifestPathToRestore, options));
 }
@@ -568,7 +610,7 @@ export async function restoreFromGitHubBackup(
 async function restoreFromGitHubBackupInternal(
   config: GitHubBackupConfig,
   manifestPathToRestore: string,
-  options: { overwrite?: boolean; moduleIds?: DataModuleId[]; onProgress?: (p: GitHubProgress) => void },
+  options: GitHubRestoreOptions,
 ): Promise<GitHubRestoreResult> {
   const onProgress = options.onProgress ?? (() => {});
   onProgress({ percent: 1, detail: "连接 GitHub 并读取清单…" });
@@ -577,6 +619,16 @@ async function restoreFromGitHubBackupInternal(
   const treeMap = await getTreeMap(config, head.treeSha);
   const manifest = await readManifest(config, treeMap, manifestPathToRestore);
 
+  // 清单里带 encryption 就说明对象是密文；salt 从清单取，
+  // 这样在全新设备上只凭口令也能解开（本机没有那份配置）。
+  let cipher: BackupCipher | null = null;
+  if (manifest.encryption) {
+    const passphrase = (options.passphrase ?? config.passphrase ?? "").trim();
+    if (!passphrase) throw new Error("这份备份已加密，请先输入备份口令。");
+    onProgress({ percent: 2, detail: "派生解密密钥…" });
+    cipher = await createCipher(passphrase, manifest.encryption.salt, manifest.encryption.iterations);
+  }
+
   const selected = options.moduleIds && options.moduleIds.length > 0 ? new Set(options.moduleIds) : null;
   const total: GitHubRestoreResult = { added: 0, skipped: 0, overwritten: 0, errors: [] };
 
@@ -584,7 +636,11 @@ async function restoreFromGitHubBackupInternal(
   const downloadObject = async (path: string): Promise<Uint8Array | null> => {
     const sha = treeMap.get(path);
     if (!sha) return null;
-    return getBlobBytes(config, sha);
+    const raw = await getBlobBytes(config, sha);
+    // 密文解不开（口令错/被篡改）直接抛错：让人看到明确原因，
+    // 而不是拿一堆解不开的字节去走后面的完整性校验、报一个含糊的「校验失败」。
+    if (cipher) return decryptBytes(cipher, raw);
+    return raw;
   };
 
   const mediaByRef = new Map(manifest.media.map((item) => [item.ref, item] as const));
