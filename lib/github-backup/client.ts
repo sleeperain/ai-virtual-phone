@@ -28,6 +28,15 @@ function repoRoot(config: GitHubBackupConfig): string {
   return `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
 }
 
+/**
+ * 分支名里常有斜杠（feature/x、backup/main）。整串 encodeURIComponent 会把
+ * 斜杠变成 %2F，GitHub 就找不到该 ref（表现为莫名其妙的 404）。
+ * 按段编码才是对的。
+ */
+function encodeBranch(branch: string): string {
+  return branch.split("/").map(encodeURIComponent).join("/");
+}
+
 function authHeaders(config: GitHubBackupConfig): Record<string, string> {
   return {
     Accept: "application/vnd.github+json",
@@ -137,7 +146,7 @@ export type GitHubHead = { commitSha: string; treeSha: string };
 export async function getBranchHead(config: GitHubBackupConfig): Promise<GitHubHead | null> {
   const res = await withRetries(() => ghFetch(
     config,
-    `${repoRoot(config)}/git/ref/heads/${encodeURIComponent(config.branch)}`,
+    `${repoRoot(config)}/git/ref/heads/${encodeBranch(config.branch)}`,
     { method: "GET" },
     CONTROL_TIMEOUT_MS,
     "读取分支",
@@ -319,7 +328,7 @@ export async function commitChanges(
 
   const refRes = await withRetries(() => ghFetch(
     config,
-    `${repoRoot(config)}/git/refs/heads/${encodeURIComponent(config.branch)}`,
+    `${repoRoot(config)}/git/refs/heads/${encodeBranch(config.branch)}`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -336,26 +345,47 @@ export type GitHubProbeResult =
   | { ok: true; private: boolean; defaultBranch: string; canWrite: boolean }
   | { ok: false; error: string };
 
+export type GitHubRepoMeta = { private: boolean; defaultBranch: string; canWrite: boolean };
+
+/** 读仓库元信息：可见性、默认分支、当前 token 有没有写权限。 */
+export async function getRepoMeta(config: GitHubBackupConfig): Promise<GitHubRepoMeta> {
+  const res = await ghFetch(config, repoRoot(config), { method: "GET" }, CONTROL_TIMEOUT_MS, "读取仓库");
+  if (!res.ok) throw new Error(mapGitHubError(await describeError(res)));
+  const data = await res.json() as {
+    private?: boolean;
+    default_branch?: string;
+    permissions?: { push?: boolean; admin?: boolean };
+  };
+  // 仓库详情接口对某些 token 不返回 permissions；此时不武断判定不可写。
+  const canWrite = data.permissions ? Boolean(data.permissions.push || data.permissions.admin) : true;
+  return { private: Boolean(data.private), defaultBranch: data.default_branch || "main", canWrite };
+}
+
+/**
+ * 公开仓库一律拒绝：备份里是明文的聊天记录和各家 API Key，
+ * 推到公开仓库等于挂在互联网上等扫描器来抓。这是硬拦截，不是提示——
+ * 用户自己也可能手滑把仓库建成 Public，必须挡在写数据之前。
+ */
+export async function assertRepoIsPrivate(config: GitHubBackupConfig): Promise<GitHubRepoMeta> {
+  const meta = await getRepoMeta(config);
+  if (!meta.private) {
+    throw new Error("该仓库是公开仓库（Public），已拒绝备份。公开仓库里的备份会被任何人和自动扫描器读取，请把仓库改为 Private 后重试。");
+  }
+  return meta;
+}
+
 /** 连接自检：能否读到仓库、是不是私有、token 有没有写权限。不动任何数据。 */
 export async function testGitHubConnection(config: GitHubBackupConfig): Promise<GitHubProbeResult> {
   if (!config.token.trim() || !config.owner.trim() || !config.repo.trim()) {
     return { ok: false, error: "请先填写 token、仓库属主和仓库名。" };
   }
   try {
-    const res = await ghFetch(config, repoRoot(config), { method: "GET" }, CONTROL_TIMEOUT_MS, "连接测试");
-    if (!res.ok) return { ok: false, error: mapGitHubError(await describeError(res)) };
-    const data = await res.json() as {
-      private?: boolean;
-      default_branch?: string;
-      permissions?: { push?: boolean; admin?: boolean };
-    };
-    // 仓库详情接口对某些 token 不返回 permissions；此时不武断判定不可写。
-    const canWrite = data.permissions ? Boolean(data.permissions.push || data.permissions.admin) : true;
+    const meta = await getRepoMeta(config);
     return {
       ok: true,
-      private: Boolean(data.private),
-      defaultBranch: data.default_branch || "main",
-      canWrite,
+      private: meta.private,
+      defaultBranch: meta.defaultBranch,
+      canWrite: meta.canWrite,
     };
   } catch (error) {
     return { ok: false, error: mapGitHubError(error instanceof Error ? error.message : String(error)) };

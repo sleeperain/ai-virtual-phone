@@ -96,6 +96,19 @@ export function normalizeBranch(value: string): string {
   return (value || "").trim().replace(/^\/+|\/+$/g, "") || DEFAULT_GITHUB_BACKUP_CONFIG.branch;
 }
 
+/**
+ * API 地址只能是 https。
+ * token 放在 Authorization 头里发出去，一旦落到 http:// 上就是链路上明文可见，
+ * 任何中间人都能拿走它去读写你的备份仓库。非 https 一律退回官方地址。
+ */
+export function normalizeApiBase(value: unknown): string {
+  const raw = typeof value === "string" ? value.trim().replace(/\/+$/, "") : "";
+  if (!raw) return DEFAULT_GITHUB_BACKUP_CONFIG.apiBase as string;
+  if (/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(raw)) return raw; // 本机调试
+  if (!/^https:\/\//i.test(raw)) return DEFAULT_GITHUB_BACKUP_CONFIG.apiBase as string;
+  return raw;
+}
+
 function clampInterval(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return DEFAULT_GITHUB_BACKUP_CONFIG.intervalHours;
@@ -123,9 +136,7 @@ export function normalizeGitHubBackupConfig(parsed: Partial<GitHubBackupConfig>)
     encrypt: Boolean(parsed.encrypt),
     passphrase: typeof parsed.passphrase === "string" ? parsed.passphrase : "",
     encryptSalt: typeof parsed.encryptSalt === "string" ? parsed.encryptSalt : "",
-    apiBase: typeof parsed.apiBase === "string" && parsed.apiBase.trim()
-      ? parsed.apiBase.trim().replace(/\/+$/, "")
-      : DEFAULT_GITHUB_BACKUP_CONFIG.apiBase,
+    apiBase: normalizeApiBase(parsed.apiBase),
   };
 }
 

@@ -5,6 +5,7 @@ import type { DataModuleId, ModulePayload } from "../data-management/types";
 import { kvGet, kvSet, registerKvMigration } from "../kv-db";
 import { sha256BlobHex, sha256TextHex } from "../sha256-stream";
 import {
+  assertRepoIsPrivate,
   commitChanges,
   createBlob,
   ensureBackupBranch,
@@ -189,6 +190,16 @@ function isValidManifest(value: unknown): value is GitHubBackupManifest {
     && typeof manifest.totalRecords === "number"
     && typeof manifest.combinedHash === "string"
     && Array.isArray(manifest.modules)
+    // 加密参数来自仓库内容（可能是被改过的清单），必须校验形状再拿去派生密钥。
+    && (manifest.encryption === undefined || (
+      manifest.encryption
+      && typeof manifest.encryption.salt === "string"
+      && manifest.encryption.salt.length > 0
+      && typeof manifest.encryption.iterations === "number"
+      && Number.isFinite(manifest.encryption.iterations)
+      && manifest.encryption.iterations >= 10_000
+      && manifest.encryption.iterations <= 10_000_000
+    ))
     && manifest.modules.every((mod) => (
       mod
       && typeof mod.id === "string"
@@ -319,6 +330,10 @@ async function runGitHubBackupInternal(
   const previous = loadGitHubBackupState();
   const state: GitHubBackupState = previous.identity === identity ? previous : { identity };
 
+  // 公开仓库硬拦截：写在任何上传动作之前。自动备份同样走这条路径，
+  // 所以即使配置是旧的（或仓库中途被改成 Public），也推不上去。
+  await assertRepoIsPrivate(config);
+
   // 开了加密就必须能真加密：口令/salt 缺失时直接报错，
   // 绝不「静默退回明文上传」——那会让用户以为加了密，其实明文躺在仓库里。
   if (config.encrypt && !isEncryptionReady(config)) {
@@ -407,9 +422,11 @@ async function runGitHubBackupInternal(
         const ref = mediaRefs[mediaIndex];
         moduleMediaRefs.add(ref);
         const blob = collector.media.get(ref)!;
-        mediaBytes += blob.size;
         const existing = manifestMedia.get(ref);
+        // 同一个媒体被多个数据源引用时体积只能算一次，
+        // 否则清单里的总量会按引用次数虚高（界面上看着像数据膨胀了）。
         if (existing) continue;
+        mediaBytes += blob.size;
 
         const bytes = new Uint8Array(await blob.arrayBuffer());
         const mediaSlices = sliceBytes(bytes, MAX_GITHUB_OBJECT_BYTES);
@@ -534,10 +551,36 @@ async function runGitHubBackupInternal(
     for (const path of dropped) pending.push({ path, sha: null });
 
     if (refsComplete) {
-      const objectsPrefix = `${config.dir}/${GITHUB_BACKUP_OBJECTS_DIR}/`;
-      for (const path of treeMap.keys()) {
-        if (!path.startsWith(objectsPrefix)) continue;
+      // 只删「被淘汰清单引用、且保留清单不再引用」的对象。
+      //
+      // 早期写法是遍历整个 objects/ 目录、删掉所有未被引用的对象——那会把
+      // 另一台设备刚上传、还没来得及写清单的对象一起删掉（它此刻确实不被
+      // 任何清单引用）。navigator.locks 只在同源同浏览器的标签页之间有效，
+      // 跨设备拦不住，Supabase 那套是靠 24 小时 GC 宽限期兜的，而 GitHub 的
+      // tree API 不返回对象时间戳，做不了宽限期。
+      //
+      // 改成只看被淘汰清单的引用集合：并发的另一台设备上传的新对象不在其中，
+      // 天然安全。代价是失败运行留下的孤儿对象不会被清理——宁可多占点空间，
+      // 也不能删掉别人正在写的备份。
+      const droppedRefs = new Set<string>();
+      for (const path of dropped) {
+        try {
+          const gone = await readManifest(config, treeMap, path);
+          const mediaPaths = new Map((gone.media ?? []).map((item) => [item.ref, item.parts ?? []] as const));
+          for (const mod of gone.modules) {
+            for (const source of mod.sources) source.parts.forEach((part) => droppedRefs.add(part));
+            for (const ref of mod.mediaRefs ?? []) mediaPaths.get(ref)?.forEach((part) => droppedRefs.add(part));
+          }
+          for (const media of gone.media ?? []) media.parts.forEach((part) => droppedRefs.add(part));
+        } catch {
+          // 读不出来就整轮放弃对象清理（清单本身仍会删除，它已不参与轮转）。
+          droppedRefs.clear();
+          break;
+        }
+      }
+      for (const path of droppedRefs) {
         if (keepRefs.has(path) || plannedPaths.has(path)) continue;
+        if (!treeMap.has(path)) continue;
         pending.push({ path, sha: null });
       }
     }
@@ -643,7 +686,9 @@ async function restoreFromGitHubBackupInternal(
     return raw;
   };
 
-  const mediaByRef = new Map(manifest.media.map((item) => [item.ref, item] as const));
+  // manifest.media 在异常/手改的清单里可能缺失，直接 .map 会抛 TypeError，
+  // 表现为「点了恢复没反应」或一堆看不懂的报错。
+  const mediaByRef = new Map((manifest.media ?? []).map((item) => [item.ref, item] as const));
   const invalidMedia = new Set<string>();
   const mediaCache = new Map<string, Blob>();
   let mediaCacheBytes = 0;

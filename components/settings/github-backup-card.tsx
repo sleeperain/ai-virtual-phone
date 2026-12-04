@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, CloudDownload, CloudUpload, Github, Loader2, Lock, Save, ShieldCheck } from "lucide-react";
 import { Input, Select, Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
-import { testGitHubConnection } from "@/lib/github-backup/client";
+import { assertRepoIsPrivate, testGitHubConnection } from "@/lib/github-backup/client";
 import {
   DEFAULT_GITHUB_BACKUP_CONFIG,
   isGitHubBackupConfigured,
@@ -152,6 +152,30 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
     return saved;
   };
 
+  /**
+   * 统一的「保存/行动前先验仓库」入口。
+   * 公开仓库必须在这里被挡住，不能只靠连接测试的提示文案——
+   * 用户完全可以跳过测试直接点「立即备份」。
+   */
+  const requirePrivateRepo = async (): Promise<GitHubBackupConfig | null> => {
+    // 正在编辑就先校验并保存草稿；否则直接用已保存的配置。
+    const saved = editing ? saveDraft() : persist(config);
+    if (!saved) return null;
+    try {
+      const meta = await assertRepoIsPrivate(saved);
+      if (!meta.canWrite) {
+        onNotice?.("该 token 对这个仓库只有读权限，无法备份。请确认已勾选 Contents: Read and write。");
+        return null;
+      }
+      return saved;
+    } catch (error) {
+      setTestMessage({ ok: false, text: error instanceof Error ? error.message : String(error) });
+      setEditing(true);
+      onNotice?.(error instanceof Error ? error.message : "仓库校验失败。");
+      return null;
+    }
+  };
+
   const runTest = async () => {
     const target = saveDraft();
     if (!target) return;
@@ -159,12 +183,18 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
     setTestMessage(null);
     try {
       const result = await testGitHubConnection(target);
-      if (result.ok) {
-        const privacy = result.private ? "私有仓库" : "⚠️ 公开仓库（任何人可见）";
-        const write = result.canWrite ? "可写" : "⚠️ 只读，无法备份";
-        setTestMessage({ ok: result.canWrite, text: `连接成功：${privacy} · ${write}（默认分支 ${result.defaultBranch}）` });
-      } else {
+      if (!result.ok) {
         setTestMessage({ ok: false, text: result.error });
+      } else if (!result.private) {
+        // 公开仓库直接拦死：备份里是明文聊天记录和各家 API Key，
+        // 推上去等于挂在互联网上等扫描器来抓。
+        setTestMessage({
+          ok: false,
+          text: "这是公开仓库（Public），已拒绝使用。公开仓库里的备份会被任何人和自动扫描器读取。请到 GitHub → 仓库 Settings → 最下方 Danger Zone → Change visibility 改为 Private 后重试。",
+        });
+      } else {
+        const write = result.canWrite ? "可写" : "⚠️ 只读，无法备份";
+        setTestMessage({ ok: result.canWrite, text: `连接成功：私有仓库 · ${write}（默认分支 ${result.defaultBranch}）` });
       }
     } catch (error) {
       setTestMessage({ ok: false, text: error instanceof Error ? error.message : "连接测试失败。" });
@@ -178,7 +208,9 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
     setBackingUp(true);
     setProgress(null);
     try {
-      const target = persist(config);
+      // 先验仓库可见性：公开仓库一律拒绝，绝不能把明文备份推上去。
+      const target = await requirePrivateRepo();
+      if (!target) return;
       const result = await runGitHubBackup(target, { force: true, excludeMedia: target.excludeMedia, onProgress: setProgress });
       setState(loadGitHubBackupState());
       if (result.status === "skipped") {
@@ -202,7 +234,8 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
     if (!next) return;
     setRestoreLoading(true);
     try {
-      const target = persist(config);
+      const target = await requirePrivateRepo();
+      if (!target) { setRestoreLoading(false); setShowRestore(false); return; }
       setRestoreList(await listGitHubBackups(target));
     } catch (error) {
       onNotice?.(error instanceof Error ? error.message : "读取 GitHub 备份列表失败。");
@@ -229,6 +262,8 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
         throw new Error(`GitHub 恢复失败：${result.errors[0]}`);
       }
       setShowRestore(false);
+      // 口令不留在内存里：恢复成功后立刻清掉，避免挂在组件状态里。
+      setRestorePassphrase("");
       const errorNote = result.errors.length > 0 ? `，${result.errors.length} 项出错` : "";
       const detail = result.errors.length > 0 ? `\n错误详情：${result.errors.slice(0, 3).join("；")}` : "";
       onRestoreDone?.(`已从 GitHub 恢复：新增 ${result.added}，覆盖 ${result.overwritten}，跳过 ${result.skipped}${errorNote}。${detail}`);
@@ -239,6 +274,41 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
       setProgress(null);
     }
   };
+
+  /**
+   * 三个必填输入框。教程展开时它们被放进对应步骤里，边看边填不用来回滚；
+   * 教程收起时原样摆在下方，熟手可以直接填。
+   */
+  const coreFields = (
+    <>
+      <label className="data-cloud-field">
+        <span className="menu-desc ml-1">Token</span>
+        <Input
+          type="password"
+          autoComplete="off"
+          placeholder="github_pat_..."
+          value={draft.token}
+          onChange={(e) => setDraft({ ...draft, token: e.target.value })}
+        />
+      </label>
+      <label className="data-cloud-field">
+        <span className="menu-desc ml-1">仓库（owner/repo）</span>
+        <Input
+          placeholder="me/my-phone-backup"
+          value={repoInput}
+          onChange={(e) => setRepoInput(e.target.value)}
+        />
+      </label>
+      <label className="data-cloud-field">
+        <span className="menu-desc ml-1">备份分支</span>
+        <Input
+          placeholder="ai-phone-backup"
+          value={draft.branch}
+          onChange={(e) => setDraft({ ...draft, branch: e.target.value })}
+        />
+      </label>
+    </>
+  );
 
   return (
     <>
@@ -322,21 +392,47 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
                   </li>
 
                   <li>
-                    <b>填回下面三个输入框。</b>
-                    <br />
-                    · <b>Token</b>：粘贴刚复制的那串；
-                    <br />
-                    · <b>仓库</b>：填 <b>你的用户名/仓库名</b>（例如 <b>xiaoming/my-phone-backup</b>）。
-                    也可以直接把仓库网页地址整条粘进来，会自动拆开；
-                    <br />
-                    · <b>备份分支</b>：保持默认 <b>ai-phone-backup</b> 即可。备份会写进这个独立分支，
-                    不会弄乱你的代码分支历史。
+                    <b>把 token 填在这里。</b>粘贴刚复制的那串（<b>github_pat_</b> 开头）：
+                    <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
+                      <label className="data-cloud-field">
+                        <span className="menu-desc ml-1">Token</span>
+                        <Input
+                          type="password"
+                          autoComplete="off"
+                          placeholder="github_pat_..."
+                          value={draft.token}
+                          onChange={(e) => setDraft({ ...draft, token: e.target.value })}
+                        />
+                      </label>
+                      <label className="data-cloud-field">
+                        <span className="menu-desc ml-1">仓库（第 1 步建的，填 用户名/仓库名）</span>
+                        <Input
+                          placeholder="me/my-phone-backup"
+                          value={repoInput}
+                          onChange={(e) => setRepoInput(e.target.value)}
+                        />
+                      </label>
+                      <span className="menu-desc">
+                        也可以直接把仓库网页地址整条粘进来，会自动拆开。
+                      </span>
+                      <label className="data-cloud-field">
+                        <span className="menu-desc ml-1">备份分支</span>
+                        <Input
+                          placeholder="ai-phone-backup"
+                          value={draft.branch}
+                          onChange={(e) => setDraft({ ...draft, branch: e.target.value })}
+                        />
+                      </label>
+                      <span className="menu-desc">
+                        分支保持默认 <b>ai-phone-backup</b> 即可：备份会写进这个独立分支，不会弄乱你的代码分支历史。
+                      </span>
+                    </div>
                   </li>
 
                   <li>
-                    <b>点「保存并测试」。</b>看到「连接成功：私有仓库 · 可写」就说明通了。
+                    <b>点下面的「保存并测试」。</b>看到「连接成功：私有仓库 · 可写」就说明通了。
                     <br />
-                    如果提示「公开仓库」或「只读」，说明第 1 步或第 2 步的选项选错了，回去改一下。
+                    如果提示公开仓库或只读，说明第 1 步或第 2 步的选项选错了，回去改一下。
                   </li>
 
                   <li>
@@ -370,32 +466,8 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
                 </button>
               </div>
             )}
-            <label className="data-cloud-field">
-              <span className="menu-desc ml-1">Token</span>
-              <Input
-                type="password"
-                autoComplete="off"
-                placeholder="github_pat_..."
-                value={draft.token}
-                onChange={(e) => setDraft({ ...draft, token: e.target.value })}
-              />
-            </label>
-            <label className="data-cloud-field">
-              <span className="menu-desc ml-1">仓库（owner/repo）</span>
-              <Input
-                placeholder="me/my-phone-backup"
-                value={repoInput}
-                onChange={(e) => setRepoInput(e.target.value)}
-              />
-            </label>
-            <label className="data-cloud-field">
-              <span className="menu-desc ml-1">备份分支</span>
-              <Input
-                placeholder="ai-phone-backup"
-                value={draft.branch}
-                onChange={(e) => setDraft({ ...draft, branch: e.target.value })}
-              />
-            </label>
+            {/* 教程展开时输入框已在第 4 步里，这里不再重复一遍 */}
+            {!helpOpen && coreFields}
             <div className="menu-item data-readonly-item" style={{ padding: "8px 0" }}>
               <div className="menu-label-group">
                 <span className="menu-label">不含图片/多媒体</span>
