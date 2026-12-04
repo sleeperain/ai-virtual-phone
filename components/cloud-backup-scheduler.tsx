@@ -71,8 +71,11 @@ export function CloudBackupScheduler() {
       if (githubConfig.enabled && isGitHubBackupConfigured(githubConfig)) {
         const state = loadGitHubBackupState();
         // 换过仓库/分支后旧状态作废，视为立刻到期。
-        const lastCreatedAt = state.identity === gitHubBackupIdentity(githubConfig) ? state.lastCreatedAt : undefined;
-        if (isDue(lastCreatedAt, githubConfig.intervalHours)) {
+        // 用 lastCheckedAt（含「数据没变、已跳过」）而不是 lastCreatedAt，
+        // 否则数据长期不变时每一轮都会重新读库算哈希，手机上就是半夜发烫。
+        const sameRepo = state.identity === gitHubBackupIdentity(githubConfig);
+        const lastCheckedAt = sameRepo ? (state.lastCheckedAt ?? state.lastCreatedAt) : undefined;
+        if (isDue(lastCheckedAt, githubConfig.intervalHours)) {
           start(() => runGitHubBackup(githubConfig, { excludeMedia: githubConfig.excludeMedia }));
         }
       }

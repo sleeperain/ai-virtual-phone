@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   AlertTriangle,
   Archive,
@@ -39,6 +39,7 @@ import {
 import { getRuntimePwaDisplayMode } from "@/lib/pwa-display-mode";
 import { listCloudBackups, loadCloudBackupState, restoreFromCloudManifest, runCloudBackup, type CloudBackupListItem, type CloudBackupState } from "@/lib/cloud-backup/engine";
 import { GitHubBackupCard } from "@/components/settings/github-backup-card";
+import { isGitHubBackupConfigured, loadGitHubBackupConfig } from "@/lib/github-backup/config";
 import { CloudDownload } from "lucide-react";
 import {
   clearModules,
@@ -129,10 +130,11 @@ function DataSettingsIcon({ icon: Icon, color }: { icon: LucideIcon; color: stri
   );
 }
 
-function DataSectionTitle({ children }: { children: string }) {
+function DataSectionTitle({ children, aside }: { children: string; aside?: ReactNode }) {
   return (
     <div className="flex justify-between items-center gap-3">
       <p className="settings-menu-section-title">{children}</p>
+      {aside}
     </div>
   );
 }
@@ -294,6 +296,17 @@ export function DataManagement({ onNotice }: DataManagementProps) {
   const [persistSupported, setPersistSupported] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // 两条备份通道互斥显示，靠标题右侧的切换按钮切换——上下堆叠会让用户
+  // 滚动时点到另一条通道的开关（两条通道都有「自动备份」和「立即备份」）。
+  const [cloudChannel, setCloudChannel] = useState<"supabase" | "github">(() => {
+    try {
+      // 只配了 GitHub 的用户直接停在 GitHub，省得他以为没生效。
+      if (!isCloudBackupConfigured(loadCloudBackupConfig()) && isGitHubBackupConfigured(loadGitHubBackupConfig())) {
+        return "github";
+      }
+    } catch { /* 读不到就按默认走 */ }
+    return "supabase";
+  });
   const [cloudConfig, setCloudConfig] = useState<CloudBackupConfig>(DEFAULT_CLOUD_BACKUP_CONFIG);
   const [cloudBackingUp, setCloudBackingUp] = useState(false);
   const [cloudProgress, setCloudProgress] = useState<{ percent: number; detail: string } | null>(null);
@@ -797,8 +810,31 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       </div>
 
       <div className="data-section">
-        <DataSectionTitle>Cloud Backup</DataSectionTitle>
+        <DataSectionTitle
+          aside={(
+            <div className="flex items-center gap-2" role="tablist" aria-label="备份通道">
+              {([
+                { id: "supabase" as const, label: "Supabase" },
+                { id: "github" as const, label: "Github" },
+              ]).map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={cloudChannel === option.id}
+                  className={`ui-btn py-1 px-3 ts-12 ${cloudChannel === option.id ? "ui-btn-primary" : "ui-btn-outline"}`}
+                  onClick={() => setCloudChannel(option.id)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )}
+        >
+          Cloud Backup
+        </DataSectionTitle>
         <div className="menu-group">
+          {cloudChannel === "supabase" && (<>
           <div className="menu-item data-readonly-item">
             <DataSettingsIcon icon={CloudUpload} color={BINDING_ACCENTS.api} />
             <div className="menu-label-group">
@@ -948,11 +984,15 @@ export function DataManagement({ onNotice }: DataManagementProps) {
             </label>
           </div>
 
-          {/* GitHub 通道：与上面的 Supabase 云备份并存，UI 完全复用同一套结构。 */}
-          <GitHubBackupCard
-            onNotice={onNotice}
-            onRestoreDone={(summary) => setRestartNotice({ title: "恢复完成，请彻底重启应用", summary })}
-          />
+          </>)}
+
+          {/* GitHub 通道：与 Supabase 云备份并存，靠标题右侧按钮切换，UI 复用同一套结构。 */}
+          {cloudChannel === "github" && (
+            <GitHubBackupCard
+              onNotice={onNotice}
+              onRestoreDone={(summary) => setRestartNotice({ title: "恢复完成，请彻底重启应用", summary })}
+            />
+          )}
         </div>
       </div>
 

@@ -76,6 +76,12 @@ export type GitHubBackupState = {
   identity?: string;
   lastManifestPath?: string;
   lastCreatedAt?: string;
+  /**
+   * 最近一次「检查并确认无需备份」的时间。
+   * 调度器用它判断到期：否则数据长期不变时，每 5 分钟就会把所有模块重读一遍算哈希，
+   * 在手机上表现为明显耗电发烫。与 lastCreatedAt（真实备份时间）分开记，UI 才不会说谎。
+   */
+  lastCheckedAt?: string;
   lastTotalBytes?: number;
   lastTotalRecords?: number;
   lastCombinedHash?: string;
@@ -430,7 +436,12 @@ async function runGitHubBackupInternal(
 
   // 没有任何新对象 → 数据没变化，不产生新备份（避免刷出一堆相同快照）
   if (!options.force && uploadedObjects === 0 && state.lastCombinedHash === combinedHash && state.lastManifestPath) {
-    saveGitHubBackupState({ ...state, lastResult: "skipped", lastError: undefined });
+    saveGitHubBackupState({
+      ...state,
+      lastResult: "skipped",
+      lastError: undefined,
+      lastCheckedAt: new Date().toISOString(),
+    });
     return { status: "skipped", uploadedObjects: 0, totalBytes, totalRecords, manifestPath: state.lastManifestPath };
   }
 
@@ -515,6 +526,7 @@ async function runGitHubBackupInternal(
     identity,
     lastManifestPath: newManifestPath,
     lastCreatedAt: createdAt,
+    lastCheckedAt: createdAt,
     lastTotalBytes: totalBytes,
     lastTotalRecords: totalRecords,
     lastCombinedHash: combinedHash,

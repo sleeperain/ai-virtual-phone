@@ -69,6 +69,8 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
   const [draft, setDraft] = useState<GitHubBackupConfig>(DEFAULT_GITHUB_BACKUP_CONFIG);
   const [editing, setEditing] = useState(false);
   const [repoInput, setRepoInput] = useState("");
+  // 首次进入且未配置时默认展开教程：绝大多数人卡在「去哪拿 token、勾什么权限」。
+  const [helpOpen, setHelpOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testMessage, setTestMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -88,6 +90,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
     setDraft(loaded);
     setRepoInput(loaded.owner && loaded.repo ? `${loaded.owner}/${loaded.repo}` : "");
     setEditing(!isGitHubBackupConfigured(loaded));
+    setHelpOpen(!isGitHubBackupConfigured(loaded));
     setState(loadGitHubBackupState());
   }, []);
 
@@ -148,7 +151,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
     setProgress(null);
     try {
       const target = persist(config);
-      const result = await runGitHubBackup(target, { force: true, onProgress: setProgress });
+      const result = await runGitHubBackup(target, { force: true, excludeMedia: target.excludeMedia, onProgress: setProgress });
       setState(loadGitHubBackupState());
       if (result.status === "skipped") {
         onNotice?.("数据没有变化，已跳过本次备份。");
@@ -238,10 +241,83 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
 
         {editing && (
           <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
-            <div className="menu-desc" style={{ lineHeight: 1.6 }}>
-              需要一个私有仓库和一个 fine-grained token（只勾该仓库的 <b>Contents: Read and write</b>）。
-              <a href={GITHUB_TOKEN_URL} target="_blank" rel="noreferrer" style={{ marginLeft: 4 }}>去生成 token</a>
+            <div className="flex items-center gap-2">
+              <span className="menu-desc flex-1" style={{ lineHeight: 1.6 }}>配置只需要一个私有仓库 + 一个 token，照着下面做一次就行。</span>
+              <button
+                type="button"
+                className="ui-btn ui-btn-outline shrink-0 py-1 px-3 ts-12"
+                onClick={() => setHelpOpen(!helpOpen)}
+              >
+                {helpOpen ? "收起教程" : "看配置教程"}
+              </button>
             </div>
+
+            {helpOpen && (
+              <div className="data-cloud-status" style={{ display: "block", lineHeight: 1.8 }}>
+                <b>配置教程（约 3 分钟，只做一次）</b>
+                <ol style={{ paddingLeft: 18, margin: "8px 0 0", display: "flex", flexDirection: "column", gap: 12 }}>
+
+                  <li>
+                    <b>建一个私有仓库。</b>打开{" "}
+                    <a href="https://github.com/new" target="_blank" rel="noreferrer">github.com/new</a>，
+                    Repository name 随便填（例如 <b>my-phone-backup</b>）。
+                    <br />
+                    ⚠️ <b>必须选 Private</b>：选 Public 等于把你的聊天记录放到人人可见的地方。
+                    <br />
+                    再勾上 <b>Add a README file</b>（空仓库建不了备份分支），最后点 Create repository。
+                  </li>
+
+                  <li>
+                    <b>生成 token。</b>打开{" "}
+                    <a href={GITHUB_TOKEN_URL} target="_blank" rel="noreferrer">这个页面</a>（GitHub 头像 → Settings →
+                    Developer settings → Personal access tokens → Fine-grained tokens），点 <b>Generate new token</b>。
+                    <br />
+                    · Token name：填 <b>ai-phone-backup</b>；
+                    <br />
+                    · Expiration：建议选 <b>No expiration</b>，否则到期后备份会突然失败，需要重新来一遍；
+                    <br />
+                    · Repository access：选 <b>Only select repositories</b>，然后<b>只勾选</b>刚建的那个仓库；
+                    <br />
+                    · 展开 <b>Repository permissions</b>，找到 <b>Contents</b>，改成 <b>Read and write</b>（其余权限一个都不用给）；
+                    <br />
+                    · 拉到页面底部点 <b>Generate token</b>。
+                  </li>
+
+                  <li>
+                    <b>复制 token。</b>页面会显示一串 <b>github_pat_</b> 开头的内容，点旁边复制按钮。
+                    <br />
+                    ⚠️ 它<b>只显示这一次</b>，关掉页面就再也看不到，只能重新生成一个新的。
+                  </li>
+
+                  <li>
+                    <b>填回下面三个输入框。</b>
+                    <br />
+                    · <b>Token</b>：粘贴刚复制的那串；
+                    <br />
+                    · <b>仓库</b>：填 <b>你的用户名/仓库名</b>（例如 <b>xiaoming/my-phone-backup</b>）。
+                    也可以直接把仓库网页地址整条粘进来，会自动拆开；
+                    <br />
+                    · <b>备份分支</b>：保持默认 <b>ai-phone-backup</b> 即可。备份会写进这个独立分支，
+                    不会弄乱你的代码分支历史。
+                  </li>
+
+                  <li>
+                    <b>点「保存并测试」。</b>看到「连接成功：私有仓库 · 可写」就说明通了。
+                    <br />
+                    如果提示「公开仓库」或「只读」，说明第 1 步或第 2 步的选项选错了，回去改一下。
+                  </li>
+
+                  <li>
+                    <b>点「立即备份」跑第一次。</b>数据量大时第一次会比较久，之后每次只上传新增的消息和图片。
+                    想让它自动跑，再打开下面的「自动备份」开关。
+                  </li>
+                </ol>
+                <div style={{ marginTop: 10, opacity: 0.85 }}>
+                  补充：token 只存在这台设备的浏览器里，不会上传到任何服务器；换设备或清除浏览器数据后需要重新填一次。
+                  同一个 token 也会给创建分支、上传、读取备份列表用，所以别再手动删掉它。
+                </div>
+              </div>
+            )}
             <label className="data-cloud-field">
               <span className="menu-desc ml-1">Token</span>
               <Input
