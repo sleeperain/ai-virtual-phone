@@ -34,6 +34,7 @@
 @import "../styles/memory.css";
 @import "../styles/qa.css";
 @import "../styles/night-mode.css";
+@import "../styles/data-seg.css";
 
 @theme {
   /* 间距 (4px 基准) */

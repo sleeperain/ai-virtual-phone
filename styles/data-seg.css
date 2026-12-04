@@ -1,0 +1,114 @@
+/* ══════════════════════════════════════════
+   分段切换控件（.data-seg-*）
+   视觉对齐日历「生活节律」的工作日/节假日切换：
+   灰底容器 + 白色选中胶囊 + 圆形状态点。
+   日历那套绑定了 --c-calendar-* 变量，设置页没有，
+   这里改用通用 token，夜间模式下也能跟着走。
+
+   单独成文件的原因：原先把这段追加进 styles/components.css（6288 行）
+   时误操作成覆盖，导致全部组件样式丢失。小样式宁可独立成文件，
+   也不要去碰那个大文件。
+   ══════════════════════════════════════════ */
+
+.data-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--c-input);
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.data-seg-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--c-text);
+  font-family: inherit;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.data-seg-tab[data-active="true"] {
+  background: var(--c-panel);
+  color: var(--c-text-title);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+.data-seg-tab:active {
+  transform: scale(0.97);
+}
+
+/* 状态圆点：代替日历那边的数字徽章，表示这条通道是否已配置 */
+.data-seg-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c-icon);
+  flex-shrink: 0;
+}
+
+.data-seg-dot[data-on="true"] {
+  background: var(--c-success);
+}
+
+/* ══════════════════════════════════════════
+   纯文字操作链接（.data-text-link）
+   用在「点击查看部署教程 >」这类引导上
+   ══════════════════════════════════════════ */
+
+.data-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--c-success);
+  font-family: inherit;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  align-self: flex-start;
+  text-align: left;
+}
+
+.data-text-link:active {
+  opacity: 0.6;
+}
+
+.data-text-link svg {
+  flex-shrink: 0;
+}
+
+/* 收起教程：中性色、更轻，避免和正文抢注意力 */
+.data-text-link-plain {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--c-text);
+  font-family: inherit;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.data-text-link-plain:active {
+  opacity: 0.6;
+}
