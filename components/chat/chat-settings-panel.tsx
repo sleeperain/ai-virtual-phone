@@ -360,6 +360,10 @@ export function ChatSettingsPanel({
 }: ChatSettingsPanelProps) {
     const [backgroundImage, setBackgroundImage] = useState<string>(session.backgroundImage || "");
     const [alias, setAlias] = useState<string>(session.alias || "");
+    // 输入框占位文字：输入框没字时显示的那行提示，只作用于当前聊天
+    const [inputPlaceholder, setInputPlaceholder] = useState<string>(session.inputPlaceholder || "");
+    const [editingPlaceholder, setEditingPlaceholder] = useState(false);
+    const [placeholderDraft, setPlaceholderDraft] = useState("");
     const [videoBackground, setVideoBackground] = useState<string>(session.videoBackground || "");
     const [voiceBackground, setVoiceBackground] = useState<string>(session.voiceBackground || "");
     const [isPinned, setIsPinned] = useState(session.isPinned || false);
@@ -1022,6 +1026,20 @@ export function ChatSettingsPanel({
                             <ChevronRight size={16} />
                         </div>
                     </button>
+                    <button
+                        className="menu-item"
+                        onClick={() => { setPlaceholderDraft(inputPlaceholder); setEditingPlaceholder(true); }}
+                    >
+                        <ChatInfoIcon icon={MessageSquare} color={BINDING_ACCENTS.voice} />
+                        <div className="menu-label-group">
+                            <span className="menu-label">输入框提示文字</span>
+                            <span className="menu-desc">输入框里没有文字时显示的提示</span>
+                        </div>
+                        <div className="menu-right">
+                            <span className="menu-desc mr-1">{inputPlaceholder || "未设置"}</span>
+                            <ChevronRight size={16} />
+                        </div>
+                    </button>
                     <button className="menu-item" onClick={openSearchPanel}>
                         <ChatInfoIcon icon={Search} color={BINDING_ACCENTS.api} />
                         <div className="menu-label-group"><span className="menu-label">查找聊天记录</span></div>
@@ -1626,6 +1644,39 @@ export function ChatSettingsPanel({
                                 }
                                 setEditingAlias(false);
                             }} className="ui-btn ui-btn-success flex-1">保存</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal: 输入框提示文字 */}
+            {editingPlaceholder && (
+                <div className="modal-overlay">
+                    <div className="modal-dialog">
+                        <div className="ts-17 font-semibold text-center text-[var(--c-text)]">输入框提示文字</div>
+                        <div className="menu-desc !mt-0 text-center">输入框里没有文字时显示这行提示，留空则不显示</div>
+                        <Input
+                            type="text"
+                            value={placeholderDraft}
+                            onChange={e => setPlaceholderDraft(e.target.value)}
+                            placeholder="例如：说点什么…"
+                            maxLength={80}
+                        />
+                        <div className="flex gap-3 w-full">
+                            <button onClick={() => setPlaceholderDraft("")} className="ui-btn ui-btn-outline flex-1">清空</button>
+                            <button onClick={() => setEditingPlaceholder(false)} className="ui-btn ui-btn-ghost flex-1">取消</button>
+                            <button
+                                onClick={() => {
+                                    // 存空字符串 = 恢复不显示提示
+                                    const next = placeholderDraft.trim();
+                                    setInputPlaceholder(next);
+                                    updateSession({ inputPlaceholder: next });
+                                    setEditingPlaceholder(false);
+                                }}
+                                className="ui-btn ui-btn-success flex-1"
+                            >
+                                保存
+                            </button>
                         </div>
                     </div>
                 </div>

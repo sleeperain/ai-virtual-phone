@@ -619,6 +619,8 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     muteUntilMs: number;
     isGenerating: boolean;
     theaterMode: boolean;
+    /** 会话自定义的输入框占位文字；为空表示不显示提示 */
+    inputPlaceholder?: string;
     enterToSendEnabled: boolean;
     quotingMessage: ChatMessage | null;
     showEmojiPanel: boolean;
@@ -651,6 +653,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
     muteUntilMs,
     isGenerating,
     theaterMode,
+    inputPlaceholder,
     enterToSendEnabled,
     quotingMessage,
     showEmojiPanel,
@@ -828,7 +831,7 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
                 disabled={inputLocked}
                 placeholder={inputLocked
                     ? (isSpectator ? "围观中，你不在这个群里" : `禁言中，剩余${Math.ceil(muteRemainingMs / 60000)}分钟`)
-                    : (theaterMode ? "写下番外指令..." : undefined)}
+                    : (theaterMode ? (inputPlaceholder || "写下番外指令...") : (inputPlaceholder || undefined))}
             />
 
             <div className="chat-input-actions">
@@ -936,6 +939,8 @@ const ChatTextInputBar = memo(forwardRef<ChatTextInputHandle, {
 const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
     isOfflineGenerating: boolean;
     isSpectator: boolean;
+    /** 会话自定义的输入框占位文字；为空表示不显示提示 */
+    inputPlaceholder?: string;
     showEmojiPanel: boolean;
     enterToSendEnabled: boolean;
     onToggleOfflineMode: () => void;
@@ -946,6 +951,7 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
 }>(function OfflineTextInputBar({
     isOfflineGenerating,
     isSpectator,
+    inputPlaceholder,
     showEmojiPanel,
     enterToSendEnabled,
     onToggleOfflineMode,
@@ -1040,7 +1046,7 @@ const OfflineTextInputBar = memo(forwardRef<OfflineTextInputHandle, {
                 enterKeyHint={enterToSendEnabled ? "send" : "enter"}
                 className="chat-input-textarea"
                 disabled={isSpectator}
-                placeholder={isSpectator ? "围观中，点右侧按钮推进他们的线下互动" : undefined}
+                placeholder={isSpectator ? "围观中，点右侧按钮推进他们的线下互动" : (inputPlaceholder || undefined)}
             />
             <div className="chat-input-actions">
                 <button
@@ -6531,6 +6537,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     ref={offlineTextInputRef}
                     isOfflineGenerating={isOfflineGenerating}
                     isSpectator={!!session.isGroup && !!session.isSpectator}
+                    inputPlaceholder={session.inputPlaceholder}
                     showEmojiPanel={showEmojiPanel}
                     enterToSendEnabled={enterToSendEnabled}
                     onToggleOfflineMode={toggleOfflineMode}
@@ -6550,6 +6557,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
 	                muteUntilMs={session.isGroup && session.groupMutes?.[GROUP_SELF_KEY] ? new Date(session.groupMutes[GROUP_SELF_KEY]).getTime() : 0}
 	                isGenerating={isGenerating}
 	                theaterMode={theaterMode}
+	                inputPlaceholder={session.inputPlaceholder}
 	                enterToSendEnabled={enterToSendEnabled}
 	                quotingMessage={quotingMessage}
                 showEmojiPanel={showEmojiPanel}

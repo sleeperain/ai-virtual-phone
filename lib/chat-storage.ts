@@ -48,6 +48,11 @@ export type ChatSession = {
     autoReplied?: boolean; // Whether the initial greeting auto-reply has been triggered
     alias?: string;
     /**
+     * 输入框占位文字：输入框里没有文字时显示的那行灰色提示（和备注一样只管这个聊天）。
+     * 留空 / 不设置 = 不显示任何提示，保持原生输入框的空占位。
+     */
+    inputPlaceholder?: string;
+    /**
      * 只在这个聊天里用的头像（和备注一样只管这个聊天）："self" 是用户，其余是角色 id。
      * 值是聊天图片库的 id（chat-asset-storage），没有就用档案 / 身份里的头像。
      */
