@@ -10,6 +10,7 @@ import {
   createBlob,
   ensureBackupBranch,
   getBlobBytes,
+  getBranchHead,
   getTreeMap,
   MAX_GITHUB_OBJECT_BYTES,
   type TreeChange,
@@ -273,7 +274,11 @@ function stampToIso(path: string): string {
 
 /** 列出可恢复的备份（新→旧）。清单读失败的不阻塞列表，标记为损坏。 */
 export async function listGitHubBackups(config: GitHubBackupConfig): Promise<GitHubBackupListItem[]> {
-  const head = await ensureBackupBranch(config);
+  // 只读操作不该创建分支：以前这里调 ensureBackupBranch，用户只是点开
+  // 「云端恢复」看一眼，仓库里就会多出一条空备份分支，令人困惑。
+  // 分支不存在说明还没备份过，直接返回空列表即可。
+  const head = await getBranchHead(config);
+  if (!head) return [];
   const treeMap = await getTreeMap(config, head.treeSha);
   const items: GitHubBackupListItem[] = [];
   for (const path of listManifestPaths(config, treeMap)) {
@@ -674,6 +679,10 @@ async function restoreFromGitHubBackupInternal(
 ): Promise<GitHubRestoreResult> {
   const onProgress = options.onProgress ?? (() => {});
   onProgress({ percent: 1, detail: "连接 GitHub 并读取清单…" });
+
+  // 恢复也不该在公开仓库上操作：虽然恢复只读，但公开仓库本身就说明
+  // 这份备份可能已经泄露，先拒绝比让人以为一切正常更诚实。
+  await assertRepoIsPrivate(config);
 
   const head = await ensureBackupBranch(config);
   const treeMap = await getTreeMap(config, head.treeSha);
