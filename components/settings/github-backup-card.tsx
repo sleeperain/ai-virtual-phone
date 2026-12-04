@@ -356,7 +356,13 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
             )}
 
             {helpOpen && (
-              <div className="data-cloud-status" style={{ display: "block", lineHeight: 1.8 }}>
+              // 不能用 data-cloud-status：那是给「一行状态文字」设计的容器，
+              // 带 overflow:hidden / 省略号之类，把输入框塞进去会被裁剪、
+              // 点击区域错乱（表现为输入框删不掉字、按钮点不到）。
+              <div
+                className="data-cloud-restore"
+                style={{ lineHeight: 1.8, display: "flex", flexDirection: "column", gap: 10 }}
+              >
                 <b>配置教程（约 3 分钟，只做一次）</b>
                 <ol style={{ paddingLeft: 18, margin: "8px 0 0", display: "flex", flexDirection: "column", gap: 12 }}>
 
@@ -394,6 +400,9 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
 
                   <li>
                     <b>把 token 填在这里。</b>粘贴刚复制的那串（<b>github_pat_</b> 开头）：
+                    {/* 字号必须 ≥16px：iOS 上 font-size 小于 16px 的输入框一聚焦就会
+                        自动放大整个页面，放大后保存按钮被挤出视口、键盘也收不回来
+                        （用户实报「只能输入不能删除、按钮点不到」就是这个）。 */}
                     <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
                       <label className="data-cloud-field">
                         <span className="menu-desc ml-1">Token</span>
@@ -401,6 +410,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
                           type="password"
                           autoComplete="off"
                           placeholder="github_pat_..."
+                          style={{ fontSize: 16 }}
                           value={draft.token}
                           onChange={(e) => setDraft({ ...draft, token: e.target.value })}
                         />
@@ -409,6 +419,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
                         <span className="menu-desc ml-1">仓库（第 1 步建的，填 用户名/仓库名）</span>
                         <Input
                           placeholder="me/my-phone-backup"
+                          style={{ fontSize: 16 }}
                           value={repoInput}
                           onChange={(e) => setRepoInput(e.target.value)}
                         />
@@ -420,6 +431,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
                         <span className="menu-desc ml-1">备份分支</span>
                         <Input
                           placeholder="ai-phone-backup"
+                          style={{ fontSize: 16 }}
                           value={draft.branch}
                           onChange={(e) => setDraft({ ...draft, branch: e.target.value })}
                         />
@@ -427,6 +439,15 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
                       <span className="menu-desc">
                         分支保持默认 <b>ai-phone-backup</b> 即可：备份会写进这个独立分支，不会弄乱你的代码分支历史。
                       </span>
+                      {/* 按钮紧跟输入框：教程很长，放在教程外面会因为键盘遮挡而点不到 */}
+                      <button
+                        type="button"
+                        className={`ui-btn ui-btn-primary ${testing ? "is-busy" : ""}`}
+                        onClick={() => void runTest()}
+                        disabled={testing || busy}
+                      >
+                        {testing ? <><Loader2 size={16} className="animate-spin" /> 测试中…</> : <><ShieldCheck size={16} /> 保存并测试</>}
+                      </button>
                     </div>
                   </li>
 
