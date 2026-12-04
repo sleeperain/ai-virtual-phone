@@ -20,9 +20,23 @@ const RESERVED_LOCAL_STORAGE_KEYS = [
 // "未部署"，再粘 Access Token 又会走新建项目而连不回原来的桶。所以本地文件
 // 单独带上它（见 backup.ts 的 includeCloudCredentials），云端备份照旧不带。
 export const CLOUD_CREDENTIAL_KV_KEYS = ["ai_phone_cloud_backup_config_v1"];
+
+// GitHub 备份通道的凭据绝对不能进任何云端备份：
+// 那份备份本身就要推到 GitHub 仓库里，把 token 一起存进去等于「备份里带着能
+// 打开备份的钥匙」——仓库一旦泄露，攻击者拿到 token 就能读改所有历史备份，
+// 还能往仓库里写入伪造内容。即便仓库是 Private，也没有理由把钥匙放进保险箱里。
+//
+// 这里也刻意**不**并入 CLOUD_CREDENTIAL_KV_KEYS：那个列表会被本地导出带上
+// （见 backup.ts 的 includeCloudCredentials），本地备份文件可能被转发、上传网盘，
+// token 一旦外流就是仓库写权限。恢复后重新填一次 token 成本很低，不值得冒这个险。
+const GITHUB_BACKUP_CREDENTIAL_KV_KEYS = ["ai_phone_github_backup_config_v1"];
+
 const KV_BACKUP_EXCLUDED_KEYS = [
   ...CLOUD_CREDENTIAL_KV_KEYS,
   "ai_phone_cloud_backup_state_v1",
+  ...GITHUB_BACKUP_CREDENTIAL_KV_KEYS,
+  // 运行状态是设备本地记账（上次备份时间/哈希），进备份会让每份备份都自我变化。
+  "ai_phone_github_backup_state_v1",
 ];
 
 // ⚠️ CONTRACT: this list is the single source of truth for BOTH the data

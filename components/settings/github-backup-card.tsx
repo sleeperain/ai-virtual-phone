@@ -313,8 +313,19 @@ export function GitHubBackupCard({ onNotice, onRestoreDone }: Props) {
                   </li>
                 </ol>
                 <div style={{ marginTop: 10, opacity: 0.85 }}>
-                  补充：token 只存在这台设备的浏览器里，不会上传到任何服务器；换设备或清除浏览器数据后需要重新填一次。
-                  同一个 token 也会给创建分支、上传、读取备份列表用，所以别再手动删掉它。
+                  补充：token 只存在这台设备的浏览器里，不会上传到任何服务器，也不会被你自己的备份带出去；
+                  换设备或清除浏览器数据后需要重新填一次。同一个 token 会给创建分支、上传、读取备份列表用。
+                </div>
+                <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid rgba(128,128,128,0.25)", lineHeight: 1.8 }}>
+                  <b>备份里包含什么（重要）</b>
+                  <br />
+                  和 Supabase 那套一样，备份是完整数据快照，因此<b>也包含「设置与规则」里的 API 配置</b>
+                  （各家模型 API Key、语音/生图配置等）。这是故意的：换设备恢复后不用重新配一遍。
+                  <br />
+                  所以这个仓库必须是 <b>Private</b>，并且 token 只给<b>这一个仓库</b>的 Contents 权限——
+                  这样即使 token 泄露，攻击者也碰不到你其他的仓库。
+                  <br />
+                  GitHub 备份自身的 token <b>不会</b>被写进备份，避免「钥匙和保险箱放在一起」。
                 </div>
               </div>
             )}
