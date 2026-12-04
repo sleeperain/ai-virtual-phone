@@ -356,19 +356,13 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
             )}
 
             {helpOpen && (
-              // 刻意不用任何 data-cloud-* 类：那些类是为「一行状态文字 / 恢复面板」
-              // 设计的，带裁剪、省略、限高等规则，把输入框塞进去会被裁掉一块，
-              // 表现为输入框删不掉字、按钮点不到。这里用纯内联样式，
-              // 不受任何既有类的副作用影响。
+              // 用 menu-desc 拿回小字号：不挂这个类，教程会退回浏览器默认 16px，
+              // 比旁边说明文字大一圈（用户截图反馈「字怎么那么大」）。
+              // 同时不用任何 data-cloud-* 类——那些带裁剪/限高规则，
+              // 把输入框塞进去会被切掉一块，表现为删不掉字、按钮点不到。
               <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 10,
-                  width: "100%",
-                  lineHeight: 1.8,
-                  overflow: "visible",
-                }}
+                className="menu-desc"
+                style={{ width: "100%", lineHeight: 1.8 }}
               >
                 <b>配置教程（约 3 分钟，只做一次）</b>
                 <ol style={{ paddingLeft: 18, margin: "8px 0 0", display: "flex", flexDirection: "column", gap: 12 }}>
