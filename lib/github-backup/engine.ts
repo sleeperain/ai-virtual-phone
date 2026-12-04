@@ -1,0 +1,689 @@
+import { buildSingleSourcePayload, getBackupModules } from "../data-management/backup";
+import { importSource } from "../data-management/idb";
+import { createMediaCollector, utf8Bytes, type MediaResolver } from "../data-management/serializers";
+import type { DataModuleId, ModulePayload } from "../data-management/types";
+import { kvGet, kvSet, registerKvMigration } from "../kv-db";
+import { sha256BlobHex, sha256TextHex } from "../sha256-stream";
+import {
+  commitChanges,
+  createBlob,
+  ensureBackupBranch,
+  getBlobBytes,
+  getTreeMap,
+  MAX_GITHUB_OBJECT_BYTES,
+  type TreeChange,
+} from "./client";
+import {
+  GITHUB_BACKUP_MANIFESTS_DIR,
+  GITHUB_BACKUP_OBJECTS_DIR,
+  gitHubBackupIdentity,
+  type GitHubBackupConfig,
+} from "./config";
+
+/**
+ * 备份到 GitHub 私有仓库的引擎。
+ *
+ * 仓库布局（全部落在 <dir>/ 下）：
+ *   objects/<内容哈希>.gz            模块数据，gzip 后按内容哈希寻址
+ *   objects/<内容哈希>.<k>.gz        超过 40MB 时切片
+ *   objects/media-<sha256>.<k>.bin   媒体二进制，按内容哈希去重
+ *   manifests/<时间戳>.json          一份备份的清单（提交点）
+ *
+ * 去重是这套设计的核心：对象名就是内容哈希，所以同一个文件无论出现在
+ * 多少次备份里，仓库中都只存一份。第二次之后每次备份通常只新增几条消息
+ * 和几张新图，而不是把 200MB 重新推一遍。
+ */
+
+const STATE_KEY = "ai_phone_github_backup_state_v1";
+registerKvMigration(STATE_KEY);
+
+export type GitHubBackupManifestSource = {
+  index: number;
+  label: string;
+  records: number;
+  bytes: number;
+  hash: string;
+  parts: string[];
+  mediaRefs: string[];
+};
+
+export type GitHubBackupManifestModule = {
+  id: DataModuleId;
+  label: string;
+  records: number;
+  bytes: number;
+  hash: string;
+  sources: GitHubBackupManifestSource[];
+  mediaRefs: string[];
+};
+
+export type GitHubBackupManifestMedia = { ref: string; bytes: number; parts: string[] };
+
+export type GitHubBackupManifest = {
+  format: "ai-phone-github-backup";
+  version: 1;
+  createdAt: string;
+  origin: string;
+  totalBytes: number;
+  totalRecords: number;
+  combinedHash: string;
+  modules: GitHubBackupManifestModule[];
+  media: GitHubBackupManifestMedia[];
+};
+
+export type GitHubBackupState = {
+  /** 配置身份指纹；换仓库/分支后旧状态自动作废。 */
+  identity?: string;
+  lastManifestPath?: string;
+  lastCreatedAt?: string;
+  lastTotalBytes?: number;
+  lastTotalRecords?: number;
+  lastCombinedHash?: string;
+  lastResult?: "ok" | "skipped" | "error";
+  lastError?: string;
+};
+
+export function loadGitHubBackupState(): GitHubBackupState {
+  try {
+    const raw = kvGet(STATE_KEY);
+    return raw ? (JSON.parse(raw) as GitHubBackupState) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveGitHubBackupState(state: GitHubBackupState): void {
+  kvSet(STATE_KEY, JSON.stringify(state));
+}
+
+export type GitHubProgress = { percent: number; detail: string };
+
+export type GitHubBackupOptions = {
+  /** 只备份部分模块（缺省为全部）。 */
+  moduleIds?: DataModuleId[];
+  force?: boolean;
+  excludeMedia?: boolean;
+  onProgress?: (p: GitHubProgress) => void;
+};
+
+export type GitHubBackupRunResult = {
+  status: "ok" | "skipped";
+  uploadedObjects: number;
+  totalBytes: number;
+  totalRecords: number;
+  manifestPath: string;
+};
+
+// ── 路径与小工具 ──
+
+function objectPath(config: GitHubBackupConfig, name: string): string {
+  return `${config.dir}/${GITHUB_BACKUP_OBJECTS_DIR}/${name}`;
+}
+
+function manifestPath(config: GitHubBackupConfig, stamp: string): string {
+  return `${config.dir}/${GITHUB_BACKUP_MANIFESTS_DIR}/${stamp}.json`;
+}
+
+function sliceBytes(bytes: Uint8Array, max: number): Uint8Array[] {
+  if (bytes.length <= max) return [bytes];
+  const parts: Uint8Array[] = [];
+  for (let offset = 0; offset < bytes.length; offset += max) {
+    parts.push(bytes.subarray(offset, offset + max));
+  }
+  return parts;
+}
+
+async function gzipBytes(bytes: Uint8Array): Promise<Uint8Array> {
+  if (typeof CompressionStream === "undefined") return bytes;
+  const stream = new Blob([bytes as unknown as BlobPart]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function gunzipBytes(bytes: Uint8Array): Promise<string> {
+  if (typeof DecompressionStream === "undefined") return new TextDecoder().decode(bytes);
+  try {
+    const stream = new Blob([bytes as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return await new Response(stream).text();
+  } catch {
+    // 浏览器不支持 CompressionStream 时是按未压缩存的。
+    return new TextDecoder().decode(bytes);
+  }
+}
+
+function isRestorablePayload(value: unknown, moduleId: DataModuleId): value is ModulePayload {
+  if (!value || typeof value !== "object") return false;
+  const payload = value as Partial<ModulePayload>;
+  if (payload.moduleId !== moduleId || !Array.isArray(payload.sources) || payload.sources.length === 0) return false;
+  return payload.sources.every((source) => {
+    if (!source || typeof source !== "object") return false;
+    if (source.type === "kv" || source.type === "localStorage") return Array.isArray(source.records);
+    return source.type === "indexeddb" && typeof source.dbName === "string" && Array.isArray(source.stores);
+  });
+}
+
+function isValidManifest(value: unknown): value is GitHubBackupManifest {
+  if (!value || typeof value !== "object") return false;
+  const manifest = value as Partial<GitHubBackupManifest>;
+  return manifest.format === "ai-phone-github-backup"
+    && manifest.version === 1
+    && typeof manifest.createdAt === "string"
+    && Number.isFinite(Date.parse(manifest.createdAt))
+    && typeof manifest.totalBytes === "number"
+    && typeof manifest.totalRecords === "number"
+    && typeof manifest.combinedHash === "string"
+    && Array.isArray(manifest.modules)
+    && manifest.modules.every((mod) => (
+      mod
+      && typeof mod.id === "string"
+      && typeof mod.label === "string"
+      && Array.isArray(mod.sources)
+      && mod.sources.every((source) => (
+        source
+        && Array.isArray(source.parts)
+        && source.parts.every((part) => typeof part === "string" && part.length > 0)
+      ))
+    ));
+}
+
+/** 备份目录下已有的清单，新的在前。 */
+export function listManifestPaths(config: GitHubBackupConfig, treeMap: Map<string, string>): string[] {
+  const prefix = `${config.dir}/${GITHUB_BACKUP_MANIFESTS_DIR}/`;
+  return Array.from(treeMap.keys())
+    .filter((path) => path.startsWith(prefix) && path.endsWith(".json"))
+    .sort((a, b) => b.localeCompare(a));
+}
+
+async function readManifest(
+  config: GitHubBackupConfig,
+  treeMap: Map<string, string>,
+  path: string,
+): Promise<GitHubBackupManifest> {
+  const sha = treeMap.get(path);
+  if (!sha) throw new Error("仓库中找不到该备份清单。");
+  const bytes = await getBlobBytes(config, sha);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error("该备份清单已损坏，无法解析。");
+  }
+  if (!isValidManifest(parsed)) throw new Error("该备份清单格式不受支持或字段缺失。");
+  return parsed;
+}
+
+export type GitHubBackupListItem = {
+  path: string;
+  createdAt: string;
+  totalBytes: number;
+  totalRecords: number;
+  error?: string;
+};
+
+function stampToIso(path: string): string {
+  const name = path.split("/").pop() ?? "";
+  const match = /^(\d{4}-\d{2}-\d{2}T)(\d{2})-(\d{2})-(\d{2})-(\d{3}Z)\.json$/.exec(name);
+  return match ? `${match[1]}${match[2]}:${match[3]}:${match[4]}.${match[5]}` : new Date(0).toISOString();
+}
+
+/** 列出可恢复的备份（新→旧）。清单读失败的不阻塞列表，标记为损坏。 */
+export async function listGitHubBackups(config: GitHubBackupConfig): Promise<GitHubBackupListItem[]> {
+  const head = await ensureBackupBranch(config);
+  const treeMap = await getTreeMap(config, head.treeSha);
+  const items: GitHubBackupListItem[] = [];
+  for (const path of listManifestPaths(config, treeMap)) {
+    try {
+      const manifest = await readManifest(config, treeMap, path);
+      items.push({
+        path,
+        createdAt: manifest.createdAt,
+        totalBytes: manifest.totalBytes,
+        totalRecords: manifest.totalRecords,
+      });
+    } catch (error) {
+      items.push({
+        path,
+        createdAt: stampToIso(path),
+        totalBytes: 0,
+        totalRecords: 0,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return items;
+}
+
+// ── 备份 ──
+
+let operationRunning: "backup" | "restore" | null = null;
+
+async function withOperationLock<T>(kind: "backup" | "restore", task: () => Promise<T>): Promise<T> {
+  if (operationRunning) throw new Error("已有 GitHub 备份或恢复正在运行，请等待它完成。");
+  operationRunning = kind;
+  try {
+    const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+    if (!locks) return await task();
+    return await locks.request(
+      "ai-phone-github-backup-v1",
+      { mode: "exclusive", ifAvailable: true },
+      async (lock) => {
+        if (!lock) throw new Error("另一个页面正在执行 GitHub 备份或恢复，请稍后再试。");
+        return task();
+      },
+    );
+  } finally {
+    operationRunning = null;
+  }
+}
+
+export async function runGitHubBackup(
+  config: GitHubBackupConfig,
+  options: GitHubBackupOptions = {},
+): Promise<GitHubBackupRunResult> {
+  try {
+    return await withOperationLock("backup", () => runGitHubBackupInternal(config, options));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    saveGitHubBackupState({ ...loadGitHubBackupState(), identity: gitHubBackupIdentity(config), lastResult: "error", lastError: message });
+    throw error;
+  }
+}
+
+async function runGitHubBackupInternal(
+  config: GitHubBackupConfig,
+  options: GitHubBackupOptions,
+): Promise<GitHubBackupRunResult> {
+  const onProgress = options.onProgress ?? (() => {});
+  onProgress({ percent: 1, detail: "连接 GitHub…" });
+
+  const identity = gitHubBackupIdentity(config);
+  const previous = loadGitHubBackupState();
+  const state: GitHubBackupState = previous.identity === identity ? previous : { identity };
+
+  const head = await ensureBackupBranch(config);
+  // 一次性拿到全仓库路径表：对象是否已存在、有哪些清单，全从这里判断。
+  onProgress({ percent: 3, detail: "读取仓库文件列表…" });
+  const treeMap = await getTreeMap(config, head.treeSha);
+
+  // 已存在的对象不再上传（对象名 = 内容哈希，存在即内容一致）
+  const pending: TreeChange[] = [];
+  const plannedPaths = new Set<string>();
+  let uploadedObjects = 0;
+  let totalBytes = 0;
+  let totalRecords = 0;
+
+  const uploadObject = async (path: string, bytes: Uint8Array): Promise<void> => {
+    if (treeMap.has(path) || plannedPaths.has(path)) return;
+    // 防御：内容哈希理论上同名同内容，但若仓库里已有同名对象就复用，避免重复提交。
+    const sha = await createBlob(config, bytes);
+    pending.push({ path, sha });
+    plannedPaths.add(path);
+    uploadedObjects += 1;
+  };
+
+  const modules = getBackupModules(options.moduleIds);
+  const totalSources = Math.max(1, modules.reduce((sum, mod) => sum + mod.sources.length, 0));
+  let completedSources = 0;
+
+  const manifestModules: GitHubBackupManifestModule[] = [];
+  const manifestMedia = new Map<string, GitHubBackupManifestMedia>();
+  const moduleHashes: string[] = [];
+
+  for (const dataModule of modules) {
+    const sourceManifests: GitHubBackupManifestSource[] = [];
+    const moduleMediaRefs = new Set<string>();
+    const sourceHashes: string[] = [];
+    let moduleBytes = 0;
+    let moduleRecords = 0;
+
+    for (let sourceIndex = 0; sourceIndex < dataModule.sources.length; sourceIndex += 1) {
+      const sourceLabel = dataModule.sources[sourceIndex].label ?? `数据源 ${sourceIndex + 1}`;
+      const spanStart = 5 + (completedSources / totalSources) * 82;
+      const span = 82 / totalSources;
+      onProgress({ percent: spanStart, detail: `读取 ${dataModule.label} · ${sourceLabel}…` });
+
+      const collector = createMediaCollector();
+      const built = await buildSingleSourcePayload(dataModule, sourceIndex, { excludeMedia: options.excludeMedia }, collector);
+      if (built.warnings.length > 0) throw new Error(built.warnings.join("；"));
+
+      let json: string | null = JSON.stringify(built.payload);
+      built.payload = null as unknown as typeof built.payload;
+      const hash = await sha256TextHex(json);
+      // 清单里记的是「原始数据大小」，不是压缩后大小：用户要看的是真实数据量。
+      const sourceBytes = utf8Bytes(json);
+
+      const gz = await gzipBytes(new TextEncoder().encode(json));
+      json = null;
+      const slices = sliceBytes(gz, MAX_GITHUB_OBJECT_BYTES);
+      const parts: string[] = [];
+      for (let k = 0; k < slices.length; k += 1) {
+        onProgress({
+          percent: spanStart + span * (0.3 + 0.6 * (k / slices.length)),
+          detail: slices.length > 1
+            ? `上传 ${dataModule.label} · ${sourceLabel} · 分片 ${k + 1}/${slices.length}`
+            : `上传 ${dataModule.label} · ${sourceLabel}…`,
+        });
+        const path = objectPath(config, slices.length === 1 ? `${hash}.gz` : `${hash}.${k}.gz`);
+        await uploadObject(path, slices[k]);
+        parts.push(path);
+      }
+
+      // 媒体：按内容哈希存，同一张图无论被多少条记录引用都只存一份
+      const mediaRefs = Array.from(collector.media.keys());
+      let mediaBytes = 0;
+      for (let mediaIndex = 0; mediaIndex < mediaRefs.length; mediaIndex += 1) {
+        const ref = mediaRefs[mediaIndex];
+        moduleMediaRefs.add(ref);
+        const blob = collector.media.get(ref)!;
+        mediaBytes += blob.size;
+        const existing = manifestMedia.get(ref);
+        if (existing) continue;
+
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const mediaSlices = sliceBytes(bytes, MAX_GITHUB_OBJECT_BYTES);
+        const mediaParts: string[] = [];
+        for (let k = 0; k < mediaSlices.length; k += 1) {
+          onProgress({
+            percent: spanStart + span * 0.9,
+            detail: `上传 ${dataModule.label} 媒体 ${mediaIndex + 1}/${mediaRefs.length}`,
+          });
+          const path = objectPath(
+            config,
+            mediaSlices.length === 1 ? `media-${ref}.bin` : `media-${ref}.${k}.bin`,
+          );
+          await uploadObject(path, mediaSlices[k]);
+          mediaParts.push(path);
+        }
+        manifestMedia.set(ref, { ref, bytes: blob.size, parts: mediaParts });
+      }
+
+      sourceManifests.push({
+        index: sourceIndex,
+        label: sourceLabel,
+        records: built.records,
+        bytes: sourceBytes + mediaBytes,
+        hash,
+        parts,
+        mediaRefs,
+      });
+      sourceHashes.push(`${sourceIndex}:${hash}`);
+      moduleBytes += sourceBytes + mediaBytes;
+      moduleRecords += built.records;
+      completedSources += 1;
+    }
+
+    const hash = await sha256TextHex(sourceHashes.join("|"));
+    moduleHashes.push(`${dataModule.id}:${hash}`);
+    totalBytes += moduleBytes;
+    totalRecords += moduleRecords;
+    manifestModules.push({
+      id: dataModule.id,
+      label: dataModule.label,
+      records: moduleRecords,
+      bytes: moduleBytes,
+      hash,
+      sources: sourceManifests,
+      mediaRefs: Array.from(moduleMediaRefs),
+    });
+  }
+
+  const combinedHash = await sha256TextHex(moduleHashes.join("|"));
+
+  // 没有任何新对象 → 数据没变化，不产生新备份（避免刷出一堆相同快照）
+  if (!options.force && uploadedObjects === 0 && state.lastCombinedHash === combinedHash && state.lastManifestPath) {
+    saveGitHubBackupState({ ...state, lastResult: "skipped", lastError: undefined });
+    return { status: "skipped", uploadedObjects: 0, totalBytes, totalRecords, manifestPath: state.lastManifestPath };
+  }
+
+  onProgress({ percent: 90, detail: "写入备份清单…" });
+  const createdAt = new Date().toISOString();
+  const stamp = createdAt.replace(/[:.]/g, "-");
+  const manifest: GitHubBackupManifest = {
+    format: "ai-phone-github-backup",
+    version: 1,
+    createdAt,
+    origin: typeof window !== "undefined" ? window.location.origin : "",
+    totalBytes,
+    totalRecords,
+    combinedHash,
+    modules: manifestModules,
+    media: Array.from(manifestMedia.values()),
+  };
+  const newManifestPath = manifestPath(config, stamp);
+  const manifestSha = await createBlob(config, new TextEncoder().encode(JSON.stringify(manifest)));
+  pending.push({ path: newManifestPath, sha: manifestSha });
+
+  // 轮转：保留最新 keepCount 份，其余清单与其独占对象一起删掉
+  onProgress({ percent: 95, detail: "清理旧备份…" });
+  const allManifests = [newManifestPath, ...listManifestPaths(config, treeMap)];
+  const retained = allManifests.slice(0, Math.max(2, config.keepCount));
+  const dropped = allManifests.slice(retained.length);
+
+  if (dropped.length > 0) {
+    // 先读出保留清单引用的全部对象。任何一份读失败就整体放弃清理——
+    // 宁可多留几个孤儿对象，也不能删掉仍在被引用的数据。
+    const keepRefs = new Set<string>();
+    let refsComplete = true;
+    for (const path of retained) {
+      if (path === newManifestPath) continue;
+      try {
+        const old = await readManifest(config, treeMap, path);
+        const mediaPaths = new Map((old.media ?? []).map((item) => [item.ref, item.parts ?? []] as const));
+        // mediaRefs 存的是内容哈希，不是路径。某个 ref 在 media 表里找不到
+        // 实体，说明这份清单不完整——此时绝不能继续 GC，否则会删掉仍在用的图。
+        const incomplete = old.modules.some((mod) => (mod.mediaRefs ?? []).some((ref) => !mediaPaths.has(ref)));
+        if (incomplete) { refsComplete = false; break; }
+        for (const mod of old.modules) {
+          for (const source of mod.sources) source.parts.forEach((part) => keepRefs.add(part));
+          for (const ref of mod.mediaRefs ?? []) mediaPaths.get(ref)!.forEach((part) => keepRefs.add(part));
+        }
+        for (const media of old.media ?? []) media.parts.forEach((part) => keepRefs.add(part));
+      } catch {
+        refsComplete = false;
+        break;
+      }
+    }
+    // 本次新增的对象全部被新清单引用
+    for (const mod of manifest.modules) {
+      for (const source of mod.sources) source.parts.forEach((part) => keepRefs.add(part));
+      (mod.mediaRefs ?? []).forEach((ref) => keepRefs.add(ref));
+    }
+    for (const media of manifest.media) media.parts.forEach((part) => keepRefs.add(part));
+
+    for (const path of dropped) pending.push({ path, sha: null });
+
+    if (refsComplete) {
+      const objectsPrefix = `${config.dir}/${GITHUB_BACKUP_OBJECTS_DIR}/`;
+      for (const path of treeMap.keys()) {
+        if (!path.startsWith(objectsPrefix)) continue;
+        if (keepRefs.has(path) || plannedPaths.has(path)) continue;
+        pending.push({ path, sha: null });
+      }
+    }
+  }
+
+  onProgress({ percent: 98, detail: "提交到 GitHub…" });
+  if (pending.length > 0) {
+    await commitChanges(
+      config,
+      head,
+      pending,
+      `backup: ${manifest.createdAt} (${manifest.modules.length} modules, ${manifest.totalRecords} records)`,
+    );
+  }
+
+  saveGitHubBackupState({
+    identity,
+    lastManifestPath: newManifestPath,
+    lastCreatedAt: createdAt,
+    lastTotalBytes: totalBytes,
+    lastTotalRecords: totalRecords,
+    lastCombinedHash: combinedHash,
+    lastResult: "ok",
+    lastError: undefined,
+  });
+  onProgress({ percent: 100, detail: "完成" });
+
+  return { status: "ok", uploadedObjects, totalBytes, totalRecords, manifestPath: newManifestPath };
+}
+
+// ── 恢复 ──
+
+/** 媒体缓存预算：同一张图被 N 条记录引用时不必重复下载。 */
+const MEDIA_CACHE_MAX_BYTES = 96 * 1024 * 1024;
+
+export type GitHubRestoreResult = { added: number; skipped: number; overwritten: number; errors: string[] };
+
+function concatBytes(chunks: Uint8Array[]): Uint8Array {
+  if (chunks.length === 1) return chunks[0];
+  const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
+}
+
+export async function restoreFromGitHubBackup(
+  config: GitHubBackupConfig,
+  manifestPathToRestore: string,
+  options: { overwrite?: boolean; moduleIds?: DataModuleId[]; onProgress?: (p: GitHubProgress) => void } = {},
+): Promise<GitHubRestoreResult> {
+  return withOperationLock("restore", () => restoreFromGitHubBackupInternal(config, manifestPathToRestore, options));
+}
+
+async function restoreFromGitHubBackupInternal(
+  config: GitHubBackupConfig,
+  manifestPathToRestore: string,
+  options: { overwrite?: boolean; moduleIds?: DataModuleId[]; onProgress?: (p: GitHubProgress) => void },
+): Promise<GitHubRestoreResult> {
+  const onProgress = options.onProgress ?? (() => {});
+  onProgress({ percent: 1, detail: "连接 GitHub 并读取清单…" });
+
+  const head = await ensureBackupBranch(config);
+  const treeMap = await getTreeMap(config, head.treeSha);
+  const manifest = await readManifest(config, treeMap, manifestPathToRestore);
+
+  const selected = options.moduleIds && options.moduleIds.length > 0 ? new Set(options.moduleIds) : null;
+  const total: GitHubRestoreResult = { added: 0, skipped: 0, overwritten: 0, errors: [] };
+
+  // 按路径取对象：treeMap 里有 sha 才说明仓库中确实存在该对象。
+  const downloadObject = async (path: string): Promise<Uint8Array | null> => {
+    const sha = treeMap.get(path);
+    if (!sha) return null;
+    return getBlobBytes(config, sha);
+  };
+
+  const mediaByRef = new Map(manifest.media.map((item) => [item.ref, item] as const));
+  const invalidMedia = new Set<string>();
+  const mediaCache = new Map<string, Blob>();
+  let mediaCacheBytes = 0;
+  const cacheMedia = (ref: string, blob: Blob) => {
+    if (blob.size > MEDIA_CACHE_MAX_BYTES) return;
+    while (mediaCacheBytes + blob.size > MEDIA_CACHE_MAX_BYTES && mediaCache.size > 0) {
+      const oldest = mediaCache.entries().next().value as [string, Blob];
+      mediaCache.delete(oldest[0]);
+      mediaCacheBytes -= oldest[1].size;
+    }
+    mediaCache.set(ref, blob);
+    mediaCacheBytes += blob.size;
+  };
+
+  const resolver: MediaResolver = async (ref) => {
+    if (invalidMedia.has(ref)) return null;
+    const cached = mediaCache.get(ref);
+    if (cached) return cached;
+    const media = mediaByRef.get(ref);
+    if (!media) { invalidMedia.add(ref); return null; }
+    const chunks: BlobPart[] = [];
+    for (const path of media.parts) {
+      const bytes = await downloadObject(path);
+      if (!bytes) { invalidMedia.add(ref); return null; }
+      chunks.push(bytes as unknown as BlobPart);
+    }
+    const combined = new Blob(chunks);
+    // 内容寻址的意义就在这：校验通过才敢写回用户的数据。
+    if (await sha256BlobHex(combined) !== ref) { invalidMedia.add(ref); return null; }
+    cacheMedia(ref, combined);
+    return combined;
+  };
+
+  const selectedModules = manifest.modules.filter((mod) => !selected || selected.has(mod.id));
+  const totalBytes = Math.max(1, selectedModules.reduce((sum, mod) => sum + (mod.bytes || 1), 0));
+  let doneBytes = 0;
+  const percent = (fraction: number) => 2 + Math.min(96, 96 * (doneBytes + fraction) / totalBytes);
+
+  for (const mod of selectedModules) {
+    for (const source of mod.sources) {
+      const empty = source.parts.length === 0;
+      if (empty) {
+        total.errors.push(`${mod.label} · ${source.label}: 清单里缺少对象`);
+        doneBytes += source.bytes || 1;
+        continue;
+      }
+
+      onProgress({ percent: percent(0), detail: `下载 ${mod.label} · ${source.label}…` });
+      let raw: Uint8Array | null;
+      try {
+        const chunks: Uint8Array[] = [];
+        for (let i = 0; i < source.parts.length; i += 1) {
+          const bytes = await downloadObject(source.parts[i]);
+          if (!bytes) { chunks.length = 0; break; }
+          chunks.push(bytes);
+          onProgress({
+            percent: percent((source.bytes || 1) * 0.7 * ((i + 1) / source.parts.length)),
+            detail: source.parts.length > 1
+              ? `下载 ${mod.label} · ${source.label} · 分片 ${i + 1}/${source.parts.length}`
+              : `下载 ${mod.label} · ${source.label}…`,
+          });
+        }
+        raw = chunks.length === source.parts.length ? concatBytes(chunks) : null;
+      } catch (error) {
+        total.errors.push(`${mod.label} · ${source.label}: 下载失败：${error instanceof Error ? error.message : String(error)}`);
+        doneBytes += source.bytes || 1;
+        continue;
+      }
+      if (!raw) {
+        total.errors.push(`${mod.label} · ${source.label}: 云端对象缺失`);
+        doneBytes += source.bytes || 1;
+        continue;
+      }
+
+      let payload: ModulePayload;
+      try {
+        onProgress({ percent: percent((source.bytes || 1) * 0.75), detail: `解压并校验 ${mod.label} · ${source.label}…` });
+        const json = await gunzipBytes(raw);
+        if (await sha256TextHex(json) !== source.hash) throw new Error("完整性校验失败");
+        const parsed = JSON.parse(json) as unknown;
+        if (!isRestorablePayload(parsed, mod.id)) throw new Error("数据结构不匹配");
+        payload = parsed;
+      } catch (error) {
+        total.errors.push(`${mod.label} · ${source.label}: 解析或校验失败（${error instanceof Error ? error.message : String(error)}）`);
+        doneBytes += source.bytes || 1;
+        continue;
+      }
+
+      for (let index = 0; index < payload.sources.length; index += 1) {
+        onProgress({ percent: percent((source.bytes || 1) * 0.9), detail: `写入 ${mod.label} · ${source.label}…` });
+        try {
+          const result = await importSource(payload.sources[index], Boolean(options.overwrite), resolver);
+          total.added += result.added;
+          total.skipped += result.skipped;
+          total.overwritten += result.overwritten;
+          total.errors.push(...result.errors);
+        } catch (error) {
+          // 一个数据源写崩不中断整场恢复，否则后面的模块全部丢掉。
+          total.errors.push(`${mod.label} · ${source.label}: 写入失败：${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      doneBytes += source.bytes || 1;
+    }
+  }
+
+  if (invalidMedia.size > 0) {
+    total.errors.push(`${invalidMedia.size} 个媒体对象缺失或损坏，部分图片/文件可能丢失`);
+  }
+  onProgress({ percent: 100, detail: "完成" });
+  return total;
+}

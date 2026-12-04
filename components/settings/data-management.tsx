@@ -38,6 +38,7 @@ import {
 } from "@/lib/cloud-backup/config";
 import { getRuntimePwaDisplayMode } from "@/lib/pwa-display-mode";
 import { listCloudBackups, loadCloudBackupState, restoreFromCloudManifest, runCloudBackup, type CloudBackupListItem, type CloudBackupState } from "@/lib/cloud-backup/engine";
+import { GitHubBackupCard } from "@/components/settings/github-backup-card";
 import { CloudDownload } from "lucide-react";
 import {
   clearModules,
@@ -946,6 +947,12 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               </Select>
             </label>
           </div>
+
+          {/* GitHub 通道：与上面的 Supabase 云备份并存，UI 完全复用同一套结构。 */}
+          <GitHubBackupCard
+            onNotice={onNotice}
+            onRestoreDone={(summary) => setRestartNotice({ title: "恢复完成，请彻底重启应用", summary })}
+          />
         </div>
       </div>
 
