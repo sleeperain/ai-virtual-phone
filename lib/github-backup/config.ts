@@ -132,7 +132,10 @@ export function normalizeGitHubBackupConfig(parsed: Partial<GitHubBackupConfig>)
     enabled: Boolean(parsed.enabled),
     intervalHours: clampInterval(parsed.intervalHours),
     keepCount: clampKeepCount(parsed.keepCount),
-    excludeMedia: parsed.excludeMedia !== false,
+    // 与 DEFAULT_GITHUB_BACKUP_CONFIG 保持一致：默认 false（完整备份，含媒体）。
+    // 原写法 `!== false` 在字段缺失时会得到 true，与默认值相反，
+    // 同一份配置读出来的行为取决于字段是否存在，属于会咬人的不一致。
+    excludeMedia: parsed.excludeMedia === true,
     encrypt: Boolean(parsed.encrypt),
     passphrase: typeof parsed.passphrase === "string" ? parsed.passphrase : "",
     encryptSalt: typeof parsed.encryptSalt === "string" ? parsed.encryptSalt : "",
@@ -181,9 +184,13 @@ export function gitHubBackupIdentity(config: GitHubBackupConfig): string {
 /**
  * 更换口令就是更换密钥，历史对象全部解不开。返回 true 表示口令发生了变化，
  * 调用方应当提示用户：之前的备份仍然只能用旧口令恢复。
+ *
+ * 这个判断必须覆盖「开启加密时改了草稿口令」的情形：此时 config.encrypt
+ * 还是 false、draft.encrypt 才是 true，旧写法要求两边都为 true 会漏报，
+ * 用户在开启前改了口令却看不到任何提醒。
  */
 export function passphraseChanged(prev: GitHubBackupConfig, next: GitHubBackupConfig): boolean {
-  return prev.encrypt && next.encrypt
-    && prev.passphrase !== next.passphrase
-    && Boolean(prev.passphrase) && Boolean(next.passphrase);
+  if (!next.encrypt || !next.passphrase.trim()) return false;
+  if (!prev.passphrase.trim()) return false; // 首次设置口令不算「变更」
+  return prev.passphrase !== next.passphrase;
 }

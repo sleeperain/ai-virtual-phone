@@ -10,6 +10,7 @@ import {
   isGitHubBackupConfigured,
   loadGitHubBackupConfig,
   parseRepoInput,
+  passphraseChanged,
   saveGitHubBackupConfig,
   type GitHubBackupConfig,
 } from "@/lib/github-backup/config";
@@ -515,7 +516,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
                     当前页面不是 HTTPS 环境，浏览器不提供加密能力，无法使用备份加密。
                   </div>
                 )}
-                {config.encrypt && draft.passphrase !== config.passphrase && (
+                {passphraseChanged(config, draft) && (
                   <div className="data-cloud-result is-err" role="status">
                     口令已改动：新备份用新口令，但之前的备份仍然只能用旧口令恢复。
                   </div>

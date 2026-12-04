@@ -134,13 +134,29 @@ export type GitHubBackupRunResult = {
 
 // ── 路径与小工具 ──
 
-function objectPath(config: GitHubBackupConfig, name: string): string {
-  return `${config.dir}/${GITHUB_BACKUP_OBJECTS_DIR}/${name}`;
+/**
+ * 对象路径。
+ *
+ * 加密对象必须落在独立子目录：对象名是「明文」的内容哈希，加密与明文会算出
+ * 同一个名字。若共用路径，用户先明文备份一次、再开启加密备份时，uploadObject
+ * 会因为「路径已存在」直接复用那份明文对象，而新清单却标着 encryption——
+ * 恢复时拿明文去解密必然失败，表现为「口令正确却报解密失败、数据回不来」。
+ * 加一层 enc/ 前缀让两种存储格式互不干扰。
+ */
+function objectPath(config: GitHubBackupConfig, name: string, encrypted: boolean): string {
+  return `${config.dir}/${GITHUB_BACKUP_OBJECTS_DIR}/${encrypted ? "enc/" : ""}${name}`;
 }
 
 function manifestPath(config: GitHubBackupConfig, stamp: string): string {
   return `${config.dir}/${GITHUB_BACKUP_MANIFESTS_DIR}/${stamp}.json`;
 }
+
+/**
+ * 切片尺寸要比 createBlob 的上限小一圈：AES-GCM 会给每个分片加上 iv(12)
+ * 加认证标签(16) 字节。若按 40MB 整切，加密后的分片必然略超 40MB，
+ * 被 createBlob 当成「对象过大」拒绝——明明没超却报错，用户完全无从下手。
+ */
+const PLAIN_SLICE_BYTES = MAX_GITHUB_OBJECT_BYTES - 1024;
 
 function sliceBytes(bytes: Uint8Array, max: number): Uint8Array[] {
   if (bytes.length <= max) return [bytes];
@@ -401,7 +417,7 @@ async function runGitHubBackupInternal(
 
       const gz = await gzipBytes(new TextEncoder().encode(json));
       json = null;
-      const slices = sliceBytes(gz, MAX_GITHUB_OBJECT_BYTES);
+      const slices = sliceBytes(gz, PLAIN_SLICE_BYTES);
       const parts: string[] = [];
       for (let k = 0; k < slices.length; k += 1) {
         onProgress({
@@ -410,7 +426,7 @@ async function runGitHubBackupInternal(
             ? `上传 ${dataModule.label} · ${sourceLabel} · 分片 ${k + 1}/${slices.length}`
             : `上传 ${dataModule.label} · ${sourceLabel}…`,
         });
-        const path = objectPath(config, slices.length === 1 ? `${hash}.gz` : `${hash}.${k}.gz`);
+        const path = objectPath(config, slices.length === 1 ? `${hash}.gz` : `${hash}.${k}.gz`, Boolean(cipher));
         await uploadObject(path, slices[k]);
         parts.push(path);
       }
@@ -429,7 +445,7 @@ async function runGitHubBackupInternal(
         mediaBytes += blob.size;
 
         const bytes = new Uint8Array(await blob.arrayBuffer());
-        const mediaSlices = sliceBytes(bytes, MAX_GITHUB_OBJECT_BYTES);
+        const mediaSlices = sliceBytes(bytes, PLAIN_SLICE_BYTES);
         const mediaParts: string[] = [];
         for (let k = 0; k < mediaSlices.length; k += 1) {
           onProgress({
@@ -439,6 +455,7 @@ async function runGitHubBackupInternal(
           const path = objectPath(
             config,
             mediaSlices.length === 1 ? `media-${ref}.bin` : `media-${ref}.${k}.bin`,
+            Boolean(cipher),
           );
           await uploadObject(path, mediaSlices[k]);
           mediaParts.push(path);
