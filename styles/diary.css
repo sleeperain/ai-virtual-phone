@@ -1017,7 +1017,7 @@
    字号本来和时间戳同为 12px，但时间戳是数字、还开了 tabular-nums，数字字形占满字高，
    而「阴」「小雨」「上海」这类汉字在手写字体里留白更多，同字号下肉眼就小一号。
    所以只给这一行的文字补半档 12.5px，颜色、行高、缩进仍和时间戳完全一致。
-   图标那边的视觉大小由 diary-weather-icon.tsx 里的 place() / strokeFor() 负责 */
+   图标那边用的是 lucide 天气图标，和时间戳那枚 Clock3 同一套，尺寸不需要额外补偿 */
 .diary-weather-meta .diary-flat-card-time {
   font-size: calc(12.5px * var(--app-text-scale, 1));
 }
