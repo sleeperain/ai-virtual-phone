@@ -1,7 +1,7 @@
 import { buildSingleSourcePayload, getBackupModules } from "../data-management/backup";
-import { importSource } from "../data-management/idb";
+import { clearSource, importSource } from "../data-management/idb";
 import { createMediaCollector, utf8Bytes, type MediaResolver } from "../data-management/serializers";
-import type { DataModuleId, ModulePayload } from "../data-management/types";
+import type { DataModuleId, DataSource, ModulePayload, SourceBackup } from "../data-management/types";
 import { kvGet, kvSet, registerKvMigration } from "../kv-db";
 import { sha256BlobHex, sha256TextHex } from "../sha256-stream";
 import {
@@ -639,7 +639,23 @@ async function runGitHubBackupInternal(
 /** 媒体缓存预算：同一张图被 N 条记录引用时不必重复下载。 */
 const MEDIA_CACHE_MAX_BYTES = 96 * 1024 * 1024;
 
-export type GitHubRestoreResult = { added: number; skipped: number; overwritten: number; errors: string[] };
+/**
+ * 恢复语义：
+ *  - merge（默认）：备份里的同 ID 记录覆盖本机，本机额外数据保留；
+ *  - replace：先把本机「备份里存在的这块数据」清空，再整份写回，恢复后与快照一致。
+ *    只清备份里有的键、按备份里列出的表清 IndexedDB——绝不按当前模块定义去清，
+ *    否则会删掉快照里根本没有的新库/新键，把本机删成一份并不存在的旧版本。
+ */
+export type GitHubRestoreMode = "merge" | "replace";
+
+export type GitHubRestoreResult = {
+  added: number;
+  skipped: number;
+  overwritten: number;
+  /** replace 模式下被清掉的本机旧记录数。 */
+  removed: number;
+  errors: string[];
+};
 
 function concatBytes(chunks: Uint8Array[]): Uint8Array {
   if (chunks.length === 1) return chunks[0];
@@ -653,8 +669,21 @@ function concatBytes(chunks: Uint8Array[]): Uint8Array {
   return out;
 }
 
+/** 把备份数据源翻译成「本机同一块数据」的定位描述，交给 clearSource 清空。 */
+function localSourceOf(payload: SourceBackup): DataSource {
+  if (payload.type === "indexeddb") {
+    // 只清备份里列出的表；stores 为空（导出时库打不开）时等于不清任何表，
+    // 绝不退回「清整库」——那会把快照里没有的内容一起抹掉。
+    return { type: "indexeddb", dbName: payload.dbName, stores: payload.stores.map((store) => store.name) };
+  }
+  if (payload.type === "kv") return { type: "kv", keys: payload.records.map((record) => record.key) };
+  return { type: "localStorage", keys: payload.records.map((record) => record.key) };
+}
+
 export type GitHubRestoreOptions = {
   overwrite?: boolean;
+  /** 缺省 merge（合并写入），replace 为覆盖写入。 */
+  mode?: GitHubRestoreMode;
   moduleIds?: DataModuleId[];
   onProgress?: (p: GitHubProgress) => void;
   /**
@@ -699,7 +728,8 @@ async function restoreFromGitHubBackupInternal(
   }
 
   const selected = options.moduleIds && options.moduleIds.length > 0 ? new Set(options.moduleIds) : null;
-  const total: GitHubRestoreResult = { added: 0, skipped: 0, overwritten: 0, errors: [] };
+  const replaceMode = options.mode === "replace";
+  const total: GitHubRestoreResult = { added: 0, skipped: 0, overwritten: 0, removed: 0, errors: [] };
 
   // 按路径取对象：treeMap 里有 sha 才说明仓库中确实存在该对象。
   const downloadObject = async (path: string): Promise<Uint8Array | null> => {
@@ -804,9 +834,25 @@ async function restoreFromGitHubBackupInternal(
       }
 
       for (let index = 0; index < payload.sources.length; index += 1) {
+        const sourcePayload = payload.sources[index];
+        // 覆盖写入：先把本机这一块清空，备份里没有的记录才会真正消失。
+        // 清空安排在「下载 + 校验通过」之后：网络或口令出错时不会先删本机数据。
+        if (replaceMode) {
+          onProgress({ percent: percent((source.bytes || 1) * 0.85), detail: `清空本机 ${mod.label} · ${source.label}…` });
+          try {
+            const cleared = await clearSource(localSourceOf(sourcePayload));
+            total.removed += cleared.removed;
+            for (const message of cleared.errors) {
+              total.errors.push(`${mod.label} · ${source.label}: 清空失败：${message}`);
+            }
+          } catch (error) {
+            // 清不干净也继续写：写回去至少能救回一部分，比停在半空好。
+            total.errors.push(`${mod.label} · ${source.label}: 清空失败：${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
         onProgress({ percent: percent((source.bytes || 1) * 0.9), detail: `写入 ${mod.label} · ${source.label}…` });
         try {
-          const result = await importSource(payload.sources[index], Boolean(options.overwrite), resolver);
+          const result = await importSource(sourcePayload, replaceMode || Boolean(options.overwrite), resolver);
           total.added += result.added;
           total.skipped += result.skipped;
           total.overwritten += result.overwritten;

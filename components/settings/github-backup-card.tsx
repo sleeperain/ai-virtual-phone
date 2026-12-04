@@ -22,6 +22,7 @@ import {
   runGitHubBackup,
   type GitHubBackupListItem,
   type GitHubBackupState,
+  type GitHubRestoreMode,
 } from "@/lib/github-backup/engine";
 
 /**
@@ -87,6 +88,12 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
   const [restoring, setRestoring] = useState(false);
   const [restoreList, setRestoreList] = useState<GitHubBackupListItem[]>([]);
   const [restorePending, setRestorePending] = useState<GitHubBackupListItem | null>(null);
+  /**
+   * 恢复语义。默认合并（同 ID 以备份为准，本机额外的数据保留）；
+   * replace = 覆盖写入：先清空本机对应数据再整份写回，用于「回滚到某份快照」。
+   * 覆盖会删掉备份里没有的本机数据，所以默认绝不能是它。
+   */
+  const [restoreMode, setRestoreMode] = useState<GitHubRestoreMode>("merge");
   /** 恢复加密备份时用户当场输入的口令（换设备场景下本机没有配置）。 */
   const [restorePassphrase, setRestorePassphrase] = useState("");
   /** 加密开关旁的确认：开启前必须让用户明确知道「口令丢了就完了」。 */
@@ -246,15 +253,16 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
     }
   };
 
-  const confirmRestore = async (item: GitHubBackupListItem) => {
+  const confirmRestore = async (item: GitHubBackupListItem, mode: GitHubRestoreMode) => {
     setRestorePending(null);
     setRestoring(true);
     setProgress(null);
     try {
       const target = persist(config);
-      // 恢复是救命路径：同 ID 以备份为准，本机额外数据保留。
+      // merge：同 ID 以备份为准、本机额外数据保留；replace：先清空本机对应数据再写回。
       const result = await restoreFromGitHubBackup(target, item.path, {
         overwrite: true,
+        mode,
         passphrase: restorePassphrase.trim() || undefined,
         onProgress: setProgress,
       });
@@ -266,8 +274,9 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
       // 口令不留在内存里：恢复成功后立刻清掉，避免挂在组件状态里。
       setRestorePassphrase("");
       const errorNote = result.errors.length > 0 ? `，${result.errors.length} 项出错` : "";
+      const removedNote = mode === "replace" ? `，清空本机旧数据 ${result.removed} 项` : "";
       const detail = result.errors.length > 0 ? `\n错误详情：${result.errors.slice(0, 3).join("；")}` : "";
-      onRestoreDone?.(`已从 GitHub 恢复：新增 ${result.added}，覆盖 ${result.overwritten}，跳过 ${result.skipped}${errorNote}。${detail}`);
+      onRestoreDone?.(`已从 GitHub ${mode === "replace" ? "覆盖恢复" : "恢复"}：新增 ${result.added}，覆盖 ${result.overwritten}${removedNote}，跳过 ${result.skipped}${errorNote}。${detail}`);
     } catch (error) {
       onNotice?.(error instanceof Error ? error.message : "GitHub 恢复失败。");
     } finally {
@@ -596,7 +605,22 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
 
         {showRestore && (
           <div className="data-cloud-restore">
-            <div className="data-cloud-status">恢复会合并写入：同 ID 以备份为准，本机额外数据会保留。</div>
+            <label className="data-cloud-field">
+              <span className="menu-desc ml-1">恢复方式</span>
+              <Select
+                value={restoreMode}
+                onChange={(e) => setRestoreMode(e.target.value === "replace" ? "replace" : "merge")}
+                disabled={busy}
+              >
+                <option value="merge">合并写入（本机额外数据保留）</option>
+                <option value="replace">覆盖写入（回到这份备份的样子）</option>
+              </Select>
+            </label>
+            <div className="data-cloud-status">
+              {restoreMode === "replace"
+                ? "覆盖写入：先清空本机对应数据再整份写回，备份之后新增的内容会被删除。"
+                : "恢复会合并写入：同 ID 以备份为准，本机额外数据会保留。"}
+            </div>
             {/* 换设备场景：本机没有加密配置，口令只能当场输入。
                 有加密备份时就把输入框摆出来，不必等点完恢复再报错。 */}
             {restoreList.some((item) => item.encrypted) && (
@@ -715,12 +739,14 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
 
       {restorePending && (
         <ConfirmDialog
-          title="确认从 GitHub 恢复？"
-          message={`将把 ${formatTime(restorePending.createdAt)} 这份 GitHub 备份合并到本机数据；本机没有的数据会新增，同 ID 数据以备份为准，本机额外数据会保留。建议先「立即备份」当前数据。是否继续？${restorePending.encrypted ? "\n\n⚠️ 这份备份已加密，恢复前会在下一步要求输入口令。" : ""}`}
+          title={restoreMode === "replace" ? "确认覆盖恢复？" : "确认从 GitHub 恢复？"}
+          message={restoreMode === "replace"
+            ? `将把 ${formatTime(restorePending.createdAt)} 这份 GitHub 备份覆盖写入本机：先清空本机对应数据，再整份写回，恢复后本机数据与这份备份一致。\n\n⚠️ 这份备份之后在本机新增或修改的内容（新聊天、新角色等）会被删除，且无法撤销。请先点「立即备份」保存当前状态，再回来做覆盖恢复。是否继续？${restorePending.encrypted ? "\n\n⚠️ 这份备份已加密，恢复前会在下一步要求输入口令。" : ""}`
+            : `将把 ${formatTime(restorePending.createdAt)} 这份 GitHub 备份合并到本机数据；本机没有的数据会新增，同 ID 数据以备份为准，本机额外数据会保留。建议先「立即备份」当前数据。是否继续？${restorePending.encrypted ? "\n\n⚠️ 这份备份已加密，恢复前会在下一步要求输入口令。" : ""}`}
           icon={CloudDownload}
-          variant="action"
-          confirmLabel="确认恢复"
-          onConfirm={() => void confirmRestore(restorePending)}
+          variant={restoreMode === "replace" ? "danger" : "action"}
+          confirmLabel={restoreMode === "replace" ? "我已了解，覆盖恢复" : "确认恢复"}
+          onConfirm={() => void confirmRestore(restorePending, restoreMode)}
           onCancel={() => { setRestorePending(null); setRestorePassphrase(""); }}
         />
       )}
