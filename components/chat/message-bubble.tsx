@@ -21,7 +21,7 @@ import remarkGfm from "remark-gfm";
 import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkBreaks from "remark-breaks";
 import { createPortal } from "react-dom";
-import { Blocks, Maximize2, Quote, ReceiptText } from "lucide-react";
+import { Blocks, Maximize2, ReceiptText } from "lucide-react";
 import { retryChatGeneratedImage } from "@/lib/generated-image-retry";
 import { hasCharacterReferenceImage, isImageGenerationConfigured } from "@/lib/image-generation-service";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
@@ -2680,13 +2680,21 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
                 // 选取片段：选了多少就完整显示多少，不做三行截断。
                 // 引号单独占上面一行、比正文大一号，像一段摘抄的起头。
                 <div>
-                    <Quote
-                        size={22}
-                        strokeWidth={1.6}
-                        color={STORY_SHARE_GREY_LIGHT}
+                    {/* 上引号。「“」直接写字比画图标准：Lucide 的 Quote 是收尾那个
+                        （下引号），拿它当开头是反的；宋体里这个字形本身也有韵味 */}
+                    <span
                         aria-hidden="true"
-                        style={{ display: "block", marginBottom: 8 }}
-                    />
+                        style={{
+                            display: "block",
+                            color: STORY_SHARE_GREY_LIGHT,
+                            fontFamily: STORY_SHARE_SERIF,
+                            fontSize: 32,
+                            lineHeight: 1,
+                            marginBottom: 2,
+                        }}
+                    >
+                        {"\u201C"}
+                    </span>
                     <div
                         style={{
                             color: "#252525",
