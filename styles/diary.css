@@ -6208,8 +6208,11 @@
 .diary-media-gallery.is-single,
 .diary-flat-card .diary-media-gallery.is-single {
   display: block;
-  width: 100%;
-  max-width: none;
+  /* 宽度交给 block 自适应的 auto（= 容器宽 - 左右外边距）。
+     不能写 100%：列表卡里正文有左缩进，100% 加缩进会向右溢出，
+     图片就和文字左右都对不上了 */
+  width: auto;
+  max-width: 100%;
   margin-left: 0;
   margin-right: 0;
 }
@@ -6242,4 +6245,12 @@
   aspect-ratio: auto;
   object-fit: contain;
   inset: auto;
+}
+
+/* 列表卡（我的日记 / 朋友的日记）里，正文缩进到人名左边 43px，
+   单图也要跟着缩进同样的量：左边和文字左边缘齐平，右边同止于卡片内容右边。
+   这行必须留在上面那些 is-single 规则之后，(0,3,0) 的特异性才压得住 margin-left: 0 */
+.diary-hub-entries .diary-media-gallery.is-single {
+  margin-left: var(--my-diary-author-indent);
+  margin-right: 0;
 }
