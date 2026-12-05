@@ -2659,7 +2659,10 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
     return (
         <div
             style={{
-                width: 240,
+                // 比原来宽一档：三行正文一行能多放下几个字，断行不会那么碎。
+                // 窄屏（聊天区本身就不宽）时按视口收，避免顶出屏幕。
+                width: "min(272px, 78vw)",
+                maxWidth: "100%",
                 boxSizing: "border-box",
                 background: "#ffffff",
                 border: "1px solid rgba(0, 0, 0, 0.07)",
