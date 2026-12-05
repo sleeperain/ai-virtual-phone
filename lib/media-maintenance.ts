@@ -744,6 +744,18 @@ async function collectReferencedThemeAssetIds(knownIds: Set<string>): Promise<Se
     if (knownIds.has(id)) referenced.add(id);
   }
 
+  // 手记图片：直接读日记条目里记的 assetId 来认引用，不押在 kv 深扫身上。
+  // 日记是用户长期保存的记录，压缩可以、回收绝对不行——扫描少认一张，
+  // 用户照片就真没了（清完不可恢复）。日记被删 / 图片被移除之后，
+  // 条目里不再有那个 assetId，才会照常当孤儿回收。
+  for (const entry of loadDiaryEntries()) {
+    for (const block of entry.blocks) {
+      if (block.type === "image" && block.assetId && knownIds.has(block.assetId)) {
+        referenced.add(block.assetId);
+      }
+    }
+  }
+
   await scanAllStorageStrings((value) => scanStringForAssetIds(value, knownIds, referenced), [THEME_DB_NAME]);
 
   return referenced;

@@ -293,6 +293,15 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   // 只有图片、没有文字也算有内容（之前 draftBlockHasContent 对只有 assetId 的图返回 false）
   const canSave = Boolean(title.trim()) || draftBlocks.some(draftBlockHasContent);
 
+  /**
+   * 正文第一行（第一个段落/引用块）的 id。
+   * 「写点什么…」这句占位只挂在第一行上：后面每加一个空段落都重复一遍太吵，
+   * 写完第一行之后正文本身也没有占位了。
+   */
+  const firstTextBlockId = draftBlocks.find(
+    block => block.type === "paragraph" || block.type === "quote",
+  )?.localId ?? null;
+
   const updateBlock = useCallback((localId: string, patch: Partial<DiaryEntryBlock> & { previewUrl?: string }) => {
     setDraftBlocks(blocks => blocks.map(block => (block.localId === localId ? { ...block, ...patch } as DraftBlock : block)));
   }, []);
@@ -817,7 +826,7 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
                     key={block.localId}
                     className={`diary-compose-page-line ${block.type === "quote" ? "is-quote" : ""}`}
                     value={block.text}
-                    placeholder="写点什么..."
+                    placeholder={block.localId === firstTextBlockId ? "写点什么..." : ""}
                     onChange={text => updateBlock(block.localId, { text })}
                     onFocus={setFocus}
                     onCursor={pos => { cursorRef.current = { blockId: block.localId, pos }; }}

@@ -6198,3 +6198,48 @@
 .diary-settings-body .moment-profile-reset {
   color: rgba(37, 37, 37, 0.46);
 }
+
+/* ═══════════════════════════════════════════════════════════
+   只有一张配图时的排法
+   —— 图片左右边缘和正文文字对齐（铺满正文栏宽度），
+      高度按原图宽高比自动伸缩，不再被裁成固定方格。
+   多图（九宫格）排法完全不动，文字图片那种小卡片也不受影响。
+   ═══════════════════════════════════════════════════════════ */
+.diary-media-gallery.is-single,
+.diary-flat-card .diary-media-gallery.is-single {
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.diary-media-gallery.is-single > .diary-media-tile.is-photo,
+.diary-flat-card .diary-media-gallery.is-single > .diary-media-tile.is-photo {
+  display: block;
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  /* 还在加载 / 图片已丢失时留出一点高度，别让提示文字被压扁 */
+  min-height: 120px;
+  aspect-ratio: auto;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.diary-media-gallery.is-single > .diary-media-tile.is-photo > img,
+.diary-flat-card .diary-media-gallery.is-single > .diary-media-tile.is-photo > img {
+  display: block;
+  position: static;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  aspect-ratio: auto;
+  object-fit: contain;
+  inset: auto;
+}
