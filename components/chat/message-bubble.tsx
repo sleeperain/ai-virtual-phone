@@ -21,7 +21,7 @@ import remarkGfm from "remark-gfm";
 import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkBreaks from "remark-breaks";
 import { createPortal } from "react-dom";
-import { Blocks, Maximize2, ReceiptText } from "lucide-react";
+import { Blocks, Maximize2, Quote, ReceiptText } from "lucide-react";
 import { retryChatGeneratedImage } from "@/lib/generated-image-retry";
 import { hasCharacterReferenceImage, isImageGenerationConfigured } from "@/lib/image-generation-service";
 import { GeneratedImageErrorDialog } from "./generated-image-error-dialog";
@@ -2677,21 +2677,18 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
             }}
         >
             {excerpt ? (
-                // 选取片段：选了多少就完整显示多少，不做三行截断
-                <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
-                    <svg
-                        width="13"
-                        height="13"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
+                // 选取片段：选了多少就完整显示多少，不做三行截断。
+                // 引号单独占上面一行、比正文大一号，像一段摘抄的起头。
+                <div>
+                    <Quote
+                        size={22}
+                        strokeWidth={1.6}
+                        color={STORY_SHARE_GREY_LIGHT}
                         aria-hidden="true"
-                        style={{ color: STORY_SHARE_GREY_LIGHT, flexShrink: 0, marginTop: 4 }}
-                    >
-                        <path d="M9.4 4.6c-3.2 1.7-5.2 4.6-5.2 7.9 0 3.4 1.9 5.5 4.5 5.5 2.2 0 3.8-1.6 3.8-3.7 0-2-1.4-3.5-3.3-3.5-.4 0-.7.1-.9.2.3-1.5 1.5-2.8 3.1-3.7L9.4 4.6Zm9 0c-3.2 1.7-5.2 4.6-5.2 7.9 0 3.4 1.9 5.5 4.5 5.5 2.2 0 3.8-1.6 3.8-3.7 0-2-1.4-3.5-3.3-3.5-.4 0-.7.1-.9.2.3-1.5 1.5-2.8 3.1-3.7L18.4 4.6Z" />
-                    </svg>
+                        style={{ display: "block", marginBottom: 8 }}
+                    />
                     <div
                         style={{
-                            flex: 1,
                             color: "#252525",
                             fontSize: STORY_SHARE_BODY_SIZE,
                             lineHeight: 1.7,
