@@ -1379,7 +1379,7 @@ export function formatRichMediaForHistory(msg: ChatMessage, userName: string, ch
             // 标题只从第一行取，没有就不写这一段；正文里本来就不含标题那一行。
             const shareTitle = String(d?.storyExtraTitle || "").trim();
             const shareBody = String(d?.storyExtraBody || "").trim();
-            return `${userName} 向你分享了一篇番外剧情${shareTitle ? `《${shareTitle}》` : ""}：${shareBody}`;
+            return `${userName} 向你分享了一篇番外剧情${shareTitle ? ` ${shareTitle}` : ""}：${shareBody}`;
         }
         case "accept_red_packet":
             if (isGroup && d?.claimer && d?.owner) return `[${d.claimer}领取了${d.owner}的红包]`;

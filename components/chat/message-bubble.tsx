@@ -2648,6 +2648,13 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
     const body = (msg.mediaData?.storyExtraBody || "").trim();
     const author = (msg.mediaData?.storyExtraAuthor || "").trim();
     const writtenAt = formatStoryExtraShareDate(msg.mediaData?.storyExtraWrittenAt || msg.createdAt);
+    // 卡面去掉空行：段落之间本来就隔着一个空行，压成一行在新卡上只会把前三行吃掉。
+    // 只改展示，存着的正文（进上下文的那份）原样不动。
+    const displayBody = body
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .join("\n");
 
     return (
         <div
@@ -2675,7 +2682,7 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
                     wordBreak: "break-word",
                 }}
             >
-                {body || "（这篇番外没有正文）"}
+                {displayBody || "（这篇番外没有正文）"}
             </div>
             {title ? (
                 // 标题和正文之间拉开，和下面的署名贴紧；字号比正文小 3px
@@ -2689,7 +2696,7 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
                         wordBreak: "break-word",
                     }}
                 >
-                    《{title}》
+                    {title}
                 </div>
             ) : null}
             {author ? (
