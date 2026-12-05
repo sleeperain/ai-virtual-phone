@@ -554,8 +554,12 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   // 长按菜单点了「收藏」：菜单换成「收藏整条 / 自己选取」
   const [collectChoiceId, setCollectChoiceId] = useState<string | null>(null);
-  // 长按菜单点了「分享」：存这条消息的 id，同时弹出「分享给谁」
-  const [shareMessageId, setShareMessageId] = useState<string | null>(null);
+  // 长按菜单点了「分享」：菜单换成「分享整条 / 自己选取」，和收藏同一个套路
+  const [shareChoiceId, setShareChoiceId] = useState<string | null>(null);
+  // 选定要分享的内容后暂存，接着弹出「分享给谁」；preview 有值就是只分享选中的那段
+  const [shareDraft, setShareDraft] = useState<{ messageId: string; preview?: string } | null>(null);
+  // 「自己选取」是选来收藏还是选来分享
+  const [selectingPurpose, setSelectingPurpose] = useState<"collect" | "share">("collect");
   // 「自己选取」：只有这一条能选字，期间长按不出菜单
   const [selectingMessageId, setSelectingMessageId] = useState<string | null>(null);
   const [selectionDraft, setSelectionDraft] = useState<{ text: string; atTop: boolean; top: number; bottom: number } | null>(null);
@@ -1283,11 +1287,14 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     // 番外的正文多一排「分享」，菜单比两排高一档。这里按实际会出现的行数放高度，
     // 否则贴着屏幕底边长按，最下面那排按钮会被裁在屏幕外面点不到。
     const target = msgId ? messages.find((item) => item.id === msgId) : undefined;
+    // 两排普通按钮 + 一排「分享」；正在选分享内容/收藏方式时只有一排
     const hasShareRow = Boolean(
       isExtra
       && target
       && (target.role === "assistant" || target.role === "user")
       && !target.instruction
+      && collectChoiceId !== target.id
+      && shareChoiceId !== target.id
     );
     const menuHeight = hasShareRow ? 144 : 96;
     return {
@@ -1363,12 +1370,27 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     });
     onNotice?.(moment ? "已收进片刻纪事" : (selected !== undefined ? "这段已经收过了" : "这条已经收过了"));
   }
+  /** 菜单里点了「分享整条」：暂存这条，接着选分享给谁 */
+  function startStoryShare(message: StoryMessage) {
+    setActiveMessageId(null);
+    setShareChoiceId(null);
+    setShareDraft({ messageId: message.id });
+  }
+  /** 「自己选取」选完点「分享选中」：卡面用选中的这段，角色照样读全文 */
+  function shareStorySelection() {
+    const message = messages.find((item) => item.id === selectingMessageId);
+    const text = selectionDraft?.text.trim();
+    if (!message || !text) return;
+    stopStorySelecting();
+    setShareDraft({ messageId: message.id, preview: text });
+  }
   /** 分享到某个角色的私聊：卡片在聊天里给你看，整篇正文进他的上下文 */
   function handleStoryShare(targetCharacterId: string) {
-    const messageId = shareMessageId;
-    setShareMessageId(null);
-    const message = messages.find((item) => item.id === messageId);
-    if (!message || !currentCharacter) return;
+    const draft = shareDraft;
+    setShareDraft(null);
+    if (!draft || !currentCharacter) return;
+    const message = messages.find((item) => item.id === draft.messageId);
+    if (!message) return;
     const { title, body } = splitStoryShareContent(storyProseParagraphs(message.renderedContent || message.rawContent));
     if (!body.trim()) {
       onNotice?.("这条没有能分享的正文");
@@ -1379,13 +1401,17 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
       targetCharacterId,
       title,
       body,
+      preview: draft.preview,
       authorName: currentCharacter.name,
       writtenAt: message.createdAt,
     });
     onNotice?.(result.ok ? `已分享到和${targetName}的聊天` : (result.error || "分享失败"));
   }
-  function startStorySelecting(msgId: string) {
+  function startStorySelecting(msgId: string, purpose: "collect" | "share" = "collect") {
     setActiveMessageId(null);
+    setCollectChoiceId(null);
+    setShareChoiceId(null);
+    setSelectingPurpose(purpose);
     try { window.getSelection()?.removeAllRanges(); } catch { /* ignore */ }
     setSelectingMessageId(msgId);
   }
@@ -1956,12 +1982,12 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
           emptyFollows
         />
       ) : null}
-      {shareMessageId ? (
+      {shareDraft ? (
         <StoryCharacterSheet
           entries={characterEntries}
           activeId={activeCharacterId}
           onPick={handleStoryShare}
-          onClose={() => setShareMessageId(null)}
+          onClose={() => setShareDraft(null)}
         />
       ) : null}
 
@@ -2189,6 +2215,11 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                                   <button onClick={() => handleStoryCollect(message)} className="story-ctx-btn">收藏整条</button>
                                   <button onClick={() => startStorySelecting(message.id)} className="story-ctx-btn">自己选取</button>
                                 </div>
+                              ) : shareChoiceId === message.id ? (
+                                <div style={{ display: "flex" }}>
+                                  <button onClick={() => startStoryShare(message)} className="story-ctx-btn">分享整条</button>
+                                  <button onClick={() => startStorySelecting(message.id, "share")} className="story-ctx-btn">自己选取</button>
+                                </div>
                               ) : (
                                 <>
                                   <div style={{ display: "flex" }}>
@@ -2212,7 +2243,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                                   {isExtra && (message.role === "assistant" || message.role === "user") && !message.instruction ? (
                                     <div style={{ display: "flex" }}>
                                       <button
-                                        onClick={() => { setActiveMessageId(null); setShareMessageId(message.id); }}
+                                        onClick={() => setShareChoiceId(message.id)}
                                         className="story-ctx-btn"
                                       >分享</button>
                                     </div>
@@ -2239,9 +2270,13 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                 onPointerDown={(e) => e.stopPropagation()}
               >
                 {selectionDraft.text.trim() ? (
-                  <button type="button" className="story-ctx-btn" onClick={collectStorySelection}>收藏选中</button>
+                  <button
+                    type="button"
+                    className="story-ctx-btn"
+                    onClick={() => (selectingPurpose === "share" ? shareStorySelection() : collectStorySelection())}
+                  >{selectingPurpose === "share" ? "分享选中" : "收藏选中"}</button>
                 ) : (
-                  <span className="story-select-hint">长按拖动，选要收的字</span>
+                  <span className="story-select-hint">长按拖动，选要{selectingPurpose === "share" ? "分享" : "收"}的字</span>
                 )}
                 <button type="button" className="story-ctx-btn" onClick={stopStorySelecting}>取消</button>
               </div>,

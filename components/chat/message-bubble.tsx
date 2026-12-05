@@ -165,6 +165,7 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         if (prev.msg.mediaData?.appCardLayout !== next.msg.mediaData?.appCardLayout) return false;
         if (prev.msg.mediaData?.storyExtraTitle !== next.msg.mediaData?.storyExtraTitle) return false;
         if (prev.msg.mediaData?.storyExtraBody !== next.msg.mediaData?.storyExtraBody) return false;
+        if (prev.msg.mediaData?.storyExtraPreview !== next.msg.mediaData?.storyExtraPreview) return false;
         if (prev.msg.mediaData?.storyExtraAuthor !== next.msg.mediaData?.storyExtraAuthor) return false;
         if (prev.msg.mediaData?.storyExtraWrittenAt !== next.msg.mediaData?.storyExtraWrittenAt) return false;
         if (prev.msg.mediaData?.imageGenerationPrompt !== next.msg.mediaData?.imageGenerationPrompt) return false;
@@ -2655,6 +2656,9 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
         .map((line) => line.trim())
         .filter(Boolean)
         .join("\n");
+    // 有片段就是「选取片段」：卡面整段铺开、不截断，前面挂个浅灰引号
+    const preview = (msg.mediaData?.storyExtraPreview || "").trim();
+    const excerpt = Boolean(preview);
 
     return (
         <div
@@ -2672,21 +2676,49 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
                 boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)",
             }}
         >
-            <div
-                style={{
-                    display: "-webkit-box",
-                    WebkitBoxOrient: "vertical",
-                    WebkitLineClamp: 3,
-                    overflow: "hidden",
-                    color: "#252525",
-                    fontSize: STORY_SHARE_BODY_SIZE,
-                    lineHeight: 1.7,
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                }}
-            >
-                {displayBody || "（这篇番外没有正文）"}
-            </div>
+            {excerpt ? (
+                // 选取片段：选了多少就完整显示多少，不做三行截断
+                <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
+                    <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                        style={{ color: STORY_SHARE_GREY_LIGHT, flexShrink: 0, marginTop: 4 }}
+                    >
+                        <path d="M9.4 4.6c-3.2 1.7-5.2 4.6-5.2 7.9 0 3.4 1.9 5.5 4.5 5.5 2.2 0 3.8-1.6 3.8-3.7 0-2-1.4-3.5-3.3-3.5-.4 0-.7.1-.9.2.3-1.5 1.5-2.8 3.1-3.7L9.4 4.6Zm9 0c-3.2 1.7-5.2 4.6-5.2 7.9 0 3.4 1.9 5.5 4.5 5.5 2.2 0 3.8-1.6 3.8-3.7 0-2-1.4-3.5-3.3-3.5-.4 0-.7.1-.9.2.3-1.5 1.5-2.8 3.1-3.7L18.4 4.6Z" />
+                    </svg>
+                    <div
+                        style={{
+                            flex: 1,
+                            color: "#252525",
+                            fontSize: STORY_SHARE_BODY_SIZE,
+                            lineHeight: 1.7,
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-word",
+                        }}
+                    >
+                        {preview}
+                    </div>
+                </div>
+            ) : (
+                <div
+                    style={{
+                        display: "-webkit-box",
+                        WebkitBoxOrient: "vertical",
+                        WebkitLineClamp: 3,
+                        overflow: "hidden",
+                        color: "#252525",
+                        fontSize: STORY_SHARE_BODY_SIZE,
+                        lineHeight: 1.7,
+                        whiteSpace: "pre-wrap",
+                        wordBreak: "break-word",
+                    }}
+                >
+                    {displayBody || "（这篇番外没有正文）"}
+                </div>
+            )}
             {title ? (
                 // 标题和正文之间拉开，和下面的署名贴紧；字号比正文小 3px
                 <div

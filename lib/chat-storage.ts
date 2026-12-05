@@ -231,6 +231,9 @@ export type ChatMessage = {
         storyExtraTitle?: string;
         /** 番外分享：正文全文（不含标题那一行）。卡片只显示前三行，提示词给全文 */
         storyExtraBody?: string;
+        /** 番外分享：卡面改用这段文字（用户「自己选取」的片段），完整展示不截断；
+         *  空着就是显示 storyExtraBody 的开头。角色读的始终是 storyExtraBody 全文 */
+        storyExtraPreview?: string;
         /** 番外分享：这篇番外所属的角色名，卡片上写「文/角色名」 */
         storyExtraAuthor?: string;
         /** 番外分享：这条剧情消息的创建时间（ISO），卡片上写「写于 yyyy/mm/dd」 */

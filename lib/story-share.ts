@@ -70,8 +70,10 @@ export function shareStoryExtraToChat(input: {
     targetCharacterId: string;
     /** 书名号里的标题，没有就空 */
     title: string;
-    /** 正文全文（不含标题那一行） */
+    /** 正文全文（不含标题那一行）。角色读的就是这一份 */
     body: string;
+    /** 卡面改用的片段（「自己选取」选中的文字）；不给就是卡面显示开头 */
+    preview?: string;
     /** 这篇番外所属的角色名，卡片上写「文/角色名」 */
     authorName: string;
     /** 这条剧情消息的创建时间（ISO），卡片上写「写于 …」 */
@@ -100,6 +102,7 @@ export function shareStoryExtraToChat(input: {
             mediaData: {
                 storyExtraTitle: String(input.title || "").trim(),
                 storyExtraBody: body,
+                ...(String(input.preview || "").trim() ? { storyExtraPreview: String(input.preview || "").trim() } : {}),
                 storyExtraAuthor: String(input.authorName || "").trim(),
                 storyExtraWrittenAt: input.writtenAt,
             },
