@@ -9015,3 +9015,26 @@
   margin-bottom: 4px;
   line-height: 1.4;
 }
+
+/* ── Sticker bubble：按表情包自己的长宽比显示 ──
+   以前图片被写死 120×120（配 object-contain），竖图/横图只能在方块里缩成一小块，
+   看着就是「所有表情包都是方的」。这里改成只限最大边长、宽高由图片自身决定。
+   图床外链、GIF/WebP 都一样，不需要知道图片实际尺寸。 */
+.chat-sticker-image {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: auto;
+  height: auto;
+  padding: 0;
+  background: transparent;
+}
+
+.chat-sticker-image-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(120px, 100%);
+  max-height: 120px;
+  object-fit: contain;
+}

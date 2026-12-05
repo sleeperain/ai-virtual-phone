@@ -1722,12 +1722,23 @@ function StickerBubble({ msg, characterId }: { msg: ChatMessage; characterId?: s
     const imgUrl = d?.stickerUrl || resolvedUrl;
     if (imgUrl) {
         return (
-            <div className="chat-sticker chat-sticker-image sticker-bounce p-1">
+            <div className="chat-sticker chat-sticker-image sticker-bounce">
                 <img
                     src={imgUrl}
                     alt={label || "表情包"}
-                    className="w-[120px] h-[120px] object-contain"
-                    style={{ WebkitTouchCallout: 'none', userSelect: 'none', pointerEvents: 'none' }}
+                    className="chat-sticker-image-img"
+                    style={{
+                        WebkitTouchCallout: 'none',
+                        userSelect: 'none',
+                        pointerEvents: 'none',
+                        // 按图片本身的比例显示：只限最大边长，不再锁死在 120×120 的方框里
+                        // （w/h 固定值 + object-contain 会让竖图/横图缩成一小块，看着就是个方块）
+                        width: 'auto',
+                        height: 'auto',
+                        maxWidth: 'min(120px, 100%)',
+                        maxHeight: '120px',
+                        objectFit: 'contain',
+                    }}
                 />
             </div>
         );
