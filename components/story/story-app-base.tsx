@@ -75,6 +75,7 @@ import {
   updateStorySession,
 } from "@/lib/story-storage";
 import { buildStoryExtraInstruction, normalizeStoryExtraConfig, storyExtraHistory } from "@/lib/story-extra";
+import { shareStoryExtraToChat, splitStoryShareContent } from "@/lib/story-share";
 import {
   StoryBindingPicker,
   StoryCharacterSheet,
@@ -553,6 +554,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   // 长按菜单点了「收藏」：菜单换成「收藏整条 / 自己选取」
   const [collectChoiceId, setCollectChoiceId] = useState<string | null>(null);
+  // 长按菜单点了「分享」：存这条消息的 id，同时弹出「分享给谁」
+  const [shareMessageId, setShareMessageId] = useState<string | null>(null);
   // 「自己选取」：只有这一条能选字，期间长按不出菜单
   const [selectingMessageId, setSelectingMessageId] = useState<string | null>(null);
   const [selectionDraft, setSelectionDraft] = useState<{ text: string; atTop: boolean; top: number; bottom: number } | null>(null);
@@ -1274,10 +1277,19 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   }
 
   // ── Long-press & context menu handlers ──
-  function getClampedContextMenuPoint(clientX: number, clientY: number) {
+  function getClampedContextMenuPoint(clientX: number, clientY: number, msgId?: string) {
     if (typeof window === "undefined") return { x: clientX, y: clientY };
     const menuHalfWidth = 112;
-    const menuHeight = 96;
+    // 番外的正文多一排「分享」，菜单比两排高一档。这里按实际会出现的行数放高度，
+    // 否则贴着屏幕底边长按，最下面那排按钮会被裁在屏幕外面点不到。
+    const target = msgId ? messages.find((item) => item.id === msgId) : undefined;
+    const hasShareRow = Boolean(
+      isExtra
+      && target
+      && (target.role === "assistant" || target.role === "user")
+      && !target.instruction
+    );
+    const menuHeight = hasShareRow ? 144 : 96;
     return {
       x: Math.min(Math.max(clientX, menuHalfWidth), window.innerWidth - menuHalfWidth),
       y: Math.min(Math.max(clientY + 12, 16), window.innerHeight - menuHeight),
@@ -1294,7 +1306,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     longPressTimerRef.current = setTimeout(() => {
       longPressTriggeredRef.current = true;
       const point = startPosRef.current ?? { x: e.clientX, y: e.clientY };
-      setContextMenuPoint(getClampedContextMenuPoint(point.x, point.y));
+      setContextMenuPoint(getClampedContextMenuPoint(point.x, point.y, msgId));
       setActiveMessageId(msgId);
       longPressTimerRef.current = null;
     }, 500);
@@ -1350,6 +1362,27 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
       messageAt: msg.createdAt,
     });
     onNotice?.(moment ? "已收进片刻纪事" : (selected !== undefined ? "这段已经收过了" : "这条已经收过了"));
+  }
+  /** 分享到某个角色的私聊：卡片在聊天里给你看，整篇正文进他的上下文 */
+  function handleStoryShare(targetCharacterId: string) {
+    const messageId = shareMessageId;
+    setShareMessageId(null);
+    const message = messages.find((item) => item.id === messageId);
+    if (!message || !currentCharacter) return;
+    const { title, body } = splitStoryShareContent(storyProseParagraphs(message.renderedContent || message.rawContent));
+    if (!body.trim()) {
+      onNotice?.("这条没有能分享的正文");
+      return;
+    }
+    const targetName = characters.find((character) => character.id === targetCharacterId)?.name || "对方";
+    const result = shareStoryExtraToChat({
+      targetCharacterId,
+      title,
+      body,
+      authorName: currentCharacter.name,
+      writtenAt: message.createdAt,
+    });
+    onNotice?.(result.ok ? `已分享到和${targetName}的聊天` : (result.error || "分享失败"));
   }
   function startStorySelecting(msgId: string) {
     setActiveMessageId(null);
@@ -1923,6 +1956,14 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
           emptyFollows
         />
       ) : null}
+      {shareMessageId ? (
+        <StoryCharacterSheet
+          entries={characterEntries}
+          activeId={activeCharacterId}
+          onPick={handleStoryShare}
+          onClose={() => setShareMessageId(null)}
+        />
+      ) : null}
 
       <div className="story-shell-inner" ref={shellInnerRef}>
 
@@ -2076,7 +2117,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                       onContextMenu={(e) => {
                         if (selectingMessageId) return; // 选字中：右键/长按交给系统
                         e.preventDefault();
-                        setContextMenuPoint(getClampedContextMenuPoint(e.clientX, e.clientY));
+                        setContextMenuPoint(getClampedContextMenuPoint(e.clientX, e.clientY, message.id));
                         setActiveMessageId(message.id);
                       }}
                     >
@@ -2167,6 +2208,15 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                                     <button onClick={() => handleStoryDelete(message.id)} className="story-ctx-btn story-ctx-btn-danger">删除</button>
                                     <button onClick={() => handleStoryDeleteFrom(message.id)} className="story-ctx-btn story-ctx-btn-danger">删除以下</button>
                                   </div>
+                                  {/* 分享只在番外出现：发出去的那句话是「分享了一篇番外剧情」 */}
+                                  {isExtra && (message.role === "assistant" || message.role === "user") && !message.instruction ? (
+                                    <div style={{ display: "flex" }}>
+                                      <button
+                                        onClick={() => { setActiveMessageId(null); setShareMessageId(message.id); }}
+                                        className="story-ctx-btn"
+                                      >分享</button>
+                                    </div>
+                                  ) : null}
                                 </>
                               )}
                               <div className="story-ctx-triangle" />

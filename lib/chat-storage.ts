@@ -121,6 +121,7 @@ export type ChatMessage = {
         | "payment_request" | "accept_payment_request" | "decline_payment_request"
         | "music" | "music_share" | "music_notify" | "music_not_found"
         | "xiaohongshu_note_share"
+        | "story_extra_share"
         | "gift"
         | "delivery_card"
         | "contact_card"
@@ -226,6 +227,14 @@ export type ChatMessage = {
         xiaohongshuImageAssetId?: string;
         xiaohongshuCoverIcon?: string;
         xiaohongshuTone?: string;
+        /** 番外分享：书名号里的标题（不含书名号）；第一行没有《……》就是空 */
+        storyExtraTitle?: string;
+        /** 番外分享：正文全文（不含标题那一行）。卡片只显示前三行，提示词给全文 */
+        storyExtraBody?: string;
+        /** 番外分享：这篇番外所属的角色名，卡片上写「文/角色名」 */
+        storyExtraAuthor?: string;
+        /** 番外分享：这条剧情消息的创建时间（ISO），卡片上写「写于 yyyy/mm/dd」 */
+        storyExtraWrittenAt?: string;
         callDuration?: string;    // 通话时长（如 05:23）
         voiceDuration?: number;   // 语音条时长（秒）
         synthesizedFromText?: string; // 语音条当前音频对应的合成文本
@@ -333,6 +342,7 @@ const MEDIA_PREVIEW_MAP: Record<string, string> = {
     music: "[音乐]",
     music_share: "[音乐分享]",
     xiaohongshu_note_share: "[小红书分享]",
+    story_extra_share: "[番外分享]",
     app_card: "[应用卡片]",
     tool_notice: "[执行动作]",
     system_instruction: "[系统指令]",

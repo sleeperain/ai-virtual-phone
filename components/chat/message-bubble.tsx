@@ -33,6 +33,7 @@ import { SHOPPING_STATE_UPDATED_EVENT } from "@/lib/shopping-storage";
 import { toCustomAppIconId } from "@/lib/custom-app-types";
 import { ChatPluginSlot } from "@/components/chat/chat-plugin-slot";
 import { CHAT_PLUGIN_SLOTS_CHANGED_EVENT, getChatPluginRuntime } from "@/lib/chat-plugin-runtime";
+import { formatStoryExtraShareDate } from "@/lib/story-share";
 
 interface MessageBubbleProps {
     msg: ChatMessage;
@@ -124,6 +125,8 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
             return <MediaFileBubble msg={msg} onUpdate={onUpdate} characterId={characterId} />;
         case "xiaohongshu_note_share":
             return <XiaohongshuShareBubble msg={msg} />;
+        case "story_extra_share":
+            return <StoryExtraShareBubble msg={msg} />;
         case "audio":
             return <VoiceMessageBubble msg={msg} characterId={characterId} onUpdate={onUpdate} defaultTranslationExpanded={defaultTranslationExpanded} />;
         default: {
@@ -160,6 +163,10 @@ export const MessageBubble = memo(function MessageBubble({ msg, onUpdate, charNa
         if (prev.msg.mediaData?.appCardTitle !== next.msg.mediaData?.appCardTitle) return false;
         if (prev.msg.mediaData?.appCardBody !== next.msg.mediaData?.appCardBody) return false;
         if (prev.msg.mediaData?.appCardLayout !== next.msg.mediaData?.appCardLayout) return false;
+        if (prev.msg.mediaData?.storyExtraTitle !== next.msg.mediaData?.storyExtraTitle) return false;
+        if (prev.msg.mediaData?.storyExtraBody !== next.msg.mediaData?.storyExtraBody) return false;
+        if (prev.msg.mediaData?.storyExtraAuthor !== next.msg.mediaData?.storyExtraAuthor) return false;
+        if (prev.msg.mediaData?.storyExtraWrittenAt !== next.msg.mediaData?.storyExtraWrittenAt) return false;
         if (prev.msg.mediaData?.imageGenerationPrompt !== next.msg.mediaData?.imageGenerationPrompt) return false;
         if (prev.msg.mediaData?.imageGenerationStatus !== next.msg.mediaData?.imageGenerationStatus) return false;
         if (prev.msg.mediaData?.imageGenerationError !== next.msg.mediaData?.imageGenerationError) return false;
@@ -2622,6 +2629,94 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
                 ))}
             </div>
             <span className="voice-msg-dur">{synthFailed ? "合成失败·点击重试" : `${duration}"`}</span>
+        </div>
+    );
+}
+
+// ── 番外分享卡片 ──────────────────────────────────────
+/** 剧情长按「分享」发到私聊的那张卡：白底方卡，正文只露前三行。
+ *  角色看不到这张卡，他读到的是 mediaData 里的全文（见 formatRichMediaForHistory），
+ *  所以这里除了展示不需要做任何截断以外的处理。 */
+const STORY_SHARE_SERIF = '"Songti SC", "SimSun", "STSong", "Noto Serif SC", serif';
+const STORY_SHARE_GREY = "#8c8c8c";
+const STORY_SHARE_GREY_LIGHT = "#a6a6a6";
+
+function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
+    const title = (msg.mediaData?.storyExtraTitle || "").trim();
+    const body = (msg.mediaData?.storyExtraBody || "").trim();
+    const author = (msg.mediaData?.storyExtraAuthor || "").trim();
+    const writtenAt = formatStoryExtraShareDate(msg.mediaData?.storyExtraWrittenAt || msg.createdAt);
+
+    return (
+        <div
+            style={{
+                width: 240,
+                boxSizing: "border-box",
+                background: "#ffffff",
+                border: "1px solid rgba(0, 0, 0, 0.07)",
+                borderRadius: 8,
+                padding: "16px 16px 14px",
+                fontFamily: STORY_SHARE_SERIF,
+                boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)",
+            }}
+        >
+            <div
+                style={{
+                    display: "-webkit-box",
+                    WebkitBoxOrient: "vertical",
+                    WebkitLineClamp: 3,
+                    overflow: "hidden",
+                    color: "#252525",
+                    fontSize: 14,
+                    lineHeight: 1.7,
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-word",
+                }}
+            >
+                {body || "（这篇番外没有正文）"}
+            </div>
+            {title ? (
+                // 标题和正文之间拉开，和下面的署名贴紧
+                <div
+                    style={{
+                        marginTop: 16,
+                        textAlign: "center",
+                        color: STORY_SHARE_GREY,
+                        fontSize: 13,
+                        fontWeight: 700,
+                        lineHeight: 1.4,
+                        wordBreak: "break-word",
+                    }}
+                >
+                    《{title}》
+                </div>
+            ) : null}
+            {author ? (
+                <div
+                    style={{
+                        marginTop: title ? 3 : 16,
+                        textAlign: "center",
+                        color: STORY_SHARE_GREY_LIGHT,
+                        fontSize: 11,
+                        lineHeight: 1.4,
+                    }}
+                >
+                    文/{author}
+                </div>
+            ) : null}
+            {writtenAt ? (
+                <div
+                    style={{
+                        marginTop: 10,
+                        textAlign: "right",
+                        color: STORY_SHARE_GREY_LIGHT,
+                        fontSize: 11,
+                        lineHeight: 1.4,
+                    }}
+                >
+                    写于 {writtenAt}
+                </div>
+            ) : null}
         </div>
     );
 }
