@@ -1,53 +1,120 @@
-AI Virtual Phone
+AI Virtual Phone — NOTICE / 版权与许可声明
+==============================================
 
-This project is independently implemented and licensed under the GNU Affero
-General Public License v3.0 only (AGPL-3.0-only).
+本文件用于说明本仓库的来源、版权归属、许可方式与改动情况。
+本仓库并非原创项目，而是建立在两个上游仓库之上的二次开发（二改）作品。
 
-Some product ideas and interaction patterns were inspired by SillyTavern,
-including presets, regex-based processing, and world/lore book concepts.
 
-SillyTavern: https://github.com/SillyTavern/SillyTavern
-SillyTavern is licensed under AGPL-3.0.
+1. 来源链（Provenance）
+------------------------
 
-Bundled fonts (public/fonts/):
+  ① 原版仓库（Original project）
+     https://github.com/xiaolongbao0709/ai-virtual-phone
+     本项目的最初来源。其代码、文档、素材的版权归原作者
+     （xiaolongbao0709，以下称「原版作者」）所有。
 
-- ximai.woff2: 字制区喜脉喜欢体 (FontQu Smile), © 探火（深圳）品牌策划有限公司,
-  designer 肖维野纳. Licensed under the SIL Open Font License 1.1.
-- xiaozhitiao.woff2: 鸿雷小纸条青春体, © 鸿雷字记 (HongLei Design).
-  Released as a free-for-commercial-use font (via MaoKen / 猫啃网).
-- huiwen.woff2, notewall/huiwen-upload.woff2: 汇文明朝体, a free and open font.
-- notewall/chen-yuluoyan-thin.woff2: 辰宇落雁体 (Chen Yu Luo Yan), licensed
-  under the SIL Open Font License 1.1.
-- 字体/MISANS-*.woff2: MiSans, © Xiaomi. Free for commercial use and
-  redistribution under the MiSans font license.
-- special-elite.woff2: Special Elite, © Brian J. Bonislawsky DBA Astigmatic
-  (AOETI). Licensed under the Apache License, Version 2.0 (via Google Fonts).
-- splash/, interview/, game-hall/ fonts (Inter, JetBrains Mono, Instrument
-  Serif, Major Mono Display, Bodoni Moda, Cinzel, EB Garamond, Long Cang,
-  Noto Serif SC, Press Start 2P, Caveat, Fredoka, Zen Maru Gothic): from
-  Google Fonts, licensed under the SIL Open Font License 1.1 (Inter,
-  JetBrains Mono under OFL 1.1 as published by their projects).
+  ② 上游二改仓库（First fork / derivative）
+     https://github.com/Siyuan-Deng/ai-virtual-phone
+     基于「原版」的二次开发版本，包含该仓库作者自行添加与修改的内容
+     （以下称「上游二改作者」）。
 
-In-app font picker ids "huangyou" / "shangshangqian" are legacy identifiers
-kept for stored-data compatibility; the actual bundled fonts are the
-commercially-licensed 喜脉喜欢体 and 鸿雷小纸条青春体 listed above.
+  ③ 本仓库（This repository）
+     由「上游二改」fork 而来，并在**上游二改作者的部分改动基础上**
+     继续进行二次开发（以下称「本仓库维护者」）。
 
-Bundled artwork:
+  层级关系：原版 → 上游二改 → 本仓库（本仓库＝第三层）
 
-- public/widgets/*老橙子素材*.png: commercial sticker artwork by 老橙子,
-  used under a commercial-use license purchased by the project author.
-  These image files are NOT covered by this project's AGPL-3.0 license.
-  They are included solely as part of this application's built-in UI.
-  Do not extract, reuse, or redistribute them outside this project.
-  （此素材为作者购买的商用素材，不随本项目开源授权；仅作为应用内置
-  界面素材使用，禁止单独提取、二次分发或用于其他项目。）
-- public/models/ 3D assets: generated with Tripo AI under a paid plan
-  (outputs owned by the project author).
-- assets/glass-icons/*.svg (inlined into the app bundle): glass-style icons © Nucleo (https://nucleoapp.com),
-  used under the Nucleo license, which permits up to 100 icons in open source
-  projects provided this copyright notice is included. Colors were adjusted to
-  match this app's palette. These icon files are NOT covered by this project's
-  AGPL-3.0 license; do not extract or redistribute them as an icon set.
-  （玻璃图标来自 Nucleo，按其授权中"开源项目 ≤100 个图标并附版权声明"的条款使用，
-  颜色按本应用配色做了调整；这些文件不随本项目 AGPL 授权，禁止单独提取或作为
-  图标库再分发。）
+
+2. 许可（License）
+------------------
+
+  本仓库遵循上游的 GNU Affero General Public License v3.0
+  （AGPL-3.0-only），全文见根目录 LICENSE 文件。
+
+  依据 AGPL-3.0 第 5 条 c 项，本仓库作为一个整体（含「原版」与
+  「上游二改」所贡献的全部内容，以及本仓库新增和修改的内容）
+  均以 AGPL-3.0 授权给任何获得本副本的人。
+
+  本仓库维护者不对「原版作者」「上游二改作者」的贡献主张任何
+  额外权利，亦不改变其原有的版权归属。
+
+  依据 AGPL-3.0 第 10 条，不得对本许可授予的权利附加进一步限制。
+
+
+3. 版权声明（Copyright）
+------------------------
+
+  本仓库包含的代码、文档与素材，版权分别属于：
+
+    · 原版作者（xiaolongbao0709）—— 原版部分
+    · 上游二改作者（Siyuan-Deng）—— 其改动的部分
+    · 本仓库维护者 —— 本仓库新增与进一步修改的部分
+
+  以上各方均保留其著作权。原版 README 顶部原作者关于使用范围的
+  说明已原样保留，未作删改。
+
+
+4. 改动声明（AGPL-3.0 §5(a)）
+-----------------------------
+
+  本仓库是对前述上游项目的**修改版本（modified version）**，
+  并明确声明：本仓库已作修改，不是原版，也不是「上游二改」的
+  原始副本。
+
+  改动日期：本仓库的首次改动时间及各次改动的具体日期，
+  以本仓库的 git 提交历史为准，可通过以下命令核查：
+
+      git log --reverse          # 最早的提交即首次改动时间
+      git log                    # 各次改动及其日期
+      git blame <file>           # 单行级别的作者与日期
+
+  改动内容概要（截至本次声明）：
+    · 手记：相册图片只压缩、不被自动清除（孤儿素材回收时显式保护
+      手记图片引用）
+    · 手记：详情页/列表卡只有一张配图时与正文等宽、等比高度
+    · 手记：写日记/编辑页正文仅首行显示占位文字
+    · 桌面：「手记」图标标签改为 iFloat
+    · 文档：新增 NOTICE 并在 README 中标注来源链
+
+  以上为概要，逐处改动请以 git 历史为准。
+
+
+5. 无担保与责任限制（AGPL-3.0 §15 / §16）
+------------------------------------------
+
+  本程序按「原样」提供，不附带任何明示或默示的担保，
+  包括但不限于对适销性、特定用途适用性的担保。
+  在任何情况下，版权持有人或任何修改、传播本程序的一方，
+  均不对因使用或无法使用本程序而产生的任何直接、间接、
+  偶然、必然的损害承担责任，即使已被告知发生此类损害的可能性。
+
+  本项目为无偿开源项目，仅供自用或亲友使用。
+  本仓库不代表原版作者或上游二改作者的立场，
+  亦不由其维护、支持或背书。
+
+
+6. 网络交互与源码提供（AGPL-3.0 §13）
+-------------------------------------
+
+  若将本仓库（或基于它的修改版本）部署为可通过网络访问的服务，
+  必须依 AGPL-3.0 第 13 条，向与之交互的所有用户显著提供
+  获取**该运行版本完整对应源码**的机会（Corresponding Source），
+  且不得收费。
+
+  若本仓库保持私有、仅自行运行，则不产生对外提供源码的义务，
+  但该代码依然是 AGPL-3.0 授权下的软件。
+
+  若以任何形式向他人传播本程序（分发安装包、镜像仓库、打包 ZIP 等），
+  依 AGPL-3.0 第 4 / 5 条，必须：
+    · 附上 LICENSE 全文；
+    · 保留所有版权声明与本文件；
+    · 显著标明该副本已被修改。
+
+
+7. 关于「不挪用」声明
+---------------------
+
+  原版 README 顶部原作者的声明（禁止将本项目代码、灵感直接挪用于
+  其他「小手机」类项目）已原样保留。本仓库的 fork 与二次开发行为
+  基于 AGPL-3.0 授予的权利，与该声明并存；该声明表达了原版作者的
+  意愿，后续使用者应予尊重。

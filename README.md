@@ -21,9 +21,11 @@
 
 本仓库是**二次开发（二改）作品**，来源关系如下：
 
-- 上游原始项目：AI Virtual Phone 官方仓库（本项目 fork 网络的最初来源）
-- 二改来源仓库：<https://github.com/Siyuan-Deng/ai-virtual-phone>（下称「上游二改」）
+- 原版仓库（最初来源）：<https://github.com/xiaolongbao0709/ai-virtual-phone>（下称「原版」）
+- 二改来源仓库：<https://github.com/Siyuan-Deng/ai-virtual-phone>（下称「上游二改」，基于「原版」二次开发）
 - 本仓库：**fork 自「上游二改」**，并在**该二改作者的部分改动基础上**继续进行二次开发
+
+完整的版权归属与许可声明见根目录 [`NOTICE`](./NOTICE)。
 
 请注意：
 
