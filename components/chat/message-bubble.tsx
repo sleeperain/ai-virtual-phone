@@ -2640,6 +2640,8 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
 const STORY_SHARE_SERIF = '"Songti SC", "SimSun", "STSong", "Noto Serif SC", serif';
 const STORY_SHARE_GREY = "#8c8c8c";
 const STORY_SHARE_GREY_LIGHT = "#a6a6a6";
+/** 正文字号。标题比它小 3px，署名和日期再小 1px，全部跟着它一个数走 */
+const STORY_SHARE_BODY_SIZE = 14;
 
 function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
     const title = (msg.mediaData?.storyExtraTitle || "").trim();
@@ -2667,7 +2669,7 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
                     WebkitLineClamp: 3,
                     overflow: "hidden",
                     color: "#252525",
-                    fontSize: 14,
+                    fontSize: STORY_SHARE_BODY_SIZE,
                     lineHeight: 1.7,
                     whiteSpace: "pre-wrap",
                     wordBreak: "break-word",
@@ -2676,13 +2678,12 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
                 {body || "（这篇番外没有正文）"}
             </div>
             {title ? (
-                // 标题和正文之间拉开，和下面的署名贴紧
+                // 标题和正文之间拉开，和下面的署名贴紧；字号比正文小 3px
                 <div
                     style={{
                         marginTop: 16,
-                        textAlign: "center",
                         color: STORY_SHARE_GREY,
-                        fontSize: 13,
+                        fontSize: STORY_SHARE_BODY_SIZE - 3,
                         fontWeight: 700,
                         lineHeight: 1.4,
                         wordBreak: "break-word",
@@ -2695,9 +2696,8 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
                 <div
                     style={{
                         marginTop: title ? 3 : 16,
-                        textAlign: "center",
                         color: STORY_SHARE_GREY_LIGHT,
-                        fontSize: 11,
+                        fontSize: STORY_SHARE_BODY_SIZE - 4,
                         lineHeight: 1.4,
                     }}
                 >
@@ -2708,9 +2708,8 @@ function StoryExtraShareBubble({ msg }: { msg: ChatMessage }) {
                 <div
                     style={{
                         marginTop: 10,
-                        textAlign: "right",
                         color: STORY_SHARE_GREY_LIGHT,
-                        fontSize: 11,
+                        fontSize: STORY_SHARE_BODY_SIZE - 4,
                         lineHeight: 1.4,
                     }}
                 >
