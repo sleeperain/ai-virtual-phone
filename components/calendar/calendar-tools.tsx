@@ -47,7 +47,10 @@ export type CalendarToolView =
     | { kind: "memoEdit"; memoId: string | null }
     | { kind: "clearMenu" }
     | { kind: "clearRange"; target: "events" | "memos" }
-    | { kind: "access" };
+    | { kind: "access" }
+    // 纪念日两页在 anniversary-panel.tsx 里渲染（日历页分诊），只是共用一个视图状态
+    | { kind: "anniversaryList" }
+    | { kind: "anniversaryEdit"; anniversaryId: string | null };
 
 /** 确认框单独一层，叠在当前界面上面：取消后回到原来那页，编辑到一半的内容还在 */
 export type CalendarConfirmRequest = {
@@ -90,23 +93,25 @@ function formatTodoDeadline(todo: CalendarTodo): string {
     return `${todo.dueDate}${todo.dueTime ? ` ${todo.dueTime}` : " 当天"}`;
 }
 
-/** 弹窗右上角那颗键的形态：默认 ✓ 圆形图标键 / 按内容撑开的文字键 / 一组图标 */
+/** 弹窗右上角那颗键的形态：icon = 圆形图标键（备忘录列表的＋）/ wide = 按内容撑开的文字键（保存） / icons = 一组图标 */
 type ToolSheetActionVariant = "icon" | "wide" | "icons";
 /** 弹窗标题栏：center = 标题居中（插件原版）；leading = 标题跟着返回键靠左 */
 type ToolSheetHeaderAlign = "center" | "leading";
 
-/** 插件 openCalendarModal 那层壳：遮罩 + 居中白卡 + 「‹ 标题 ✓」。
+/** 插件 openCalendarModal 那层壳：遮罩 + 居中白卡 + 「‹ 标题 保存」。
  *  返回键回上一层，点遮罩直接关掉，和插件一样。
+ *  右上角原来是颗「✓」圆点键，现在默认就是文字键「保存」。
  *  · headerAlign="leading"：标题不再居中，跟着返回键靠左，颜色降一档（备忘录查看 / 编辑两页）；
- *  · actionVariant="wide"：右上角那颗按钮改成按内容撑开的文字键（完成 / DONE）；
+ *  · actionVariant="wide"：按内容撑开的文字键（保存 / 完成 / DONE）；
  *  · actionVariant="icons"：右上角换成「撤销 / 重做 / 分享 + 圈形三点」那组图标（备忘录查看页）。 */
-function ToolSheet({
+export function ToolSheet({
     title,
-    actionText = "✓",
+    // 右上角原来是个「✓」圆点键，统一换成按字撑开的「保存」
+    actionText = "保存",
     actionLabel = "保存",
     hideAction = false,
     action,
-    actionVariant = "icon",
+    actionVariant = "wide",
     headerAlign = "center",
     page,
     onBack,
@@ -151,7 +156,8 @@ function ToolSheet({
                         style={hideAction ? { visibility: "hidden" } : undefined}
                         onClick={onAction}
                     >
-                        {action ?? actionText}
+                        {/* 文字键走 HeaderTextAction 的字号；图标键原样 */}
+                        {action ?? (actionVariant === "wide" ? <HeaderTextAction>{actionText}</HeaderTextAction> : actionText)}
                     </button>
                 </div>
                 <div className="modal-body hide-scrollbar caltool-modal-body">{children}</div>
@@ -162,7 +168,7 @@ function ToolSheet({
 
 /** 右上角文字键上的那串字：plain = 完成（15px、跟主文字同色）；
  *  caps = DONE（13px 粗体、拉开字距、降一档灰） */
-function HeaderTextAction({ children, variant = "plain" }: { children: ReactNode; variant?: "plain" | "caps" }) {
+export function HeaderTextAction({ children, variant = "plain" }: { children: ReactNode; variant?: "plain" | "caps" }) {
     return <span className="caltool-header-text-action" data-variant={variant}>{children}</span>;
 }
 
@@ -201,7 +207,7 @@ function MemoViewToolCluster() {
     );
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
     return (
         <div className="caltool-field">
             <label className="menu-desc">{label}</label>
@@ -358,6 +364,8 @@ function MemoList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
             page="memoList"
             actionText="＋"
             actionLabel="新建备忘录"
+            // 右上角还是那颗「＋」圆点键，不跟其它页的「保存」文字键走
+            actionVariant="icon"
             onBack={close}
             onDismiss={close}
             onAction={() => nav.go({ kind: "memoEdit", memoId: null })}

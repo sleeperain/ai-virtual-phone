@@ -1,0 +1,263 @@
+"use client";
+
+// 日历的「纪念日」两页：列表页（弹窗）+ 设置页（弹窗）。
+// 版式沿用日历其它弹窗（caltool-*），标题栏就是「‹ 纪念日 添加」那一套。
+// 列表条目：白底、8px 圆角，左边一行「名称 + 还有/已经」，右边「N天」（数字加粗放大、「天」跟名称同号不加粗）。
+
+import { useState } from "react";
+import { formatIsoDate } from "@/lib/calendar-utils";
+import {
+  ANNIVERSARY_MODES,
+  ANNIVERSARY_REPEATS,
+  deleteAnniversary,
+  describeAnniversary,
+  loadAnniversaries,
+  sortAnniversaries,
+  upsertAnniversary,
+  type AnniversaryMode,
+  type AnniversaryRepeat,
+  type CalendarAnniversary,
+} from "@/lib/calendar-anniversary";
+import {
+  Field,
+  HeaderTextAction,
+  ToolSheet,
+  type CalendarToolCharacter,
+  type CalendarToolNav,
+} from "./calendar-tools";
+
+export type AnniversaryToolView =
+  | { kind: "anniversaryList" }
+  | { kind: "anniversaryEdit"; anniversaryId: string | null };
+
+/** 给日历页分诊用：这两页不在 CalendarToolModal 里，由 AnniversaryModal 自己渲染 */
+export function isAnniversaryView(view: { kind: string }): view is AnniversaryToolView {
+  return view.kind === "anniversaryList" || view.kind === "anniversaryEdit";
+}
+
+function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
+  // 每次进这一页重新读（编辑页存完回来要能看到新的一条）
+  const [items] = useState<CalendarAnniversary[]>(() => loadAnniversaries());
+  const today = new Date();
+  const rows = sortAnniversaries(items, today);
+
+  return (
+    <ToolSheet
+      title="纪念日"
+      page="anniversaryList"
+      actionVariant="wide"
+      actionLabel="添加"
+      action={<HeaderTextAction>添加</HeaderTextAction>}
+      onBack={close}
+      onDismiss={close}
+      onAction={() => nav.go({ kind: "anniversaryEdit", anniversaryId: null })}
+    >
+      {rows.length === 0 ? (
+        <div className="caltool-empty">
+          <span>暂无纪念日，点击右上角“添加”设置</span>
+        </div>
+      ) : (
+        <div className="caltool-anniv-list">
+          {rows.map((item) => {
+            const summary = describeAnniversary(item, today);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="caltool-anniv-item"
+                onClick={() => nav.go({ kind: "anniversaryEdit", anniversaryId: item.id })}
+              >
+                <span className="caltool-anniv-copy">
+                  <span className="caltool-anniv-name">{item.name || "纪念日"}</span>
+                  <span className="caltool-anniv-word">{summary ? summary.word : "还有"}</span>
+                </span>
+                <span className="caltool-anniv-days">
+                  <i>{summary ? summary.days : "—"}</i>
+                  <em>天</em>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </ToolSheet>
+  );
+}
+
+function AnniversaryEditor({
+  anniversaryId,
+  characters,
+  nav,
+  close,
+}: {
+  anniversaryId: string | null;
+  characters: CalendarToolCharacter[];
+  nav: CalendarToolNav;
+  close: () => void;
+}) {
+  const [source] = useState<CalendarAnniversary | null>(
+    () => (anniversaryId ? loadAnniversaries().find((item) => item.id === anniversaryId) ?? null : null),
+  );
+  const [name, setName] = useState(source?.name ?? "");
+  const [mode, setMode] = useState<AnniversaryMode>(source?.mode ?? "countdown");
+  const [date, setDate] = useState(source?.date ?? formatIsoDate(new Date()));
+  const [characterId, setCharacterId] = useState(source?.characterId ?? "");
+  const [repeat, setRepeat] = useState<AnniversaryRepeat>(source?.repeat ?? "yearly");
+  const [note, setNote] = useState(source?.note ?? "");
+
+  const back = () => nav.go({ kind: "anniversaryList" });
+
+  const save = () => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      nav.notify("请填写纪念日名称");
+      return;
+    }
+    if (!date) {
+      nav.notify("请选择时间");
+      return;
+    }
+    upsertAnniversary({
+      id: source?.id,
+      name: trimmed,
+      mode,
+      date,
+      characterId,
+      repeat,
+      note: note.trim(),
+    });
+    nav.notify("纪念日已保存");
+    back();
+  };
+
+  return (
+    <ToolSheet
+      title={source ? "编辑纪念日" : "添加纪念日"}
+      page="anniversaryEdit"
+      actionVariant="wide"
+      actionLabel="保存"
+      action={<HeaderTextAction>保存</HeaderTextAction>}
+      onBack={back}
+      onDismiss={close}
+      onAction={save}
+    >
+      <Field label="纪念日名称">
+        <input
+          type="text"
+          className="ui-input"
+          value={name}
+          placeholder="比如：在一起的日子"
+          onChange={(event) => setName(event.target.value)}
+        />
+      </Field>
+
+      <Field label="正数 / 倒数">
+        <div className="caltool-anniv-seg">
+          {ANNIVERSARY_MODES.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className="caltool-anniv-seg-btn"
+              data-active={mode === value ? "true" : undefined}
+              onClick={() => setMode(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </Field>
+
+      <Field label="时间">
+        <input
+          type="date"
+          className="ui-input"
+          value={date}
+          onChange={(event) => setDate(event.target.value)}
+        />
+      </Field>
+
+      <Field label="相关角色（可不设置）">
+        <select
+          className="ui-select"
+          value={characterId}
+          onChange={(event) => setCharacterId(event.target.value)}
+        >
+          <option value="">不设置</option>
+          {[...characters]
+            .sort((a, b) => String(a.name).localeCompare(String(b.name), "zh-CN"))
+            .map((character) => (
+              <option key={character.id} value={character.id}>
+                {character.name || "未命名角色"}
+              </option>
+            ))}
+        </select>
+      </Field>
+
+      <Field label="重复">
+        <select
+          className="ui-select"
+          value={repeat}
+          onChange={(event) => setRepeat(event.target.value === "none" ? "none" : "yearly")}
+        >
+          {ANNIVERSARY_REPEATS.map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+      </Field>
+
+      <Field label="备注（可为空）">
+        <textarea
+          className="ui-textarea"
+          rows={4}
+          value={note}
+          placeholder="想记的细节……"
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </Field>
+
+      {source ? (
+        <button
+          type="button"
+          className="caltool-danger-button"
+          onClick={() => nav.confirm({
+            title: "删除这条纪念日？",
+            message: `「${source.name || "纪念日"}」会被删除，无法恢复。`,
+            confirmText: "删除",
+            onConfirm: () => {
+              deleteAnniversary(source.id);
+              nav.notify("纪念日已删除");
+              back();
+            },
+          })}
+        >
+          <span>删除纪念日</span>
+        </button>
+      ) : null}
+    </ToolSheet>
+  );
+}
+
+/** 入口：按 view 渲染列表页或设置页 */
+export function AnniversaryModal({
+  view,
+  nav,
+  characters,
+}: {
+  view: AnniversaryToolView;
+  nav: CalendarToolNav;
+  characters: CalendarToolCharacter[];
+}) {
+  const close = () => nav.go(null);
+  if (view.kind === "anniversaryEdit") {
+    return (
+      <AnniversaryEditor
+        key={view.anniversaryId ?? "new"}
+        anniversaryId={view.anniversaryId}
+        characters={characters}
+        nav={nav}
+        close={close}
+      />
+    );
+  }
+  return <AnniversaryList nav={nav} close={close} />;
+}

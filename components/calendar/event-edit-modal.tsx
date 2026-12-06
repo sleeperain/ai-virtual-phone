@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronLeft, Trash2 } from "lucide-react";
+import { ChevronLeft, Trash2 } from "lucide-react";
 import { Input } from "../ui/form";
 import type { CalendarColorKey, CalendarRoutineDayType } from "@/lib/calendar-types";
 import type { CalendarRecurrenceFrequency, CalendarTodo } from "@/lib/calendar-extras";
@@ -184,8 +184,13 @@ export function CalendarEventEditModal({
               ? (draft.id ? "编辑生活节律" : "新增生活节律")
               : (draft.id ? "编辑日程" : "新增日程")}
           </span>
-          <button onClick={onSave} className="modal-header-btn modal-header-btn-action" aria-label="保存">
-            <Check size={18} />
+          {/* 原来这里是颗「✓」图标键，改成文字「保存」 */}
+          <button
+            onClick={onSave}
+            className="modal-header-btn modal-header-btn-action calendar-header-text-btn"
+            aria-label="保存"
+          >
+            保存
           </button>
         </div>
 

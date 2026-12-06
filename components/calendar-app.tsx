@@ -83,6 +83,8 @@ import {
   type CalendarToolView,
 } from "./calendar/calendar-tools";
 import { CalendarSettingsPage, type CalendarSettingsSection } from "./calendar/calendar-settings-page";
+import { AnniversaryModal, isAnniversaryView } from "./calendar/anniversary-panel";
+import { mdiCalendarMonth } from "@mdi/js";
 import { MenstrualSettingsSection } from "./calendar/menstrual-settings-section";
 
 type OwnerOption = {
@@ -279,9 +281,9 @@ export function PhoneCalendarApp({
     confirm: setConfirmRequest,
     notify: (message) => onNotice?.(message),
   }), [onNotice]);
-  // 知情角色列表：弹窗入口和设置页里的那个子页都要用，任一处打开时读一次
+  // 知情角色列表：弹窗入口、设置页子页、纪念日的「相关角色」都要用，任一处打开时读一次
   const accessCharacters = useMemo(
-    () => ((toolView?.kind === "access" || showSettingsPage)
+    () => ((toolView?.kind === "access" || toolView?.kind === "anniversaryEdit" || showSettingsPage)
       ? loadCharacters().map(char => ({ id: char.id, name: char.name, avatar: char.avatar || undefined }))
       : []),
     [toolView, showSettingsPage],
@@ -868,6 +870,26 @@ export function PhoneCalendarApp({
                 <span className="caltool-menu-icon" aria-hidden="true">＋</span>
                 <span>添加日程</span>
               </button>
+              {/* 纪念日：图标用桌面「日历」那颗经典日历 SVG（mdiCalendarMonth），跟菜单里其它项一样是当前色填色 */}
+              <button
+                type="button"
+                className="calendar-fab-menu-item"
+                onClick={() => {
+                  setFabMenuOpen(false);
+                  setToolView({ kind: "anniversaryList" });
+                }}
+              >
+                <svg
+                  className="caltool-menu-icon caltool-menu-svg"
+                  viewBox="0 0 24 24"
+                  width="15"
+                  height="15"
+                  aria-hidden="true"
+                >
+                  <path d={mdiCalendarMonth} fill="currentColor" />
+                </svg>
+                <span>纪念日</span>
+              </button>
               <button
                 type="button"
                 className="calendar-fab-menu-item"
@@ -1273,7 +1295,12 @@ export function PhoneCalendarApp({
         </div>
       )}
 
-      {toolView ? <CalendarToolModal view={toolView} nav={toolNav} characters={accessCharacters} /> : null}
+      {/* 纪念日两页自己去 anniversary-panel 里渲染，其余附加页还归 CalendarToolModal */}
+      {toolView && isAnniversaryView(toolView) ? (
+        <AnniversaryModal view={toolView} nav={toolNav} characters={accessCharacters} />
+      ) : toolView ? (
+        <CalendarToolModal view={toolView} nav={toolNav} characters={accessCharacters} />
+      ) : null}
       {confirmRequest ? <CalendarConfirmSheet request={confirmRequest} close={() => setConfirmRequest(null)} /> : null}
     </div>
   );
