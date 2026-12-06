@@ -42,6 +42,7 @@ import { ICONS, type DesktopIconId, type IconId } from "@/lib/desktop-config";
 import { isCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-types";
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
 import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
+import { hydrateChatStorage } from "@/lib/chat-storage";
 import { getAppPageEntry, type AppPageTarget } from "@/lib/app-page-entries";
 import { getLatestUserChat } from "@/lib/recent-chat";
 import {
@@ -452,12 +453,21 @@ export function OrbMenu({
     const [latestChatName, setLatestChatName] = useState<string | null>(null);
     useEffect(() => {
         if (!hasRecentChat || !open) return;
-        const refresh = () => setLatestChatName(getLatestUserChat()?.name ?? null);
+        let cancelled = false;
+        const refresh = () => {
+            if (cancelled) return;
+            const name = getLatestUserChat()?.name;
+            setLatestChatName(name && name.trim() ? name : null);
+        };
         refresh();
+        // 聊天记录在 IndexedDB 里，异步水合。水合完成前 loadChatSessions() 返回空数组，
+        // 直接算会得到「没有聊过」这种错误结论——所以等它落定后再算一次。
+        void hydrateChatStorage().then(refresh).catch(() => undefined);
         // 会话有新消息 / 微信桥接写库后都会派这两个事件，副标题跟着变
         window.addEventListener("chat-messages-updated", refresh);
         window.addEventListener("weixin-messages-updated", refresh);
         return () => {
+            cancelled = true;
             window.removeEventListener("chat-messages-updated", refresh);
             window.removeEventListener("weixin-messages-updated", refresh);
         };

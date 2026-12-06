@@ -37,14 +37,48 @@ function timeOf(value?: string | null): number {
     return Number.isNaN(parsed) ? 0 : parsed;
 }
 
-/** 会话显示名：和会话列表口径一致（群名 → 备注 → 联系人昵称 → 角色名） */
+function firstNonEmpty(...values: Array<string | undefined | null>): string {
+    for (const value of values) {
+        if (typeof value === "string" && value.trim()) return value.trim();
+    }
+    return "";
+}
+
+/** 角色名：角色库存在 kv 里，水合前查不到，所以这里按 id 兜底成「角色」而不是扔掉整条 */
+function characterNameById(characterId?: string): string {
+    if (!characterId) return "";
+    try {
+        return loadCharacters().find(item => item.id === characterId)?.name ?? "";
+    } catch {
+        return "";
+    }
+}
+
+/**
+ * 会话显示名，和会话列表口径一致：
+ *   群聊 → 群名 → 成员名（退出/未命名的群也能看出是谁）→「群聊」
+ *   单聊 → 备注 → 联系人昵称 → 角色名 →「聊天」
+ * 全部取不到时也要给一句人话，别在格子里留空。
+ */
 export function resolveChatSessionName(session: ChatSession): string {
-    if (session.isGroup) return session.groupName || "群聊";
+    if (session.isGroup) {
+        const memberNames = (session.participantIds ?? [])
+            .slice(0, 2)
+            .map(characterNameById)
+            .filter(Boolean);
+        return firstNonEmpty(
+            session.groupName,
+            memberNames.length > 0 ? memberNames.join("、") : "",
+            "群聊",
+        );
+    }
     const contact = loadChatContacts().find(item => item.id === session.contactId);
-    const character = contact
-        ? loadCharacters().find(item => item.id === contact.characterId)
-        : undefined;
-    return session.alias || contact?.nickname || character?.name || "聊天";
+    return firstNonEmpty(
+        session.alias,
+        contact?.nickname,
+        characterNameById(contact?.characterId),
+        "聊天",
+    );
 }
 
 /**
