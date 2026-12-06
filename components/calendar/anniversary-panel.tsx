@@ -12,6 +12,7 @@ import {
   deleteAnniversary,
   describeAnniversary,
   loadAnniversaries,
+  parseAnniversaryDate,
   sortAnniversaries,
   upsertAnniversary,
   type AnniversaryMode,
@@ -33,6 +34,13 @@ export type AnniversaryToolView =
 /** 给日历页分诊用：这两页不在 CalendarToolModal 里，由 AnniversaryModal 自己渲染 */
 export function isAnniversaryView(view: { kind: string }): view is AnniversaryToolView {
   return view.kind === "anniversaryList" || view.kind === "anniversaryEdit";
+}
+
+/** 条目里那行灰字：2024-03-08 → 2024年3月8日；每年重复的再带一句「每年」 */
+function formatAnniversaryDate(value: string): string {
+  const date = parseAnniversaryDate(value);
+  if (!date) return value || "日期未设置";
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
 }
 
 function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
@@ -68,8 +76,12 @@ function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => vo
                 onClick={() => nav.go({ kind: "anniversaryEdit", anniversaryId: item.id })}
               >
                 <span className="caltool-anniv-copy">
-                  <span className="caltool-anniv-name">{item.name || "纪念日"}</span>
-                  <span className="caltool-anniv-word">{summary ? summary.word : "还有"}</span>
+                  {/* 第一行：名称 + 还有/已经；第二行：灰色小字日期 */}
+                  <span className="caltool-anniv-line">
+                    <span className="caltool-anniv-name">{item.name || "纪念日"}</span>
+                    <span className="caltool-anniv-word">{summary ? summary.word : "还有"}</span>
+                  </span>
+                  <span className="caltool-anniv-date">{formatAnniversaryDate(item.date)}</span>
                 </span>
                 <span className="caltool-anniv-days">
                   <i>{summary ? summary.days : "—"}</i>

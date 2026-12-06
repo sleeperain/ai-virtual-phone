@@ -3318,12 +3318,14 @@
 }
 
 /* ── 纪念日 ──
-   列表条目：白底 8px 圆角，左边一行「名称 还有/已经」，右边「N天」。
-   天数加粗且比名称大一档，「天」字跟名称同字号、不加粗。 */
+   列表条目：浅底 8px 圆角（不是纯白，压在弹窗底色上才看得出边），
+   左侧两行：第一行「名称 还有/已经」，第二行灰色小字日期；右侧「N天」。
+   天数加粗、大一档、单独一个颜色；「天」字跟名称同字号、不加粗。
+   上下内边距收得比较紧，条目之间靠 gap 拉开。 */
 .calendar-app-shell .caltool-anniv-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .calendar-app-shell .caltool-anniv-item {
@@ -3331,10 +3333,10 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 14px;
+  padding: 9px 12px;
   border: 0;
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--c-calendar-anniv-bg, var(--c-calendar-surface));
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -3348,11 +3350,18 @@
   display: flex;
   flex: 1;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.calendar-app-shell .caltool-anniv-line {
+  display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 4px;
+  min-width: 0;
   font-size: calc(14px * var(--app-text-scale, 1));
-  line-height: 1.35;
+  line-height: 1.3;
   color: #111111;
 }
 
@@ -3369,12 +3378,23 @@
   color: #111111;
 }
 
+/* 名称下方那行日期：灰色小字 */
+.calendar-app-shell .caltool-anniv-date {
+  font-size: calc(11px * var(--app-text-scale, 1));
+  line-height: 1.3;
+  color: var(--c-calendar-anniv-sub, var(--c-calendar-sub));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .calendar-app-shell .caltool-anniv-days {
   flex: none;
   display: inline-flex;
   align-items: baseline;
   gap: 1px;
-  color: #111111;
+  /* 数字单独一个颜色：默认用日历的强调色，主题里可以覆盖 */
+  color: var(--c-calendar-anniv-num, var(--c-calendar-today));
 }
 
 .calendar-app-shell .caltool-anniv-days i {
@@ -3385,11 +3405,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 「天」跟名称同字号、不加粗 */
+/* 「天」跟名称同字号、不加粗，颜色退回正文色，别跟数字抢 */
 .calendar-app-shell .caltool-anniv-days em {
   font-style: normal;
   font-weight: 400;
   font-size: calc(14px * var(--app-text-scale, 1));
+  color: #111111;
 }
 
 /* 正数 / 倒数：两颗药丸状分段键，选中那颗用日历自己的选中色 */
