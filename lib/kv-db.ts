@@ -143,6 +143,10 @@ type DbProbe = {
     error: unknown;
     /** true=被别的标签页的升级请求挡住，跟底层损坏是两回事。 */
     blocked: boolean;
+    /** true=库原本不存在（探测时触发了建库请求，已中止）；须交给 Dexie 按声明版本建。 */
+    missing?: boolean;
+    /** 库里是否已有 entries 表；false 表示要升一版把它建出来。 */
+    hasEntries?: boolean;
 };
 
 /**
@@ -173,18 +177,36 @@ function probeStoredDbVersion(): Promise<DbProbe> {
         };
         // 被别的标签页的升级请求占住时 onsuccess 不会来，兜底放行，别把启动拖死
         const timer = setTimeout(() => finish({ version: null, error: null, blocked: false }), 1500);
+        // 库不存在时 onupgradeneeded 会触发：必须立刻中止，绝不能留下一个空库。
+        // 这里曾经留空不处理，后果是「探测」把库建成了 v1 且没有任何 object store，
+        // 随后 Dexie 按同一版本号打开，认为无需升级，.stores() 根本不执行 →
+        // entries 表永远建不出来 → db.entries 是 undefined → 启动水合直接抛错 →
+        // 拦截页，整个网页打不开（只发生在库原本不存在的 origin 上）。
+        let missing = false;
         request.onupgradeneeded = () => {
-            // 库还不存在时这里会顺手建一个空库，跟程序第一次启动建库等价
+            missing = true;
+            try {
+                request.transaction?.abort();
+            } catch {
+                // 中止失败也无妨：下面的 onerror 会兜住，按「库不存在」处理
+            }
         };
         request.onsuccess = () => {
             clearTimeout(timer);
             const db = request.result;
             const version = db.version;
+            const hasEntries = db.objectStoreNames.contains("entries");
             db.close();
-            finish({ version, error: null, blocked: false });
+            finish({ version, error: null, blocked: false, hasEntries });
         };
         request.onerror = () => {
             clearTimeout(timer);
+            // 这次 error 是我们自己中止建库造成的 AbortError：库原本不存在，
+            // 属于正常情况，交给 Dexie 按声明版本创建，不能当成存储故障。
+            if (missing) {
+                finish({ version: null, error: null, blocked: false, missing: true });
+                return;
+            }
             const error = request.error;
             finish({ version: null, error: error ?? new Error("打开数据库失败"), blocked: false });
         };
@@ -233,10 +255,31 @@ async function openDb(): Promise<KvDatabase> {
             throw probe.error;
         }
 
-        const version = Math.max(KV_DB_VERSION, probe.version ?? KV_DB_VERSION);
-        const candidate = new KvDatabase(version);
+        // 版本号在构造实例时就定下来，open 之后绝不再补 version()。
+        // 三种情况：
+        // 1) 库不存在（首次部署/新 origin）：按声明版本建，Dexie 会执行 .stores()；
+        // 2) 库存在但缺 entries 表（被旧版的探测逻辑建成空库）：升一版把表建出来，
+        //    这条同时能就地修好已经被搞坏的空库；
+        // 3) 库版本被恢复备份抬高：按库里版本打开，Dexie 算出的 diff 为空，不动数据。
+        let version = Math.max(KV_DB_VERSION, probe.version ?? KV_DB_VERSION);
+        if (!probe.missing && probe.hasEntries === false && probe.version !== null) {
+            version = probe.version + 1;
+        }
+        if (probe.missing) version = KV_DB_VERSION;
+        let candidate = new KvDatabase(version);
         try {
             await candidate.open();
+            // 兜底自检：确认 entries 表真的存在于库里。Dexie 打开「版本号相同但没有
+            // 这张表」的库时不会报错，只会在第一次读写时抛 NotFoundError——那会让
+            // 启动水合失败、页面被拦，而且用户完全看不出原因。这里发现就升一版重开，
+            // 顺便就地修好「被探测逻辑建成空库」的库。
+            const backend = (candidate as unknown as { backendDB?: () => IDBDatabase }).backendDB?.();
+            if (backend && !backend.objectStoreNames.contains("entries")) {
+                candidate.close();
+                candidate = new KvDatabase(candidate.verno + 1);
+                await candidate.open();
+                console.warn("[KvDB] 库里缺少 entries 表，已升版重建（原有数据不受影响）");
+            }
         } catch (err) {
             try {
                 candidate.close();
