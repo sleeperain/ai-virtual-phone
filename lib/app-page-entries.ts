@@ -26,8 +26,13 @@
 // chat 是唯一的动态目标：具体跳到哪个会话要到点击那一刻才知道（见 lib/recent-chat.ts），
 // 所以它的 target 不带 id。宫格里会给它多渲染一行灰字标出当前指向谁。
 
-/** 「提示词 / 快捷操作」这两个是开浮层面板，不是跳 App */
-export type PromptPanelId = "prompt-viewer" | "quick-action";
+/**
+ * 浮层面板（不是跳 App）：提示词、快捷操作，以及开关型的「桌面歌词」。
+ * 「桌面歌词」在宫格里的语义是开关（点一下显示、再点一下收起），
+ * 具体由 components/music/music-float.tsx 领事件后 toggle，
+ * 见 lib/orb-menu-store.ts 里 ORB_TOGGLE_DESKTOP_LYRICS_EVENT 的说明。
+ */
+export type PromptPanelId = "prompt-viewer" | "quick-action" | "desktop-lyrics";
 
 /** 一个可跳转目标的描述。调用方只认这个结构，不关心底层怎么实现 */
 export type AppPageTarget =
@@ -82,6 +87,9 @@ export const APP_PAGE_ENTRIES = [
     { kind: "orb-settings", label: "悬浮球设置", target: { type: "settings", page: "orbMenu" } },
     { kind: "theme-css", label: "全局 CSS", target: { type: "theme", section: "css" } },
     { kind: "music-search", label: "搜索音乐", target: { type: "music", tab: "search" } },
+    // 开关型入口：点一下显示桌面歌词、再点一下收起。
+    // 没有在放歌时点了不会有可见变化（歌词浮窗本身要跟着曲目才出现）。
+    { kind: "desktop-lyrics", label: "桌面歌词", target: { type: "panel", panel: "desktop-lyrics" } },
     // 动态目标：点的时候才知道是谁，宫格里会在这行下面用灰字标出具体名称。
     // 默认不放进宫格（默认排布见 orb-menu-store 的 DEFAULT_FUNCTION_KINDS），
     // 需要的人在「添加功能」里自己勾。

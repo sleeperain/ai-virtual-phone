@@ -35,7 +35,7 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Brain, CloudUpload, Code2, Download, FileText, Home, KeyRound, LayoutGrid, MessageCircle, Plus, Search, Settings, SlidersHorizontal, Wrench } from "lucide-react";
+import { AudioLines, Brain, CloudUpload, Code2, Download, FileText, Home, KeyRound, LayoutGrid, MessageCircle, Plus, Search, Settings, SlidersHorizontal, Wrench } from "lucide-react";
 
 import { CustomAppGlyph, IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type DesktopIconId, type IconId } from "@/lib/desktop-config";
@@ -57,6 +57,7 @@ import {
     ORB_MAX_TOTAL,
     ORB_OPEN_PROMPT_VIEWER_EVENT,
     ORB_OPEN_QUICK_ACTION_EVENT,
+    ORB_TOGGLE_DESKTOP_LYRICS_EVENT,
     ORB_RECENT_PER_PAGE,
     clampOrbPosition,
     forgetRecentApps,
@@ -566,6 +567,12 @@ export function OrbMenu({
         setOpen(false);
         const target = entry.target;
         if (target.type === "panel") {
+            // 「桌面歌词」是开关而不是面板：发事件让歌词浮窗自己开/关。
+            // 状态归 MusicProvider 管（floatDismissed），这里不碰音乐上下文。
+            if (target.panel === "desktop-lyrics") {
+                window.dispatchEvent(new CustomEvent(ORB_TOGGLE_DESKTOP_LYRICS_EVENT));
+                return;
+            }
             // 面板本体在 DebugPromptPanel / QuickActionFloat 里，发事件让它自己展开；
             // 带上主球坐标，面板就能贴着这颗球弹出来，和原来贴着小球弹的手感一致
             const eventName = target.panel === "prompt-viewer"
@@ -781,6 +788,9 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "music-search") {
         return <Search size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "desktop-lyrics") {
+        return <AudioLines size={22} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "recent-chat") {
         return <MessageCircle size={22} strokeWidth={2} aria-hidden />;

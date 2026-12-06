@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMusicPlayerOptional } from "@/lib/music-context";
+import { ORB_TOGGLE_DESKTOP_LYRICS_EVENT } from "@/lib/orb-menu-store";
 import { parseBilingualLyrics, getNeteaseLyricsData, isNeteaseConfigured } from "@/lib/music-service";
 import { kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 
@@ -241,6 +242,20 @@ export default function MusicFloat({ hidden }: { hidden?: boolean }) {
             setShowSettings(false);
         }
     }, [floatDismissed]);
+
+    /**
+     * 九宫格里的「桌面歌词」格子：点一下显示、再点一下收起。
+     * 开关状态就是 provider 的 floatDismissed，这里只把它翻一次。
+     * toggleFloat 是 useCallback 出来的稳定引用，不会跟着播放进度重绑事件；
+     * 不在 MusicProvider 里时拿不到它，直接跳过（那种情况下本来也没有歌词可放）。
+     */
+    const toggleLyricsFloat = player?.toggleFloat;
+    useEffect(() => {
+        if (!toggleLyricsFloat) return;
+        const toggle = () => toggleLyricsFloat();
+        window.addEventListener(ORB_TOGGLE_DESKTOP_LYRICS_EVENT, toggle);
+        return () => window.removeEventListener(ORB_TOGGLE_DESKTOP_LYRICS_EVENT, toggle);
+    }, [toggleLyricsFloat]);
 
     const [fetchedTlyrics, setFetchedTlyrics] = useState<{ id: string; tlyric: string } | null>(null);
     useEffect(() => {

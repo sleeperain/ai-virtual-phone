@@ -31,6 +31,13 @@ export const ORB_OPEN_PROMPT_VIEWER_EVENT = "orb-open-prompt-viewer";
 export const ORB_OPEN_QUICK_ACTION_EVENT = "orb-open-quick-action";
 
 /**
+ * 九宫格里的「桌面歌词」是开关型入口：点一下显示歌词浮窗，再点一下收起。
+ * 开关状态在 MusicProvider（floatDismissed）里，本体是 components/music/music-float.tsx。
+ * 这里只发一个事件，由歌词浮窗自己认领——orb-menu 不直接依赖音乐上下文。
+ */
+export const ORB_TOGGLE_DESKTOP_LYRICS_EVENT = "orb-toggle-desktop-lyrics";
+
+/**
  * 九宫格里的「+」→ 直接跳到悬浮球设置页的「添加应用」。
  * 设置 App 可能还没挂载，所以同时留一份 sessionStorage 标记，
  * 设置页挂载时读一次；已经挂载的情况走事件。
@@ -190,7 +197,9 @@ export function normalizeOrbItems(raw: unknown): OrbMenuItem[] {
 
 export function defaultOrbMenuConfig(): OrbMenuConfig {
     return {
-        enabled: false,
+        // 默认开启：装好就有一颗九宫格球可用，不用先去设置里打开。
+        // 用户在设置里关掉过的话，存下来的 enabled:false 会盖住这里。
+        enabled: true,
         skinDataUrl: null,
         items: normalizeOrbItems(DEFAULT_ITEMS),
     };

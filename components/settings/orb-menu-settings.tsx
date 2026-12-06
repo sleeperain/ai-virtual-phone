@@ -11,7 +11,7 @@
 // 宫格里不再有 APP 位：打开 APP 的入口是宫格上方那一行「最近打开」。
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, Brain, ChevronDown, CloudUpload, Code2, Download, FileText, Home, KeyRound, LayoutGrid, MessageCircle, Plus, Search, Settings, SlidersHorizontal, Trash2, Wrench } from "lucide-react";
+import { ArrowDown, ArrowUp, AudioLines, Brain, ChevronDown, CloudUpload, Code2, Download, FileText, Home, KeyRound, LayoutGrid, MessageCircle, Plus, Search, Settings, SlidersHorizontal, Trash2, Wrench } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { Toggle } from "@/components/ui/form";
@@ -182,7 +182,7 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
             <p className="orb-settings-hint">
                 九宫格一共 {ORB_MAX_TOTAL} 格，只放功能，都能加、都能删、都能上下调序。
                 功能位有：提示词、快捷操作、主桌面、API 设置、记忆库、数据管理、云服务、工具箱、
-                全局 CSS、搜索音乐、最近交流、悬浮球设置，每种只能放一个（入口比格子多，
+                全局 CSS、搜索音乐、桌面歌词、最近交流、悬浮球设置，每种只能放一个（入口比格子多，
                 先挑常用的放）；删掉「主桌面」之后宫格里就没有一键回桌面的格子了，留意留一个。
                 「最近交流」会跳到你自己最近发过消息的聊天室（群聊也算），
                 宫格里那行灰字就是它现在指向的人。
@@ -229,6 +229,9 @@ function OrbSettingsGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "music-search") {
         return <Search size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "desktop-lyrics") {
+        return <AudioLines size={20} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "recent-chat") {
         return <MessageCircle size={20} strokeWidth={2} aria-hidden />;
