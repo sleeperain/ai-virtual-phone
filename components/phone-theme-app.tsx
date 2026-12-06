@@ -29,6 +29,7 @@ import type { DesktopIconId, IconId } from "@/lib/desktop-config";
 import { DOCK_DEFAULT, PAGE_1_DEFAULT, PAGE_2_DEFAULT, PAGE_3_DEFAULT, ICONS } from "@/lib/desktop-config";
 import type { DesktopFolderMap, DesktopIconLayout } from "@/lib/desktop-layout-storage";
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
+import { subscribeAppPage, takePendingAppPage } from "@/lib/app-page-entries";
 import { toCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-types";
 import { PageShell } from "@/components/ui/page-shell";
 import { readPwaDisplayPreference, writePwaDisplayPreference } from "@/lib/pwa-display-mode";
@@ -200,9 +201,9 @@ function isThemeSection(value: string): value is ThemeSection {
 
 /**
  * 外部要求外观 App 直接翻到某一页（悬浮球九宫格里的「全局 CSS」就走这条）。
- * 已经开着的时候 sessionStorage 那套不生效（挂载时只读一次），所以补一个事件通道。
+ * 交接走 lib/app-page-entries.ts 的统一通道：
+ *   挂载时读「待落地标记」，已经开着时由 subscribeAppPage 认领事件。
  */
-export const THEME_OPEN_SECTION_EVENT = "theme-open-section";
 
 export function PhoneThemeApp({
   draft,
@@ -219,23 +220,22 @@ export function PhoneThemeApp({
 }: PhoneThemeAppProps) {
   const [section, setSection] = useState<ThemeSection>(() => {
     if (typeof window !== "undefined") {
-      const pending = sessionStorage.getItem("mascot-theme-section");
-      if (pending) {
+      // 小卷（mascot）那条老通道：它只写 sessionStorage，没走统一入口表
+      const mascotPending = sessionStorage.getItem("mascot-theme-section");
+      if (mascotPending) {
         sessionStorage.removeItem("mascot-theme-section");
-        return isThemeSection(pending) ? pending : "menu";
+        return isThemeSection(mascotPending) ? mascotPending : "menu";
       }
+      // 统一通道：悬浮球「全局 CSS」等外部入口写下的待落地目标
+      const pending = takePendingAppPage("theme");
+      if (pending && isThemeSection(pending.section)) return pending.section;
     }
     return "menu";
   });
   // 外部跳转（悬浮球「全局 CSS」等）：已经开着外观 App 时也让它翻到目标页
-  useEffect(() => {
-    const onOpenSection = (event: Event) => {
-      const next = (event as CustomEvent).detail?.section;
-      if (typeof next === "string" && isThemeSection(next)) setSection(next);
-    };
-    window.addEventListener(THEME_OPEN_SECTION_EVENT, onOpenSection);
-    return () => window.removeEventListener(THEME_OPEN_SECTION_EVENT, onOpenSection);
-  }, []);
+  useEffect(() => subscribeAppPage("theme", target => {
+    if (isThemeSection(target.section)) setSection(target.section);
+  }), []);
 
   const [showStatusBarAdjust, setShowStatusBarAdjust] = useState(false);
   const [systemBarShown, setSystemBarShown] = useState(() => typeof document !== "undefined" && readPwaDisplayPreference(document.cookie) === "standalone");

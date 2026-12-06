@@ -14,14 +14,10 @@
 //   [API 设置] [记忆库] [数据管理]
 //   [云服务] [工具箱] [悬浮球设置]
 //
-// 功能位：
-//   - 提示词 / 快捷操作 → 收起宫格、由 desktop-shell 去开对应面板（面板本身还是
-//     原来的那两个组件，行为、定位、内容全不变）；
-//   - 主桌面 → 收起宫格、跳回桌面；
-//   - API 设置 / 数据管理 / 云服务 / 工具箱 / 悬浮球设置 → 落到对应设置子页，
-//     记忆库 → 资源 App 的 memory 子页；
-//   - 全局 CSS → 主题 App 的「CSS 变量」页，搜索音乐 → 音乐 App 的搜索页
-//     （都走「sessionStorage 待落地标记 + 事件」双通道，App 已开着也能当场翻页）；
+// 功能位跳转到哪儿不写在这个文件里：入口表在 lib/app-page-entries.ts，
+// 这里只负责查表、把 target 交给 onNavigate（由 desktop-shell 兑现）。
+// 唯一例外是「提示词 / 快捷操作」——它俩要贴着主球坐标弹浮层，只有这里知道坐标，
+// 所以仍在本地派事件。
 // 宫格里只放功能位（合计最多 9 格，都能在设置里增删调序）。
 // APP 不占宫格：宫格上方那一行「最近打开」才是 APP 入口，横滑三页共 9 个。
 // 内置 APP 和自定义 APP 都会进「最近打开」：自定义 APP 用包里的图标图
@@ -46,6 +42,7 @@ import { ICONS, type DesktopIconId, type IconId } from "@/lib/desktop-config";
 import { isCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-types";
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
 import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
+import { getAppPageEntry, type AppPageTarget } from "@/lib/app-page-entries";
 import {
     ORB_BUTTON_SIZE,
     ORB_EDGE_MARGIN,
@@ -76,19 +73,13 @@ type OrbMenuProps = {
     activeApp: string | null;
     /** 跳到某个 APP（内置 IconId 或自定义 APP 的 custom_app:<id>） */
     onOpenApp: (appId: DesktopIconId) => void;
-    /** 回桌面 */
-    onGoHome: () => void;
     /**
-     * 打开设置页。
-     * addPicker=true 时直接落到「添加应用」；page 指定则直接落到该设置子页（如 "api"）。
+     * 跳到一个「App 的某一页」。
+     * 宫格里所有功能位统一走这一个回调，具体怎么跳由 desktop-shell 的
+     * onNavigate 分发（见 lib/app-page-entries.ts）。
+     * 谁也别在这里加第二套跳转参数——加新入口只需要往入口表里加一条。
      */
-    onOpenSettings: (options?: { addPicker?: boolean; page?: string }) => void;
-    /** 打开资源 App 的指定子页（记忆库在 resources 的 memory 子页下） */
-    onOpenResourcePage: (page: "memory" | "vn_assets") => void;
-    /** 打开「主题 → CSS 变量」那一页（全局 CSS） */
-    onOpenThemeCss: () => void;
-    /** 打开「音乐 → 搜索」那一页 */
-    onOpenMusicSearch: () => void;
+    onNavigate: (target: AppPageTarget) => void;
 };
 
 type DragState = {
@@ -131,11 +122,7 @@ const ORB_POP_MARGIN = 8;
 export function OrbMenu({
     activeApp,
     onOpenApp,
-    onGoHome,
-    onOpenSettings,
-    onOpenResourcePage,
-    onOpenThemeCss,
-    onOpenMusicSearch,
+    onNavigate,
 }: OrbMenuProps) {
     const config = useSyncExternalStore(subscribeOrbMenu, getOrbMenuConfig, getOrbMenuServerConfig);
     const recentApps = useSyncExternalStore(subscribeRecentApps, getRecentApps, getRecentAppsServerSnapshot);
@@ -500,75 +487,35 @@ export function OrbMenu({
         }
         : { right: ORB_EDGE_MARGIN, bottom: 120, left: "auto", top: "auto" };
 
+    /**
+     * 点宫格里的一格。
+     * 跳转到哪儿不再写在这里——查入口表拿到 target，统一交给 onNavigate。
+     * 只有「提示词 / 快捷操作」例外：它们要贴着主球坐标弹浮层，只有这里知道球的坐标。
+     */
     const handleItemClick = useCallback((item: OrbMenuItem) => {
-        switch (item.kind) {
-            case "prompt-viewer":
-                setOpen(false);
-                // 面板本体在 DebugPromptPanel 里，发事件让它自己展开；带上主球坐标，
-                // 面板就能贴着这颗球弹出来，和原来贴着小球弹的手感一致
-                window.dispatchEvent(new CustomEvent(ORB_OPEN_PROMPT_VIEWER_EVENT, {
-                    detail: position ? { ...position } : undefined,
-                }));
-                return;
-            case "quick-action":
-                setOpen(false);
-                window.dispatchEvent(new CustomEvent(ORB_OPEN_QUICK_ACTION_EVENT, {
-                    detail: position ? { ...position } : undefined,
-                }));
-                return;
-            case "home":
-                setOpen(false);
-                onGoHome();
-                return;
-            case "api-settings":
-                setOpen(false);
-                // 直接落到「设置 → API 设置」，不用自己从设置首页再翻一层
-                onOpenSettings({ page: "api" });
-                return;
-            case "memory":
-                setOpen(false);
-                // 记忆库在资源 App 的 memory 子页下
-                onOpenResourcePage("memory");
-                return;
-            case "data-export":
-                setOpen(false);
-                // 「数据管理」（导入导出）是「设置 → 数据管理」子页
-                onOpenSettings({ page: "data" });
-                return;
-            case "cloud-services":
-                setOpen(false);
-                // 云服务部署：备份 / 微信 / 推送的配置都在这页
-                onOpenSettings({ page: "cloud" });
-                return;
-            case "toolbox":
-                setOpen(false);
-                // 聊天工具箱：外部工具调用
-                onOpenSettings({ page: "toolbox" });
-                return;
-            case "theme-css":
-                setOpen(false);
-                // 全局 CSS 在「主题 → CSS 变量」那一页
-                onOpenThemeCss();
-                return;
-            case "music-search":
-                setOpen(false);
-                // 音乐 App 的搜索页
-                onOpenMusicSearch();
-                return;
-            case "orb-settings":
-                setOpen(false);
-                // 落到「设置 → 设置悬浮球」，进去直接编排宫格内容
-                onOpenSettings({ page: "orbMenu" });
-                return;
-            case "app":
-                if (!item.appId) return;
-                setOpen(false);
-                onOpenApp(item.appId);
-                return;
-            default:
-                return;
+        if (item.kind === "app") {
+            if (!item.appId) return;
+            setOpen(false);
+            onOpenApp(item.appId);
+            return;
         }
-    }, [onGoHome, onOpenApp, onOpenSettings, onOpenResourcePage, onOpenThemeCss, onOpenMusicSearch, position]);
+        const entry = getAppPageEntry(item.kind);
+        if (!entry) return;
+        setOpen(false);
+        const target = entry.target;
+        if (target.type === "panel") {
+            // 面板本体在 DebugPromptPanel / QuickActionFloat 里，发事件让它自己展开；
+            // 带上主球坐标，面板就能贴着这颗球弹出来，和原来贴着小球弹的手感一致
+            const eventName = target.panel === "prompt-viewer"
+                ? ORB_OPEN_PROMPT_VIEWER_EVENT
+                : ORB_OPEN_QUICK_ACTION_EVENT;
+            window.dispatchEvent(new CustomEvent(eventName, {
+                detail: position ? { ...position } : undefined,
+            }));
+            return;
+        }
+        onNavigate(target);
+    }, [onNavigate, onOpenApp, position]);
 
     if (!enabled) return null;
 
@@ -694,7 +641,7 @@ export function OrbMenu({
                             onClick={() => {
                                 setOpen(false);
                                 // 直接落到「添加功能」那一步，不用再自己翻设置页
-                                onOpenSettings({ addPicker: true });
+                                onNavigate({ type: "settings", page: "orbMenu", addPicker: true });
                             }}
                         >
                             <span className="orb-menu-cell-glyph">

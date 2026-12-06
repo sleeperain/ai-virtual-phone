@@ -11,12 +11,12 @@ import { startCharacterRoamingService, stopCharacterRoamingService } from "@/lib
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
 import { startMomentsService, stopMomentsService } from "@/lib/moments-engine";
 import { bgTimerCleanup } from "@/lib/bg-timer";
-import { PhoneThemeApp, THEME_OPEN_SECTION_EVENT } from "@/components/phone-theme-app";
+import { PhoneThemeApp } from "@/components/phone-theme-app";
 import { PhoneCharacterApp } from "@/components/phone-character-app";
 import { PhoneSettingsApp } from "@/components/phone-settings-app";
 import { PhoneChatApp } from "@/components/chat/phone-chat-app";
 import { PhonePlaceholderApp } from "@/components/phone-placeholder-app";
-import MusicApp, { MUSIC_OPEN_TAB_EVENT, MUSIC_PENDING_TAB_KEY } from "@/components/music/music-app";
+import MusicApp from "@/components/music/music-app";
 import MusicPlayer from "@/components/music/music-player";
 import MusicFloat from "@/components/music/music-float";
 import MiniAppWindow from "@/components/music/mini-app-window";
@@ -142,6 +142,7 @@ import type { DIYWidgetTemplate } from "@/lib/widget-types";
 import { DebugPromptPanel } from "@/components/debug-prompt-panel";
 import { QuickActionFloat } from "@/components/quick-action-float";
 import { OrbMenu } from "@/components/orb-menu";
+import { dispatchAppPage, writePendingAppPage } from "@/lib/app-page-entries";
 import {
   ORB_ADD_PICKER_EVENT,
   ORB_ADD_PICKER_STORAGE_KEY,
@@ -5153,72 +5154,71 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               <QuickActionFloat />
               {/* 九宫格悬浮球：开着时上面那两颗旧球会被样式藏掉（见 styles/orb-menu.css），
                   面板本体继续由 DebugPromptPanel / QuickActionFloat 承担，通过事件唤起 */}
+              {/* 「跳到某个 App 的某一页」的唯一分发点。
+                  宫格里的功能位只给出 target（见 lib/app-page-entries.ts），
+                  具体怎么跳到那个 App、那个子页，全在这里实现：
+                    - settings：设置 App 是懒挂载的，先落标记让它挂起来自己读，已开着走事件；
+                    - resource：改 resourcesInitialPage，挂载时就是目标页；
+                    - theme / music：写待落地标记 + 派事件（这两个 App 用统一通道认领）。
+                  以后新增一类跳转目标，只要在这里加一个 case，再让目标 App 订阅
+                  subscribeAppPage(自己的 type) 即可。 */}
               <OrbMenu
                 activeApp={activeApp}
                 onOpenApp={iconId => openApp(iconId)}
-                onGoHome={() => setActiveApp(null)}
-                onOpenSettings={options => {
-                  // 设置 App 是懒挂载的：先落标记，等它挂起来自己读；已经开着时走事件。
-                  if (options?.addPicker) {
-                    try {
-                      sessionStorage.setItem(ORB_ADD_PICKER_STORAGE_KEY, "1");
-                    } catch {
-                      // 隐私模式下 sessionStorage 可能不可写，事件那条路仍然有效
+                onNavigate={target => {
+                  switch (target.type) {
+                    case "home":
+                      setActiveApp(null);
+                      return;
+                    case "settings": {
+                      if (target.addPicker) {
+                        try {
+                          sessionStorage.setItem(ORB_ADD_PICKER_STORAGE_KEY, "1");
+                        } catch {
+                          // 隐私模式下 sessionStorage 可能不可写，事件那条路仍然有效
+                        }
+                      }
+                      try {
+                        sessionStorage.setItem(ORB_SETTINGS_PAGE_STORAGE_KEY, target.page);
+                      } catch {
+                        // 同上
+                      }
+                      openApp("settings");
+                      window.setTimeout(() => {
+                        if (target.addPicker) {
+                          window.dispatchEvent(new CustomEvent(ORB_ADD_PICKER_EVENT));
+                        }
+                        window.dispatchEvent(new CustomEvent(ORB_SETTINGS_NAVIGATE_EVENT, {
+                          detail: { page: target.page },
+                        }));
+                      }, 0);
+                      return;
                     }
+                    case "resource":
+                      // 资源 App 用 resourcesInitialPage 决定进来落在哪一页；
+                      // 已挂载时改这个 state 会通过 useEffect 同步过去，未挂载则挂起来就是目标页。
+                      setResourcesInitialPage(target.page);
+                      openApp("resources");
+                      return;
+                    case "theme":
+                      writePendingAppPage(target);
+                      openApp("theme");
+                      // 延后一帧派事件：本次挂载的 App 已经从标记里读到目标了，
+                      // 已经开着的那份则靠事件当场翻页。
+                      window.setTimeout(() => dispatchAppPage(target), 0);
+                      return;
+                    case "music":
+                      writePendingAppPage(target);
+                      openApp("music");
+                      window.setTimeout(() => dispatchAppPage(target), 0);
+                      return;
+                    case "panel":
+                      // 「提示词 / 快捷操作」要贴着主球坐标弹面板，由 OrbMenu 就地派事件，
+                      // 不会分发到这里。
+                      return;
+                    default:
+                      return;
                   }
-                  if (options?.page) {
-                    try {
-                      sessionStorage.setItem(ORB_SETTINGS_PAGE_STORAGE_KEY, options.page);
-                    } catch {
-                      // 同上
-                    }
-                  }
-                  openApp("settings");
-                  window.setTimeout(() => {
-                    if (options?.addPicker) {
-                      window.dispatchEvent(new CustomEvent(ORB_ADD_PICKER_EVENT));
-                    }
-                    if (options?.page) {
-                      window.dispatchEvent(new CustomEvent(ORB_SETTINGS_NAVIGATE_EVENT, {
-                        detail: { page: options.page },
-                      }));
-                    }
-                  }, 0);
-                }}
-                onOpenResourcePage={page => {
-                  // 资源 App 用 resourcesInitialPage 决定进来落在哪一页；
-                  // 已挂载时改这个 state 会通过 useEffect 同步过去，未挂载则挂起来就是目标页。
-                  setResourcesInitialPage(page);
-                  openApp("resources");
-                }}
-                onOpenThemeCss={() => {
-                  // 外观 App 挂载时读 sessionStorage 决定落在哪一页（它自己的既有约定）；
-                  // 已经开着时读不到，所以再补一个事件让它当场翻页。
-                  try {
-                    sessionStorage.setItem("mascot-theme-section", "css");
-                  } catch {
-                    // 隐私模式下不可写：事件那条路仍然有效
-                  }
-                  openApp("theme");
-                  window.setTimeout(() => {
-                    window.dispatchEvent(new CustomEvent(THEME_OPEN_SECTION_EVENT, {
-                      detail: { section: "css" },
-                    }));
-                  }, 0);
-                }}
-                onOpenMusicSearch={() => {
-                  // 同上：挂载时读「待落地页码」，已挂载时靠事件切到搜索页
-                  try {
-                    sessionStorage.setItem(MUSIC_PENDING_TAB_KEY, "search");
-                  } catch {
-                    // 同上
-                  }
-                  openApp("music");
-                  window.setTimeout(() => {
-                    window.dispatchEvent(new CustomEvent(MUSIC_OPEN_TAB_EVENT, {
-                      detail: { tab: "search" },
-                    }));
-                  }, 0);
                 }}
               />
               <MascotFloat />

@@ -2,9 +2,10 @@
 // 「九宫格悬浮球」的配置存储。
 //
 // 设计要点：
-//   - 3×3 共 9 格，只放功能位（提示词 / 快捷操作 / 主桌面 / API 设置 / 记忆库 /
-//     数据管理 / 云服务 / 工具箱 / 全局 CSS / 搜索音乐 / 悬浮球设置），每种最多一个。
-//     功能位一共 11 个、格子只有 9 个，所以默认只挑九个，其余进「添加功能」里选。
+//   - 3×3 共 9 格，只放功能位，每种最多一个。
+//     功能位清单不在这里维护——统一在 lib/app-page-entries.ts 的入口表里声明，
+//     这里只做「转成宫格 item + 存配置 + 规整」这几件事。
+//     入口表里现在有 11 个（> 9 格），所以默认只挑九个，其余进「添加功能」里选。
 //     APP 不再占宫格——
 //     宫格上方那一行「最近打开」就是给 APP 的入口，横滑三页共 9 个；
 //   - 两种位置都可以自由增删、上下调序。早期版本把六个功能位锁成「不可删」，
@@ -16,6 +17,7 @@
 import { hydrateKvDb, isKvHydrated, kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { ICONS, type IconId } from "@/lib/desktop-config";
 import { isCustomAppIconId } from "@/lib/custom-app-types";
+import { APP_PAGE_ENTRIES, appPageEntryLabel, type AppPageEntryKind } from "@/lib/app-page-entries";
 
 /** 配置变化时派发的窗口事件（设置页改完，悬浮球即时跟着变） */
 export const ORB_MENU_UPDATED_EVENT = "orb-menu-updated";
@@ -68,18 +70,12 @@ export const ORB_BUTTON_SIZE = 44;
  */
 export const ORB_EDGE_MARGIN = 0;
 
-export type OrbFixedKind =
-    | "prompt-viewer"
-    | "quick-action"
-    | "home"
-    | "api-settings"
-    | "memory"
-    | "data-export"
-    | "orb-settings"
-    | "cloud-services"
-    | "toolbox"
-    | "theme-css"
-    | "music-search";
+/**
+ * 宫格里的功能位 kind。
+ * 直接取自 lib/app-page-entries.ts 的入口表——加一个新跳转只改那张表，
+ * 这里的类型、清单、文案全都跟着走，不会再出现"两处名单对不上"。
+ */
+export type OrbFixedKind = AppPageEntryKind;
 export type OrbItemKind = OrbFixedKind | "app";
 
 export type OrbMenuItem = {
@@ -101,27 +97,17 @@ export type OrbPosition = { left: number; top: number };
 
 /**
  * 可以加进九宫格的功能位，顺序即「添加功能」面板里列出的顺序。
- * 每种功能位在宫格里最多一个；它们和 APP 位一样可以删、可以挪。
+ * 清单本身来自 lib/app-page-entries.ts，这里只转成宫格用的 item 结构。
  */
-export const ORB_FUNCTION_ITEMS: readonly OrbMenuItem[] = [
-    { id: "orb-fixed-prompt", kind: "prompt-viewer" },
-    { id: "orb-fixed-quick", kind: "quick-action" },
-    { id: "orb-fixed-home", kind: "home" },
-    { id: "orb-fixed-api", kind: "api-settings" },
-    { id: "orb-fixed-memory", kind: "memory" },
-    { id: "orb-fixed-export", kind: "data-export" },
-    { id: "orb-fixed-cloud", kind: "cloud-services" },
-    { id: "orb-fixed-toolbox", kind: "toolbox" },
-    { id: "orb-fixed-orb-settings", kind: "orb-settings" },
-    // 全局 CSS / 搜索音乐是次要入口，默认不放（宫格只有 9 格），见 DEFAULT_FUNCTION_KINDS
-    { id: "orb-fixed-theme-css", kind: "theme-css" },
-    { id: "orb-fixed-music-search", kind: "music-search" },
-];
+export const ORB_FUNCTION_ITEMS: readonly OrbMenuItem[] = APP_PAGE_ENTRIES.map(entry => ({
+    id: `orb-fixed-${entry.kind}`,
+    kind: entry.kind,
+}));
 
 /**
  * 首次启用时的排布：正好 9 个功能位铺满 3×3。
- * 功能位现在一共 11 个（>9 格），默认挑最常用的九个；工具箱、全局 CSS 需要时
- * 在「添加功能」里一勾就有。
+ * 入口表里现在有 11 个（> 9 格），默认挑最常用的九个；工具箱、全局 CSS
+ * 需要时在「添加功能」里一勾就有。
  */
 const DEFAULT_FUNCTION_KINDS: readonly OrbFixedKind[] = [
     "prompt-viewer",
@@ -144,37 +130,12 @@ export function isOrbFixedItem(item: OrbMenuItem): boolean {
     return item.kind !== "app";
 }
 
-/** 九宫格格子里显示的文字：固定位按产品文案，APP 位取桌面图标名 */
+/** 九宫格格子里显示的文字：功能位取入口表里的 label，APP 位取桌面图标名 */
 export function orbItemLabel(item: OrbMenuItem): string {
-    switch (item.kind) {
-        case "prompt-viewer":
-            return "提示词";
-        case "quick-action":
-            return "快捷操作";
-        case "home":
-            return "主桌面";
-        case "api-settings":
-            return "API 设置";
-        case "memory":
-            return "记忆库";
-        case "data-export":
-            // 落到「设置 → 数据管理」，那一页本来就是导入导出的合一入口
-            return "数据管理";
-        case "cloud-services":
-            return "云服务";
-        case "toolbox":
-            return "工具箱";
-        case "theme-css":
-            return "全局 CSS";
-        case "music-search":
-            return "搜索音乐";
-        case "orb-settings":
-            return "悬浮球设置";
-        case "app":
-            return item.appId ? ICONS[item.appId]?.label || "应用" : "应用";
-        default:
-            return "";
+    if (item.kind === "app") {
+        return item.appId ? ICONS[item.appId]?.label || "应用" : "应用";
     }
+    return appPageEntryLabel(item.kind);
 }
 
 function safeGet(key: string): string | null {

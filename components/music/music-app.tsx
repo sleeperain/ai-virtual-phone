@@ -34,6 +34,7 @@ import {
     loadMusicBg, saveMusicBg, clearMusicBg, fileToCompressedDataUrl, appBgStyle,
     MUSIC_BG_EVENT, type MusicBgConfig, type MusicPlayerBgMode,
 } from "@/lib/music-bg";
+import { subscribeAppPage, takePendingAppPage } from "@/lib/app-page-entries";
 
 type Props = { onClose: () => void };
 type TabId = "recommend" | "mine" | "search" | "local";
@@ -42,21 +43,12 @@ const MUSIC_TABS: readonly TabId[] = ["recommend", "mine", "search", "local"];
 
 /**
  * 外部要求音乐 App 直接落在某一页（悬浮球九宫格里的「搜索音乐」就走这条）。
- * 刚打开时靠 sessionStorage 里的「待落地页码」，已经开着时靠事件。
+ * 交接走 lib/app-page-entries.ts 的统一通道：
+ *   挂载时读「待落地标记」，已经开着时由 subscribeAppPage 认领事件。
  */
-export const MUSIC_PENDING_TAB_KEY = "music-initial-tab";
-export const MUSIC_OPEN_TAB_EVENT = "music-open-tab";
-
 function readPendingMusicTab(): TabId | null {
-    if (typeof window === "undefined") return null;
-    try {
-        const raw = sessionStorage.getItem(MUSIC_PENDING_TAB_KEY);
-        if (!raw) return null;
-        sessionStorage.removeItem(MUSIC_PENDING_TAB_KEY);
-        return (MUSIC_TABS as readonly string[]).includes(raw) ? (raw as TabId) : null;
-    } catch {
-        return null;
-    }
+    const pending = takePendingAppPage("music");
+    return pending && isMusicTab(pending.tab) ? pending.tab : null;
 }
 
 function isMusicTab(value: unknown): value is TabId {
@@ -136,14 +128,9 @@ export default function MusicApp({ onClose }: Props) {
     }, []);
 
     // 已经开着音乐 App 时再点「搜索音乐」：切到目标页，不用重新挂载
-    useEffect(() => {
-        const onOpenTab = (event: Event) => {
-            const next = (event as CustomEvent).detail?.tab;
-            if (isMusicTab(next)) setTab(next);
-        };
-        window.addEventListener(MUSIC_OPEN_TAB_EVENT, onOpenTab);
-        return () => window.removeEventListener(MUSIC_OPEN_TAB_EVENT, onOpenTab);
-    }, []);
+    useEffect(() => subscribeAppPage("music", target => {
+        if (isMusicTab(target.tab)) setTab(target.tab);
+    }), []);
 
     const clearMusicToast = useCallback(() => {
         if (musicToastTimerRef.current) clearTimeout(musicToastTimerRef.current);

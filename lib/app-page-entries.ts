@@ -1,0 +1,165 @@
+// lib/app-page-entries.ts
+// 「跳到某个 App 的某一页」的唯一声明处。
+//
+// 为什么要有这份表：
+//   悬浮球宫格、设置页的「添加功能」、以及以后别的入口，都需要知道
+//   「有哪些可跳转的目标、它叫什么、跳到哪」。以前这些东西散在三处：
+//   宫格清单写在 orb-menu-store、跳转 switch 写在 orb-menu、还有三套各自为政的
+//   sessionStorage 标记 + window 事件（设置 / 主题 / 音乐）。加一个入口要改四五处，
+//   而且容易忘。
+//
+// 现在改成：
+//   1. 在这里加一条 APP_PAGE_ENTRIES（kind + label + target）；
+//   2. 如果 target.type 是新的一类，在 desktop-shell 的 onNavigate 里加一个 case，
+//      目标 App 里用 subscribeAppPage(自己的 type) 认领（挂载时另用 takePendingAppPage）。
+//   宫格清单、类型、文案、设置页列表全部自动跟上，不用再去改第二份名单。
+//
+// 还差一件事：图标。宫格和设置页各有一份按 kind 取图标的 switch
+// （components/orb-menu.tsx 的 OrbItemGlyph、components/settings/orb-menu-settings.tsx
+// 的 OrbSettingsGlyph），这两处是 lucide 组件、没法塞进纯 .ts 文件。
+// 加新入口时记得各加一个分支，不加会落到「提示词」的兜底图标上。
+//
+// 注意：target 的 type 是「交给谁处理」，不是「哪个 App」——
+//   settings / resource / theme / music 各对应一个 App；home / panel 不是 App 跳转
+//   （回桌面、开面板），但走同一条分发，调用方就不用关心区别。
+
+/** 「提示词 / 快捷操作」这两个是开浮层面板，不是跳 App */
+export type PromptPanelId = "prompt-viewer" | "quick-action";
+
+/** 一个可跳转目标的描述。调用方只认这个结构，不关心底层怎么实现 */
+export type AppPageTarget =
+    /** 回桌面 */
+    | { type: "home" }
+    /** 打开提示词 / 快捷操作浮层面板 */
+    | { type: "panel"; panel: PromptPanelId }
+    /** 设置 App 的某个子页（page 见 components/phone-settings-app.tsx 的 SubPage） */
+    | { type: "settings"; page: string; addPicker?: boolean }
+    /** 资源 App 的某个子页（记忆库在 memory 下） */
+    | { type: "resource"; page: "memory" | "vn_assets" }
+    /** 主题（外观）App 的某个分页（section 见 components/phone-theme-app.tsx 的 ThemeSection） */
+    | { type: "theme"; section: string }
+    /** 音乐 App 的某个标签页（tab 见 components/music/music-app.tsx 的 TabId） */
+    | { type: "music"; tab: string };
+
+/** 宫格里一格 = 一条入口 */
+export type AppPageEntry = {
+    /** 稳定 id：宫格里的唯一标记，也是存进配置的值 */
+    kind: string;
+    /** 宫格里显示的文字，同时也是「添加功能」面板里的选项名 */
+    label: string;
+    target: AppPageTarget;
+};
+
+/**
+ * 所有可以被悬浮球跳转的入口。
+ *
+ * 顺序即「添加功能」面板里列出的顺序；宫格默认排布另见 orb-menu-store 的
+ * DEFAULT_FUNCTION_KINDS（功能位比格子多，默认只挑常用的九个）。
+ *
+ * 加新入口的判断标准（别把 App 的每个子页都塞进来）：
+ *   - 它不能是这个 App 的默认落点 —— 默认落点用「最近打开」就行，单列一格是重复；
+ *   - 得省掉至少一步操作，不让用户开了 App 再自己点；
+ *   - 宫格只有 9 格，放之前先想清楚它是常驻还是偶尔。
+ */
+export const APP_PAGE_ENTRIES = [
+    { kind: "prompt-viewer", label: "提示词", target: { type: "panel", panel: "prompt-viewer" } },
+    { kind: "quick-action", label: "快捷操作", target: { type: "panel", panel: "quick-action" } },
+    { kind: "home", label: "主桌面", target: { type: "home" } },
+    { kind: "api-settings", label: "API 设置", target: { type: "settings", page: "api" } },
+    { kind: "memory", label: "记忆库", target: { type: "resource", page: "memory" } },
+    { kind: "data-export", label: "数据管理", target: { type: "settings", page: "data" } },
+    { kind: "cloud-services", label: "云服务", target: { type: "settings", page: "cloud" } },
+    { kind: "toolbox", label: "工具箱", target: { type: "settings", page: "toolbox" } },
+    { kind: "orb-settings", label: "悬浮球设置", target: { type: "settings", page: "orbMenu" } },
+    { kind: "theme-css", label: "全局 CSS", target: { type: "theme", section: "css" } },
+    { kind: "music-search", label: "搜索音乐", target: { type: "music", tab: "search" } },
+] as const satisfies readonly AppPageEntry[];
+
+/** 所有入口的 kind 联合类型（宫格配置里的 kind 就是这些之一） */
+export type AppPageEntryKind = typeof APP_PAGE_ENTRIES[number]["kind"];
+
+/** 按 kind 取入口定义 */
+export function getAppPageEntry(kind: string): AppPageEntry | undefined {
+    return APP_PAGE_ENTRIES.find(entry => entry.kind === kind) as AppPageEntry | undefined;
+}
+
+/** 按 kind 取显示文字，取不到就原样返回 kind */
+export function appPageEntryLabel(kind: string): string {
+    return getAppPageEntry(kind)?.label ?? kind;
+}
+
+// ── 跨组件交接：待落地标记 + 事件 ──
+//
+// 跳"某个 App 的某一页"时，App 可能还没挂载（这时候要给它留一份标记，挂载时读），
+// 也可能已经开着（这时候直接派事件让它当场翻页）。两条通道都要，缺一条就会出现
+// 「第一次点有效、再点没反应」。
+
+/** sessionStorage 里放一份「待落地的目标」，App 挂载时读一次并清掉 */
+export const APP_PAGE_PENDING_KEY = "app-page-pending-target";
+/** 已经开着的 App 认领这个事件，自己翻页 */
+export const APP_PAGE_NAVIGATE_EVENT = "app-page-navigate";
+
+function safeSession(): Storage | null {
+    if (typeof window === "undefined") return null;
+    try {
+        return window.sessionStorage;
+    } catch {
+        // 隐私模式下可能不可用
+        return null;
+    }
+}
+
+/** 落一份待落地标记（App 还没挂载时用） */
+export function writePendingAppPage(target: AppPageTarget): void {
+    try {
+        safeSession()?.setItem(APP_PAGE_PENDING_KEY, JSON.stringify(target));
+    } catch {
+        // 写不进去也不致命：事件那条路仍然有效
+    }
+}
+
+/**
+ * 读并清掉待落地标记。
+ * 只认 type 对得上的目标——比如音乐 App 读到的是 theme 的目标就不该抢，
+ * 留给主题 App，并把它写回去。
+ */
+export function takePendingAppPage<T extends AppPageTarget["type"]>(
+    type: T,
+): Extract<AppPageTarget, { type: T }> | null {
+    const store = safeSession();
+    if (!store) return null;
+    try {
+        const raw = store.getItem(APP_PAGE_PENDING_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as Partial<AppPageTarget> | null;
+        if (!parsed || parsed.type !== type) return null;
+        store.removeItem(APP_PAGE_PENDING_KEY);
+        return parsed as Extract<AppPageTarget, { type: T }>;
+    } catch {
+        return null;
+    }
+}
+
+/** 通知已经挂载的 App 翻页 */
+export function dispatchAppPage(target: AppPageTarget): void {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent(APP_PAGE_NAVIGATE_EVENT, { detail: { target } }));
+}
+
+/**
+ * 订阅「跳到我的某一页」。
+ * 传自己的 type，只有对得上的目标才会回调——每个 App 各订各的，互不打扰。
+ */
+export function subscribeAppPage<T extends AppPageTarget["type"]>(
+    type: T,
+    handler: (target: Extract<AppPageTarget, { type: T }>) => void,
+): () => void {
+    if (typeof window === "undefined") return () => {};
+    const listener = (event: Event) => {
+        const target = (event as CustomEvent).detail?.target as AppPageTarget | undefined;
+        if (!target || target.type !== type) return;
+        handler(target as Extract<AppPageTarget, { type: T }>);
+    };
+    window.addEventListener(APP_PAGE_NAVIGATE_EVENT, listener);
+    return () => window.removeEventListener(APP_PAGE_NAVIGATE_EVENT, listener);
+}
