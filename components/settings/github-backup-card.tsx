@@ -582,7 +582,10 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
           </button>
         </div>
 
-        {(backingUp || restoring) && progress && (
+        {/* 只在备份时显示。恢复的进度条画在下面「云端恢复」展开区里面，这里再画
+            一条就是同一个进度显示两遍（用户实报）。恢复期间该区域一直是展开的，
+            且按钮都 disabled，用户没法把它收起来，所以内层那条一定会显示。 */}
+        {backingUp && progress && (
           <div className="data-cloud-progress" role="status">
             <div className="data-cloud-progress-track">
               <div className="data-cloud-progress-fill" style={{ width: `${Math.min(100, Math.round(progress.percent))}%` }} />
