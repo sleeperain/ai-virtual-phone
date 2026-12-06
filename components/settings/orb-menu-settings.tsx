@@ -7,7 +7,7 @@
 // 没有回桌面的入口了。剩下五格才是用户自由编排的。
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, Brain, Download, FileText, Home, KeyRound, LayoutGrid, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Brain, ChevronDown, Download, FileText, Home, KeyRound, LayoutGrid, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { Toggle } from "@/components/ui/form";
@@ -134,30 +134,34 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                     );
                 })}
 
-                {extraItems.length === 0 ? (
-                    <div className="menu-item settings-tools-menu-item">
-                        <span className="settings-tools-menu-copy">
-                            <span className="menu-desc !mt-0">还没有添加 APP，点下面的「添加应用」挑几个。</span>
-                        </span>
-                    </div>
-                ) : null}
-            </div>
-
-            <div className="flex flex-col gap-2">
+                {/* 「添加应用」作为列表的最后一行，跟在已配置条目下面，
+                    不再单独一张卡片浮在列表外 */}
                 <button
                     type="button"
-                    className="g-card flex-row items-center"
+                    className="menu-item settings-tools-menu-item orb-add-app-row"
                     disabled={full}
-                    style={{ opacity: full ? 0.5 : 1, cursor: full ? "default" : "pointer" }}
+                    data-full={full ? "" : undefined}
                     onClick={() => { if (!full) setPickerOpen(v => !v); }}
                 >
-                    <Plus size={20} className="shrink-0" />
-                    <span className="menu-label flex-1">添加应用</span>
-                    <span className="menu-desc !mt-0">
-                        {full ? `已放满 ${ORB_MAX_EXTRA_ITEMS} 个` : `还能加 ${ORB_MAX_EXTRA_ITEMS - extraItems.length} 个`}
+                    <span className="card-icon card-icon-glass orb-add-app-icon">
+                        <Plus size={20} strokeWidth={2} />
                     </span>
+                    <span className="settings-tools-menu-copy">
+                        <span className="menu-label appearance-menu-item-label">添加应用</span>
+                        <span className="menu-desc settings-tools-menu-desc">
+                            {full
+                                ? `九宫格已放满 ${ORB_MAX_EXTRA_ITEMS} 个 APP，先移除一个再加`
+                                : `还能加 ${ORB_MAX_EXTRA_ITEMS - extraItems.length} 个`}
+                        </span>
+                    </span>
+                    {full ? null : (
+                        <span className="menu-right">
+                            <ChevronDown size={18} className="orb-add-app-chevron" data-open={pickerOpen ? "" : undefined} />
+                        </span>
+                    )}
                 </button>
 
+                {/* 挑选器紧跟在「添加应用」下面原地展开，操作和结果在同一处 */}
                 {pickerOpen ? (
                     <div className="orb-app-picker">
                         {ORB_PICKABLE_APPS.map(iconId => {
@@ -176,12 +180,12 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                         })}
                     </div>
                 ) : null}
-
-                <p className="orb-settings-hint">
-                    九宫格一共 9 格：提示词、快捷操作、主桌面、API 设置、记忆库、数据导出是固定功能位
-                    （可以挪位置，但不能删除），剩下 3 格由你挑选 APP，点一下直接跳到那个应用。
-                </p>
             </div>
+
+            <p className="orb-settings-hint">
+                九宫格一共 9 格：提示词、快捷操作、主桌面、API 设置、记忆库、数据导出是固定功能位
+                （可以挪位置，但不能删除），剩下 3 格由你挑选 APP，点一下直接跳到那个应用。
+            </p>
         </div>
     );
 }

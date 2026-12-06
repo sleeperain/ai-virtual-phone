@@ -532,11 +532,53 @@
     opacity: 0.7;
 }
 
+/* 「添加应用」：作为列表最后一行，和上面的条目同一套排版，只是点击整行展开挑选器 */
+.orb-add-app-row {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    /* 与 .menu-item 的默认内边距对齐，行高和上面几行一致 */
+    font: inherit;
+    color: inherit;
+}
+
+.orb-add-app-row:not([data-full]):hover {
+    background: rgba(127, 127, 127, 0.08);
+}
+
+.orb-add-app-row[data-full] {
+    cursor: default;
+}
+
+.orb-add-app-row[data-full] .orb-add-app-icon {
+    opacity: 0.45;
+}
+
+/* 图标底色淡一点，和功能位的图标区分开 */
+.orb-add-app-icon {
+    color: var(--c-icon-active, currentColor);
+    opacity: 0.8;
+}
+
+.orb-add-app-chevron {
+    transition: transform 0.16s ease;
+    opacity: 0.5;
+}
+
+.orb-add-app-chevron[data-open] {
+    transform: rotate(180deg);
+}
+
+/* 挑选器贴着「添加应用」那一行往下展开（在该行内部下方，不再另起一张卡片） */
 .orb-app-picker {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 6px;
-    margin-top: 10px;
+    padding: 10px 4px 4px;
+    /* 与上面条目的图标列对齐：让出 .card-icon 的宽度 */
+    margin-left: 44px;
 }
 
 .orb-app-picker button {
