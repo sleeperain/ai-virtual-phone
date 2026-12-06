@@ -75,22 +75,10 @@
     transform: rotate(45deg);
 }
 
-/* 贴边收起：和原版提示词球一样，静止贴边时往屏幕外让出一部分，只露一条边。
-   data-docked 为 1 表示贴右边缘，-1 表示贴左边缘；点一下（打开宫格）就完全露出来。 */
-.orb-menu-button[data-docked="1"] {
-    transform: translateX(20px);
-    opacity: 0.72;
-}
-
-.orb-menu-button[data-docked="-1"] {
-    transform: translateX(-20px);
-    opacity: 0.72;
-}
-
-.orb-menu-button[data-docked="1"]:active,
-.orb-menu-button[data-docked="-1"]:active {
-    opacity: 0.92;
-}
+/* 不做「贴边收起」。
+   球本身已经是 44px 的小球，再叠一层收起/缩放，会让点击时先有一个回弹动画
+   才打开宫格，观感上像"点了两下"；而且收起态的可点区域也会缩小。
+   球松手吸附到边缘就停在那儿，尺寸恒定。 */
 
 .orb-menu-layer .orb-menu-button[data-dragging="1"] {
     cursor: grabbing;

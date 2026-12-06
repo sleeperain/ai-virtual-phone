@@ -281,19 +281,6 @@ export function OrbMenu({
         }
         : { right: ORB_EDGE_MARGIN, bottom: 120 };
 
-    /**
-     * 贴边收起：球静止贴在左右边缘、宫格又没打开时，和原版提示词球一样往屏幕外
-     * 让出一部分，只露一条边；摸一下（打开宫格 / 开始拖动）就完全露出来。
-     */
-    const dockSide = position && layerWidth > 1
-        ? (position.left <= ORB_EDGE_MARGIN + 1
-            ? -1
-            : position.left >= layerWidth - ORB_BUTTON_SIZE - ORB_EDGE_MARGIN - 1
-                ? 1
-                : 0)
-        : 0;
-    const docked = !open && !dragging ? dockSide : 0;
-
     // 主球复用了原版 .prompt-viewer-float-button，那个类自带 right/bottom 定位，
     // 这里必须显式写成 auto，否则和 left/top 同时生效会把球拉变形。
     const buttonStyle: CSSProperties = position
@@ -351,7 +338,6 @@ export function OrbMenu({
                 data-open={open ? "1" : undefined}
                 data-dragging={dragging ? "1" : undefined}
                 data-skin={config.skinDataUrl ? "1" : undefined}
-                data-docked={docked !== 0 ? String(docked) : undefined}
                 style={{ ...buttonStyle, ...(skinStyle ?? {}) }}
                 onPointerDown={handlePointerDown}
                 onClick={handleButtonClick}
