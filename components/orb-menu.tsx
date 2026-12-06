@@ -39,6 +39,7 @@ import {
     getOrbMenuServerConfig,
     loadOrbPosition,
     orbDockSide,
+    orbDockedSide,
     orbItemLabel,
     saveOrbPosition,
     subscribeOrbMenu,
@@ -281,6 +282,14 @@ export function OrbMenu({
         }
         : { right: ORB_EDGE_MARGIN, bottom: 120 };
 
+    /**
+     * 收起态：球停在左/右边缘、宫格没展开时，缩成小球贴在边上（原版提示词球也是这个观感）。
+     * 缩小用 transform-origin 锚在贴边那一侧，所以球是"往屏幕内侧缩"，边始终贴着边；
+     * 点开时以同一个原点放回原尺寸，位置不动，不会出现"先变小再挪到边上"的位移。
+     */
+    const dockSide = orbDockedSide(position, layerWidth);
+    const docked = !open && !dragging ? dockSide : 0;
+
     // 主球复用了原版 .prompt-viewer-float-button，那个类自带 right/bottom 定位，
     // 这里必须显式写成 auto，否则和 left/top 同时生效会把球拉变形。
     const buttonStyle: CSSProperties = position
@@ -338,6 +347,7 @@ export function OrbMenu({
                 data-open={open ? "1" : undefined}
                 data-dragging={dragging ? "1" : undefined}
                 data-skin={config.skinDataUrl ? "1" : undefined}
+                data-docked={docked !== 0 ? String(docked) : undefined}
                 style={{ ...buttonStyle, ...(skinStyle ?? {}) }}
                 onPointerDown={handlePointerDown}
                 onClick={handleButtonClick}

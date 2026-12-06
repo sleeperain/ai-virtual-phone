@@ -46,8 +46,12 @@ export const ORB_MAX_EXTRA_ITEMS = 6;
 /** 主球直径（px）。拖拽边界、贴边吸附都从这里取，别再散落魔数 */
 export const ORB_BUTTON_SIZE = 44;
 
-/** 贴边后的留白：球小了，留白也收紧一点，视觉上才真的"贴着边" */
-export const ORB_EDGE_MARGIN = 10;
+/**
+ * 贴边留白。
+ * 必须为 0：收起态是小球，球要真的顶在屏幕边缘上。留了空隙的话，
+ * 小球会浮在离边几像素的地方，点开时又要挪到边上，观感就是"先缩再弹到边"。
+ */
+export const ORB_EDGE_MARGIN = 0;
 
 export type OrbFixedKind = "prompt-viewer" | "quick-action" | "home";
 export type OrbItemKind = OrbFixedKind | "app";
@@ -361,8 +365,26 @@ export function clampOrbPosition(
     const isLeft = position.left + size / 2 < parentWidth / 2;
     return {
         left: isLeft ? edge : maxLeft,
-        top: Math.min(Math.max(position.top, margin), maxTop),
+        top: clampOrbTop(position.top, parentHeight),
     };
+}
+
+/** 纵向夹在可视范围内（上下各留 12px，避免顶到状态栏或 dock 栏） */
+export function clampOrbTop(top: number, parentHeight: number): number {
+    const margin = 12;
+    return Math.min(Math.max(top, margin), Math.max(margin, parentHeight - ORB_BUTTON_SIZE - margin));
+}
+
+/**
+ * 当前是否停在左/右边缘。
+ * 0 = 没贴边，-1 = 贴左边，1 = 贴右边。
+ * 用来驱动「收起态」：小球、半透明，和原版提示词球贴边时一致。
+ */
+export function orbDockedSide(position: OrbPosition | null, parentWidth: number): -1 | 0 | 1 {
+    if (!position || parentWidth <= 0) return 0;
+    if (position.left <= 1) return -1;
+    if (position.left >= parentWidth - ORB_BUTTON_SIZE - 1) return 1;
+    return 0;
 }
 
 export function orbDockSide(position: OrbPosition | null, parentWidth: number): "left" | "right" {
