@@ -51,7 +51,10 @@ registerKvMigration(ORB_POSITION_KEY);
  * 九宫格里可自由添加的 APP 格数。
  * 3×3 共 9 格，减去 6 个固定功能位
  *（提示词 / 快捷操作 / 主桌面 / API 设置 / 记忆库 / 数据导出）= 3。
- * 想放进更多 APP 就需要放宽格数——把 3×3 改成 4 行，见 ORB_GRID_COLUMNS 相关注释。
+ *
+ * 这个数刻意保持小：宫格上方那一行「最近打开」才是日常跳 APP 的主入口，
+ * 宫格里的 APP 位只是常驻的少数几个。删掉一个 APP 位后会空出一格，
+ * 此时「+」重新出现，正好填满第 9 格。
  */
 export const ORB_MAX_EXTRA_ITEMS = 3;
 
