@@ -471,8 +471,9 @@ export function OrbMenu({
             setLatestChatName(name && name.trim() ? name : null);
         };
         refresh();
-        // 聊天记录在 IndexedDB 里，异步水合。水合完成前 loadChatSessions() 返回空数组，
-        // 直接算会得到「没有聊过」这种错误结论——所以等它落定后再算一次。
+        // 两处异步水合都要等，缺一个名字就算不出来：
+        //   1) 聊天记录在 IndexedDB，水合前 loadChatSessions() 返回空数组 → 误判成「没聊过」；
+        //   2) 角色库在 kv（IndexedDB）里，水合前 loadCharacters() 返回空数组 → 只剩「聊天」兜底。
         void hydrateChatStorage().then(refresh).catch(() => undefined);
         // 会话有新消息 / 微信桥接写库后都会派这两个事件，副标题跟着变
         window.addEventListener("chat-messages-updated", refresh);
@@ -482,7 +483,8 @@ export function OrbMenu({
             window.removeEventListener("chat-messages-updated", refresh);
             window.removeEventListener("weixin-messages-updated", refresh);
         };
-    }, [hasRecentChat, open]);
+        // kvReady 由上面那段 hydrateKvDb 维护：它一变成 true，这里会重算一次，角色名就出来了
+    }, [hasRecentChat, open, kvReady]);
 
     // 最近打开按页切分：一行显示 ORB_RECENT_PER_PAGE 个，横滑翻页。
     // 自定义 APP 卸载之后它的 id 还留在存储里，这里按「是否还装着」过滤掉，

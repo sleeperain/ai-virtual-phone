@@ -59,6 +59,12 @@ function characterNameById(characterId?: string): string {
  *   群聊 → 群名 → 成员名（退出/未命名的群也能看出是谁）→「群聊」
  *   单聊 → 备注 → 联系人昵称 → 角色名 →「聊天」
  * 全部取不到时也要给一句人话，别在格子里留空。
+ *
+ * 【注意 session.contactId 的含义】它存的其实是**角色 id**，不是联系人记录的 id：
+ * createOrGetSession(searchResult.id) 传进来的是 Character.id，而
+ * restoreContactsForPrivateSessions 里也是拿 characterIds.has(session.contactId) 判断的。
+ * 早先按 contact.id 反查，永远查不到，于是所有单聊都退化成「聊天」。
+ * 这里两种写法都认，避免历史数据/未来改动又对不上。
  */
 export function resolveChatSessionName(session: ChatSession): string {
     if (session.isGroup) {
@@ -72,11 +78,14 @@ export function resolveChatSessionName(session: ChatSession): string {
             "群聊",
         );
     }
-    const contact = loadChatContacts().find(item => item.id === session.contactId);
+    const contacts = loadChatContacts();
+    const key = session.contactId;
+    const contact = contacts.find(item => item.characterId === key) ?? contacts.find(item => item.id === key);
+    const characterId = contact?.characterId ?? key;
     return firstNonEmpty(
         session.alias,
         contact?.nickname,
-        characterNameById(contact?.characterId),
+        characterNameById(characterId),
         "聊天",
     );
 }
