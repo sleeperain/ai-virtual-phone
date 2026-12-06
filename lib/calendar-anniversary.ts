@@ -90,9 +90,9 @@ export type AnniversarySummary = {
 /**
  * 一条纪念日的天数与「还有 / 已经」。
  *
- * 措辞按产品要求跟「模式」绑死，不跟日期方向绑：
- *   正数 → 「还有」，倒数 → 「已经」。
- * （常规语义多半是反过来的，所以这里刻意写清楚：调整措辞只改 word 这一行。）
+ * 措辞跟「模式」绑死，不跟日期方向绑：
+ *   正数（已经过去多少天）→「已经」，倒数（离目标还有多少天）→「还有」。
+ * 天数是绝对值；要调措辞只改 word 这一行。
  */
 export function describeAnniversary(
     item: Pick<CalendarAnniversary, "date" | "mode" | "repeat">,
@@ -105,7 +105,7 @@ export function describeAnniversary(
     return {
         days: Math.abs(diff),
         ahead: diff >= 0,
-        word: item.mode === "countup" ? "还有" : "已经",
+        word: item.mode === "countup" ? "已经" : "还有",
         occurrence,
     };
 }

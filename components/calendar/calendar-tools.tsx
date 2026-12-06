@@ -362,10 +362,8 @@ function MemoList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
         <ToolSheet
             title="备忘录"
             page="memoList"
-            actionText="＋"
-            actionLabel="新建备忘录"
-            // 右上角还是那颗「＋」圆点键，不跟其它页的「保存」文字键走
-            actionVariant="icon"
+            actionText="添加"
+            actionLabel="添加备忘录"
             onBack={close}
             onDismiss={close}
             onAction={() => nav.go({ kind: "memoEdit", memoId: null })}
@@ -373,7 +371,7 @@ function MemoList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
             {all.length === 0 ? (
                 <div className="caltool-empty">
                     <b>还没有备忘录</b>
-                    <span>点右上角＋新建一页，可以写文字或清单。</span>
+                    <span>点右上角“添加”新建一页，可以写文字或清单。</span>
                 </div>
             ) : memos.length ? (
                 <div className="caltool-memo-list">
