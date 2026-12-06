@@ -64,8 +64,14 @@
         0 4px 14px rgba(0, 0, 0, 0.32) !important;
 }
 
+/* 展开九宫格时主球整体让位隐藏：宫格本身就是操作区，球留着只会挡住视线。
+   用 opacity + pointer-events 而不是 display:none，保留过渡也保留布局；
+   收起后原样淡回来，位置不变。 */
 .orb-menu-button[data-open="1"] {
-    transform: rotate(45deg);
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.86);
+    transition: transform 0.16s ease, opacity 0.14s ease;
 }
 
 /* 收起态：贴在左/右边缘时缩成小球（原版提示词球贴边也是这个观感）。
@@ -85,19 +91,7 @@
     opacity: 0.88;
 }
 
-/* 展开宫格：原地放回原尺寸并转 45°，位置不动 */
-.orb-menu-button[data-docked="1"][data-open="1"] {
-    transform-origin: right center;
-    transform: rotate(45deg);
-    opacity: 1;
-}
-
-.orb-menu-button[data-docked="-1"][data-open="1"] {
-    transform-origin: left center;
-    transform: rotate(45deg);
-    opacity: 1;
-}
-
+/* 拖动过程中球跟随手指、放大一点，松手后再吸回边缘 */
 .orb-menu-layer .orb-menu-button[data-dragging="1"] {
     cursor: grabbing;
     transform: scale(1.08);
@@ -109,10 +103,6 @@
         0 8px 22px rgba(0, 0, 0, 0.4) !important;
 }
 
-.orb-menu-button[data-dragging="1"][data-open="1"] {
-    transform: scale(1.08) rotate(45deg);
-}
-
 .orb-menu-button-icon {
     width: 20px;
     height: 20px;
@@ -121,10 +111,140 @@
     display: block;
 }
 
+/* ── 面板：最近打开 + 九宫格整体定位 ── */
+
+.orb-menu-panel {
+    position: absolute;
+    width: 224px;
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+}
+
+/* ── 最近打开：独立一张横滑卡片 ── */
+
+.orb-recent-card {
+    border-radius: 16px;
+    padding: 8px;
+    /* 比九宫格再深一档，两块卡片才分得清是两块 */
+    background: rgba(22, 22, 22, 0.88);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.1) inset,
+        0 0 0 0.5px rgba(255, 255, 255, 0.08),
+        0 10px 26px rgba(0, 0, 0, 0.34);
+    overflow: hidden;
+}
+
+.orb-recent-track {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.orb-recent-track::-webkit-scrollbar {
+    display: none;
+}
+
+.orb-recent-page {
+    flex: 0 0 100%;
+    scroll-snap-align: start;
+    display: flex;
+    gap: 6px;
+}
+
+.orb-recent-cell {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: #ffffff;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.orb-recent-cell:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.orb-recent-cell:active {
+    background: rgba(255, 255, 255, 0.16);
+    transform: scale(0.94);
+}
+
+.orb-recent-cell-glyph {
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    color: #ffffff;
+}
+
+.orb-recent-cell-glyph svg {
+    width: 22px;
+    height: 22px;
+    display: block;
+}
+
+.orb-recent-cell-glyph svg path {
+    fill: #ffffff;
+    filter: none;
+}
+
+.orb-recent-cell-label {
+    font-size: 10px;
+    line-height: 1.2;
+    color: #ffffff;
+    opacity: 0.9;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 横滑页码指示点 */
+.orb-recent-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 6px;
+}
+
+.orb-recent-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.3);
+    transition: background 0.16s ease, width 0.16s ease;
+}
+
+.orb-recent-dot[data-active="1"] {
+    width: 14px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.9);
+}
+
 /* ── 九宫格 ── */
 
 .orb-menu-grid {
-    position: absolute;
+    position: relative;
     pointer-events: auto;
     display: grid;
     /* 列宽 / 行高与 components/orb-menu.tsx 的 CELL_SIZE 保持一致 */
@@ -133,6 +253,7 @@
     gap: 6px;
     padding: 10px;
     border-radius: 22px;
+    /* 比最近打开那张卡片浅一点，两块卡片视觉上是分开的两块 */
     background: rgba(37, 37, 37, 0.86);
     backdrop-filter: blur(28px) saturate(170%);
     -webkit-backdrop-filter: blur(28px) saturate(170%);
@@ -140,14 +261,17 @@
         0 1px 0 rgba(255, 255, 255, 0.12) inset,
         0 0 0 0.5px rgba(255, 255, 255, 0.1),
         0 16px 42px rgba(0, 0, 0, 0.44);
-    transform-origin: center center;
-    animation: orb-menu-grid-in 0.2s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
-@keyframes orb-menu-grid-in {
+/* 整个面板（最近打开 + 九宫格）一起淡入放大，两块卡片共用一个入场动画 */
+.orb-menu-panel {
+    animation: orb-menu-panel-in 0.2s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes orb-menu-panel-in {
     from {
         opacity: 0;
-        transform: scale(0.86);
+        transform: scale(0.9);
     }
     to {
         opacity: 1;
@@ -156,7 +280,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .orb-menu-grid {
+    .orb-menu-panel {
         animation: none;
     }
 }
@@ -257,6 +381,10 @@
 
 :root[data-night-mode="true"] .orb-menu-grid {
     background: rgba(33, 33, 33, 0.9);
+}
+
+:root[data-night-mode="true"] .orb-recent-card {
+    background: rgba(18, 18, 18, 0.9);
 }
 
 /* ── 九宫格模式：把原来那两颗常驻小球藏掉，统一由这颗球调用 ──

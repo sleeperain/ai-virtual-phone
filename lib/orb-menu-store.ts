@@ -397,3 +397,77 @@ export function orbDockSide(position: OrbPosition | null, parentWidth: number): 
     if (!position) return "right";
     return position.left + ORB_BUTTON_SIZE / 2 < parentWidth / 2 ? "left" : "right";
 }
+
+// ── 最近打开 ──
+//
+// 九宫格上方那条独立横滑卡片读的是这里的数据。只记内置 APP（IconId），
+// 自定义 APP 的图标 id 是另一套命名、也不一定还装着，跳过更安全。
+// 记录入口在 desktop-shell：监听 activeApp 变化，桌面图标 / 悬浮球 / 外部跳转
+// 全都覆盖到，不用去改 openApp。
+
+const RECENT_APPS_KEY = "orb_recent_apps_v1";
+registerKvMigration(RECENT_APPS_KEY);
+
+/** 最多保存几个最近打开 */
+export const ORB_RECENT_MAX = 6;
+/** 横滑一行显示几个（6 个正好分两页） */
+export const ORB_RECENT_PER_PAGE = 3;
+
+let _recent: IconId[] | null = null;
+const _recentListeners = new Set<() => void>();
+
+function loadRecentApps(): IconId[] {
+    const raw = safeGet(RECENT_APPS_KEY);
+    if (!raw) return [];
+    try {
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        const result: IconId[] = [];
+        for (const entry of parsed) {
+            if (typeof entry !== "string") continue;
+            if (!(entry in ICONS)) continue;
+            if (result.includes(entry as IconId)) continue;
+            result.push(entry as IconId);
+            if (result.length >= ORB_RECENT_MAX) break;
+        }
+        return result;
+    } catch {
+        return [];
+    }
+}
+
+/** 服务端渲染时的稳定空数组：useSyncExternalStore 要求快照引用不变 */
+const EMPTY_RECENT: IconId[] = [];
+
+export function getRecentApps(): IconId[] {
+    if (!_recent) _recent = loadRecentApps();
+    return _recent;
+}
+
+export function getRecentAppsServerSnapshot(): IconId[] {
+    return EMPTY_RECENT;
+}
+
+export function subscribeRecentApps(fn: () => void): () => void {
+    _recentListeners.add(fn);
+    return () => {
+        _recentListeners.delete(fn);
+    };
+}
+
+if (typeof window !== "undefined" && !isKvHydrated()) {
+    void hydrateKvDb().then(() => {
+        _recent = null;
+        _recentListeners.forEach(fn => fn());
+    }).catch(() => undefined);
+}
+
+/** 记一笔「打开过某 APP」。已经在最前面就不重复写，避免无谓的重渲染 */
+export function recordRecentApp(iconId: IconId): void {
+    const current = getRecentApps();
+    if (current[0] === iconId) return;
+    const next = [iconId, ...current.filter(id => id !== iconId)].slice(0, ORB_RECENT_MAX);
+    _recent = next;
+    safeSet(RECENT_APPS_KEY, JSON.stringify(next));
+    _recentListeners.forEach(fn => fn());
+}

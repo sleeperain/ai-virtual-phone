@@ -147,6 +147,7 @@ import {
   ORB_ADD_PICKER_STORAGE_KEY,
   ORB_SETTINGS_NAVIGATE_EVENT,
   ORB_SETTINGS_PAGE_STORAGE_KEY,
+  recordRecentApp,
 } from "@/lib/orb-menu-store";
 import { CHAT_MESSAGE_PUSHED_EVENT, CHAT_REQUEST_REPLY_EVENT, hydrateChatStorage, loadChatSessions, loadChatMessages, pushChatMessage, type ChatMessage, type ChatSession } from "@/lib/chat-storage";
 import { ensureGlobalBindingDefaults, resolveUserIdentity } from "@/lib/settings-storage";
@@ -1351,6 +1352,13 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   }, [activeLookSet]);
   useEffect(() => {
     activeAppRef.current = activeApp;
+  }, [activeApp]);
+  // 记录「最近打开」：悬浮球九宫格上方那条横滑卡片读的就是这份数据。
+  // 挂在 activeApp 上而不是 openApp 里，桌面图标 / 悬浮球 / 外部跳转几条路径全都覆盖；
+  // 自定义 APP 的 icon id 不在 ICONS 里，直接跳过。
+  useEffect(() => {
+    if (!activeApp || !(activeApp in ICONS)) return;
+    recordRecentApp(activeApp as IconId);
   }, [activeApp]);
   // Listen for theme CSS updates from 小卷
   useEffect(() => {

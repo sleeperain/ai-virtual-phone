@@ -18,6 +18,7 @@ import {
     useCallback,
     useEffect,
     useLayoutEffect,
+    useMemo,
     useRef,
     useState,
     useSyncExternalStore,
@@ -34,15 +35,19 @@ import {
     ORB_MAX_EXTRA_ITEMS,
     ORB_OPEN_PROMPT_VIEWER_EVENT,
     ORB_OPEN_QUICK_ACTION_EVENT,
+    ORB_RECENT_PER_PAGE,
     clampOrbPosition,
     getOrbMenuConfig,
     getOrbMenuServerConfig,
+    getRecentApps,
+    getRecentAppsServerSnapshot,
     loadOrbPosition,
     orbDockSide,
     orbDockedSide,
     orbItemLabel,
     saveOrbPosition,
     subscribeOrbMenu,
+    subscribeRecentApps,
     type OrbMenuItem,
     type OrbPosition,
 } from "@/lib/orb-menu-store";
@@ -79,9 +84,12 @@ const CELL_GAP = 6;
 const GRID_PAD = 10;
 /** 宫格宽度：3 列 × 60 + 2 个 6px 间隙 + 左右各 10px 内边距 */
 const GRID_WIDTH = CELL_SIZE * 3 + CELL_GAP * 2 + GRID_PAD * 2;
+/** 最近打开卡片的单格高度与内边距（与 .orb-recent-cell / .orb-recent-card 保持一致） */
+const RECENT_CELL = 60;
+const RECENT_PAD = 8;
 /** 拖动判定阈值：手指/鼠标轻微抖动不算拖拽 */
 const DRAG_THRESHOLD = 5;
-/** 宫格与主球之间的间距 */
+/** 面板与主球之间的间距 */
 const GRID_GAP = 10;
 
 export function OrbMenu({
@@ -91,7 +99,11 @@ export function OrbMenu({
     onOpenSettings,
 }: OrbMenuProps) {
     const config = useSyncExternalStore(subscribeOrbMenu, getOrbMenuConfig, getOrbMenuServerConfig);
+    const recentApps = useSyncExternalStore(subscribeRecentApps, getRecentApps, getRecentAppsServerSnapshot);
     const [open, setOpen] = useState(false);
+    // 最近打开那一行横滑到第几页（点指示点用）
+    const [recentPage, setRecentPage] = useState(0);
+    const recentTrackRef = useRef<HTMLDivElement | null>(null);
     const [position, setPosition] = useState<OrbPosition | null>(null);
     const [viewport, setViewport] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
     const [dragging, setDragging] = useState(false);
@@ -265,22 +277,46 @@ export function OrbMenu({
     const extraCount = items.filter(item => item.kind === "app").length;
     const canAdd = extraCount < ORB_MAX_EXTRA_ITEMS;
 
-    // 宫格位置：球靠左就往右弹，球靠右就往左弹（永远朝屏幕中间展开）
+    // 最近打开按页切分：一行显示 ORB_RECENT_PER_PAGE 个，横滑翻页
+    const recentPages = useMemo(() => {
+        const pages: IconId[][] = [];
+        for (let i = 0; i < recentApps.length; i += ORB_RECENT_PER_PAGE) {
+            pages.push(recentApps.slice(i, i + ORB_RECENT_PER_PAGE));
+        }
+        return pages;
+    }, [recentApps]);
+
+    // 最近打开变少后当前页可能越界，夹回去
+    useEffect(() => {
+        if (recentPage > 0 && recentPage >= recentPages.length) {
+            setRecentPage(0);
+            recentTrackRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+        }
+    }, [recentPage, recentPages.length]);
+
+    // 面板位置：最近打开卡片 + 指示点 + 九宫格整体作为一个面板定位。
+    // 球靠左就往右弹，靠右就往左弹（永远朝屏幕中间展开）。
     const layerWidth = viewport.width;
     const layerHeight = viewport.height;
     const side = orbDockSide(position, layerWidth || 1);
     const gridRows = Math.max(3, Math.ceil((items.length + (canAdd ? 1 : 0)) / 3));
     const gridHeight = gridRows * CELL_SIZE + (gridRows - 1) * CELL_GAP + GRID_PAD * 2;
+    // 最近打开卡片 = 单格高度 + 上下 padding(8*2)；有分页时再加指示点那 6px 和面板 8px 间距
+    const hasRecent = recentPages.length > 0;
+    const recentCardHeight = hasRecent ? RECENT_CELL + RECENT_PAD * 2 : 0;
+    const recentBlockHeight = hasRecent
+        ? recentCardHeight + 8 + (recentPages.length > 1 ? 6 + 8 : 0)
+        : 0;
+    const panelHeight = gridHeight + recentBlockHeight;
     // 还没量到尺寸时不摆位，交给 CSS 的兜底角落，避免算出负坐标飞到屏幕外
-    const gridStyle: CSSProperties = (position && layerWidth > 1)
+    const panelStyle: CSSProperties = (position && layerWidth > 1)
         ? {
             left: side === "left"
                 ? Math.min(position.left + ORB_BUTTON_SIZE + GRID_GAP, Math.max(8, layerWidth - GRID_WIDTH - 8))
                 : Math.max(8, position.left - GRID_WIDTH - GRID_GAP),
-            // 宫格顶边与球顶边对齐（球在宫格右侧/左侧，两者上沿齐平）
             top: Math.min(
-                Math.max(8, position.top),
-                Math.max(8, layerHeight - gridHeight - 8),
+                Math.max(8, position.top + ORB_BUTTON_SIZE / 2 - panelHeight / 2),
+                Math.max(8, layerHeight - panelHeight - 8),
             ),
         }
         : { right: ORB_EDGE_MARGIN, bottom: 120 };
@@ -359,7 +395,59 @@ export function OrbMenu({
             </button>
 
             {open ? (
-                <div className="orb-menu-grid" style={gridStyle} role="menu" aria-label="功能宫格">
+                <div className="orb-menu-panel" style={panelStyle}>
+                    {/* 最近打开：独立一张横滑卡片，和下面的九宫格不同底 */}
+                    {recentPages.length > 0 ? (
+                        <>
+                            <div className="orb-recent-card">
+                                <div
+                                    className="orb-recent-track"
+                                    ref={recentTrackRef}
+                                    onScroll={event => {
+                                        const el = event.currentTarget;
+                                        const page = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+                                        if (page !== recentPage) setRecentPage(page);
+                                    }}
+                                >
+                                    {recentPages.map((page, pageIndex) => (
+                                        <div className="orb-recent-page" key={`recent-page-${pageIndex}`}>
+                                            {page.map(iconId => (
+                                                <button
+                                                    key={iconId}
+                                                    type="button"
+                                                    className="orb-recent-cell"
+                                                    onClick={() => {
+                                                        setOpen(false);
+                                                        onOpenApp(iconId);
+                                                    }}
+                                                >
+                                                    <span className="orb-recent-cell-glyph">
+                                                        <IconGlyph id={iconId} />
+                                                    </span>
+                                                    <span className="orb-recent-cell-label">
+                                                        {ICONS[iconId]?.label || iconId}
+                                                    </span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                            {recentPages.length > 1 ? (
+                                <div className="orb-recent-dots" aria-hidden>
+                                    {recentPages.map((_, pageIndex) => (
+                                        <span
+                                            key={`recent-dot-${pageIndex}`}
+                                            className="orb-recent-dot"
+                                            data-active={pageIndex === recentPage ? "1" : undefined}
+                                        />
+                                    ))}
+                                </div>
+                            ) : null}
+                        </>
+                    ) : null}
+
+                <div className="orb-menu-grid" role="menu" aria-label="功能宫格">
                     {items.map(item => {
                         const isCurrent = item.kind === "app" && item.appId && item.appId === currentIconId;
                         return (
@@ -396,6 +484,7 @@ export function OrbMenu({
                             <span className="orb-menu-cell-label">添加</span>
                         </button>
                     ) : null}
+                </div>
                 </div>
             ) : null}
         </div>
