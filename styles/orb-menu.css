@@ -198,36 +198,32 @@
     transform: scale(0.94);
 }
 
+/* 最近打开的图标槽位。
+   尺寸不再自己定：JSX 里同时挂了 .orb-menu-cell-glyph（九宫格那套），
+   由它统一给 22px 槽位、22px svg、白色填充。
+   之前这里另写一套尺寸，两处数值一旦不同步就会出现「上面一行比下面宫格大」；
+   共用同一个类就不会再跑偏。这里只兜前面的自定义 APP 图片。 */
 .orb-recent-cell-glyph {
-    /* 「槽位」= 每个格子里放图标的那块方形容器。
-        尺寸与九宫格的 .orb-menu-cell-glyph 保持一致（22px），
-        这样上面这一行和下面的宫格图标一样大，不会一行大一行小。 */
-    width: 22px;
-    height: 22px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
     color: #ffffff;
 }
 
-.orb-recent-cell-glyph svg {
-    width: 22px;
-    height: 22px;
+/* 视觉对齐：九宫格那 9 个位置大多是 lucide 描边图标（细线、四周留白多），
+   而「最近打开」这一行全是 mdi 实心字形（填满 24 格的整块图形）。
+   同样是 22px 的盒子，实心字形的"墨量大"，看着就是大一圈。
+   所以这里单独收到 20px，让两行的视觉大小一致。
+   想让它们盒子尺寸也完全一致，把下面两个 20px 改成 22px 即可。 */
+.orb-recent-card .orb-recent-cell-glyph svg {
+    width: 20px;
+    height: 20px;
     display: block;
 }
 
-.orb-recent-cell-glyph svg path {
-    fill: #ffffff;
-    filter: none;
-}
-
-/* 自定义 APP 的图标图：跟槽位同尺寸的圆角方图（22px）。
-   圆角取 5px ≈ 边长 23%，和 iOS 图标的圆角比例一致；
+/* 自定义 APP 的图标图：和其他图标同尺寸的圆角方图（20px）。
+   圆角取 5px ≈ 边长 25%，和 iOS 图标的圆角比例一致；
    想更方/更圆直接改 --orb-recent-icon-radius，不用动别的地方。 */
 .orb-recent-cell-img {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     border-radius: var(--orb-recent-icon-radius, 5px);
     object-fit: cover;
     display: block;

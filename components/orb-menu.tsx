@@ -623,7 +623,10 @@ export function OrbMenu({
                                                         onOpenApp(appId as DesktopIconId);
                                                     }}
                                                 >
-                                                    <span className="orb-recent-cell-glyph">
+                                                    {/* 槽位直接用九宫格那套 .orb-menu-cell-glyph：
+                                                        尺寸、svg 大小、白色填充都由它统一给，
+                                                        上面这一行和下面的宫格就不会一大一小 */}
+                                                    <span className="orb-menu-cell-glyph orb-recent-cell-glyph">
                                                         {custom ? (
                                                             // 自定义 APP：用包里的图标图；没有图标就退回按名字生成的字形
                                                             custom.iconDataUrl ? (
