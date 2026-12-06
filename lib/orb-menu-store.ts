@@ -2,11 +2,11 @@
 // 「九宫格悬浮球」的配置存储。
 //
 // 设计要点：
-//   - 前三格是固定功能位（提示词查看器 / 快捷操作 / 主桌面），不可删、不可换位，
-//     保证用户永远找得到回桌面的入口；
-//   - 后六格是 APP 跳转位，可以从桌面图标里挑，最多 6 个，凑满 3×3；
-//   - 主球皮肤是一张用户上传的 PNG（存 IndexedDB，不塞 localStorage——图片太大会把
-//     localStorage 的 5MB 配额顶满，连累其它设置写不进去）。
+//   - 3×3 共 9 格，功能位和 APP 位共用：功能位（提示词 / 快捷操作 / 主桌面 /
+//     API 设置 / 记忆库 / 数据导出 / 悬浮球设置）每种最多一个，APP 位从桌面图标里挑；
+//   - 两种位置都可以自由增删、上下调序。早期版本把六个功能位锁成「不可删」，
+//     现在放开了——删掉「主桌面」之后宫格里就没有回桌面的入口了，设置页会给提示；
+//   - 宫格上方那一行「最近打开」独立保存最近 9 个打开过的 APP，横滑三页。
 //
 // 配置走 kv（IndexedDB），位置同样走 kv；两者都做了 SSR / 读失败兜底。
 
@@ -48,15 +48,11 @@ registerKvMigration(ORB_CONFIG_KEY);
 registerKvMigration(ORB_POSITION_KEY);
 
 /**
- * 九宫格里可自由添加的 APP 格数。
- * 3×3 共 9 格，减去 6 个固定功能位
- *（提示词 / 快捷操作 / 主桌面 / API 设置 / 记忆库 / 数据导出）= 3。
- *
- * 这个数刻意保持小：宫格上方那一行「最近打开」才是日常跳 APP 的主入口，
- * 宫格里的 APP 位只是常驻的少数几个。删掉一个 APP 位后会空出一格，
- * 此时「+」重新出现，正好填满第 9 格。
+ * 九宫格能放几格 = 3×3。
+ * 功能位和 APP 位共用这 9 个格子（早期版本是「6 个功能位固定 + 3 个 APP 位」，
+ * 现在统一成一个可增删的清单，上限仍是 9）。
  */
-export const ORB_MAX_EXTRA_ITEMS = 3;
+export const ORB_MAX_TOTAL = 9;
 
 /** 主球直径（px）。拖拽边界、贴边吸附都从这里取，别再散落魔数 */
 export const ORB_BUTTON_SIZE = 44;
@@ -74,7 +70,8 @@ export type OrbFixedKind =
     | "home"
     | "api-settings"
     | "memory"
-    | "data-export";
+    | "data-export"
+    | "orb-settings";
 export type OrbItemKind = OrbFixedKind | "app";
 
 export type OrbMenuItem = {
@@ -88,27 +85,30 @@ export type OrbMenuItem = {
 export type OrbMenuConfig = {
     /** true = 启用九宫格悬浮球；false = 退回原来的贴边双球 */
     enabled: boolean;
-    /** 固定功能位在前，APP 项在后 */
+    /** 顺序即宫格里的排布顺序（功能位与 APP 位混排） */
     items: OrbMenuItem[];
 };
 
 export type OrbPosition = { left: number; top: number };
 
-/** 六个固定功能位，顺序即九宫格里的默认排布顺序 */
-export const ORB_FIXED_ITEMS: readonly OrbMenuItem[] = [
+/**
+ * 可以加进九宫格的功能位，顺序即「添加功能」面板里列出的顺序。
+ * 每种功能位在宫格里最多一个；它们和 APP 位一样可以删、可以挪。
+ */
+export const ORB_FUNCTION_ITEMS: readonly OrbMenuItem[] = [
     { id: "orb-fixed-prompt", kind: "prompt-viewer" },
     { id: "orb-fixed-quick", kind: "quick-action" },
     { id: "orb-fixed-home", kind: "home" },
     { id: "orb-fixed-api", kind: "api-settings" },
     { id: "orb-fixed-memory", kind: "memory" },
     { id: "orb-fixed-export", kind: "data-export" },
+    { id: "orb-fixed-orb-settings", kind: "orb-settings" },
 ];
 
-/** 首次启用时的默认 APP 格 */
-const DEFAULT_EXTRA_ITEMS: readonly OrbMenuItem[] = [
+/** 首次启用时的默认排布：七个功能位 + 一个常用 APP，留一格空位给用户自己加 */
+const DEFAULT_ITEMS: readonly OrbMenuItem[] = [
+    ...ORB_FUNCTION_ITEMS,
     { id: "orb-app-settings", kind: "app", appId: "settings" },
-    { id: "orb-app-chat", kind: "app", appId: "chat" },
-    { id: "orb-app-music", kind: "app", appId: "music" },
 ];
 
 /** 九宫格里给用户挑的 APP 列表（做了取舍：只放主页面能跳转的一级入口） */
@@ -144,6 +144,7 @@ export function orbAppItemId(iconId: IconId): string {
     return `orb-app-${iconId}`;
 }
 
+/** 是不是功能位（提示词 / 悬浮球设置…）。只用于区分文案与分组，不再决定能否删除 */
 export function isOrbFixedItem(item: OrbMenuItem): boolean {
     return item.kind !== "app";
 }
@@ -163,6 +164,8 @@ export function orbItemLabel(item: OrbMenuItem): string {
             return "记忆库";
         case "data-export":
             return "数据导出";
+        case "orb-settings":
+            return "悬浮球设置";
         case "app":
             return item.appId ? ICONS[item.appId]?.label || "应用" : "应用";
         default:
@@ -190,46 +193,35 @@ function safeSet(key: string, value: string): void {
 
 /**
  * 规整 items 列表。规则：
- *   - 保留用户排出来的顺序（固定项也参与排版，可以被挪到任意格）；
- *   - 四种固定功能项各只能出现一次，缺了就补在末尾——少了就没有回桌面的入口；
- *   - APP 项校验 iconId、去重，最多 ORB_MAX_EXTRA_ITEMS（5）个；
- *   - 总格数不超过 9（3×3）。
+ *   - 保留用户排出来的顺序；
+ *   - 功能位每种只能出现一次（删掉再加回来，也只会有一个）；
+ *   - APP 项校验 iconId、去重；
+ *   - 总格数不超过 ORB_MAX_TOTAL（9 格）。
+ *
+ * 注意：不再给缺失的功能位做「自动补齐」。功能位现在允许被删掉，
+ * 补齐会把用户刚删掉的那一格又塞回来。
  */
 export function normalizeOrbItems(raw: unknown): OrbMenuItem[] {
     const result: OrbMenuItem[] = [];
-    const seenFixedKinds = new Set<OrbFixedKind>();
-    let appCount = 0;
-
-    const push = (item: OrbMenuItem) => {
-        if (result.length >= ORB_MAX_EXTRA_ITEMS + ORB_FIXED_ITEMS.length) return;
-        result.push(item);
-    };
+    const seenKinds = new Set<OrbFixedKind>();
 
     if (Array.isArray(raw)) {
         for (const entry of raw) {
+            if (result.length >= ORB_MAX_TOTAL) break;
             if (!entry || typeof entry !== "object") continue;
             const candidate = entry as Partial<OrbMenuItem>;
             if (candidate.kind === "app") {
                 const appId = candidate.appId;
                 if (!appId || !(appId in ICONS)) continue;
                 if (result.some(item => item.appId === appId)) continue;
-                if (appCount >= ORB_MAX_EXTRA_ITEMS) continue;
-                appCount += 1;
-                push({ id: orbAppItemId(appId), kind: "app", appId });
+                result.push({ id: orbAppItemId(appId), kind: "app", appId });
                 continue;
             }
-            const fixed = ORB_FIXED_ITEMS.find(item => item.kind === candidate.kind);
-            if (!fixed || seenFixedKinds.has(fixed.kind as OrbFixedKind)) continue;
-            seenFixedKinds.add(fixed.kind as OrbFixedKind);
-            push({ ...fixed });
+            const fn = ORB_FUNCTION_ITEMS.find(item => item.kind === candidate.kind);
+            if (!fn || seenKinds.has(fn.kind as OrbFixedKind)) continue;
+            seenKinds.add(fn.kind as OrbFixedKind);
+            result.push({ ...fn });
         }
-    }
-
-    // 缺哪个固定项就补哪个，保证功能位永远齐
-    for (const fixed of ORB_FIXED_ITEMS) {
-        if (seenFixedKinds.has(fixed.kind as OrbFixedKind)) continue;
-        seenFixedKinds.add(fixed.kind as OrbFixedKind);
-        push({ ...fixed });
     }
 
     return result;
@@ -239,7 +231,7 @@ export function defaultOrbMenuConfig(): OrbMenuConfig {
     return {
         enabled: false,
         skinDataUrl: null,
-        items: normalizeOrbItems(DEFAULT_EXTRA_ITEMS),
+        items: normalizeOrbItems(DEFAULT_ITEMS),
     };
 }
 
@@ -310,9 +302,8 @@ export function setOrbMenuEnabled(enabled: boolean): void {
 
 export function addOrbApp(iconId: IconId): boolean {
     const current = getOrbMenuConfig();
-    const extras = current.items.filter(item => !isOrbFixedItem(item));
-    if (extras.length >= ORB_MAX_EXTRA_ITEMS) return false;
-    if (extras.some(item => item.appId === iconId)) return false;
+    if (current.items.length >= ORB_MAX_TOTAL) return false;
+    if (current.items.some(item => item.appId === iconId)) return false;
     commit({
         ...current,
         items: normalizeOrbItems([
@@ -323,18 +314,33 @@ export function addOrbApp(iconId: IconId): boolean {
     return true;
 }
 
+/** 加一个功能位（含「悬浮球设置」）。同一功能位已经在宫格里时不重复加 */
+export function addOrbFunction(kind: OrbFixedKind): boolean {
+    const current = getOrbMenuConfig();
+    if (current.items.length >= ORB_MAX_TOTAL) return false;
+    if (current.items.some(item => item.kind === kind)) return false;
+    const fn = ORB_FUNCTION_ITEMS.find(item => item.kind === kind);
+    if (!fn) return false;
+    commit({ ...current, items: normalizeOrbItems([...current.items, { ...fn }]) });
+    return true;
+}
+
+/** 某个功能位现在是否在宫格里 */
+export function hasOrbFunction(kind: OrbFixedKind): boolean {
+    return getOrbMenuConfig().items.some(item => item.kind === kind);
+}
+
 export function removeOrbItem(itemId: string): void {
     const current = getOrbMenuConfig();
-    const target = current.items.find(item => item.id === itemId);
-    // 固定功能位不给删，删了就没有回桌面的入口了
-    if (!target || isOrbFixedItem(target)) return;
+    // 功能位和 APP 位都能删（早期版本固定位不给删，现在放开了）
+    if (!current.items.some(item => item.id === itemId)) return;
     commit({ ...current, items: current.items.filter(item => item.id !== itemId) });
 }
 
 /**
  * 上下挪动一格。
- * 固定三项也参与排版（用户可以把「主桌面」挪到第二格），只是不能删除——
- * 所以这里对整个列表做交换，不再把固定项钉死在前三格。
+ * 功能位和 APP 位混在同一个列表里，整表做相邻交换——「主桌面」可以被挪到
+ * 中间，「悬浮球设置」也能排到第一格，完全按用户的意思走。
  */
 export function moveOrbItem(itemId: string, direction: -1 | 1): void {
     const current = getOrbMenuConfig();
@@ -425,9 +431,9 @@ export function orbDockSide(position: OrbPosition | null, parentWidth: number): 
 const RECENT_APPS_KEY = "orb_recent_apps_v1";
 registerKvMigration(RECENT_APPS_KEY);
 
-/** 最多保存几个最近打开 */
-export const ORB_RECENT_MAX = 6;
-/** 横滑一行显示几个（6 个正好分两页） */
+/** 最多保存几个最近打开：3 页 × 每页 3 个 */
+export const ORB_RECENT_MAX = 9;
+/** 横滑一行显示几个（9 个正好分三页） */
 export const ORB_RECENT_PER_PAGE = 3;
 
 let _recent: IconId[] | null = null;

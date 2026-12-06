@@ -391,7 +391,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         return () => window.removeEventListener("settings-navigate", onNav);
     }, []);
 
-    // 九宫格的「+」：直接落到悬浮球设置页，并且把「添加应用」展开
+    // 九宫格的「+」：直接落到悬浮球设置页，并且把「添加功能」展开
     // （设置 App 可能是这次才挂载的，所以标记存一份在 sessionStorage）
     useEffect(() => {
         const openAddPicker = () => {
@@ -588,7 +588,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                     </span>
                                     <span className="settings-tools-menu-copy">
                                         <span className="menu-label appearance-menu-item-label">设置悬浮球</span>
-                                        <span className="menu-desc settings-tools-menu-desc">九宫格内容、主球皮肤与显隐</span>
+                                        <span className="menu-desc settings-tools-menu-desc">九宫格内容、功能增删与显隐</span>
                                     </span>
                                     <span className="menu-right">
                                         <ChevronRight size={18} className="settings-account-chevron" />

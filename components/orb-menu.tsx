@@ -3,16 +3,18 @@
 // components/orb-menu.tsx
 // 九宫格悬浮球：一颗主球，点开 3×3 的功能宫格。
 //
-// 九宫格布局（固定顺序）：
+// 九宫格布局（顺序由用户在「设置 → 设置悬浮球」里自己排）：
 //   [提示词] [快捷操作] [主桌面]
-//   [APP 1] [APP 2]   [APP 3]
-//   [APP 4] [APP 5]   [APP 6 / +]
+//   [API 设置] [记忆库] [数据导出]
+//   [悬浮球设置] [APP 1] [+]
 //
-// 前三个是固定功能位：
+// 功能位：
 //   - 提示词 / 快捷操作 → 收起宫格、由 desktop-shell 去开对应面板（面板本身还是
 //     原来的那两个组件，行为、定位、内容全不变）；
-//   - 主桌面 → 收起宫格、跳回桌面。
-// 后六格是 APP 跳转位，点了直接 openApp。
+//   - 主桌面 → 收起宫格、跳回桌面；
+//   - API 设置 / 数据导出 → 落到对应设置子页，记忆库 → 资源 App 的 memory 子页；
+//   - 悬浮球设置 → 「设置 → 设置悬浮球」。
+// APP 位点了直接 openApp。功能位和 APP 位都能在设置里增删，合计最多 9 格。
 
 import {
     useCallback,
@@ -25,14 +27,14 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Brain, Download, FileText, Home, KeyRound, LayoutGrid, Plus, SlidersHorizontal } from "lucide-react";
+import { Brain, Download, FileText, Home, KeyRound, LayoutGrid, Plus, Settings, SlidersHorizontal } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type IconId } from "@/lib/desktop-config";
 import {
     ORB_BUTTON_SIZE,
     ORB_EDGE_MARGIN,
-    ORB_MAX_EXTRA_ITEMS,
+    ORB_MAX_TOTAL,
     ORB_OPEN_PROMPT_VIEWER_EVENT,
     ORB_OPEN_QUICK_ACTION_EVENT,
     ORB_RECENT_PER_PAGE,
@@ -277,8 +279,8 @@ export function OrbMenu({
     }
 
     const items = config.items;
-    const extraCount = items.filter(item => item.kind === "app").length;
-    const canAdd = extraCount < ORB_MAX_EXTRA_ITEMS;
+    // 3×3 一共 9 格，功能位和 APP 位共用；没满就留一个「+」出来
+    const canAdd = items.length < ORB_MAX_TOTAL;
 
     // 最近打开按页切分：一行显示 ORB_RECENT_PER_PAGE 个，横滑翻页
     const recentPages = useMemo(() => {
@@ -375,6 +377,11 @@ export function OrbMenu({
                 setOpen(false);
                 // 数据导出是「设置 → 数据管理」子页
                 onOpenSettings({ page: "data" });
+                return;
+            case "orb-settings":
+                setOpen(false);
+                // 落到「设置 → 设置悬浮球」，进去直接编排宫格内容
+                onOpenSettings({ page: "orbMenu" });
                 return;
             case "app":
                 if (!item.appId) return;
@@ -489,7 +496,7 @@ export function OrbMenu({
                             aria-label="添加功能"
                             onClick={() => {
                                 setOpen(false);
-                                // 直接落到「添加应用」那一步，不用再自己翻设置页
+                                // 直接落到「添加功能」那一步，不用再自己翻设置页
                                 onOpenSettings({ addPicker: true });
                             }}
                         >
@@ -530,6 +537,9 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "data-export") {
         return <Download size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "orb-settings") {
+        return <Settings size={22} strokeWidth={2} aria-hidden />;
     }
     // prompt-viewer
     return <FileText size={22} strokeWidth={2} aria-hidden />;

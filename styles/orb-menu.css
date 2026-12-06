@@ -515,24 +515,7 @@
     cursor: default;
 }
 
-/* 固定功能位不显示删除按钮，但要占住同样的宽度，右侧按钮才对得齐 */
-.orb-settings-move-spacer {
-    width: 28px;
-    height: 28px;
-    flex: none;
-}
-
-.orb-settings-fixed-tag {
-    flex: none;
-    font-size: 10px;
-    line-height: 1;
-    padding: 3px 6px;
-    border-radius: 6px;
-    background: rgba(127, 127, 127, 0.16);
-    opacity: 0.7;
-}
-
-/* 「添加应用」：作为列表最后一行，和上面的条目同一套排版，只是点击整行展开挑选器 */
+/* 「添加功能」：作为列表最后一行，和上面的条目同一套排版，只是点击整行展开挑选器 */
 .orb-add-app-row {
     width: 100%;
     text-align: left;
@@ -548,10 +531,7 @@
     background: rgba(127, 127, 127, 0.08);
 }
 
-.orb-add-app-row[data-full] {
-    cursor: default;
-}
-
+/* 满了以后行仍然可以点开看有什么可选，只是里面的按钮全部置灰 */
 .orb-add-app-row[data-full] .orb-add-app-icon {
     opacity: 0.45;
 }
@@ -571,17 +551,32 @@
     transform: rotate(180deg);
 }
 
-/* 挑选器贴着「添加应用」那一行往下展开（在该行内部下方，不再另起一张卡片） */
+/* 挑选器贴着「添加功能」那一行往下展开（在该行内部下方，不再另起一张卡片）。
+   里面分「功能」「应用」两组，用一个 4 列的网格分别排。 */
 .orb-app-picker {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 6px;
     padding: 10px 4px 4px;
     /* 与上面条目的图标列对齐：让出 .card-icon 的宽度 */
     margin-left: 44px;
 }
 
-.orb-app-picker button {
+.orb-picker-label {
+    margin: 2px 0 0;
+    font-size: 11px;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    opacity: 0.55;
+}
+
+.orb-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+}
+
+.orb-picker-grid button {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -596,29 +591,31 @@
     min-width: 0;
 }
 
-.orb-app-picker button span {
+.orb-picker-grid button span {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.orb-app-picker button svg {
+.orb-picker-grid button svg {
     width: 22px;
     height: 22px;
     flex: none;
 }
 
-.orb-app-picker button svg path {
+/* 只填充实心字形（桌面图标是 mdi 实心）；功能位用的是 lucide 描边图标，
+   自带 fill="none"，被这里填实就成一坨黑块了 */
+.orb-picker-grid button svg:not([fill="none"]) path {
     fill: currentColor;
     filter: none;
 }
 
-.orb-app-picker button:disabled {
+.orb-picker-grid button:disabled {
     opacity: 0.35;
     cursor: default;
 }
 
-.orb-app-picker button:not(:disabled):hover {
+.orb-picker-grid button:not(:disabled):hover {
     background: rgba(127, 127, 127, 0.12);
 }
