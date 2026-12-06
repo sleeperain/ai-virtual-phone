@@ -141,6 +141,7 @@ import { WidgetRenderer } from "@/components/widgets/widget-renderer";
 import type { DIYWidgetTemplate } from "@/lib/widget-types";
 import { DebugPromptPanel } from "@/components/debug-prompt-panel";
 import { QuickActionFloat } from "@/components/quick-action-float";
+import { OrbMenu } from "@/components/orb-menu";
 import { CHAT_MESSAGE_PUSHED_EVENT, CHAT_REQUEST_REPLY_EVENT, hydrateChatStorage, loadChatSessions, loadChatMessages, pushChatMessage, type ChatMessage, type ChatSession } from "@/lib/chat-storage";
 import { ensureGlobalBindingDefaults, resolveUserIdentity } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
@@ -5135,6 +5136,14 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               ) : null}
               <DebugPromptPanel />
               <QuickActionFloat />
+              {/* 九宫格悬浮球：开着时上面那两颗旧球会被样式藏掉（见 styles/orb-menu.css），
+                  面板本体继续由 DebugPromptPanel / QuickActionFloat 承担，通过事件唤起 */}
+              <OrbMenu
+                activeApp={activeApp}
+                onOpenApp={iconId => openApp(iconId)}
+                onGoHome={() => setActiveApp(null)}
+                onOpenSettings={() => openApp("settings")}
+              />
               <MascotFloat />
               {/* 预览弹窗宿主：独立于桌宠的展开/收起状态，否则桌宠收成小球时弹不出来 */}
               <MascotPreviewHost />

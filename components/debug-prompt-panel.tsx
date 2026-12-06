@@ -14,6 +14,12 @@ import {
     setActiveFloatingTool,
 } from "@/lib/floating-dock-store";
 import {
+    ORB_OPEN_PROMPT_VIEWER_EVENT,
+    getOrbMenuConfig,
+    getOrbMenuServerConfig,
+    subscribeOrbMenu,
+} from "@/lib/orb-menu-store";
+import {
     previewMomentsPostPrompt,
     previewMomentsCommentPrompt,
     previewMomentsNPCPrompt,
@@ -114,6 +120,8 @@ export function DebugPromptPanel() {
     const [floatingDockEnabled, setFloatingDockEnabled] = useState(false);
     const [quickActionEnabled, setQuickActionEnabled] = useState(false);
     const dockState = useSyncExternalStore(subscribeFloatingDockState, getFloatingDockState, getFloatingDockState);
+    // 九宫格悬浮球模式：球由 OrbMenu 提供，这里只负责把面板本体留着、等它发事件来打开
+    const orbMode = useSyncExternalStore(subscribeOrbMenu, getOrbMenuConfig, getOrbMenuServerConfig).enabled;
     const floatingDragRef = useRef<FloatingDragState | null>(null);
     const suppressFloatingClickRef = useRef(false);
     const [selectedChatSessionId, setSelectedChatSessionId] = useState("");
@@ -279,6 +287,13 @@ export function DebugPromptPanel() {
         syncEnabled();
         window.addEventListener(CHAT_APP_SETTINGS_UPDATED_EVENT, syncEnabled);
         return () => window.removeEventListener(CHAT_APP_SETTINGS_UPDATED_EVENT, syncEnabled);
+    }, []);
+
+    // 九宫格里点「提示词」→ 展开面板（内容和定位都还是原来那套）
+    useEffect(() => {
+        const openFromOrb = () => setCollapsed(false);
+        window.addEventListener(ORB_OPEN_PROMPT_VIEWER_EVENT, openFromOrb);
+        return () => window.removeEventListener(ORB_OPEN_PROMPT_VIEWER_EVENT, openFromOrb);
     }, []);
 
     useEffect(() => {
@@ -864,7 +879,8 @@ export function DebugPromptPanel() {
         setAdventureWorldId(adventureWorldOptions[0].id);
     }, [adventureWorldId, adventureWorldOptions]);
 
-    if (!enabled) return null;
+    // 九宫格模式下即使旧的「提示词查看器」开关关着也要挂着监听（球由 OrbMenu 出）
+    if (!enabled && !orbMode) return null;
 
     const isPanelOpen = !collapsed;
     const showFloatingButton = collapsed || floatingDockEnabled;

@@ -21,6 +21,7 @@ import { CloudServicesPage } from "./settings/cloud-services-setup";
 import { ToolboxSettings } from "./settings/toolbox-settings";
 import { ModerationCenter } from "./settings/moderation-center";
 import { AgentComputerSettings } from "./settings/agent-computer-settings";
+import { OrbMenuSettings } from "./settings/orb-menu-settings";
 import { fetchIsAdmin } from "@/lib/moderation-client";
 import { PageShell } from "./ui/page-shell";
 import { CardGrid, FeaturedCard, type CardItem, type FeaturedCardItem } from "./ui/card-grid";
@@ -57,6 +58,7 @@ type SubPage =
     | "toolbox"
     | "agentComputer"
     | "moderation"
+    | "orbMenu"
     | "about";
 
 const SETTINGS_MENU = [
@@ -182,7 +184,9 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             ? ""
             : currentPage === "moderation"
                 ? "管理中心"
-                : SETTINGS_MENU.find(m => m.id === currentPage)?.label || "设置";
+                : currentPage === "orbMenu"
+                    ? "设置悬浮球"
+                    : SETTINGS_MENU.find(m => m.id === currentPage)?.label || "设置";
     const title = subpageTitle || defaultTitle;
 
     const setSubpageRightAction = useCallback((page: string, action: ReactNode | null) => {
@@ -326,6 +330,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 return <ModerationCenter onNotice={onNotice} />;
             case "identity":
                 return <UserIdentitySettings />;
+            case "orbMenu":
+                return <OrbMenuSettings onNotice={onNotice} />;
             case "about":
                 return <AboutDeclaration />;
             default:
@@ -508,6 +514,30 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                     </span>
                                     <span className="menu-right settings-tools-menu-toggle">
                                         <Toggle checked={quickActionEnabled} onChange={handleQuickActionChange} className="settings-toggle-control" />
+                                    </span>
+                                </div>
+                                <div
+                                    className="menu-item settings-tools-menu-item"
+                                    role="button"
+                                    tabIndex={0}
+                                    style={{ cursor: "pointer" }}
+                                    onClick={() => setCurrentPage("orbMenu")}
+                                    onKeyDown={event => {
+                                        if (event.key === "Enter" || event.key === " ") {
+                                            event.preventDefault();
+                                            setCurrentPage("orbMenu");
+                                        }
+                                    }}
+                                >
+                                    <span className="card-icon card-icon-glass">
+                                        <SlidersHorizontal size={20} strokeWidth={1.8} />
+                                    </span>
+                                    <span className="settings-tools-menu-copy">
+                                        <span className="menu-label appearance-menu-item-label">设置悬浮球</span>
+                                        <span className="menu-desc settings-tools-menu-desc">九宫格内容、主球皮肤与显隐</span>
+                                    </span>
+                                    <span className="menu-right">
+                                        <ChevronRight size={18} className="settings-account-chevron" />
                                     </span>
                                 </div>
                             </div>

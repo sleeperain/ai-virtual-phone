@@ -1,0 +1,397 @@
+/* ══════════════════════════════════════════
+   九宫格悬浮球（Orb Menu）
+   ══════════════════════════════════════════ */
+
+.orb-menu-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 9990;
+    pointer-events: none;
+}
+
+/* ── 主球 ── */
+
+.orb-menu-button {
+    position: absolute;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--c-text, #1c1c1e);
+    background:
+        linear-gradient(160deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.72));
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.7) inset,
+        0 6px 20px rgba(0, 0, 0, 0.18),
+        0 1px 3px rgba(0, 0, 0, 0.12);
+    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
+}
+
+.orb-menu-button[data-skin="1"] {
+    background-color: transparent;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: cover;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+}
+
+.orb-menu-button[data-open="1"] {
+    transform: rotate(45deg);
+}
+
+.orb-menu-button[data-dragging="1"] {
+    cursor: grabbing;
+    transform: scale(1.08);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
+}
+
+.orb-menu-button[data-dragging="1"][data-open="1"] {
+    transform: scale(1.08) rotate(45deg);
+}
+
+.orb-menu-button-icon {
+    width: 26px;
+    height: 26px;
+    transition: transform 0.18s ease;
+}
+
+/* ── 九宫格 ── */
+
+.orb-menu-grid {
+    position: absolute;
+    pointer-events: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 64px);
+    grid-auto-rows: 64px;
+    gap: 6px;
+    padding: 10px;
+    border-radius: 24px;
+    background: rgba(250, 250, 252, 0.82);
+    backdrop-filter: blur(26px) saturate(180%);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.85) inset,
+        0 18px 48px rgba(0, 0, 0, 0.22),
+        0 2px 8px rgba(0, 0, 0, 0.1);
+    transform-origin: center center;
+    animation: orb-menu-grid-in 0.2s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes orb-menu-grid-in {
+    from {
+        opacity: 0;
+        transform: scale(0.86);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .orb-menu-grid {
+        animation: none;
+    }
+}
+
+.orb-menu-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0;
+    border: none;
+    border-radius: 16px;
+    background: transparent;
+    color: var(--c-text, #1c1c1e);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.orb-menu-cell:hover {
+    background: rgba(0, 0, 0, 0.05);
+}
+
+.orb-menu-cell:active {
+    background: rgba(0, 0, 0, 0.1);
+    transform: scale(0.94);
+}
+
+.orb-menu-cell-glyph {
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+}
+
+.orb-menu-cell-glyph svg {
+    width: 24px;
+    height: 24px;
+    display: block;
+}
+
+/* 桌面图标字形默认是白色（配深色图标底），九宫格是浅色毛玻璃底，统一压成深色 */
+.orb-menu-cell-glyph svg path {
+    fill: var(--c-text, #1c1c1e);
+    filter: none;
+}
+
+.orb-menu-cell-label {
+    font-size: 10px;
+    line-height: 1.2;
+    text-align: center;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.86;
+}
+
+/* 当前所在的 APP：给个浅浅的底，一眼知道自己在哪 */
+.orb-menu-cell[data-current="1"] {
+    background: rgba(0, 0, 0, 0.07);
+}
+
+/* 空位上的「+」 */
+.orb-menu-cell[data-add="1"] {
+    color: var(--c-text, #1c1c1e);
+    opacity: 0.55;
+}
+
+.orb-menu-cell[data-add="1"]:active {
+    opacity: 0.85;
+}
+
+/* ── 夜间模式：浅色毛玻璃在暗色桌面上太扎眼，压成深色玻璃 ── */
+:root[data-night-mode="true"] .orb-menu-button {
+    color: #f2f2f7;
+    background: linear-gradient(160deg, rgba(58, 58, 62, 0.94), rgba(38, 38, 42, 0.86));
+    box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.12) inset,
+        0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-night-mode="true"] .orb-menu-grid {
+    background: rgba(38, 38, 44, 0.86);
+    box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.1) inset,
+        0 18px 48px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-night-mode="true"] .orb-menu-cell {
+    color: #f2f2f7;
+}
+
+:root[data-night-mode="true"] .orb-menu-cell:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+:root[data-night-mode="true"] .orb-menu-cell:active {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+:root[data-night-mode="true"] .orb-menu-cell-glyph svg path {
+    fill: #f2f2f7;
+}
+
+:root[data-night-mode="true"] .orb-menu-cell[data-current="1"] {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+/* ── 九宫格模式：把原来那两颗常驻小球藏掉，统一由这颗球调用 ──
+   注意用 opacity + pointer-events 而不是 display:none：快捷操作的气泡面板是
+   按球的实际坐标算弹窗位置的（见 quick-action-float.tsx 的 useLayoutEffect），
+   一旦 display:none 让球没有布局，气泡就会弹到屏幕左上角去。 */
+:root[data-orb-mode="true"] .prompt-viewer-float-button {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+}
+
+/* 九宫格模式下这两个面板自己打开时（从九宫格点进去）也别再显示球 */
+:root[data-orb-mode="true"] .pv-panel .prompt-viewer-float-button {
+    display: none;
+}
+
+/* 设置页里的 APP 小图标：桌面字形本来是白fill，这里改成跟随文字色 */
+.orb-settings-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+}
+
+.orb-settings-glyph svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
+.orb-settings-glyph svg path {
+    fill: currentColor;
+    filter: none;
+}
+
+/* ── 设置页里的小预览 ── */
+
+.orb-skin-preview {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    flex: none;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-color: rgba(127, 127, 127, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.orb-skin-preview svg {
+    width: 22px;
+    height: 22px;
+}
+
+.orb-settings-hint {
+    font-size: 12px;
+    line-height: 1.6;
+    opacity: 0.6;
+    margin: 6px 2px 0;
+}
+
+.orb-settings-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+}
+
+.orb-settings-btn {
+    padding: 7px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(127, 127, 127, 0.28);
+    background: transparent;
+    color: var(--c-text, inherit);
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.14s ease;
+}
+
+.orb-settings-btn:hover {
+    background: rgba(127, 127, 127, 0.1);
+}
+
+.orb-settings-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.orb-settings-btn[data-danger="1"] {
+    color: #e5484d;
+    border-color: rgba(229, 72, 77, 0.36);
+}
+
+.orb-settings-item-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+}
+
+.orb-settings-item-title svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+}
+
+.orb-settings-move {
+    display: flex;
+    gap: 4px;
+    flex: none;
+}
+
+.orb-settings-move button {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid rgba(127, 127, 127, 0.24);
+    background: transparent;
+    color: var(--c-text, inherit);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+.orb-settings-move button:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.orb-app-picker {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.orb-app-picker button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 10px 4px;
+    border-radius: 12px;
+    border: 1px solid rgba(127, 127, 127, 0.18);
+    background: transparent;
+    color: var(--c-text, inherit);
+    font-size: 10px;
+    cursor: pointer;
+    min-width: 0;
+}
+
+.orb-app-picker button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.orb-app-picker button svg {
+    width: 22px;
+    height: 22px;
+    flex: none;
+}
+
+.orb-app-picker button svg path {
+    fill: currentColor;
+    filter: none;
+}
+
+.orb-app-picker button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.orb-app-picker button:not(:disabled):hover {
+    background: rgba(127, 127, 127, 0.12);
+}

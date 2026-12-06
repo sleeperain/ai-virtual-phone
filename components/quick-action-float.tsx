@@ -16,6 +16,12 @@ import {
     clampFloatingDockAnchor,
 } from "@/lib/floating-dock-store";
 import {
+    ORB_OPEN_QUICK_ACTION_EVENT,
+    getOrbMenuConfig,
+    getOrbMenuServerConfig,
+    subscribeOrbMenu,
+} from "@/lib/orb-menu-store";
+import {
     getCharacterBinding,
     loadApiConfigs,
     loadBindingConfig,
@@ -78,6 +84,8 @@ export function QuickActionFloat() {
     const [floatingDockEnabled, setFloatingDockEnabled] = useState(false);
     const [promptViewerEnabled, setPromptViewerEnabled] = useState(false);
     const dockState = useSyncExternalStore(subscribeFloatingDockState, getFloatingDockState, getFloatingDockState);
+    // 九宫格悬浮球模式：球由 OrbMenu 提供，这里只保留气泡面板
+    const orbMode = useSyncExternalStore(subscribeOrbMenu, getOrbMenuConfig, getOrbMenuServerConfig).enabled;
     const layerRef = useRef<HTMLDivElement | null>(null);
     const floatingButtonRef = useRef<HTMLButtonElement | null>(null);
     const floatingDragRef = useRef<FloatingDragState | null>(null);
@@ -122,6 +130,22 @@ export function QuickActionFloat() {
         window.addEventListener(CHAT_APP_SETTINGS_UPDATED_EVENT, syncEnabled);
         return () => window.removeEventListener(CHAT_APP_SETTINGS_UPDATED_EVENT, syncEnabled);
     }, []);
+
+    // 九宫格里点「快捷操作」→ 展开这个气泡面板。
+    // 事件里带着九宫格主球的坐标，先把气泡的测距基准（floatingPosition）对齐到那颗球，
+    // 面板就会像原来一样贴着球弹出来，而不是跑回默认位置。
+    useEffect(() => {
+        const openFromOrb = (event: Event) => {
+            const detail = (event as CustomEvent<{ left?: number; top?: number } | undefined>)?.detail;
+            if (detail && typeof detail.left === "number" && typeof detail.top === "number") {
+                setFloatingPosition({ left: detail.left, top: detail.top });
+            }
+            reloadData();
+            setOpen(true);
+        };
+        window.addEventListener(ORB_OPEN_QUICK_ACTION_EVENT, openFromOrb);
+        return () => window.removeEventListener(ORB_OPEN_QUICK_ACTION_EVENT, openFromOrb);
+    }, [reloadData]);
 
     useEffect(() => {
         if (!enabled) return;
@@ -187,25 +211,30 @@ export function QuickActionFloat() {
         }
         const rect = layer.getBoundingClientRect();
         const buttonRect = button.getBoundingClientRect();
-        const posAnchor = (draggingFloatingButton && floatingPosition)
+        // 九宫格模式下球是 OrbMenu 那颗，位置由它通过事件传进来，优先用它
+        const posAnchor = (orbMode && floatingPosition)
             ? floatingPosition
-            : (dockState.anchorPosition)
-                ? dockState.anchorPosition
-                : (floatingPosition ?? {
-                    left: buttonRect.left - rect.left,
-                    top: buttonRect.top - rect.top,
-                });
+            : (draggingFloatingButton && floatingPosition)
+                ? floatingPosition
+                : (dockState.anchorPosition)
+                    ? dockState.anchorPosition
+                    : (floatingPosition ?? {
+                        left: buttonRect.left - rect.left,
+                        top: buttonRect.top - rect.top,
+                    });
         const width = Math.min(344, rect.width - 32);
         const statusSafeTop = getStatusSafeTop(layer);
         const estimatedHeight = Math.min(520, Math.max(240, rect.height - statusSafeTop - 12));
-        const left = posAnchor.left - width - 8;
+        // 球在左半边就往右弹，在右半边就往左弹，别让卡片盖住球
+        const openToRight = posAnchor.left + 56 < rect.width / 2;
+        const left = openToRight ? posAnchor.left + 64 : posAnchor.left - width - 8;
         const top = posAnchor.top - estimatedHeight - 8;
         const maxTop = Math.max(statusSafeTop, rect.height - estimatedHeight - 12);
         setPopoverPosition({
             left: Math.min(Math.max(12, left), Math.max(12, rect.width - width - 12)),
             top: Math.min(Math.max(statusSafeTop, top), maxTop),
         });
-    }, [open, floatingPosition, dockState.anchorPosition, draggingFloatingButton]);
+    }, [open, floatingPosition, dockState.anchorPosition, draggingFloatingButton, orbMode]);
 
     const currentSlot: BindingSlot = useMemo(() => {
         if (scope === "global") return config.globalDefaults || {};
@@ -389,7 +418,8 @@ export function QuickActionFloat() {
         setOpen(true);
     }
 
-    if (!enabled) return null;
+    // 九宫格模式下即使旧的「快捷操作」开关关着也要挂着（球由 OrbMenu 出）
+    if (!enabled && !orbMode) return null;
 
     const characterDisabled = scope === "character" && characters.length === 0;
     const inheritApiLabel = scope === "global"
