@@ -126,7 +126,11 @@
 /* ── 最近打开：独立一张横滑卡片 ── */
 
 .orb-recent-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
     border-radius: 16px;
+    /* 四边 8px；页码指示点在卡片内部底部，与格子之间隔 4px（见 .orb-recent-card 的 gap） */
     padding: 8px;
     /* 比九宫格再深一档，两块卡片才分得清是两块 */
     background: rgba(22, 22, 22, 0.88);
@@ -218,13 +222,14 @@
     white-space: nowrap;
 }
 
-/* 横滑页码指示点 */
+/* 横滑页码指示点：卡片内部底部的居中一排小点 */
 .orb-recent-dots {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 5px;
     height: 6px;
+    flex: none;
 }
 
 .orb-recent-dot {

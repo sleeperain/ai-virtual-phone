@@ -301,13 +301,13 @@ export function OrbMenu({
     const side = orbDockSide(position, layerWidth || 1);
     const gridRows = Math.max(3, Math.ceil((items.length + (canAdd ? 1 : 0)) / 3));
     const gridHeight = gridRows * CELL_SIZE + (gridRows - 1) * CELL_GAP + GRID_PAD * 2;
-    // 最近打开卡片 = 单格高度 + 上下 padding(8*2)；有分页时再加指示点那 6px 和面板 8px 间距
+    // 最近打开卡片 = 单格高度 + 上下 padding(8*2)；指示点在卡片内部，多占 6px + 4px 间距。
+    // 卡片与九宫格之间是面板的 8px gap。
     const hasRecent = recentPages.length > 0;
-    const recentCardHeight = hasRecent ? RECENT_CELL + RECENT_PAD * 2 : 0;
-    const recentBlockHeight = hasRecent
-        ? recentCardHeight + 8 + (recentPages.length > 1 ? 6 + 8 : 0)
+    const recentCardHeight = hasRecent
+        ? RECENT_CELL + RECENT_PAD * 2 + (recentPages.length > 1 ? 6 + 4 : 0)
         : 0;
-    const panelHeight = gridHeight + recentBlockHeight;
+    const panelHeight = gridHeight + (hasRecent ? recentCardHeight + 8 : 0);
     // 还没量到尺寸时不摆位，交给 CSS 的兜底角落，避免算出负坐标飞到屏幕外
     const panelStyle: CSSProperties = (position && layerWidth > 1)
         ? {
@@ -396,42 +396,41 @@ export function OrbMenu({
 
             {open ? (
                 <div className="orb-menu-panel" style={panelStyle}>
-                    {/* 最近打开：独立一张横滑卡片，和下面的九宫格不同底 */}
+                    {/* 最近打开：独立一张横滑卡片，和下面的九宫格不同底。
+                        页码指示点放在卡片内部底部，不另占一块面板空间。 */}
                     {recentPages.length > 0 ? (
-                        <>
-                            <div className="orb-recent-card">
-                                <div
-                                    className="orb-recent-track"
-                                    ref={recentTrackRef}
-                                    onScroll={event => {
-                                        const el = event.currentTarget;
-                                        const page = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
-                                        if (page !== recentPage) setRecentPage(page);
-                                    }}
-                                >
-                                    {recentPages.map((page, pageIndex) => (
-                                        <div className="orb-recent-page" key={`recent-page-${pageIndex}`}>
-                                            {page.map(iconId => (
-                                                <button
-                                                    key={iconId}
-                                                    type="button"
-                                                    className="orb-recent-cell"
-                                                    onClick={() => {
-                                                        setOpen(false);
-                                                        onOpenApp(iconId);
-                                                    }}
-                                                >
-                                                    <span className="orb-recent-cell-glyph">
-                                                        <IconGlyph id={iconId} />
-                                                    </span>
-                                                    <span className="orb-recent-cell-label">
-                                                        {ICONS[iconId]?.label || iconId}
-                                                    </span>
-                                                </button>
-                                            ))}
-                                        </div>
-                                    ))}
-                                </div>
+                        <div className="orb-recent-card">
+                            <div
+                                className="orb-recent-track"
+                                ref={recentTrackRef}
+                                onScroll={event => {
+                                    const el = event.currentTarget;
+                                    const page = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+                                    if (page !== recentPage) setRecentPage(page);
+                                }}
+                            >
+                                {recentPages.map((page, pageIndex) => (
+                                    <div className="orb-recent-page" key={`recent-page-${pageIndex}`}>
+                                        {page.map(iconId => (
+                                            <button
+                                                key={iconId}
+                                                type="button"
+                                                className="orb-recent-cell"
+                                                onClick={() => {
+                                                    setOpen(false);
+                                                    onOpenApp(iconId);
+                                                }}
+                                            >
+                                                <span className="orb-recent-cell-glyph">
+                                                    <IconGlyph id={iconId} />
+                                                </span>
+                                                <span className="orb-recent-cell-label">
+                                                    {ICONS[iconId]?.label || iconId}
+                                                </span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                ))}
                             </div>
                             {recentPages.length > 1 ? (
                                 <div className="orb-recent-dots" aria-hidden>
@@ -444,7 +443,7 @@ export function OrbMenu({
                                     ))}
                                 </div>
                             ) : null}
-                        </>
+                        </div>
                     ) : null}
 
                 <div className="orb-menu-grid" role="menu" aria-label="功能宫格">
