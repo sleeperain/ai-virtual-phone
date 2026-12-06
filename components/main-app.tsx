@@ -13,7 +13,7 @@ import { SplashAnimation } from "./splash-animation";
 import { LockScreen } from "./lock-screen";
 import { LocalErrorBoundary } from "@/components/ui/local-error-boundary";
 import { MusicProvider } from "@/lib/music-context";
-import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
+import { getKvHydrationError, hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
 import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/tool-executor";
@@ -257,12 +257,28 @@ async function prepareDesktopThemeForFirstPaint(): Promise<PreparedDesktopTheme>
   return { profile, assets };
 }
 
+/** 把水合失败的错误拍成「名字 + 文案」，直接显示给用户，方便他复制发过来。 */
+function describeHydrationError(error: unknown): { name: string; message: string } {
+  if (error instanceof Error) {
+    return { name: error.name || "Error", message: error.message || String(error) };
+  }
+  if (error && typeof error === "object") {
+    const maybe = error as { name?: unknown; message?: unknown };
+    const name = typeof maybe.name === "string" ? maybe.name : "Error";
+    const message = typeof maybe.message === "string" ? maybe.message : "";
+    if (name !== "Error" || message) return { name, message };
+  }
+  const text = error === null || error === undefined ? "" : String(error);
+  return { name: "Error", message: text };
+}
+
 export function MainApp() {
   const [preparedDesktopTheme, setPreparedDesktopTheme] = useState<PreparedDesktopTheme | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [splashDismissed, setSplashDismissed] = useState(false);
   const [kvHydrateFailed, setKvHydrateFailed] = useState(false);
   const [initAttempt, setInitAttempt] = useState(0);
+  const [errorCopied, setErrorCopied] = useState(false);
   // 开屏那一屏显示什么：pending = 配置还没读出来，animation = 开屏动画，lock = 锁屏。
   // 主题配置存在 IndexedDB 里，水合完成前 kvGet 只有空缓存、读出来永远是默认值，
   // 所以必须等水合完再定，否则「关掉开屏动画」只在当次会话生效、重开又播回动画。
@@ -365,21 +381,54 @@ export function MainApp() {
   }, [initAttempt, dismissBoot]);
 
   if (kvHydrateFailed) {
+    // 拦截页必须把真实错误显示出来：只给一句「打不开」，用户除了重启什么也做不了，
+    // 排查时也只能靠猜——「清后台重试很多次都进不去」就是被这层沉默盖住的
+    // （真实错误可能是 VersionError，重启多少次都是同一个结果）。
+    const hydrationError = describeHydrationError(getKvHydrationError());
+    const errorText = hydrationError.message
+      ? `${hydrationError.name}: ${hydrationError.message}`
+      : hydrationError.name;
+    // 库版本高于程序版本：多见于恢复/导入过备份之后。这种错重启、清后台都无效，
+    // 而清站点数据会在打不开的前提下把数据一起删掉——单独警告一句。
+    const versionMismatch = hydrationError.name === "VersionError";
     return (
       <main className="app-root" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100dvh", padding: "0 28px", background: "#0c0c12", color: "#e8e8ef" }}>
-        <div style={{ maxWidth: 340, textAlign: "center" }}>
+        <div style={{ maxWidth: 360, textAlign: "center" }}>
           <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 12 }}>本机数据暂时读取失败</div>
           <div style={{ fontSize: 13, lineHeight: 1.8, opacity: 0.75, marginBottom: 20 }}>
             浏览器的本地数据库（IndexedDB）没能打开。数据本身还在，为了避免在读不到数据的状态下继续使用把历史记录覆盖掉，应用先暂停进入。
             <br />可以先重试；仍然不行的话，试试关掉本站的其他标签页、重启浏览器，或确认没有开无痕/隐私模式。
           </div>
+          {versionMismatch ? (
+            <div style={{ textAlign: "left", fontSize: 12, lineHeight: 1.7, padding: "10px 12px", marginBottom: 18, borderRadius: 10, background: "rgba(255,180,80,0.12)", border: "1px solid rgba(255,180,80,0.35)", color: "#ffcf8a" }}>
+              这次的错误是「数据库版本比程序新」，一般在恢复或导入过备份之后出现，重启和清后台都不会好。
+              <b>请不要清除本站数据</b>——那会在打不开的前提下把数据一起删掉。把下面的错误发给小坊即可。
+            </div>
+          ) : null}
           <button
             type="button"
-            onClick={() => { setKvHydrateFailed(false); setInitAttempt((n) => n + 1); }}
+            onClick={() => { setErrorCopied(false); setKvHydrateFailed(false); setInitAttempt((n) => n + 1); }}
             style={{ padding: "10px 32px", borderRadius: 20, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 14, cursor: "pointer" }}
           >
             重试
           </button>
+          <div style={{ marginTop: 20, textAlign: "left" }}>
+            <div style={{ fontSize: 11, opacity: 0.5, marginBottom: 6 }}>错误详情（发给小坊时请附上这段）</div>
+            <div style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11, lineHeight: 1.6, wordBreak: "break-all", maxHeight: 130, overflow: "auto", padding: "8px 10px", borderRadius: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>
+              {errorText}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const clip = navigator.clipboard;
+                if (!clip?.writeText) return;
+                void clip.writeText(errorText).then(() => setErrorCopied(true)).catch(() => undefined);
+              }}
+              style={{ marginTop: 8, padding: "6px 14px", borderRadius: 14, border: "1px solid rgba(255,255,255,0.18)", background: "transparent", color: "#e8e8ef", fontSize: 12, cursor: "pointer" }}
+            >
+              {errorCopied ? "已复制" : "复制错误"}
+            </button>
+          </div>
         </div>
       </main>
     );

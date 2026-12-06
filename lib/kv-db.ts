@@ -14,6 +14,9 @@ class KvDatabase extends Dexie {
 
 const kvDb = new KvDatabase();
 
+/** 代码里声明（并据此建表）的库版本；以后新增 schema 要同步加在这里。 */
+const KV_DB_VERSION = 1;
+
 // ── In-memory cache ──
 const _cache = new Map<string, string>();
 let _hydrated = false;
@@ -41,21 +44,32 @@ export function registerDynamicPrefix(prefix: string): void {
 // from localStorage. Used by both initial hydration and late registration.
 function migrateLegacyKey(lsKey: string): void {
     if (typeof window === "undefined") return;
-    const raw = localStorage.getItem(lsKey);
+    // 本地存储可能被整个禁掉（无痕/隐私模式）。读失败就当「没有旧数据」处理，
+    // 绝不能把 SecurityError 抛给调用方——很多调用方是在模块初始化时调这个。
+    let raw: string | null;
+    try {
+        raw = localStorage.getItem(lsKey);
+    } catch {
+        return;
+    }
     if (raw === null) return;
     if (_cache.get(lsKey) !== raw) {
         _cache.set(lsKey, raw);
         kvDb.entries.put({ key: lsKey, value: raw }).catch(() => {});
     }
-    localStorage.removeItem(lsKey);
+    removeLegacyLocalStorageKey(lsKey);
 }
 
 function migrateLegacyPrefix(prefix: string): void {
     if (typeof window === "undefined") return;
     const matched: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith(prefix)) matched.push(k);
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(prefix)) matched.push(k);
+        }
+    } catch {
+        return;
     }
     for (const k of matched) migrateLegacyKey(k);
 }
@@ -110,6 +124,77 @@ function isAbortLikeError(err: unknown): boolean {
     );
 }
 
+/**
+ * 读库里真实的版本号：不带版本号打开，不会触发升级，也不改 schema。
+ * 返回 null 表示读不到（浏览器不支持 / 被拦 / 超时），交给 Dexie 按声明版本自己试。
+ */
+function probeStoredDbVersion(): Promise<number | null> {
+    return new Promise((resolve) => {
+        if (typeof window === "undefined" || typeof indexedDB === "undefined") {
+            resolve(null);
+            return;
+        }
+        let request: IDBOpenDBRequest;
+        try {
+            request = indexedDB.open("AiPhoneKvDB");
+        } catch {
+            resolve(null);
+            return;
+        }
+        let settled = false;
+        const finish = (value: number | null) => {
+            if (settled) return;
+            settled = true;
+            resolve(value);
+        };
+        // 被别的标签页的升级请求占住时 onsuccess 不会来，兜底放行，别把启动拖死
+        const timer = setTimeout(() => finish(null), 1500);
+        request.onupgradeneeded = () => {
+            // 库还不存在时这里会顺手建一个空库，请求结束后关掉即可
+        };
+        request.onsuccess = () => {
+            clearTimeout(timer);
+            const db = request.result;
+            const version = db.version;
+            db.close();
+            finish(version);
+        };
+        request.onerror = () => {
+            clearTimeout(timer);
+            finish(null);
+        };
+        request.onblocked = () => {
+            clearTimeout(timer);
+            finish(null);
+        };
+    });
+}
+
+let _storedVersionAdopted = false;
+
+/**
+ * 把 Dexie 声明的版本对齐到库里已有的版本。
+ *
+ * 为什么需要：数据恢复（lib/data-management/idb.ts 的 ensureStores）在创建缺失的
+ * object store 时用的是「当前库版本 + 1」，所以任何一次恢复/导入备份都可能把
+ * AiPhoneKvDB 的版本抬到 1 以上。而这里只声明了 version(1)，Dexie 打开时会抛
+ * VersionError（lower version than existing），并且**每次启动都必然抛同一个错**：
+ * 用户表现为永远卡在启动拦截页，清后台、重启浏览器、重试全都没用。
+ *
+ * 这些多出来的版本并没有真的改过 schema（store 和索引都是 version(1) 那次建的），
+ * 所以补声明同一个 schema 即可，Dexie 算出来的 diff 为空，不动任何数据。
+ */
+async function adoptStoredDbVersion(): Promise<void> {
+    if (_storedVersionAdopted) return;
+    const stored = await probeStoredDbVersion();
+    if (stored === null || stored <= KV_DB_VERSION) return;
+    for (let version = KV_DB_VERSION + 1; version <= stored; version += 1) {
+        kvDb.version(version).stores({ entries: "key" });
+    }
+    _storedVersionAdopted = true;
+    console.warn(`[KvDB] 库版本(${stored}) 高于声明版本(${KV_DB_VERSION})，已按库版本打开（多为恢复备份导致）`);
+}
+
 // ── Hydration (call once at app startup) ──
 // 语义与 chat-storage 对齐：成功才置 _hydrated，失败清掉在途 promise 允许下次重试。
 // 此前失败也置 _hydrated=true：IndexedDB 一次临时读不出来，缓存就是空的，kvGet
@@ -119,43 +204,54 @@ export function hydrateKvDb(): Promise<void> {
     if (_hydrated || typeof window === "undefined") return Promise.resolve();
     if (_hydratePromise) return _hydratePromise;
     _hydratePromise = (async () => {
+        // 打开前先把版本对齐：恢复备份可能把库版本抬到 1 以上，不对齐的话每次
+        // 启动都会以 VersionError 失败（见 adoptStoredDbVersion 的注释）。
+        await adoptStoredDbVersion();
+
         // Load existing IDB data into cache
         const all = await kvDb.entries.toArray();
         for (const { key, value } of all) {
             if (!_cache.has(key)) _cache.set(key, value);
         }
 
-        // Migrate from localStorage
-        const batch: { key: string; value: string }[] = [];
-        const removeKeys = new Set<string>();
+        // 从 localStorage 迁移旧数据。这一段必须容错：浏览器整个禁掉本地存储时
+        // （无痕/隐私模式、「阻止所有 Cookie」、部分国产浏览器的省流壳），裸 read
+        // 会抛 SecurityError 让整次水合失败 → 启动拦截页，而且每次启动都抛。
+        // 迁移只是补充手段，读不到就跳过，一律以 IndexedDB 里的数据为准。
+        try {
+            const batch: { key: string; value: string }[] = [];
+            const removeKeys = new Set<string>();
 
-        // Fixed keys
-        for (const lsKey of _fixedKeys) {
-            const raw = localStorage.getItem(lsKey);
-            if (raw === null) continue;
-            if (_cache.get(lsKey) !== raw) {
-                batch.push({ key: lsKey, value: raw });
-                _cache.set(lsKey, raw);
-            }
-            removeKeys.add(lsKey);
-        }
-
-        // Dynamic prefix keys
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (!k || !matchesDynamicPrefix(k)) continue;
-            const raw = localStorage.getItem(k);
-            if (raw !== null) {
-                if (_cache.get(k) !== raw) {
-                    batch.push({ key: k, value: raw });
-                    _cache.set(k, raw);
+            // Fixed keys
+            for (const lsKey of _fixedKeys) {
+                const raw = localStorage.getItem(lsKey);
+                if (raw === null) continue;
+                if (_cache.get(lsKey) !== raw) {
+                    batch.push({ key: lsKey, value: raw });
+                    _cache.set(lsKey, raw);
                 }
-                removeKeys.add(k);
+                removeKeys.add(lsKey);
             }
-        }
 
-        if (batch.length > 0) await kvDb.entries.bulkPut(batch);
-        for (const k of removeKeys) localStorage.removeItem(k);
+            // Dynamic prefix keys
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (!k || !matchesDynamicPrefix(k)) continue;
+                const raw = localStorage.getItem(k);
+                if (raw !== null) {
+                    if (_cache.get(k) !== raw) {
+                        batch.push({ key: k, value: raw });
+                        _cache.set(k, raw);
+                    }
+                    removeKeys.add(k);
+                }
+            }
+
+            if (batch.length > 0) await kvDb.entries.bulkPut(batch);
+            for (const k of removeKeys) localStorage.removeItem(k);
+        } catch (err) {
+            console.warn("[KvDB] localStorage 迁移已跳过（本地存储不可用）:", err);
+        }
     })().then(() => {
         _hydrated = true;
         _hydrateError = null;

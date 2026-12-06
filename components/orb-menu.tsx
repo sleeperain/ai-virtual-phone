@@ -187,7 +187,10 @@ export function OrbMenu({
         if (kvReady) return;
         let cancelled = false;
         void hydrateKvDb().then(() => {
-            if (!cancelled) setKvReady(true);
+            // hydrateKvDb 失败时不会 reject（内部吞掉，只把错误记在 getKvHydrationError），
+            // 所以必须自己再看一眼 isKvHydrated()：以前失败也在这里置 true，下面那段
+            // 卸载清理就会拿一份空的安装列表，把「最近打开」里所有自定义 APP 记录误删。
+            if (!cancelled && isKvHydrated()) setKvReady(true);
         }).catch(() => undefined);
         return () => { cancelled = true; };
     }, [kvReady]);
