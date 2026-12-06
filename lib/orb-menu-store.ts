@@ -3,7 +3,8 @@
 //
 // 设计要点：
 //   - 3×3 共 9 格，功能位和 APP 位共用：功能位（提示词 / 快捷操作 / 主桌面 /
-//     API 设置 / 记忆库 / 数据导出 / 悬浮球设置）每种最多一个，APP 位从桌面图标里挑；
+//     API 设置 / 记忆库 / 数据管理 / 云服务 / 工具箱 / 悬浮球设置）每种最多一个，
+//     APP 位从桌面图标里挑；
 //   - 两种位置都可以自由增删、上下调序。早期版本把六个功能位锁成「不可删」，
 //     现在放开了——删掉「主桌面」之后宫格里就没有回桌面的入口了，设置页会给提示；
 //   - 宫格上方那一行「最近打开」独立保存最近 9 个打开过的 APP，横滑三页。
@@ -71,7 +72,9 @@ export type OrbFixedKind =
     | "api-settings"
     | "memory"
     | "data-export"
-    | "orb-settings";
+    | "orb-settings"
+    | "cloud-services"
+    | "toolbox";
 export type OrbItemKind = OrbFixedKind | "app";
 
 export type OrbMenuItem = {
@@ -102,12 +105,18 @@ export const ORB_FUNCTION_ITEMS: readonly OrbMenuItem[] = [
     { id: "orb-fixed-api", kind: "api-settings" },
     { id: "orb-fixed-memory", kind: "memory" },
     { id: "orb-fixed-export", kind: "data-export" },
+    { id: "orb-fixed-cloud", kind: "cloud-services" },
+    { id: "orb-fixed-toolbox", kind: "toolbox" },
     { id: "orb-fixed-orb-settings", kind: "orb-settings" },
 ];
 
-/** 首次启用时的默认排布：七个功能位 + 一个常用 APP，留一格空位给用户自己加 */
+/**
+ * 首次启用时的默认排布。
+ * 功能位一共 9 个，全塞进去就没有 APP 位了——默认省掉「工具箱」（用到的人少，
+ * 需要时在「添加功能」里一勾就有），留一格给常用的「设置」App。
+ */
 const DEFAULT_ITEMS: readonly OrbMenuItem[] = [
-    ...ORB_FUNCTION_ITEMS,
+    ...ORB_FUNCTION_ITEMS.filter(item => item.kind !== "toolbox"),
     { id: "orb-app-settings", kind: "app", appId: "settings" },
 ];
 
@@ -163,7 +172,12 @@ export function orbItemLabel(item: OrbMenuItem): string {
         case "memory":
             return "记忆库";
         case "data-export":
-            return "数据导出";
+            // 落到「设置 → 数据管理」，那一页本来就是导入导出的合一入口
+            return "数据管理";
+        case "cloud-services":
+            return "云服务";
+        case "toolbox":
+            return "工具箱";
         case "orb-settings":
             return "悬浮球设置";
         case "app":

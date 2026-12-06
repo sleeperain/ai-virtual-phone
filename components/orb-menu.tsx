@@ -5,15 +5,15 @@
 //
 // 九宫格布局（顺序由用户在「设置 → 设置悬浮球」里自己排）：
 //   [提示词] [快捷操作] [主桌面]
-//   [API 设置] [记忆库] [数据导出]
-//   [悬浮球设置] [APP 1] [+]
+//   [API 设置] [记忆库] [数据管理]
+//   [云服务] [工具箱] [悬浮球设置]
 //
 // 功能位：
 //   - 提示词 / 快捷操作 → 收起宫格、由 desktop-shell 去开对应面板（面板本身还是
 //     原来的那两个组件，行为、定位、内容全不变）；
 //   - 主桌面 → 收起宫格、跳回桌面；
-//   - API 设置 / 数据导出 → 落到对应设置子页，记忆库 → 资源 App 的 memory 子页；
-//   - 悬浮球设置 → 「设置 → 设置悬浮球」。
+//   - API 设置 / 数据管理 / 云服务 / 工具箱 / 悬浮球设置 → 落到对应设置子页，
+//     记忆库 → 资源 App 的 memory 子页；
 // APP 位点了直接 openApp。功能位和 APP 位都能在设置里增删，合计最多 9 格。
 
 import {
@@ -27,7 +27,7 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Brain, Download, FileText, Home, KeyRound, LayoutGrid, Plus, Settings, SlidersHorizontal } from "lucide-react";
+import { Brain, CloudUpload, Download, FileText, Home, KeyRound, LayoutGrid, Plus, Settings, SlidersHorizontal, Wrench } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type IconId } from "@/lib/desktop-config";
@@ -375,8 +375,18 @@ export function OrbMenu({
                 return;
             case "data-export":
                 setOpen(false);
-                // 数据导出是「设置 → 数据管理」子页
+                // 「数据管理」（导入导出）是「设置 → 数据管理」子页
                 onOpenSettings({ page: "data" });
+                return;
+            case "cloud-services":
+                setOpen(false);
+                // 云服务部署：备份 / 微信 / 推送的配置都在这页
+                onOpenSettings({ page: "cloud" });
+                return;
+            case "toolbox":
+                setOpen(false);
+                // 聊天工具箱：外部工具调用
+                onOpenSettings({ page: "toolbox" });
                 return;
             case "orb-settings":
                 setOpen(false);
@@ -537,6 +547,12 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "data-export") {
         return <Download size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "cloud-services") {
+        return <CloudUpload size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "toolbox") {
+        return <Wrench size={22} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "orb-settings") {
         return <Settings size={22} strokeWidth={2} aria-hidden />;

@@ -9,7 +9,7 @@
 // 桌面的格子了，所以列表底下留了一句提示。
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, Brain, ChevronDown, Download, FileText, Home, KeyRound, LayoutGrid, Plus, Settings, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Brain, ChevronDown, CloudUpload, Download, FileText, Home, KeyRound, LayoutGrid, Plus, Settings, SlidersHorizontal, Trash2, Wrench } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { Toggle } from "@/components/ui/form";
@@ -210,8 +210,8 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
 
             <p className="orb-settings-hint">
                 九宫格一共 {ORB_MAX_TOTAL} 格，功能与 APP 都能加、都能删、都能上下调序。
-                功能位有：提示词、快捷操作、主桌面、API 设置、记忆库、数据导出、悬浮球设置，
-                每种只能放一个；删掉「主桌面」之后宫格里就没有一键回桌面的格子了，留意留一个。
+                功能位有：提示词、快捷操作、主桌面、API 设置、记忆库、数据管理、云服务、工具箱、
+                悬浮球设置，每种只能放一个；删掉「主桌面」之后宫格里就没有一键回桌面的格子了，留意留一个。
                 宫格上方那一行「最近打开」会自动记最近 9 个打开过的 APP，横滑三页。
             </p>
         </div>
@@ -242,6 +242,12 @@ function OrbSettingsGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "data-export") {
         return <Download size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "cloud-services") {
+        return <CloudUpload size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "toolbox") {
+        return <Wrench size={20} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "orb-settings") {
         return <Settings size={20} strokeWidth={2} aria-hidden />;
