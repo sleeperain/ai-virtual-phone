@@ -411,6 +411,14 @@ export default function RescuePage() {
         ) : null}
       </div>
 
+      {scanned && dbs.length > 0 && usable.length === 0 ? (
+        <div style={{ ...STYLE_BOX, border: "1px solid rgba(255,120,120,0.4)", background: "rgba(255,120,120,0.10)", color: "#ff9a9a", fontSize: 12, lineHeight: 1.8 }}>
+          所有数据库都打不开——这是浏览器底层存储故障（常见报错是 UnknownError / Internal error opening backing store），不是本页读错了库，换页面重试也一样。
+          <br />能做的：① 关掉本站所有其它标签页，完全退出浏览器再打开；② 确认没开无痕/隐私模式、系统磁盘没满；
+          <br />③ <b>不要</b>点「清除站点数据」，那会连同数据一起删掉；④ 之前导出过备份的话，修复后在「设置 → 数据管理」里重新导入即可。
+        </div>
+      ) : null}
+
       {dbs.length > 0 ? (
         <div style={{ marginBottom: 18 }}>
           <div style={{ fontSize: 12, opacity: 0.55, marginBottom: 8 }}>

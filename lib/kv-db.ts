@@ -4,18 +4,30 @@
 
 import Dexie from "dexie";
 
+/** 库名 + 代码声明的库版本；以后新增 schema 时 KV_DB_VERSION 要同步 +1。 */
+const KV_DB_NAME = "AiPhoneKvDB";
+const KV_DB_VERSION = 1;
+const KV_DB_STORES = { entries: "key" };
+
 class KvDatabase extends Dexie {
     entries!: Dexie.Table<{ key: string; value: string }, string>;
-    constructor() {
-        super("AiPhoneKvDB");
-        this.version(1).stores({ entries: "key" });
+    // 版本必须从构造参数传进来。Dexie 的 version() 只允许在实例 open 之前调用：
+    // 在已打开（或已在打开）的实例上再调版会抛
+    // SchemaError: Cannot add version when database is open；而实例一旦因为版本
+    // 对不上而 open 失败，Dexie 会把它标成 closed，之后每个写操作都变成
+    // DatabaseClosedError。所以一律「先探出库里真实版本，再构造实例」。
+    constructor(version: number) {
+        super(KV_DB_NAME);
+        this.version(version).stores(KV_DB_STORES);
     }
 }
 
-const kvDb = new KvDatabase();
-
-/** 代码里声明（并据此建表）的库版本；以后新增 schema 要同步加在这里。 */
-const KV_DB_VERSION = 1;
+/** 惰性创建的实例；open 之前不碰库，避免任何抢跑。 */
+let _db: KvDatabase | null = null;
+let _dbOpening: Promise<KvDatabase> | null = null;
+/** 底层存储打不开（浏览器报 UnknownError / InvalidStateError 等）：这种情况写入
+ *  同样落不了盘，因此降级运行不会覆盖掉读不出来的数据。 */
+let _storageBroken = false;
 
 // ── In-memory cache ──
 const _cache = new Map<string, string>();
@@ -55,7 +67,7 @@ function migrateLegacyKey(lsKey: string): void {
     if (raw === null) return;
     if (_cache.get(lsKey) !== raw) {
         _cache.set(lsKey, raw);
-        kvDb.entries.put({ key: lsKey, value: raw }).catch(() => {});
+        void putEntry(lsKey, raw).catch(() => { });
     }
     removeLegacyLocalStorageKey(lsKey);
 }
@@ -124,75 +136,128 @@ function isAbortLikeError(err: unknown): boolean {
     );
 }
 
+type DbProbe = {
+    /** 库里真实的版本号；读不到为 null。 */
+    version: number | null;
+    /** 底层给出的错误；null 表示没报错（可能只是超时）。 */
+    error: unknown;
+    /** true=被别的标签页的升级请求挡住，跟底层损坏是两回事。 */
+    blocked: boolean;
+};
+
 /**
- * 读库里真实的版本号：不带版本号打开，不会触发升级，也不改 schema。
- * 返回 null 表示读不到（浏览器不支持 / 被拦 / 超时），交给 Dexie 按声明版本自己试。
+ * 读库里真实的版本号：不带版本号打开，不触发升级，也不改 schema。
+ *
+ * 返回 error 的用途：UnknownError（Internal error opening backing store）这类
+ * 底层故障下，再让 Dexie open 一次只会多一条同样的错，并且把实例标成 closed，
+ * 之后每个 kvSet 都变成 DatabaseClosedError 刷屏。拿到 error 就直接降级。
  */
-function probeStoredDbVersion(): Promise<number | null> {
+function probeStoredDbVersion(): Promise<DbProbe> {
     return new Promise((resolve) => {
         if (typeof window === "undefined" || typeof indexedDB === "undefined") {
-            resolve(null);
+            resolve({ version: null, error: null, blocked: false });
             return;
         }
         let request: IDBOpenDBRequest;
         try {
-            request = indexedDB.open("AiPhoneKvDB");
-        } catch {
-            resolve(null);
+            request = indexedDB.open(KV_DB_NAME);
+        } catch (error) {
+            resolve({ version: null, error, blocked: false });
             return;
         }
         let settled = false;
-        const finish = (value: number | null) => {
+        const finish = (result: DbProbe) => {
             if (settled) return;
             settled = true;
-            resolve(value);
+            resolve(result);
         };
         // 被别的标签页的升级请求占住时 onsuccess 不会来，兜底放行，别把启动拖死
-        const timer = setTimeout(() => finish(null), 1500);
+        const timer = setTimeout(() => finish({ version: null, error: null, blocked: false }), 1500);
         request.onupgradeneeded = () => {
-            // 库还不存在时这里会顺手建一个空库，请求结束后关掉即可
+            // 库还不存在时这里会顺手建一个空库，跟程序第一次启动建库等价
         };
         request.onsuccess = () => {
             clearTimeout(timer);
             const db = request.result;
             const version = db.version;
             db.close();
-            finish(version);
+            finish({ version, error: null, blocked: false });
         };
         request.onerror = () => {
             clearTimeout(timer);
-            finish(null);
+            const error = request.error;
+            finish({ version: null, error: error ?? new Error("打开数据库失败"), blocked: false });
         };
         request.onblocked = () => {
             clearTimeout(timer);
-            finish(null);
+            finish({ version: null, error: null, blocked: true });
         };
     });
 }
 
-let _storedVersionAdopted = false;
+/** 判断一个错误是不是「底层存储本身打不开」（而不是版本/占用/业务逻辑问题）。 */
+function isStorageLayerError(err: unknown): boolean {
+    let current: unknown = err;
+    for (let depth = 0; depth < 4 && current; depth += 1) {
+        const maybe = current as { name?: string; inner?: unknown; cause?: unknown };
+        if (maybe.name === "UnknownError" || maybe.name === "InvalidStateError" || maybe.name === "DatabaseClosedError") {
+            return true;
+        }
+        if (maybe.name === "QuotaExceededError") return true;
+        current = maybe.inner ?? maybe.cause;
+    }
+    return false;
+}
 
 /**
- * 把 Dexie 声明的版本对齐到库里已有的版本。
+ * 拿到可用的 Dexie 实例（单飞，永不重复 open）。
  *
- * 为什么需要：数据恢复（lib/data-management/idb.ts 的 ensureStores）在创建缺失的
- * object store 时用的是「当前库版本 + 1」，所以任何一次恢复/导入备份都可能把
- * AiPhoneKvDB 的版本抬到 1 以上。而这里只声明了 version(1)，Dexie 打开时会抛
- * VersionError（lower version than existing），并且**每次启动都必然抛同一个错**：
- * 用户表现为永远卡在启动拦截页，清后台、重启浏览器、重试全都没用。
+ * 为什么版本要在构造时确定：数据恢复（lib/data-management/idb.ts 的 ensureStores）
+ * 建缺失的 object store 时用的是「当前库版本 + 1」，任何一次恢复/导入备份都可能
+ * 把 AiPhoneKvDB 抬到 1 以上。这些多出来的版本并没有真的改过 schema（store 和
+ * 索引都是 v1 那次建的），按库里的版本号构造即可，Dexie 算出的 diff 为空，不动数据。
  *
- * 这些多出来的版本并没有真的改过 schema（store 和索引都是 version(1) 那次建的），
- * 所以补声明同一个 schema 即可，Dexie 算出来的 diff 为空，不动任何数据。
+ * 为什么不能事后补 `version()`：实例一旦处于 open/opening 状态，Dexie 会抛
+ * SchemaError（Cannot add version when database is open）——那正是把启动打成
+ * 「网页打不开」的原因。
  */
-async function adoptStoredDbVersion(): Promise<void> {
-    if (_storedVersionAdopted) return;
-    const stored = await probeStoredDbVersion();
-    if (stored === null || stored <= KV_DB_VERSION) return;
-    for (let version = KV_DB_VERSION + 1; version <= stored; version += 1) {
-        kvDb.version(version).stores({ entries: "key" });
-    }
-    _storedVersionAdopted = true;
-    console.warn(`[KvDB] 库版本(${stored}) 高于声明版本(${KV_DB_VERSION})，已按库版本打开（多为恢复备份导致）`);
+async function openDb(): Promise<KvDatabase> {
+    if (_db) return _db;
+    if (_dbOpening) return _dbOpening;
+    if (_storageBroken) throw new Error("本机数据库底层存储不可用（本次会话已降级）");
+
+    const opening = (async () => {
+        const probe = await probeStoredDbVersion();
+        if (probe.error && !probe.blocked) {
+            _storageBroken = true;
+            throw probe.error;
+        }
+
+        const version = Math.max(KV_DB_VERSION, probe.version ?? KV_DB_VERSION);
+        const candidate = new KvDatabase(version);
+        try {
+            await candidate.open();
+        } catch (err) {
+            try {
+                candidate.close();
+            } catch {
+                // 关不掉也不影响判断
+            }
+            if (isStorageLayerError(err)) _storageBroken = true;
+            throw err;
+        }
+
+        _db = candidate;
+        if (probe.version !== null && probe.version > KV_DB_VERSION) {
+            console.warn(`[KvDB] 库版本(${probe.version}) 高于声明版本(${KV_DB_VERSION})，已按库版本打开（多为恢复备份导致）`);
+        }
+        return candidate;
+    })().finally(() => {
+        _dbOpening = null;
+    });
+
+    _dbOpening = opening;
+    return opening;
 }
 
 // ── Hydration (call once at app startup) ──
@@ -204,12 +269,12 @@ export function hydrateKvDb(): Promise<void> {
     if (_hydrated || typeof window === "undefined") return Promise.resolve();
     if (_hydratePromise) return _hydratePromise;
     _hydratePromise = (async () => {
-        // 打开前先把版本对齐：恢复备份可能把库版本抬到 1 以上，不对齐的话每次
-        // 启动都会以 VersionError 失败（见 adoptStoredDbVersion 的注释）。
-        await adoptStoredDbVersion();
+        // openDb 内部先探真实版本再构造实例：恢复备份可能把库版本抬到 1 以上，
+        // 不按真实版本打开会以 VersionError 失败（见 openDb 的注释）。
+        const db = await openDb();
 
         // Load existing IDB data into cache
-        const all = await kvDb.entries.toArray();
+        const all = await db.entries.toArray();
         for (const { key, value } of all) {
             if (!_cache.has(key)) _cache.set(key, value);
         }
@@ -247,7 +312,7 @@ export function hydrateKvDb(): Promise<void> {
                 }
             }
 
-            if (batch.length > 0) await kvDb.entries.bulkPut(batch);
+            if (batch.length > 0) await db.entries.bulkPut(batch);
             for (const k of removeKeys) localStorage.removeItem(k);
         } catch (err) {
             console.warn("[KvDB] localStorage 迁移已跳过（本地存储不可用）:", err);
@@ -278,6 +343,17 @@ export function isKvHydrated(): boolean {
     return _hydrated;
 }
 
+/**
+ * 底层存储是否已经判定不可用（UnknownError / InvalidStateError 等，即
+ * 「Internal error opening backing store」这类）。
+ *
+ * 用途：入口据此把拦截页文案换成存储故障的说法，别让用户误以为清一下数据就能好。
+ * 注意这类故障下写入同样落不了盘，所以即使降级运行也不会覆盖掉读不出来的数据。
+ */
+export function isKvStorageUnavailable(): boolean {
+    return _storageBroken;
+}
+
 export function kvGet(key: string): string | null {
     const cached = _cache.get(key);
     if (cached !== undefined) return cached;
@@ -285,14 +361,26 @@ export function kvGet(key: string): string | null {
 }
 
 // ── Write: update cache + fire-and-forget to IDB ──
+/** 落盘一次。openDb 失败时抛错，调用方退回 localStorage 镜像，不丢这一笔。 */
+async function putEntry(key: string, value: string): Promise<void> {
+    const db = await openDb();
+    await db.entries.put({ key, value });
+}
+
+async function deleteEntry(key: string): Promise<void> {
+    const db = await openDb();
+    await db.entries.delete(key);
+}
+
 export function kvSet(key: string, value: string): void {
     _cache.set(key, value);
     if (isManagedLegacyKey(key)) writeFallbackLocalStorage(key, value);
-    kvDb.entries.put({ key, value }).then(() => {
+    void putEntry(key, value).then(() => {
         if (isManagedLegacyKey(key)) removeLegacyLocalStorageKeyIfValue(key, value);
     }).catch(err => {
         writeFallbackLocalStorage(key, value);
-        if (!isAbortLikeError(err)) {
+        // 底层已判定不可用时不再逐笔刷 ———— 一笔也落不了盘，刷屏只会盖住真正原因。
+        if (!isAbortLikeError(err) && !_storageBroken) {
             console.warn("[KvDB] put failed:", key, err);
         }
     });
@@ -302,11 +390,11 @@ export async function kvSetAsync(key: string, value: string): Promise<void> {
     _cache.set(key, value);
     if (isManagedLegacyKey(key)) writeFallbackLocalStorage(key, value);
     try {
-        await kvDb.entries.put({ key, value });
+        await putEntry(key, value);
         if (isManagedLegacyKey(key)) removeLegacyLocalStorageKeyIfValue(key, value);
     } catch (err) {
         writeFallbackLocalStorage(key, value);
-        if (!isAbortLikeError(err)) {
+        if (!isAbortLikeError(err) && !_storageBroken) {
             console.warn("[KvDB] put failed:", key, err);
         }
         throw err;
@@ -317,8 +405,9 @@ export async function kvSetAsync(key: string, value: string): Promise<void> {
 export function kvRemove(key: string): void {
     _cache.delete(key);
     if (isManagedLegacyKey(key)) removeLegacyLocalStorageKey(key);
-    kvDb.entries.delete(key).catch(err =>
-        console.warn("[KvDB] delete failed:", key, err));
+    void deleteEntry(key).catch(err => {
+        if (!_storageBroken) console.warn("[KvDB] delete failed:", key, err);
+    });
 }
 
 // ── Iterate keys with a prefix (for dynamic keys) ──

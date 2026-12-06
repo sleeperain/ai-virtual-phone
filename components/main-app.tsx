@@ -13,7 +13,7 @@ import { SplashAnimation } from "./splash-animation";
 import { LockScreen } from "./lock-screen";
 import { LocalErrorBoundary } from "@/components/ui/local-error-boundary";
 import { MusicProvider } from "@/lib/music-context";
-import { getKvHydrationError, hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
+import { getKvHydrationError, hydrateKvDb, isKvHydrated, isKvStorageUnavailable } from "@/lib/kv-db";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
 import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/tool-executor";
@@ -391,6 +391,9 @@ export function MainApp() {
     // 库版本高于程序版本：多见于恢复/导入过备份之后。这种错重启、清后台都无效，
     // 而清站点数据会在打不开的前提下把数据一起删掉——单独警告一句。
     const versionMismatch = hydrationError.name === "VersionError";
+    // 浏览器底层存储打不开（UnknownError / Internal error opening backing store）：
+    // 跟版本无关，重试基本无效，而且清站点数据会把数据一起删掉——单独警告。
+    const storageUnavailable = isKvStorageUnavailable();
     return (
       <main className="app-root" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100dvh", padding: "0 28px", background: "#0c0c12", color: "#e8e8ef" }}>
         <div style={{ maxWidth: 360, textAlign: "center" }}>
@@ -399,19 +402,36 @@ export function MainApp() {
             浏览器的本地数据库（IndexedDB）没能打开。数据本身还在，为了避免在读不到数据的状态下继续使用把历史记录覆盖掉，应用先暂停进入。
             <br />可以先重试；仍然不行的话，试试关掉本站的其他标签页、重启浏览器，或确认没有开无痕/隐私模式。
           </div>
+          {storageUnavailable ? (
+            <div style={{ textAlign: "left", fontSize: 12, lineHeight: 1.7, padding: "10px 12px", marginBottom: 18, borderRadius: 10, background: "rgba(255,120,120,0.12)", border: "1px solid rgba(255,120,120,0.35)", color: "#ff9a9a" }}>
+              这次的错误来自浏览器底层存储（IndexedDB 打不开，典型报错是 UnknownError / Internal error opening backing store），
+              不是数据库版本问题，重启和重试通常都好不了。<b>请不要清除本站数据</b>。
+              可以先关掉本站其它标签页、完全退出浏览器再打开；仍然不行，就点下面的「数据救援（只读导出）」把还能读到的内容先导出来。
+            </div>
+          ) : null}
           {versionMismatch ? (
             <div style={{ textAlign: "left", fontSize: 12, lineHeight: 1.7, padding: "10px 12px", marginBottom: 18, borderRadius: 10, background: "rgba(255,180,80,0.12)", border: "1px solid rgba(255,180,80,0.35)", color: "#ffcf8a" }}>
               这次的错误是「数据库版本比程序新」，一般在恢复或导入过备份之后出现，重启和清后台都不会好。
               <b>请不要清除本站数据</b>——那会在打不开的前提下把数据一起删掉。把下面的错误发给小坊即可。
             </div>
           ) : null}
-          <button
-            type="button"
-            onClick={() => { setErrorCopied(false); setKvHydrateFailed(false); setInitAttempt((n) => n + 1); }}
-            style={{ padding: "10px 32px", borderRadius: 20, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 14, cursor: "pointer" }}
-          >
-            重试
-          </button>
+          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={() => { setErrorCopied(false); setKvHydrateFailed(false); setInitAttempt((n) => n + 1); }}
+              style={{ padding: "10px 32px", borderRadius: 20, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 14, cursor: "pointer" }}
+            >
+              重试
+            </button>
+            {/* 拦截页必须给出这条路：数据库打不开时，用户唯一的诉求就是先把数据导出去。
+                以前只写「重启浏览器」，等于把 /rescue 藏起来（用户实报：救援页打不开）。 */}
+            <a
+              href="/rescue"
+              style={{ padding: "10px 20px", borderRadius: 20, border: "1px solid rgba(120,220,160,0.45)", background: "rgba(120,220,160,0.10)", color: "#a8f0c4", fontSize: 14, textDecoration: "none" }}
+            >
+              数据救援（只读导出）
+            </a>
+          </div>
           <div style={{ marginTop: 20, textAlign: "left" }}>
             <div style={{ fontSize: 11, opacity: 0.5, marginBottom: 6 }}>错误详情（发给小坊时请附上这段）</div>
             <div style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 11, lineHeight: 1.6, wordBreak: "break-all", maxHeight: 130, overflow: "auto", padding: "8px 10px", borderRadius: 8, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}>

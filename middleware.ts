@@ -7,6 +7,10 @@ import { isSelfHostedModeEnabled } from "./lib/self-hosting";
 
 const PUBLIC_ROUTE_PREFIXES = [
   "/verify",
+  // 数据救援页必须免登录可达：它存在的意义就是「本机数据库打不开、应用进不去」
+  // 时还能把数据导出来，而这时候用户往往也过不了账号门禁。被 rewriteToHome()
+  // 改写到首页，表现就是救援页根本打不开（用户实报）。
+  "/rescue/",
   "/api/auth/",
   "/api/verify/",
   // iPhone Shortcuts does not share the PWA's login cookies. These handlers
