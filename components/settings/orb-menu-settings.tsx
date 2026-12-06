@@ -1,24 +1,23 @@
 "use client";
 
 // components/settings/orb-menu-settings.tsx
-// 「设置悬浮球」：开关九宫格悬浮球、编排宫格里的功能位与 APP 位。
+// 「设置悬浮球」：开关九宫格悬浮球、编排宫格里的功能位。
 //
-// 3×3 一共 9 格。功能位（提示词 / 快捷操作 / 主桌面 / API 设置 / 记忆库 /
-// 数据导出 / 悬浮球设置）和 APP 位都由用户自己增删、调序——早期版本把六个
-// 功能位锁成「不可删」，现在放开了。删掉「主桌面」之后宫格里就没有一键回
-// 桌面的格子了，所以列表底下留了一句提示。
+// 3×3 一共 9 格，只放功能位（提示词 / 快捷操作 / 主桌面 / API 设置 / 记忆库 /
+// 数据管理 / 云服务 / 工具箱 / 悬浮球设置）。功能位都由用户自己增删、调序——
+// 早期版本把它们锁成「不可删」，现在放开了。删掉「主桌面」之后宫格里就没有
+// 一键回桌面的格子了，所以列表底下留了一句提示。
+//
+// 宫格里不再有 APP 位：打开 APP 的入口是宫格上方那一行「最近打开」。
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowDown, ArrowUp, Brain, ChevronDown, CloudUpload, Download, FileText, Home, KeyRound, LayoutGrid, Plus, Settings, SlidersHorizontal, Trash2, Wrench } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { Toggle } from "@/components/ui/form";
-import { ICONS, type IconId } from "@/lib/desktop-config";
 import {
     ORB_FUNCTION_ITEMS,
     ORB_MAX_TOTAL,
-    ORB_PICKABLE_APPS,
-    addOrbApp,
     addOrbFunction,
     getOrbMenuConfig,
     getOrbMenuServerConfig,
@@ -41,9 +40,8 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
 
     const usedCount = config.items.length;
     const full = usedCount >= ORB_MAX_TOTAL;
-    // 已经加过的功能位 / APP 位：在挑选面板里置灰，避免重复添加
+    // 已经加过的功能位：在挑选面板里置灰，避免重复添加
     const addedKinds = new Set(config.items.map(item => item.kind));
-    const addedAppIds = new Set(config.items.map(item => item.appId).filter(Boolean) as IconId[]);
 
     const notify = useCallback((message: string) => {
         onNotice?.(message);
@@ -69,15 +67,6 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
         }
         const target = ORB_FUNCTION_ITEMS.find(item => item.kind === kind);
         notify(`已添加「${target ? orbItemLabel(target) : "功能"}」`);
-    }, [full, notify]);
-
-    const handleAddApp = useCallback((iconId: IconId) => {
-        const ok = addOrbApp(iconId);
-        if (!ok) {
-            notify(full ? `最多放 ${ORB_MAX_TOTAL} 格，先移除一个吧` : "这个已经在宫格里了");
-            return;
-        }
-        notify(`已添加「${ICONS[iconId]?.label || iconId}」`);
     }, [full, notify]);
 
     const handleRemove = useCallback((item: OrbMenuItem) => {
@@ -160,7 +149,7 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                         <span className="menu-desc settings-tools-menu-desc">
                             {full
                                 ? `九宫格已放满 ${ORB_MAX_TOTAL} 格，先移除一个再加`
-                                : `还能加 ${ORB_MAX_TOTAL - usedCount} 格 · 功能与 APP 都能加`}
+                                : `还能加 ${ORB_MAX_TOTAL - usedCount} 个功能`}
                         </span>
                     </span>
                     <span className="menu-right">
@@ -170,7 +159,6 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
 
                 {pickerOpen ? (
                     <div className="orb-app-picker">
-                        <p className="orb-picker-label">功能</p>
                         <div className="orb-picker-grid">
                             {ORB_FUNCTION_ITEMS.map(item => {
                                 const already = addedKinds.has(item.kind);
@@ -187,32 +175,15 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                                 );
                             })}
                         </div>
-                        <p className="orb-picker-label">应用</p>
-                        <div className="orb-picker-grid">
-                            {ORB_PICKABLE_APPS.map(iconId => {
-                                const already = addedAppIds.has(iconId);
-                                return (
-                                    <button
-                                        key={iconId}
-                                        type="button"
-                                        disabled={already || full}
-                                        onClick={() => handleAddApp(iconId)}
-                                    >
-                                        <IconGlyph id={iconId} />
-                                        <span>{ICONS[iconId]?.label || iconId}</span>
-                                    </button>
-                                );
-                            })}
-                        </div>
                     </div>
                 ) : null}
             </div>
 
             <p className="orb-settings-hint">
-                九宫格一共 {ORB_MAX_TOTAL} 格，功能与 APP 都能加、都能删、都能上下调序。
+                九宫格一共 {ORB_MAX_TOTAL} 格，只放功能，都能加、都能删、都能上下调序。
                 功能位有：提示词、快捷操作、主桌面、API 设置、记忆库、数据管理、云服务、工具箱、
                 悬浮球设置，每种只能放一个；删掉「主桌面」之后宫格里就没有一键回桌面的格子了，留意留一个。
-                宫格上方那一行「最近打开」会自动记最近 9 个打开过的 APP，横滑三页。
+                APP 不占宫格——宫格上方那一行「最近打开」会自动记最近 9 个打开过的应用，横滑三页。
             </p>
         </div>
     );

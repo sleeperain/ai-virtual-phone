@@ -1,7 +1,13 @@
 "use client";
 
 // components/orb-menu.tsx
-// 九宫格悬浮球：一颗主球，点开 3×3 的功能宫格。
+// 九宫格悬浮球：一颗主球，两段点击展开 3×3 的功能宫格。
+//
+// 三种状态（交互按顺序走）：
+//   1. 默认态：贴在屏幕左边或右边、半透明，球有 1/4 藏在屏幕外，只露 3/4；
+//   2. 点一下 → 弹出到离屏幕边缘 8px，此时可以拖动（拖动全程跟手）；
+//   3. 再点一下 → 展开宫格（宫格展开时主球隐藏）。
+//   宫格收起 / 点空白处 / 拖完松手 / 切到别的 APP，都会回到状态 1。
 //
 // 九宫格布局（顺序由用户在「设置 → 设置悬浮球」里自己排）：
 //   [提示词] [快捷操作] [主桌面]
@@ -14,7 +20,8 @@
 //   - 主桌面 → 收起宫格、跳回桌面；
 //   - API 设置 / 数据管理 / 云服务 / 工具箱 / 悬浮球设置 → 落到对应设置子页，
 //     记忆库 → 资源 App 的 memory 子页；
-// APP 位点了直接 openApp。功能位和 APP 位都能在设置里增删，合计最多 9 格。
+// 宫格里只放功能位（合计最多 9 格，都能在设置里增删调序）。
+// APP 不占宫格：宫格上方那一行「最近打开」才是 APP 入口，横滑三页共 9 个。
 
 import {
     useCallback,
@@ -96,6 +103,17 @@ const DRAG_THRESHOLD = 5;
 /** 展开时面板与屏幕边缘的间距（主球此时隐藏，不需要再为它让位） */
 const PANEL_EDGE_MARGIN = 8;
 
+/**
+ * 贴边收起态：球有 1/4 缩到屏幕外，只露 3/4 在屏内。
+ * 藏多少是相对球径算的，改球尺寸不用跟着调这个数。
+ */
+const ORB_TUCK_RATIO = 0.25;
+/**
+ * 弹出态（点一下之后）：球完整露出，与屏幕边缘留 8px。
+ * 与 PANEL_EDGE_MARGIN 取同一个数，球和宫格面板贴的是同一条"安全线"。
+ */
+const ORB_POP_MARGIN = 8;
+
 export function OrbMenu({
     activeApp,
     onOpenApp,
@@ -106,6 +124,12 @@ export function OrbMenu({
     const config = useSyncExternalStore(subscribeOrbMenu, getOrbMenuConfig, getOrbMenuServerConfig);
     const recentApps = useSyncExternalStore(subscribeRecentApps, getRecentApps, getRecentAppsServerSnapshot);
     const [open, setOpen] = useState(false);
+    /**
+     * 是否已经从「贴边收起态」弹出来了。
+     * 交互是两段式：贴边（半透明、只露 3/4）→ 点一下弹出到离边 8px → 再点展开宫格。
+     * 宫格收起 / 拖完松手 / 点空白处都回到贴边态。
+     */
+    const [popped, setPopped] = useState(false);
     // 最近打开那一行横滑到第几页（点指示点用）
     const [recentPage, setRecentPage] = useState(0);
     const recentTrackRef = useRef<HTMLDivElement | null>(null);
@@ -172,11 +196,15 @@ export function OrbMenu({
         return () => { delete root.dataset.orbMode; };
     }, [enabled]);
 
-    const closeMenu = useCallback(() => setOpen(false), []);
+    /** 收宫格 + 回贴边收起态：所有"结束操作"的路径都走这里，状态不会留在半截 */
+    const closeMenu = useCallback(() => {
+        setOpen(false);
+        setPopped(false);
+    }, []);
 
-    // 点宫格外面收起
+    // 点宫格外面收起（只弹出、还没展开宫格时，点空白处也收回去）
     useEffect(() => {
-        if (!open) return;
+        if (!open && !popped) return;
         const handlePointerDown = (event: PointerEvent) => {
             const target = event.target as Node | null;
             if (!target) return;
@@ -191,12 +219,23 @@ export function OrbMenu({
             window.clearTimeout(timer);
             document.removeEventListener("pointerdown", handlePointerDown);
         };
-    }, [open, closeMenu]);
+    }, [open, popped, closeMenu]);
 
     // 切到别的 APP 时把宫格收起来：跳转完还留着一片浮层挡视线
     useEffect(() => {
         setOpen(false);
+        setPopped(false);
     }, [activeApp]);
+
+    /**
+     * 宫格一收起就回到"贴边半透明"的默认态。
+     * 收起有好几条路径（点了格子里某项、点空白、切了 APP），在这里统一收口，
+     * 免得有的路径退出后球还停在弹出的位置。
+     */
+    useEffect(() => {
+        if (open) return;
+        setPopped(false);
+    }, [open]);
 
     /**
      * 拖拽全程挂在 window 上，而不是依赖按钮的 pointer capture。
@@ -242,6 +281,8 @@ export function OrbMenu({
             );
             setPosition(snapped);
             saveOrbPosition(snapped);
+            // 拖完松手回到默认态：半透明、贴边、只露 3/4
+            setPopped(false);
         };
 
         window.addEventListener("pointermove", handleMove, { passive: true });
@@ -254,32 +295,85 @@ export function OrbMenu({
         };
     }, [measureBounds]);
 
+    // ── 主球几何 ──
+    // position 只存"贴边锚点"（停在哪条边 + 纵向位置）；屏幕上实际画在哪由状态决定。
+    // 藏一截 / 弹出都换算成 left 偏移，不叠 transform：拖动时跟手更准，
+    // 也不会和缩放、过渡互相打架。
+    const layerWidth = viewport.width;
+    const layerHeight = viewport.height;
+    const side = orbDockSide(position, layerWidth || 1);
+    const dockedSide = orbDockedSide(position, layerWidth);
+    /** 默认态：半透明、贴边、只露 3/4 */
+    const tucked = !open && !popped && !dragging && dockedSide !== 0;
+    /** 贴边时藏到屏幕外的那一截（球的 1/4） */
+    const tuckShift = ORB_BUTTON_SIZE * ORB_TUCK_RATIO;
+    /** 默认态 left：左边缘时为负、右边缘时超出可用宽度——多出来的部分由手机外壳裁掉 */
+    const tuckedLeft = side === "left"
+        ? -tuckShift
+        : Math.max(0, layerWidth - ORB_BUTTON_SIZE + tuckShift);
+    /** 弹出态 left：与屏幕边缘留 ORB_POP_MARGIN（和宫格面板同一条安全线） */
+    const poppedLeft = side === "left"
+        ? ORB_POP_MARGIN
+        : Math.max(ORB_POP_MARGIN, layerWidth - ORB_BUTTON_SIZE - ORB_POP_MARGIN);
+    const hasGeometry = Boolean(position) && layerWidth > 1;
+    /**
+     * 球这一刻实际画在哪：
+     *   拖动中 → 跟手实时坐标；
+     *   默认态 → 贴边藏一截；
+     *   弹出 / 展开 → 离边 8px（展开时球隐藏，这一步只是为了收起瞬间不闪）。
+     */
+    const visualLeft: number | null = !hasGeometry || !position
+        ? null
+        : dragging
+            ? position.left
+            : tucked
+                ? tuckedLeft
+                // 只有贴着边（dockedSide !== 0）才谈得上"弹出"；停在中间时用原坐标
+                : (popped || open) && dockedSide !== 0
+                    ? poppedLeft
+                    : position.left;
+
     function handlePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
         event.stopPropagation();
         const bounds = measureBounds();
         const current = position ?? clampOrbPosition(null, bounds.width, bounds.height);
+        // 起点按"眼睛里看到的那个位置"算：默认态球有一截在屏幕外、弹出态球离边 8px，
+        // 用存着的贴边锚点当起点的话，手指一按住球会先跳一下才开始跟手。
+        const startLeft = visualLeft ?? current.left;
         dragRef.current = {
             pointerId: event.pointerId,
             startClientX: event.clientX,
             startClientY: event.clientY,
-            originLeft: current.left,
+            originLeft: startLeft,
             originTop: current.top,
-            liveLeft: current.left,
+            liveLeft: startLeft,
             liveTop: current.top,
             moved: false,
         };
     }
 
+    /**
+     * 两段式点击：贴边（半透明、只露 3/4）→ 弹出到离边 8px → 展开宫格。
+     * 宫格已展开时再点球就收起（球在展开态是隐藏的，这条只是兜底）。
+     */
     function handleButtonClick() {
         if (suppressClickRef.current) {
             suppressClickRef.current = false;
             return;
         }
-        setOpen(prev => !prev);
+        if (open) {
+            closeMenu();
+            return;
+        }
+        if (!popped) {
+            setPopped(true);
+            return;
+        }
+        setOpen(true);
     }
 
     const items = config.items;
-    // 3×3 一共 9 格，功能位和 APP 位共用；没满就留一个「+」出来
+    // 3×3 一共 9 格，只放功能位；没满就留一个「+」出来
     const canAdd = items.length < ORB_MAX_TOTAL;
 
     // 最近打开按页切分：一行显示 ORB_RECENT_PER_PAGE 个，横滑翻页
@@ -301,9 +395,6 @@ export function OrbMenu({
 
     // 面板位置：最近打开卡片 + 指示点 + 九宫格整体作为一个面板定位。
     // 球靠左就往右弹，靠右就往左弹（永远朝屏幕中间展开）。
-    const layerWidth = viewport.width;
-    const layerHeight = viewport.height;
-    const side = orbDockSide(position, layerWidth || 1);
     const gridRows = Math.max(3, Math.ceil((items.length + (canAdd ? 1 : 0)) / 3));
     const gridHeight = gridRows * CELL_SIZE + (gridRows - 1) * CELL_GAP + GRID_PAD * 2;
     // 最近打开卡片 = 单格高度 + 上下 padding(8*2)；指示点在卡片内部，多占 6px + 4px 间距。
@@ -329,18 +420,15 @@ export function OrbMenu({
         }
         : { right: ORB_EDGE_MARGIN, bottom: 120 };
 
-    /**
-     * 收起态：球停在左/右边缘、宫格没展开时，缩成小球贴在边上（原版提示词球也是这个观感）。
-     * 缩小用 transform-origin 锚在贴边那一侧，所以球是"往屏幕内侧缩"，边始终贴着边；
-     * 点开时以同一个原点放回原尺寸，位置不动，不会出现"先变小再挪到边上"的位移。
-     */
-    const dockSide = orbDockedSide(position, layerWidth);
-    const docked = !open && !dragging ? dockSide : 0;
-
     // 主球复用了原版 .prompt-viewer-float-button，那个类自带 right/bottom 定位，
     // 这里必须显式写成 auto，否则和 left/top 同时生效会把球拉变形。
     const buttonStyle: CSSProperties = position
-        ? { left: position.left, top: position.top, right: "auto", bottom: "auto" }
+        ? {
+            left: visualLeft ?? position.left,
+            top: position.top,
+            right: "auto",
+            bottom: "auto",
+        }
         : { right: ORB_EDGE_MARGIN, bottom: 120, left: "auto", top: "auto" };
 
     const handleItemClick = useCallback((item: OrbMenuItem) => {
@@ -415,11 +503,11 @@ export function OrbMenu({
                 // 复用原版提示词/快捷操作悬浮球的 UI 基类（毛玻璃、圆球、过渡都现成），
                 // 再用 orb-menu-button 覆盖尺寸与配色（见 styles/orb-menu.css 末尾的覆盖段）
                 className="prompt-viewer-float-button orb-menu-button"
-                aria-label={open ? "收起功能宫格" : "打开功能宫格"}
+                aria-label={open ? "收起功能宫格" : popped ? "打开功能宫格" : "贴边悬浮球"}
                 aria-expanded={open}
                 data-open={open ? "1" : undefined}
                 data-dragging={dragging ? "1" : undefined}
-                data-docked={docked !== 0 ? String(docked) : undefined}
+                data-tucked={tucked ? "1" : undefined}
                 style={buttonStyle}
                 onPointerDown={handlePointerDown}
                 onClick={handleButtonClick}

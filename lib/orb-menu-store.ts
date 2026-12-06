@@ -2,9 +2,9 @@
 // 「九宫格悬浮球」的配置存储。
 //
 // 设计要点：
-//   - 3×3 共 9 格，功能位和 APP 位共用：功能位（提示词 / 快捷操作 / 主桌面 /
-//     API 设置 / 记忆库 / 数据管理 / 云服务 / 工具箱 / 悬浮球设置）每种最多一个，
-//     APP 位从桌面图标里挑；
+//   - 3×3 共 9 格，只放功能位（提示词 / 快捷操作 / 主桌面 / API 设置 / 记忆库 /
+//     数据管理 / 云服务 / 工具箱 / 悬浮球设置），每种最多一个。APP 不再占宫格——
+//     宫格上方那一行「最近打开」就是给 APP 的入口，横滑三页共 9 个；
 //   - 两种位置都可以自由增删、上下调序。早期版本把六个功能位锁成「不可删」，
 //     现在放开了——删掉「主桌面」之后宫格里就没有回桌面的入口了，设置页会给提示；
 //   - 宫格上方那一行「最近打开」独立保存最近 9 个打开过的 APP，横滑三页。
@@ -110,48 +110,8 @@ export const ORB_FUNCTION_ITEMS: readonly OrbMenuItem[] = [
     { id: "orb-fixed-orb-settings", kind: "orb-settings" },
 ];
 
-/**
- * 首次启用时的默认排布。
- * 功能位一共 9 个，全塞进去就没有 APP 位了——默认省掉「工具箱」（用到的人少，
- * 需要时在「添加功能」里一勾就有），留一格给常用的「设置」App。
- */
-const DEFAULT_ITEMS: readonly OrbMenuItem[] = [
-    ...ORB_FUNCTION_ITEMS.filter(item => item.kind !== "toolbox"),
-    { id: "orb-app-settings", kind: "app", appId: "settings" },
-];
-
-/** 九宫格里给用户挑的 APP 列表（做了取舍：只放主页面能跳转的一级入口） */
-export const ORB_PICKABLE_APPS: readonly IconId[] = [
-    "chat",
-    "diary",
-    "music",
-    "reading",
-    "calendar",
-    "checkphone",
-    "shopping",
-    "cocreate",
-    "story",
-    "game",
-    "appmarket",
-    "xiaohongshu",
-    "dwelling",
-    "vnmode",
-    "mapmode",
-    "worldbuilder",
-    "qa",
-    "resource_hub",
-    "realitybridge",
-    "mixology",
-    "interview_magazine",
-    "characters",
-    "settings",
-    "theme",
-    "resources",
-] as const;
-
-export function orbAppItemId(iconId: IconId): string {
-    return `orb-app-${iconId}`;
-}
+/** 首次启用时正好把 9 个功能位铺满 3×3 */
+const DEFAULT_ITEMS: readonly OrbMenuItem[] = [...ORB_FUNCTION_ITEMS];
 
 /** 是不是功能位（提示词 / 悬浮球设置…）。只用于区分文案与分组，不再决定能否删除 */
 export function isOrbFixedItem(item: OrbMenuItem): boolean {
@@ -209,10 +169,11 @@ function safeSet(key: string, value: string): void {
  * 规整 items 列表。规则：
  *   - 保留用户排出来的顺序；
  *   - 功能位每种只能出现一次（删掉再加回来，也只会有一个）；
- *   - APP 项校验 iconId、去重；
- *   - 总格数不超过 ORB_MAX_TOTAL（9 格）。
+ *   - 总格数不超过 ORB_MAX_TOTAL（9 格）；
+ *   - 丢弃 kind === "app" 的旧条目：宫格不再放 APP，老配置里的 APP 位在
+ *     读取时直接清掉，APP 统一走上方「最近打开」那一行。
  *
- * 注意：不再给缺失的功能位做「自动补齐」。功能位现在允许被删掉，
+ * 注意：不给缺失的功能位做「自动补齐」。功能位允许被删掉，
  * 补齐会把用户刚删掉的那一格又塞回来。
  */
 export function normalizeOrbItems(raw: unknown): OrbMenuItem[] {
@@ -224,13 +185,8 @@ export function normalizeOrbItems(raw: unknown): OrbMenuItem[] {
             if (result.length >= ORB_MAX_TOTAL) break;
             if (!entry || typeof entry !== "object") continue;
             const candidate = entry as Partial<OrbMenuItem>;
-            if (candidate.kind === "app") {
-                const appId = candidate.appId;
-                if (!appId || !(appId in ICONS)) continue;
-                if (result.some(item => item.appId === appId)) continue;
-                result.push({ id: orbAppItemId(appId), kind: "app", appId });
-                continue;
-            }
+            // 旧版本存过 APP 位，这里不再接受
+            if (candidate.kind === "app") continue;
             const fn = ORB_FUNCTION_ITEMS.find(item => item.kind === candidate.kind);
             if (!fn || seenKinds.has(fn.kind as OrbFixedKind)) continue;
             seenKinds.add(fn.kind as OrbFixedKind);
@@ -312,20 +268,6 @@ export function saveOrbMenuConfig(next: OrbMenuConfig): void {
 
 export function setOrbMenuEnabled(enabled: boolean): void {
     commit({ ...getOrbMenuConfig(), enabled });
-}
-
-export function addOrbApp(iconId: IconId): boolean {
-    const current = getOrbMenuConfig();
-    if (current.items.length >= ORB_MAX_TOTAL) return false;
-    if (current.items.some(item => item.appId === iconId)) return false;
-    commit({
-        ...current,
-        items: normalizeOrbItems([
-            ...current.items,
-            { id: orbAppItemId(iconId), kind: "app", appId: iconId },
-        ]),
-    });
-    return true;
 }
 
 /** 加一个功能位（含「悬浮球设置」）。同一功能位已经在宫格里时不重复加 */

@@ -42,7 +42,9 @@
     opacity: 1;
     visibility: visible;
     transform: none;
-    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, opacity 0.2s ease;
+    /* left 也要过渡：贴边收起（藏一截）→ 点一下弹出（离边 8px）是一段横向滑动，
+       没有过渡会看着像瞬移。拖动时由 [data-dragging] 关掉，否则跟不上手指。 */
+    transition: left 0.24s cubic-bezier(0.34, 1.4, 0.64, 1), transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, opacity 0.2s ease;
 }
 
 /* 主球复用了原版 .prompt-viewer-float-button，会连带继承它的焦点环等状态样式。
@@ -74,21 +76,17 @@
     transition: transform 0.16s ease, opacity 0.14s ease;
 }
 
-/* 收起态：贴在左/右边缘时缩成小球（原版提示词球贴边也是这个观感）。
-   transform-origin 锚在贴边那一侧 —— 球是"往屏幕内侧缩"，边始终顶着屏幕边；
-   点开时以同一原点放回原尺寸，只有形变、没有位移，
-   不会再出现"先缩成小球、点一下又挪到边上"的两段动作。
-   坐标本身由 ORB_EDGE_MARGIN = 0 保证真正贴边（留白会让小球浮在离边几像素处）。 */
-.orb-menu-button[data-docked="1"] {
-    transform-origin: right center;
-    transform: scale(0.78);
-    opacity: 0.88;
-}
-
-.orb-menu-button[data-docked="-1"] {
-    transform-origin: left center;
-    transform: scale(0.78);
-    opacity: 0.88;
+/* 默认态（tucked）：贴在左/右边缘、半透明，球有 1/4 藏在屏幕外，只露 3/4。
+   "藏一截"是 JS 算 left 实现的（见 components/orb-menu.tsx 的 ORB_TUCK_RATIO）：
+   左边缘时 left 是负值、右边缘时超出可用宽度，多出来的部分由手机外壳的
+   overflow: hidden 裁掉（.phone-shell 就是这么裁的），所以看上去正好是 3/4。
+   这里只负责观感：压暗、模糊降一档，看起来是安静待在边上的一颗球。
+   别在这加 transform/scale —— 位移用 left 表达，运行时只剩一条过渡曲线，
+   点一下弹出才不会出现"先缩一下再滑进来"的两段动作。 */
+.orb-menu-button[data-tucked="1"] {
+    opacity: 0.55;
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
 }
 
 /* 拖动过程中球跟随手指、放大一点，松手后再吸回边缘 */
@@ -98,6 +96,8 @@
     opacity: 1;
     /* 拖动时按在手指下方，缩放锚点回到中心，跟手更自然 */
     transform-origin: center center;
+    /* 跟手期间不能有 left 过渡，否则球会拖在半拍后面 */
+    transition: transform 0.16s ease, box-shadow 0.18s ease, opacity 0.16s ease;
     box-shadow:
         0 0 0 0.5px rgba(255, 255, 255, 0.2),
         0 8px 22px rgba(0, 0, 0, 0.4) !important;
