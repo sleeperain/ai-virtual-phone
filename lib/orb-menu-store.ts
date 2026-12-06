@@ -3,7 +3,9 @@
 //
 // 设计要点：
 //   - 3×3 共 9 格，只放功能位（提示词 / 快捷操作 / 主桌面 / API 设置 / 记忆库 /
-//     数据管理 / 云服务 / 工具箱 / 悬浮球设置），每种最多一个。APP 不再占宫格——
+//     数据管理 / 云服务 / 工具箱 / 全局 CSS / 搜索音乐 / 悬浮球设置），每种最多一个。
+//     功能位一共 11 个、格子只有 9 个，所以默认只挑九个，其余进「添加功能」里选。
+//     APP 不再占宫格——
 //     宫格上方那一行「最近打开」就是给 APP 的入口，横滑三页共 9 个；
 //   - 两种位置都可以自由增删、上下调序。早期版本把六个功能位锁成「不可删」，
 //     现在放开了——删掉「主桌面」之后宫格里就没有回桌面的入口了，设置页会给提示；
@@ -75,7 +77,9 @@ export type OrbFixedKind =
     | "data-export"
     | "orb-settings"
     | "cloud-services"
-    | "toolbox";
+    | "toolbox"
+    | "theme-css"
+    | "music-search";
 export type OrbItemKind = OrbFixedKind | "app";
 
 export type OrbMenuItem = {
@@ -109,10 +113,31 @@ export const ORB_FUNCTION_ITEMS: readonly OrbMenuItem[] = [
     { id: "orb-fixed-cloud", kind: "cloud-services" },
     { id: "orb-fixed-toolbox", kind: "toolbox" },
     { id: "orb-fixed-orb-settings", kind: "orb-settings" },
+    // 全局 CSS / 搜索音乐是次要入口，默认不放（宫格只有 9 格），见 DEFAULT_FUNCTION_KINDS
+    { id: "orb-fixed-theme-css", kind: "theme-css" },
+    { id: "orb-fixed-music-search", kind: "music-search" },
 ];
 
-/** 首次启用时正好把 9 个功能位铺满 3×3 */
-const DEFAULT_ITEMS: readonly OrbMenuItem[] = [...ORB_FUNCTION_ITEMS];
+/**
+ * 首次启用时的排布：正好 9 个功能位铺满 3×3。
+ * 功能位现在一共 11 个（>9 格），默认挑最常用的九个；工具箱、全局 CSS 需要时
+ * 在「添加功能」里一勾就有。
+ */
+const DEFAULT_FUNCTION_KINDS: readonly OrbFixedKind[] = [
+    "prompt-viewer",
+    "quick-action",
+    "home",
+    "api-settings",
+    "memory",
+    "data-export",
+    "cloud-services",
+    "music-search",
+    "orb-settings",
+];
+
+const DEFAULT_ITEMS: readonly OrbMenuItem[] = DEFAULT_FUNCTION_KINDS
+    .map(kind => ORB_FUNCTION_ITEMS.find(item => item.kind === kind))
+    .filter((item): item is OrbMenuItem => Boolean(item));
 
 /** 是不是功能位（提示词 / 悬浮球设置…）。只用于区分文案与分组，不再决定能否删除 */
 export function isOrbFixedItem(item: OrbMenuItem): boolean {
@@ -139,6 +164,10 @@ export function orbItemLabel(item: OrbMenuItem): string {
             return "云服务";
         case "toolbox":
             return "工具箱";
+        case "theme-css":
+            return "全局 CSS";
+        case "music-search":
+            return "搜索音乐";
         case "orb-settings":
             return "悬浮球设置";
         case "app":
@@ -450,6 +479,23 @@ if (typeof window !== "undefined" && !isKvHydrated()) {
         _recent = null;
         _recentListeners.forEach(fn => fn());
     }).catch(() => undefined);
+}
+
+/**
+ * 从「最近打开」里清掉若干条记录。
+ * 自定义 APP 卸载时调用：存储里的 id 还留着的话，卡片上会剩一个点不动的格子。
+ * 返回是否真的改动过（没改动就不触发订阅者重渲染）。
+ */
+export function forgetRecentApps(appIds: readonly string[]): boolean {
+    if (appIds.length === 0) return false;
+    const drop = new Set(appIds);
+    const current = getRecentApps();
+    const next = current.filter(id => !drop.has(id));
+    if (next.length === current.length) return false;
+    _recent = next;
+    safeSet(RECENT_APPS_KEY, JSON.stringify(next));
+    _recentListeners.forEach(fn => fn());
+    return true;
 }
 
 /** 记一笔「打开过某 APP」。已经在最前面就不重复写，避免无谓的重渲染 */

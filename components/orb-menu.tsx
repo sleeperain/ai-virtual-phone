@@ -20,10 +20,12 @@
 //   - 主桌面 → 收起宫格、跳回桌面；
 //   - API 设置 / 数据管理 / 云服务 / 工具箱 / 悬浮球设置 → 落到对应设置子页，
 //     记忆库 → 资源 App 的 memory 子页；
+//   - 全局 CSS → 主题 App 的「CSS 变量」页，搜索音乐 → 音乐 App 的搜索页
+//     （都走「sessionStorage 待落地标记 + 事件」双通道，App 已开着也能当场翻页）；
 // 宫格里只放功能位（合计最多 9 格，都能在设置里增删调序）。
 // APP 不占宫格：宫格上方那一行「最近打开」才是 APP 入口，横滑三页共 9 个。
 // 内置 APP 和自定义 APP 都会进「最近打开」：自定义 APP 用包里的图标图
-// （30px 圆角方图，圆角 14px），没配图标就按名字生成一个 mdi 字形。
+// （30px 方图、圆角 7px），没配图标就按名字生成一个 mdi 字形；卸载后连同记录一起清掉。
 
 import {
     useCallback,
@@ -36,12 +38,13 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Brain, CloudUpload, Download, FileText, Home, KeyRound, LayoutGrid, Plus, Settings, SlidersHorizontal, Wrench } from "lucide-react";
+import { Brain, CloudUpload, Code2, Download, FileText, Home, KeyRound, LayoutGrid, Plus, Search, Settings, SlidersHorizontal, Wrench } from "lucide-react";
 
 import { CustomAppGlyph, IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type DesktopIconId, type IconId } from "@/lib/desktop-config";
 import { isCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-types";
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
+import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
 import {
     ORB_BUTTON_SIZE,
     ORB_EDGE_MARGIN,
@@ -50,6 +53,7 @@ import {
     ORB_OPEN_QUICK_ACTION_EVENT,
     ORB_RECENT_PER_PAGE,
     clampOrbPosition,
+    forgetRecentApps,
     getOrbMenuConfig,
     getOrbMenuServerConfig,
     getRecentApps,
@@ -80,6 +84,10 @@ type OrbMenuProps = {
     onOpenSettings: (options?: { addPicker?: boolean; page?: string }) => void;
     /** 打开资源 App 的指定子页（记忆库在 resources 的 memory 子页下） */
     onOpenResourcePage: (page: "memory" | "vn_assets") => void;
+    /** 打开「主题 → CSS 变量」那一页（全局 CSS） */
+    onOpenThemeCss: () => void;
+    /** 打开「音乐 → 搜索」那一页 */
+    onOpenMusicSearch: () => void;
 };
 
 type DragState = {
@@ -125,6 +133,8 @@ export function OrbMenu({
     onGoHome,
     onOpenSettings,
     onOpenResourcePage,
+    onOpenThemeCss,
+    onOpenMusicSearch,
 }: OrbMenuProps) {
     const config = useSyncExternalStore(subscribeOrbMenu, getOrbMenuConfig, getOrbMenuServerConfig);
     const recentApps = useSyncExternalStore(subscribeRecentApps, getRecentApps, getRecentAppsServerSnapshot);
@@ -153,8 +163,13 @@ export function OrbMenu({
      * 走 store 的安装更新事件重读，装/卸/换图标之后卡片立刻跟着变。
      */
     const [customApps, setCustomApps] = useState<InstalledCustomApp[]>([]);
+    /** 安装列表至少读过一次没有：没读过之前不能拿空列表去清记录，否则会误删 */
+    const [customAppsReady, setCustomAppsReady] = useState(false);
     useEffect(() => {
-        const refresh = () => setCustomApps(loadInstalledCustomApps());
+        const refresh = () => {
+            setCustomApps(loadInstalledCustomApps());
+            setCustomAppsReady(true);
+        };
         refresh();
         window.addEventListener(CUSTOM_APPS_UPDATED_EVENT, refresh);
         return () => window.removeEventListener(CUSTOM_APPS_UPDATED_EVENT, refresh);
@@ -165,6 +180,31 @@ export function OrbMenu({
         for (const app of customApps) map.set(`custom_app:${app.id}`, app);
         return map;
     }, [customApps]);
+
+    /**
+     * kv 是否已经从 IndexedDB 水合完。
+     * 没水合之前 loadInstalledCustomApps() 是个空数组，这时候去做清理会把
+     * 所有自定义 APP 的记录都误删——必须等它落定。
+     */
+    const [kvReady, setKvReady] = useState(() => isKvHydrated());
+    useEffect(() => {
+        if (kvReady) return;
+        let cancelled = false;
+        void hydrateKvDb().then(() => {
+            if (!cancelled) setKvReady(true);
+        }).catch(() => undefined);
+        return () => { cancelled = true; };
+    }, [kvReady]);
+
+    /**
+     * 卸载清理：自定义 APP 被卸载后，它在「最近打开」里的记录一起删掉。
+     * 只删"已经不装了"的那些，内置 APP 不碰；安装列表或 kv 还没就绪时整段跳过。
+     */
+    useEffect(() => {
+        if (!customAppsReady || !kvReady) return;
+        const stale = getRecentApps().filter(id => isCustomAppIconId(id) && !customAppMap.has(id));
+        if (stale.length > 0) forgetRecentApps(stale);
+    }, [customAppsReady, kvReady, customAppMap]);
 
     /**
      * 取可用范围的宽高。
@@ -504,6 +544,16 @@ export function OrbMenu({
                 // 聊天工具箱：外部工具调用
                 onOpenSettings({ page: "toolbox" });
                 return;
+            case "theme-css":
+                setOpen(false);
+                // 全局 CSS 在「主题 → CSS 变量」那一页
+                onOpenThemeCss();
+                return;
+            case "music-search":
+                setOpen(false);
+                // 音乐 App 的搜索页
+                onOpenMusicSearch();
+                return;
             case "orb-settings":
                 setOpen(false);
                 // 落到「设置 → 设置悬浮球」，进去直接编排宫格内容
@@ -517,7 +567,7 @@ export function OrbMenu({
             default:
                 return;
         }
-    }, [onGoHome, onOpenApp, onOpenSettings, onOpenResourcePage, position]);
+    }, [onGoHome, onOpenApp, onOpenSettings, onOpenResourcePage, onOpenThemeCss, onOpenMusicSearch, position]);
 
     if (!enabled) return null;
 
@@ -686,6 +736,12 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "toolbox") {
         return <Wrench size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "theme-css") {
+        return <Code2 size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "music-search") {
+        return <Search size={22} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "orb-settings") {
         return <Settings size={22} strokeWidth={2} aria-hidden />;

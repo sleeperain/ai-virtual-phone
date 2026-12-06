@@ -221,13 +221,13 @@
     filter: none;
 }
 
-/* 自定义 APP 的图标图：30px 的圆角方图，圆角 14px。
-   14px 落在 30px 的方图上正好是「圆角方」的观感（iOS 图标那种），
-   想更方/更圆直接改这个变量就行，不用动别的地方。 */
+/* 自定义 APP 的图标图：30px 的圆角方图，圆角 7px（约 23%）。
+   想更方/更圆直接改 --orb-recent-icon-radius，不用动别的地方。 */
 .orb-recent-cell-img {
     width: 30px;
     height: 30px;
-    border-radius: var(--orb-recent-icon-radius, 14px);
+    /* 30px 的方图配 7px 圆角 ≈ 23%，和 iOS 图标的圆角比例接近 */
+    border-radius: var(--orb-recent-icon-radius, 7px);
     object-fit: cover;
     display: block;
     background: rgba(255, 255, 255, 0.12);

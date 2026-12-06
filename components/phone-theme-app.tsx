@@ -198,6 +198,12 @@ function isThemeSection(value: string): value is ThemeSection {
   return THEME_SECTIONS.has(value);
 }
 
+/**
+ * 外部要求外观 App 直接翻到某一页（悬浮球九宫格里的「全局 CSS」就走这条）。
+ * 已经开着的时候 sessionStorage 那套不生效（挂载时只读一次），所以补一个事件通道。
+ */
+export const THEME_OPEN_SECTION_EVENT = "theme-open-section";
+
 export function PhoneThemeApp({
   draft,
   onDraftChange,
@@ -221,6 +227,16 @@ export function PhoneThemeApp({
     }
     return "menu";
   });
+  // 外部跳转（悬浮球「全局 CSS」等）：已经开着外观 App 时也让它翻到目标页
+  useEffect(() => {
+    const onOpenSection = (event: Event) => {
+      const next = (event as CustomEvent).detail?.section;
+      if (typeof next === "string" && isThemeSection(next)) setSection(next);
+    };
+    window.addEventListener(THEME_OPEN_SECTION_EVENT, onOpenSection);
+    return () => window.removeEventListener(THEME_OPEN_SECTION_EVENT, onOpenSection);
+  }, []);
+
   const [showStatusBarAdjust, setShowStatusBarAdjust] = useState(false);
   const [systemBarShown, setSystemBarShown] = useState(() => typeof document !== "undefined" && readPwaDisplayPreference(document.cookie) === "standalone");
   const [showTextAdjust, setShowTextAdjust] = useState(false);

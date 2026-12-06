@@ -38,10 +38,38 @@ import {
 type Props = { onClose: () => void };
 type TabId = "recommend" | "mine" | "search" | "local";
 
+const MUSIC_TABS: readonly TabId[] = ["recommend", "mine", "search", "local"];
+
+/**
+ * 外部要求音乐 App 直接落在某一页（悬浮球九宫格里的「搜索音乐」就走这条）。
+ * 刚打开时靠 sessionStorage 里的「待落地页码」，已经开着时靠事件。
+ */
+export const MUSIC_PENDING_TAB_KEY = "music-initial-tab";
+export const MUSIC_OPEN_TAB_EVENT = "music-open-tab";
+
+function readPendingMusicTab(): TabId | null {
+    if (typeof window === "undefined") return null;
+    try {
+        const raw = sessionStorage.getItem(MUSIC_PENDING_TAB_KEY);
+        if (!raw) return null;
+        sessionStorage.removeItem(MUSIC_PENDING_TAB_KEY);
+        return (MUSIC_TABS as readonly string[]).includes(raw) ? (raw as TabId) : null;
+    } catch {
+        return null;
+    }
+}
+
+function isMusicTab(value: unknown): value is TabId {
+    return typeof value === "string" && (MUSIC_TABS as readonly string[]).includes(value);
+}
+
 export default function MusicApp({ onClose }: Props) {
     const [tracks, setTracks] = useState<MusicTrack[]>([]);
     const [loading, setLoading] = useState(true);
-    const [tab, setTab] = useState<TabId>("local");
+    // 进来时如果被指定了页码（比如从「搜索音乐」跳过来），就别被下面的默认页覆盖。
+    // 用 lazy state 一次性读掉 sessionStorage 里的标记，避免每次渲染都去读。
+    const [initialTab] = useState<TabId | null>(() => readPendingMusicTab());
+    const [tab, setTab] = useState<TabId>(initialTab ?? "local");
     const [hasNetease, setHasNetease] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showCssEditor, setShowCssEditor] = useState(false);
@@ -80,7 +108,8 @@ export default function MusicApp({ onClose }: Props) {
         loadAllTracks().then(t => { setTracks(t); setLoading(false); });
         const neteaseOk = isNeteaseConfigured();
         setHasNetease(neteaseOk);
-        if (neteaseOk) setTab("recommend");
+        // 外部指定了页码就按它来（「搜索音乐」跳进来应该停在搜索页，不是推荐页）
+        if (neteaseOk && !initialTab) setTab("recommend");
         setCustomCss(kvGet("music-custom-css") || "");
         // Load cached playlists immediately, then refresh from API
         if (neteaseOk) {
@@ -104,6 +133,16 @@ export default function MusicApp({ onClose }: Props) {
         };
         window.addEventListener("music-library-updated", handleLibraryUpdated);
         return () => window.removeEventListener("music-library-updated", handleLibraryUpdated);
+    }, []);
+
+    // 已经开着音乐 App 时再点「搜索音乐」：切到目标页，不用重新挂载
+    useEffect(() => {
+        const onOpenTab = (event: Event) => {
+            const next = (event as CustomEvent).detail?.tab;
+            if (isMusicTab(next)) setTab(next);
+        };
+        window.addEventListener(MUSIC_OPEN_TAB_EVENT, onOpenTab);
+        return () => window.removeEventListener(MUSIC_OPEN_TAB_EVENT, onOpenTab);
     }, []);
 
     const clearMusicToast = useCallback(() => {

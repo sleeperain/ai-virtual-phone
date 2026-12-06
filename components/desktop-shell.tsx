@@ -11,12 +11,12 @@ import { startCharacterRoamingService, stopCharacterRoamingService } from "@/lib
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
 import { startMomentsService, stopMomentsService } from "@/lib/moments-engine";
 import { bgTimerCleanup } from "@/lib/bg-timer";
-import { PhoneThemeApp } from "@/components/phone-theme-app";
+import { PhoneThemeApp, THEME_OPEN_SECTION_EVENT } from "@/components/phone-theme-app";
 import { PhoneCharacterApp } from "@/components/phone-character-app";
 import { PhoneSettingsApp } from "@/components/phone-settings-app";
 import { PhoneChatApp } from "@/components/chat/phone-chat-app";
 import { PhonePlaceholderApp } from "@/components/phone-placeholder-app";
-import MusicApp from "@/components/music/music-app";
+import MusicApp, { MUSIC_OPEN_TAB_EVENT, MUSIC_PENDING_TAB_KEY } from "@/components/music/music-app";
 import MusicPlayer from "@/components/music/music-player";
 import MusicFloat from "@/components/music/music-float";
 import MiniAppWindow from "@/components/music/mini-app-window";
@@ -5190,6 +5190,35 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   // 已挂载时改这个 state 会通过 useEffect 同步过去，未挂载则挂起来就是目标页。
                   setResourcesInitialPage(page);
                   openApp("resources");
+                }}
+                onOpenThemeCss={() => {
+                  // 外观 App 挂载时读 sessionStorage 决定落在哪一页（它自己的既有约定）；
+                  // 已经开着时读不到，所以再补一个事件让它当场翻页。
+                  try {
+                    sessionStorage.setItem("mascot-theme-section", "css");
+                  } catch {
+                    // 隐私模式下不可写：事件那条路仍然有效
+                  }
+                  openApp("theme");
+                  window.setTimeout(() => {
+                    window.dispatchEvent(new CustomEvent(THEME_OPEN_SECTION_EVENT, {
+                      detail: { section: "css" },
+                    }));
+                  }, 0);
+                }}
+                onOpenMusicSearch={() => {
+                  // 同上：挂载时读「待落地页码」，已挂载时靠事件切到搜索页
+                  try {
+                    sessionStorage.setItem(MUSIC_PENDING_TAB_KEY, "search");
+                  } catch {
+                    // 同上
+                  }
+                  openApp("music");
+                  window.setTimeout(() => {
+                    window.dispatchEvent(new CustomEvent(MUSIC_OPEN_TAB_EVENT, {
+                      detail: { tab: "search" },
+                    }));
+                  }, 0);
                 }}
               />
               <MascotFloat />
