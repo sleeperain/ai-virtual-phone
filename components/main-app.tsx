@@ -13,7 +13,7 @@ import { SplashAnimation } from "./splash-animation";
 import { LockScreen } from "./lock-screen";
 import { LocalErrorBoundary } from "@/components/ui/local-error-boundary";
 import { MusicProvider } from "@/lib/music-context";
-import { getKvHydrationError, hydrateKvDb, isKvHydrated, isKvStorageUnavailable } from "@/lib/kv-db";
+import { getKvHydrationError, hydrateKvDb, isKvHydrated, isKvStorageUnavailable, resetKvStorageState } from "@/lib/kv-db";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
 import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/tool-executor";
@@ -279,6 +279,8 @@ export function MainApp() {
   const [kvHydrateFailed, setKvHydrateFailed] = useState(false);
   const [initAttempt, setInitAttempt] = useState(0);
   const [errorCopied, setErrorCopied] = useState(false);
+  // 降级运行：浏览器底层存储打不开，KV 读不出来，但放行进入（否则页面完全打不开）。
+  const [storageDegraded, setStorageDegraded] = useState(false);
   // 开屏那一屏显示什么：pending = 配置还没读出来，animation = 开屏动画，lock = 锁屏。
   // 主题配置存在 IndexedDB 里，水合完成前 kvGet 只有空缓存、读出来永远是默认值，
   // 所以必须等水合完再定，否则「关掉开屏动画」只在当次会话生效、重开又播回动画。
@@ -332,24 +334,42 @@ export function MainApp() {
     void (async () => {
       await hydrateKvDb();
       if (cancelled) return;
-      // 水合失败绝不放行：此时所有 KV 数据（设置/绑定/线下记录等）在内存里都是
-      // 空的，进入后任何一次保存都会拿空数据整包覆盖 IndexedDB 里的真实历史。
-      if (!isKvHydrated()) {
+      // 水合失败默认绝不放行：此时所有 KV 数据（设置/绑定/线下记录等）在内存里
+      // 都是空的，进入后任何一次保存都会拿空数据整包覆盖 IndexedDB 里的真实历史。
+      //
+      // 例外：浏览器底层存储本身打不开（UnknownError / DatabaseClosedError）时，
+      // 覆盖根本不可能发生——写也写不进去。这种情况再拦，用户拿到的是「网页
+      // 完全打不开」，连设置页都进不去，比进去看到一个空桌面更糟。所以降级放行。
+      // 注意 isKvHydrated() 保持 false：孤儿素材清理等流程靠它避免拿空引用误删文件。
+      const storageBrokenNow = isKvStorageUnavailable();
+      const degraded = !isKvHydrated() && storageBrokenNow;
+      if (!isKvHydrated() && !degraded) {
         setKvHydrateFailed(true);
         return;
       }
       setKvHydrateFailed(false);
+      setStorageDegraded(degraded);
 
       // 水合完成，主题配置才是真的：这时才决定开屏是播动画还是进锁屏。
-      const bootProfile = readThemeProfile();
-      setLockWallpaperAssetId(bootProfile.lockWallpaperAssetId);
-      setSplashMode(bootProfile.splashAnimationEnabled ? "animation" : "lock");
+      // 降级时缓存是空的，读出来就是默认主题——但无论如何必须给 splashMode 一个
+      // 结果，它停在 "pending" 的时候帘子里什么都不渲染，用户看到的就是一直白屏。
+      let bootProfile: ThemeProfile | null = null;
+      try {
+        bootProfile = readThemeProfile();
+      } catch (error) {
+        console.warn("[MainApp] theme profile read failed:", error);
+      }
+      setLockWallpaperAssetId(bootProfile?.lockWallpaperAssetId ?? null);
+      setSplashMode(bootProfile?.splashAnimationEnabled === false ? "lock" : "animation");
 
       let nextPreparedTheme: PreparedDesktopTheme | null = null;
-      try {
-        nextPreparedTheme = await prepareDesktopThemeForFirstPaint();
-      } catch (error) {
-        console.warn("[MainApp] desktop theme preload failed:", error);
+      // 降级时不从 IndexedDB 预加载主题资源：库打不开，这一步只会白等甚至挂住。
+      if (!degraded) {
+        try {
+          nextPreparedTheme = await prepareDesktopThemeForFirstPaint();
+        } catch (error) {
+          console.warn("[MainApp] desktop theme preload failed:", error);
+        }
       }
 
       if (cancelled) return;
@@ -418,7 +438,14 @@ export function MainApp() {
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <button
               type="button"
-              onClick={() => { setErrorCopied(false); setKvHydrateFailed(false); setInitAttempt((n) => n + 1); }}
+              onClick={() => {
+                setErrorCopied(false);
+                setKvHydrateFailed(false);
+                // 清掉上一次的「存储不可用」判定，重试时重新探一次库：
+                // 用户关掉占用中的标签页之后，往往就能恢复正常。
+                resetKvStorageState();
+                setInitAttempt((n) => n + 1);
+              }}
               style={{ padding: "10px 32px", borderRadius: 20, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 14, cursor: "pointer" }}
             >
               重试
@@ -456,6 +483,28 @@ export function MainApp() {
 
   return (
     <AccountGate>
+      {/* 降级提示条：读不出来却什么都不说，用户会以为数据被删了，然后在空数据上
+          继续操作、以为「保存成功了」。宁可难看也要说清楚。 */}
+      {storageDegraded ? (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            zIndex: 4000,
+            padding: "8px 12px",
+            fontSize: 11,
+            lineHeight: 1.6,
+            color: "#ffcf8a",
+            background: "rgba(38,26,10,0.96)",
+            borderBottom: "1px solid rgba(255,180,80,0.35)",
+          }}
+        >
+          本机数据库这次没读出来（浏览器底层存储报错），当前是空的临时状态：能看到界面，但这次的操作不会被保存。
+          请先关掉本站其它标签页、完全退出浏览器再打开。数据仍在磁盘上，<b>不要清除站点数据</b>。
+        </div>
+      ) : null}
       {/* 桌面在「进入」那一刻才挂上来（见 dismissBoot），启动阶段只渲染开屏动画/锁屏：
           两边同线程跑，桌面那坨初始化会把动画拖成幻灯片。
 

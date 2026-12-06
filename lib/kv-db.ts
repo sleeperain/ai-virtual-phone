@@ -354,6 +354,18 @@ export function isKvStorageUnavailable(): boolean {
     return _storageBroken;
 }
 
+/**
+ * 清掉「底层存储不可用」的判定，让下一次 hydrate 重新探一次库。
+ *
+ * 用途：用户在拦截页/降级状态点「重试」时使用。判定是一次性的会话状态，
+ * 不该让一次失败把整个会话永久锁在降级模式里（关掉占用中的标签页之后，
+ * 往往就恢复了）。只在已判失败时生效：正常运行时 _db 是活连接，不能清。
+ */
+export function resetKvStorageState(): void {
+    if (!_storageBroken) return;
+    _storageBroken = false;
+}
+
 export function kvGet(key: string): string | null {
     const cached = _cache.get(key);
     if (cached !== undefined) return cached;
