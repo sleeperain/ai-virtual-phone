@@ -199,10 +199,11 @@
 }
 
 .orb-recent-cell-glyph {
-    /* 图标槽位放大到 30px：自定义 APP 用的是它自己的图标图（方图），
-        槽位太小的话图会被压成一团；内置字形跟着一起放大，两种格子才一样大。 */
-    width: 30px;
-    height: 30px;
+    /* 「槽位」= 每个格子里放图标的那块方形容器。
+        尺寸与九宫格的 .orb-menu-cell-glyph 保持一致（22px），
+        这样上面这一行和下面的宫格图标一样大，不会一行大一行小。 */
+    width: 22px;
+    height: 22px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -211,8 +212,8 @@
 }
 
 .orb-recent-cell-glyph svg {
-    width: 30px;
-    height: 30px;
+    width: 22px;
+    height: 22px;
     display: block;
 }
 
@@ -221,13 +222,13 @@
     filter: none;
 }
 
-/* 自定义 APP 的图标图：30px 的圆角方图，圆角 7px（约 23%）。
+/* 自定义 APP 的图标图：跟槽位同尺寸的圆角方图（22px）。
+   圆角取 5px ≈ 边长 23%，和 iOS 图标的圆角比例一致；
    想更方/更圆直接改 --orb-recent-icon-radius，不用动别的地方。 */
 .orb-recent-cell-img {
-    width: 30px;
-    height: 30px;
-    /* 30px 的方图配 7px 圆角 ≈ 23%，和 iOS 图标的圆角比例接近 */
-    border-radius: var(--orb-recent-icon-radius, 7px);
+    width: 22px;
+    height: 22px;
+    border-radius: var(--orb-recent-icon-radius, 5px);
     object-fit: cover;
     display: block;
     background: rgba(255, 255, 255, 0.12);
