@@ -22,7 +22,12 @@ import { ToolboxSettings } from "./settings/toolbox-settings";
 import { ModerationCenter } from "./settings/moderation-center";
 import { AgentComputerSettings } from "./settings/agent-computer-settings";
 import { OrbMenuSettings } from "./settings/orb-menu-settings";
-import { ORB_ADD_PICKER_EVENT, ORB_ADD_PICKER_STORAGE_KEY } from "@/lib/orb-menu-store";
+import {
+    ORB_ADD_PICKER_EVENT,
+    ORB_ADD_PICKER_STORAGE_KEY,
+    ORB_SETTINGS_NAVIGATE_EVENT,
+    ORB_SETTINGS_PAGE_STORAGE_KEY,
+} from "@/lib/orb-menu-store";
 import { fetchIsAdmin } from "@/lib/moderation-client";
 import { PageShell } from "./ui/page-shell";
 import { CardGrid, FeaturedCard, type CardItem, type FeaturedCardItem } from "./ui/card-grid";
@@ -409,6 +414,29 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         }
         window.addEventListener(ORB_ADD_PICKER_EVENT, openAddPicker);
         return () => window.removeEventListener(ORB_ADD_PICKER_EVENT, openAddPicker);
+    }, []);
+
+    // 九宫格的「API 设置」：直接落到对应设置子页（同样是标记 + 事件双通道）
+    useEffect(() => {
+        const goToPage = (page: string) => {
+            setSubpageTitle(null);
+            setOverrideBack(null);
+            setCurrentPage(page as SubPage);
+        };
+        const onNavigate = (e: Event) => {
+            const { page } = (e as CustomEvent).detail ?? {};
+            if (page) goToPage(page);
+        };
+        let pendingPage: string | null = null;
+        try {
+            pendingPage = sessionStorage.getItem(ORB_SETTINGS_PAGE_STORAGE_KEY);
+            if (pendingPage) sessionStorage.removeItem(ORB_SETTINGS_PAGE_STORAGE_KEY);
+        } catch {
+            pendingPage = null;
+        }
+        if (pendingPage) goToPage(pendingPage);
+        window.addEventListener(ORB_SETTINGS_NAVIGATE_EVENT, onNavigate);
+        return () => window.removeEventListener(ORB_SETTINGS_NAVIGATE_EVENT, onNavigate);
     }, []);
 
     return (

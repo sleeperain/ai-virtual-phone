@@ -32,6 +32,13 @@ export const ORB_OPEN_QUICK_ACTION_EVENT = "orb-open-quick-action";
 export const ORB_ADD_PICKER_EVENT = "orb-add-picker";
 export const ORB_ADD_PICKER_STORAGE_KEY = "orb-menu-pending-add-picker";
 
+/**
+ * 九宫格「API 设置」→ 直接落到「设置 → API 设置」那一页。
+ * 和上面同样的双通道：设置 App 懒挂载时靠 sessionStorage 兜底。
+ */
+export const ORB_SETTINGS_NAVIGATE_EVENT = "orb-settings-navigate";
+export const ORB_SETTINGS_PAGE_STORAGE_KEY = "orb-menu-pending-settings-page";
+
 const ORB_CONFIG_KEY = "orb_menu_config_v1";
 const ORB_POSITION_KEY = "orb_menu_position_v1";
 
@@ -40,8 +47,11 @@ const ORB_POSITION_KEY = "orb_menu_position_v1";
 registerKvMigration(ORB_CONFIG_KEY);
 registerKvMigration(ORB_POSITION_KEY);
 
-/** 九宫格里可自由添加的 APP 格数：3×3 共 9 格，减去 3 个固定功能位 */
-export const ORB_MAX_EXTRA_ITEMS = 6;
+/**
+ * 九宫格里可自由添加的 APP 格数。
+ * 3×3 共 9 格，减去 4 个固定功能位（提示词 / 快捷操作 / 主桌面 / API 设置）= 5。
+ */
+export const ORB_MAX_EXTRA_ITEMS = 5;
 
 /** 主球直径（px）。拖拽边界、贴边吸附都从这里取，别再散落魔数 */
 export const ORB_BUTTON_SIZE = 44;
@@ -53,7 +63,7 @@ export const ORB_BUTTON_SIZE = 44;
  */
 export const ORB_EDGE_MARGIN = 0;
 
-export type OrbFixedKind = "prompt-viewer" | "quick-action" | "home";
+export type OrbFixedKind = "prompt-viewer" | "quick-action" | "home" | "api-settings";
 export type OrbItemKind = OrbFixedKind | "app";
 
 export type OrbMenuItem = {
@@ -67,19 +77,18 @@ export type OrbMenuItem = {
 export type OrbMenuConfig = {
     /** true = 启用九宫格悬浮球；false = 退回原来的贴边双球 */
     enabled: boolean;
-    /** 主球皮肤（data URL）。null = 用默认样式 */
-    skinDataUrl: string | null;
-    /** 固定三项在前，APP 项在后 */
+    /** 固定功能位在前，APP 项在后 */
     items: OrbMenuItem[];
 };
 
 export type OrbPosition = { left: number; top: number };
 
-/** 三个固定功能位，顺序即九宫格里的排布顺序 */
+/** 四个固定功能位，顺序即九宫格里的默认排布顺序 */
 export const ORB_FIXED_ITEMS: readonly OrbMenuItem[] = [
     { id: "orb-fixed-prompt", kind: "prompt-viewer" },
     { id: "orb-fixed-quick", kind: "quick-action" },
     { id: "orb-fixed-home", kind: "home" },
+    { id: "orb-fixed-api", kind: "api-settings" },
 ];
 
 /** 首次启用时的默认 APP 格 */
@@ -135,6 +144,8 @@ export function orbItemLabel(item: OrbMenuItem): string {
             return "快捷操作";
         case "home":
             return "主桌面";
+        case "api-settings":
+            return "API 设置";
         case "app":
             return item.appId ? ICONS[item.appId]?.label || "应用" : "应用";
         default:
@@ -163,8 +174,8 @@ function safeSet(key: string, value: string): void {
 /**
  * 规整 items 列表。规则：
  *   - 保留用户排出来的顺序（固定项也参与排版，可以被挪到任意格）；
- *   - 三种固定功能项各只能出现一次，缺了就补在末尾——少了就没有回桌面的入口；
- *   - APP 项校验 iconId、去重，最多 6 个；
+ *   - 四种固定功能项各只能出现一次，缺了就补在末尾——少了就没有回桌面的入口；
+ *   - APP 项校验 iconId、去重，最多 ORB_MAX_EXTRA_ITEMS（5）个；
  *   - 总格数不超过 9（3×3）。
  */
 export function normalizeOrbItems(raw: unknown): OrbMenuItem[] {
@@ -220,9 +231,9 @@ export function loadOrbMenuConfig(): OrbMenuConfig {
     if (!raw) return defaultOrbMenuConfig();
     try {
         const parsed = JSON.parse(raw) as Partial<OrbMenuConfig>;
+        // 旧版本存过 skinDataUrl，这里直接忽略（皮肤上传功能已移除）
         return {
             enabled: parsed.enabled === true,
-            skinDataUrl: typeof parsed.skinDataUrl === "string" && parsed.skinDataUrl ? parsed.skinDataUrl : null,
             items: normalizeOrbItems(parsed.items),
         };
     } catch {
@@ -272,17 +283,12 @@ function commit(next: OrbMenuConfig): void {
 export function saveOrbMenuConfig(next: OrbMenuConfig): void {
     commit({
         enabled: next.enabled === true,
-        skinDataUrl: next.skinDataUrl || null,
         items: normalizeOrbItems(next.items),
     });
 }
 
 export function setOrbMenuEnabled(enabled: boolean): void {
     commit({ ...getOrbMenuConfig(), enabled });
-}
-
-export function setOrbMenuSkin(skinDataUrl: string | null): void {
-    commit({ ...getOrbMenuConfig(), skinDataUrl: skinDataUrl || null });
 }
 
 export function addOrbApp(iconId: IconId): boolean {

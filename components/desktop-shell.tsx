@@ -142,7 +142,12 @@ import type { DIYWidgetTemplate } from "@/lib/widget-types";
 import { DebugPromptPanel } from "@/components/debug-prompt-panel";
 import { QuickActionFloat } from "@/components/quick-action-float";
 import { OrbMenu } from "@/components/orb-menu";
-import { ORB_ADD_PICKER_EVENT, ORB_ADD_PICKER_STORAGE_KEY } from "@/lib/orb-menu-store";
+import {
+  ORB_ADD_PICKER_EVENT,
+  ORB_ADD_PICKER_STORAGE_KEY,
+  ORB_SETTINGS_NAVIGATE_EVENT,
+  ORB_SETTINGS_PAGE_STORAGE_KEY,
+} from "@/lib/orb-menu-store";
 import { CHAT_MESSAGE_PUSHED_EVENT, CHAT_REQUEST_REPLY_EVENT, hydrateChatStorage, loadChatSessions, loadChatMessages, pushChatMessage, type ChatMessage, type ChatSession } from "@/lib/chat-storage";
 import { ensureGlobalBindingDefaults, resolveUserIdentity } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
@@ -5144,8 +5149,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 onOpenApp={iconId => openApp(iconId)}
                 onGoHome={() => setActiveApp(null)}
                 onOpenSettings={options => {
-                  // 设置 App 是懒挂载的：先落一个标记，等它挂起来自己读；
-                  // 已经开着的时候走事件，免得只改标记没人看。
+                  // 设置 App 是懒挂载的：先落标记，等它挂起来自己读；已经开着时走事件。
                   if (options?.addPicker) {
                     try {
                       sessionStorage.setItem(ORB_ADD_PICKER_STORAGE_KEY, "1");
@@ -5153,12 +5157,24 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       // 隐私模式下 sessionStorage 可能不可写，事件那条路仍然有效
                     }
                   }
-                  openApp("settings");
-                  if (options?.addPicker) {
-                    window.setTimeout(() => {
-                      window.dispatchEvent(new CustomEvent(ORB_ADD_PICKER_EVENT));
-                    }, 0);
+                  if (options?.page) {
+                    try {
+                      sessionStorage.setItem(ORB_SETTINGS_PAGE_STORAGE_KEY, options.page);
+                    } catch {
+                      // 同上
+                    }
                   }
+                  openApp("settings");
+                  window.setTimeout(() => {
+                    if (options?.addPicker) {
+                      window.dispatchEvent(new CustomEvent(ORB_ADD_PICKER_EVENT));
+                    }
+                    if (options?.page) {
+                      window.dispatchEvent(new CustomEvent(ORB_SETTINGS_NAVIGATE_EVENT, {
+                        detail: { page: options.page },
+                      }));
+                    }
+                  }, 0);
                 }}
               />
               <MascotFloat />

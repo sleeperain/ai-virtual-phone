@@ -64,13 +64,6 @@
         0 4px 14px rgba(0, 0, 0, 0.32) !important;
 }
 
-.orb-menu-button[data-skin="1"] {
-    background-color: rgba(37, 37, 37, 0.9);
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: cover;
-}
-
 .orb-menu-button[data-open="1"] {
     transform: rotate(45deg);
 }
@@ -301,28 +294,6 @@
 .orb-settings-glyph svg:not([fill="none"]) path {
     fill: currentColor;
     filter: none;
-}
-
-/* ── 设置页里的小预览 ── */
-
-.orb-skin-preview {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    flex: none;
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-color: rgba(127, 127, 127, 0.14);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-}
-
-.orb-skin-preview svg {
-    width: 22px;
-    height: 22px;
 }
 
 .orb-settings-hint {

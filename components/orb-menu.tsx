@@ -24,7 +24,7 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { FileText, Home, LayoutGrid, Plus, SlidersHorizontal } from "lucide-react";
+import { FileText, Home, KeyRound, LayoutGrid, Plus, SlidersHorizontal } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type IconId } from "@/lib/desktop-config";
@@ -54,8 +54,11 @@ type OrbMenuProps = {
     onOpenApp: (appId: IconId) => void;
     /** 回桌面 */
     onGoHome: () => void;
-    /** 打开「设置悬浮球」这个设置页；addPicker=true 时直接落到「添加应用」 */
-    onOpenSettings: (options?: { addPicker?: boolean }) => void;
+    /**
+     * 打开设置页。
+     * addPicker=true 时直接落到「添加应用」；page 指定则直接落到该设置子页（如 "api"）。
+     */
+    onOpenSettings: (options?: { addPicker?: boolean; page?: string }) => void;
 };
 
 type DragState = {
@@ -296,10 +299,6 @@ export function OrbMenu({
         ? { left: position.left, top: position.top, right: "auto", bottom: "auto" }
         : { right: ORB_EDGE_MARGIN, bottom: 120, left: "auto", top: "auto" };
 
-    const skinStyle: CSSProperties | undefined = config.skinDataUrl
-        ? { backgroundImage: `url("${config.skinDataUrl}")` }
-        : undefined;
-
     const handleItemClick = useCallback((item: OrbMenuItem) => {
         switch (item.kind) {
             case "prompt-viewer":
@@ -320,6 +319,11 @@ export function OrbMenu({
                 setOpen(false);
                 onGoHome();
                 return;
+            case "api-settings":
+                setOpen(false);
+                // 直接落到「设置 → API 设置」，不用自己从设置首页再翻一层
+                onOpenSettings({ page: "api" });
+                return;
             case "app":
                 if (!item.appId) return;
                 setOpen(false);
@@ -328,7 +332,7 @@ export function OrbMenu({
             default:
                 return;
         }
-    }, [onGoHome, onOpenApp, position]);
+    }, [onGoHome, onOpenApp, onOpenSettings, position]);
 
     if (!enabled) return null;
 
@@ -346,13 +350,12 @@ export function OrbMenu({
                 aria-expanded={open}
                 data-open={open ? "1" : undefined}
                 data-dragging={dragging ? "1" : undefined}
-                data-skin={config.skinDataUrl ? "1" : undefined}
                 data-docked={docked !== 0 ? String(docked) : undefined}
-                style={{ ...buttonStyle, ...(skinStyle ?? {}) }}
+                style={buttonStyle}
                 onPointerDown={handlePointerDown}
                 onClick={handleButtonClick}
             >
-                {config.skinDataUrl ? null : <OrbDefaultGlyph />}
+                <OrbDefaultGlyph />
             </button>
 
             {open ? (
@@ -414,6 +417,9 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "quick-action") {
         return <SlidersHorizontal size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "api-settings") {
+        return <KeyRound size={22} strokeWidth={2} aria-hidden />;
     }
     // prompt-viewer
     return <FileText size={22} strokeWidth={2} aria-hidden />;

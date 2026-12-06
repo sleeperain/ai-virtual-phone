@@ -1,13 +1,13 @@
 "use client";
 
 // components/settings/orb-menu-settings.tsx
-// 「设置悬浮球」：开关九宫格悬浮球、换主球皮肤、编排九宫格里的 APP 位。
+// 「设置悬浮球」：开关九宫格悬浮球、编排九宫格里的功能位与 APP 位。
 //
-// 前三格（提示词 / 快捷操作 / 主桌面）是固定功能位，这里只展示不给改——删了就
-// 没有回桌面的入口了。后六格才是用户自由编排的。
+// 四个固定功能位（提示词 / 快捷操作 / 主桌面 / API 设置）只展示不给删——删了就
+// 没有回桌面的入口了。剩下五格才是用户自由编排的。
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, FileText, Home, Image as ImageIcon, LayoutGrid, Plus, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowDown, ArrowUp, FileText, Home, KeyRound, LayoutGrid, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { Toggle } from "@/components/ui/form";
@@ -23,34 +23,9 @@ import {
     orbItemLabel,
     removeOrbItem,
     setOrbMenuEnabled,
-    setOrbMenuSkin,
     subscribeOrbMenu,
     type OrbMenuItem,
 } from "@/lib/orb-menu-store";
-
-/** 主球皮肤的边长：128 已经够 56px 球显示在 3x 屏上，再大只是白白吃存储 */
-const SKIN_SIZE = 128;
-/** 单张皮肤的上限，超过就说明用户传了张几 MB 的原图，压一下 */
-const SKIN_MAX_DATA_URL_LENGTH = 220_000;
-
-/** 把用户选的图片压成 128×128、居中裁切的 PNG data URL */
-async function buildSkinDataUrl(file: File): Promise<string> {
-    const bitmap = await createImageBitmap(file);
-    const side = Math.min(bitmap.width, bitmap.height);
-    const sx = (bitmap.width - side) / 2;
-    const sy = (bitmap.height - side) / 2;
-    const canvas = document.createElement("canvas");
-    canvas.width = SKIN_SIZE;
-    canvas.height = SKIN_SIZE;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-        bitmap.close?.();
-        throw new Error("无法处理这张图片");
-    }
-    ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, SKIN_SIZE, SKIN_SIZE);
-    bitmap.close?.();
-    return canvas.toDataURL("image/png");
-}
 
 type OrbMenuSettingsProps = {
     onNotice?: (message: string) => void;
@@ -59,9 +34,6 @@ type OrbMenuSettingsProps = {
 export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
     const config = useSyncExternalStore(subscribeOrbMenu, getOrbMenuConfig, getOrbMenuServerConfig);
     const [pickerOpen, setPickerOpen] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const fileInputRef = useRef<HTMLInputElement | null>(null);
 
     const extraItems = config.items.filter(item => !isOrbFixedItem(item));
     const full = extraItems.length >= ORB_MAX_EXTRA_ITEMS;
@@ -86,35 +58,6 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
     const handleToggle = useCallback((next: boolean) => {
         setOrbMenuEnabled(next);
         notify(next ? "已开启九宫格悬浮球" : "已关闭九宫格悬浮球");
-    }, [notify]);
-
-    const handlePickFile = useCallback(async (file: File | null | undefined) => {
-        if (!file) return;
-        if (!file.type.startsWith("image/")) {
-            setError("请选一张图片文件（PNG / JPG 都行）。");
-            return;
-        }
-        setBusy(true);
-        setError(null);
-        try {
-            const dataUrl = await buildSkinDataUrl(file);
-            if (dataUrl.length > SKIN_MAX_DATA_URL_LENGTH) {
-                setError("这张图片压缩后还是太大，换一张简单点的试试。");
-                return;
-            }
-            setOrbMenuSkin(dataUrl);
-            notify("悬浮球皮肤已更新");
-        } catch (e) {
-            setError(e instanceof Error ? e.message : "图片处理失败，换一张试试。");
-        } finally {
-            setBusy(false);
-            if (fileInputRef.current) fileInputRef.current.value = "";
-        }
-    }, [notify]);
-
-    const handleResetSkin = useCallback(() => {
-        setOrbMenuSkin(null);
-        notify("已恢复默认悬浮球样式");
     }, [notify]);
 
     const handleAdd = useCallback((iconId: IconId) => {
@@ -146,56 +89,6 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                         <Toggle checked={config.enabled} onChange={handleToggle} className="settings-toggle-control" />
                     </span>
                 </div>
-            </div>
-
-            <p className="card-section-label m-0 mx-2">主球外观</p>
-            <div className="g-card">
-                <div className="flex items-center gap-3">
-                    <span
-                        className="orb-skin-preview"
-                        style={config.skinDataUrl ? { backgroundImage: `url("${config.skinDataUrl}")` } : undefined}
-                        aria-hidden
-                    >
-                        {config.skinDataUrl ? null : <LayoutGrid size={22} strokeWidth={2} />}
-                    </span>
-                    <div className="flex flex-col gap-1 min-w-0">
-                        <span className="menu-label">主球皮肤</span>
-                        <span className="menu-desc !mt-0 ts-13">
-                            {config.skinDataUrl ? "已使用自定义图片，会自动压成正方形" : "未设置，使用默认宫格图标"}
-                        </span>
-                    </div>
-                </div>
-
-                <div className="orb-settings-actions">
-                    <button
-                        type="button"
-                        className="orb-settings-btn"
-                        disabled={busy}
-                        onClick={() => fileInputRef.current?.click()}
-                    >
-                        <ImageIcon size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />
-                        {busy ? "处理中…" : config.skinDataUrl ? "更换图片" : "上传 PNG"}
-                    </button>
-                    {config.skinDataUrl ? (
-                        <button type="button" className="orb-settings-btn" onClick={handleResetSkin}>
-                            <RotateCcw size={14} style={{ verticalAlign: "-2px", marginRight: 5 }} />
-                            恢复默认
-                        </button>
-                    ) : null}
-                </div>
-
-                <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    style={{ display: "none" }}
-                    onChange={event => { void handlePickFile(event.target.files?.[0]); }}
-                />
-
-                {error ? <p className="orb-settings-hint" style={{ color: "#e5484d", opacity: 1 }}>{error}</p> : null}
-                <p className="orb-settings-hint">
-                    图片会居中裁成正方形并缩到 128×128 后存在本机，不会上传到任何服务器。
-                </p>
             </div>
 
             <p className="card-section-label m-0 mx-2">九宫格内容</p>
@@ -285,8 +178,8 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                 ) : null}
 
                 <p className="orb-settings-hint">
-                    九宫格一共 9 格：提示词、快捷操作、主桌面是固定功能位（可以挪位置，但不能删除），
-                    其余六格由你挑选 APP，点一下直接跳到那个应用。
+                    九宫格一共 9 格：提示词、快捷操作、主桌面、API 设置是固定功能位（可以挪位置，但不能删除），
+                    其余五格由你挑选 APP，点一下直接跳到那个应用。
                 </p>
             </div>
         </div>
@@ -308,6 +201,9 @@ function OrbSettingsGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "quick-action") {
         return <SlidersHorizontal size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "api-settings") {
+        return <KeyRound size={22} strokeWidth={2} aria-hidden />;
     }
     return <FileText size={20} strokeWidth={2} aria-hidden />;
 }
