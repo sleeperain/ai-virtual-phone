@@ -25,7 +25,7 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { FileText, Home, KeyRound, LayoutGrid, Plus, SlidersHorizontal } from "lucide-react";
+import { Brain, Download, FileText, Home, KeyRound, LayoutGrid, Plus, SlidersHorizontal } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type IconId } from "@/lib/desktop-config";
@@ -64,6 +64,8 @@ type OrbMenuProps = {
      * addPicker=true 时直接落到「添加应用」；page 指定则直接落到该设置子页（如 "api"）。
      */
     onOpenSettings: (options?: { addPicker?: boolean; page?: string }) => void;
+    /** 打开资源 App 的指定子页（记忆库在 resources 的 memory 子页下） */
+    onOpenResourcePage: (page: "memory" | "vn_assets") => void;
 };
 
 type DragState = {
@@ -97,6 +99,7 @@ export function OrbMenu({
     onOpenApp,
     onGoHome,
     onOpenSettings,
+    onOpenResourcePage,
 }: OrbMenuProps) {
     const config = useSyncExternalStore(subscribeOrbMenu, getOrbMenuConfig, getOrbMenuServerConfig);
     const recentApps = useSyncExternalStore(subscribeRecentApps, getRecentApps, getRecentAppsServerSnapshot);
@@ -360,6 +363,16 @@ export function OrbMenu({
                 // 直接落到「设置 → API 设置」，不用自己从设置首页再翻一层
                 onOpenSettings({ page: "api" });
                 return;
+            case "memory":
+                setOpen(false);
+                // 记忆库在资源 App 的 memory 子页下
+                onOpenResourcePage("memory");
+                return;
+            case "data-export":
+                setOpen(false);
+                // 数据导出是「设置 → 数据管理」子页
+                onOpenSettings({ page: "data" });
+                return;
             case "app":
                 if (!item.appId) return;
                 setOpen(false);
@@ -368,7 +381,7 @@ export function OrbMenu({
             default:
                 return;
         }
-    }, [onGoHome, onOpenApp, onOpenSettings, position]);
+    }, [onGoHome, onOpenApp, onOpenSettings, onOpenResourcePage, position]);
 
     if (!enabled) return null;
 
@@ -508,6 +521,12 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "api-settings") {
         return <KeyRound size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "memory") {
+        return <Brain size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "data-export") {
+        return <Download size={22} strokeWidth={2} aria-hidden />;
     }
     // prompt-viewer
     return <FileText size={22} strokeWidth={2} aria-hidden />;

@@ -7,7 +7,7 @@
 // 没有回桌面的入口了。剩下五格才是用户自由编排的。
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, FileText, Home, KeyRound, LayoutGrid, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Brain, Download, FileText, Home, KeyRound, LayoutGrid, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { Toggle } from "@/components/ui/form";
@@ -178,8 +178,8 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                 ) : null}
 
                 <p className="orb-settings-hint">
-                    九宫格一共 9 格：提示词、快捷操作、主桌面、API 设置是固定功能位（可以挪位置，但不能删除），
-                    其余五格由你挑选 APP，点一下直接跳到那个应用。
+                    九宫格一共 9 格：提示词、快捷操作、主桌面、API 设置、记忆库、数据导出是固定功能位
+                    （可以挪位置，但不能删除），剩下 3 格由你挑选 APP，点一下直接跳到那个应用。
                 </p>
             </div>
         </div>
@@ -203,7 +203,13 @@ function OrbSettingsGlyph({ item }: { item: OrbMenuItem }) {
         return <SlidersHorizontal size={20} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "api-settings") {
-        return <KeyRound size={22} strokeWidth={2} aria-hidden />;
+        return <KeyRound size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "memory") {
+        return <Brain size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "data-export") {
+        return <Download size={20} strokeWidth={2} aria-hidden />;
     }
     return <FileText size={20} strokeWidth={2} aria-hidden />;
 }

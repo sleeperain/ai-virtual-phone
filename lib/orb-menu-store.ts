@@ -49,9 +49,11 @@ registerKvMigration(ORB_POSITION_KEY);
 
 /**
  * 九宫格里可自由添加的 APP 格数。
- * 3×3 共 9 格，减去 4 个固定功能位（提示词 / 快捷操作 / 主桌面 / API 设置）= 5。
+ * 3×3 共 9 格，减去 6 个固定功能位
+ *（提示词 / 快捷操作 / 主桌面 / API 设置 / 记忆库 / 数据导出）= 3。
+ * 想放进更多 APP 就需要放宽格数——把 3×3 改成 4 行，见 ORB_GRID_COLUMNS 相关注释。
  */
-export const ORB_MAX_EXTRA_ITEMS = 5;
+export const ORB_MAX_EXTRA_ITEMS = 3;
 
 /** 主球直径（px）。拖拽边界、贴边吸附都从这里取，别再散落魔数 */
 export const ORB_BUTTON_SIZE = 44;
@@ -63,7 +65,13 @@ export const ORB_BUTTON_SIZE = 44;
  */
 export const ORB_EDGE_MARGIN = 0;
 
-export type OrbFixedKind = "prompt-viewer" | "quick-action" | "home" | "api-settings";
+export type OrbFixedKind =
+    | "prompt-viewer"
+    | "quick-action"
+    | "home"
+    | "api-settings"
+    | "memory"
+    | "data-export";
 export type OrbItemKind = OrbFixedKind | "app";
 
 export type OrbMenuItem = {
@@ -83,12 +91,14 @@ export type OrbMenuConfig = {
 
 export type OrbPosition = { left: number; top: number };
 
-/** 四个固定功能位，顺序即九宫格里的默认排布顺序 */
+/** 六个固定功能位，顺序即九宫格里的默认排布顺序 */
 export const ORB_FIXED_ITEMS: readonly OrbMenuItem[] = [
     { id: "orb-fixed-prompt", kind: "prompt-viewer" },
     { id: "orb-fixed-quick", kind: "quick-action" },
     { id: "orb-fixed-home", kind: "home" },
     { id: "orb-fixed-api", kind: "api-settings" },
+    { id: "orb-fixed-memory", kind: "memory" },
+    { id: "orb-fixed-export", kind: "data-export" },
 ];
 
 /** 首次启用时的默认 APP 格 */
@@ -146,6 +156,10 @@ export function orbItemLabel(item: OrbMenuItem): string {
             return "主桌面";
         case "api-settings":
             return "API 设置";
+        case "memory":
+            return "记忆库";
+        case "data-export":
+            return "数据导出";
         case "app":
             return item.appId ? ICONS[item.appId]?.label || "应用" : "应用";
         default:
