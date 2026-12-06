@@ -243,13 +243,19 @@
     white-space: nowrap;
 }
 
-/* 「正在工作中」：工坊在输出时顶替原名，压暗成灰字。
+/* 状态字（「正在工作中」/「正在播放」）：顶替原名，压暗成灰字。
    比正常名字再小一号、字距收一点，四个字才能在 60px 的格子里放下。 */
 .orb-recent-cell-label[data-busy="1"] {
     color: rgba(255, 255, 255, 0.45);
     opacity: 1;
     font-size: 9px;
     letter-spacing: -0.02em;
+}
+
+/* 播放中的圆形专辑封面：尺寸跟方图共用（22px 槽位），只把圆角拉满。
+   50% 对正方形就是正圆，不用再写死像素。 */
+.orb-recent-cell-img.orb-recent-cell-cover {
+    border-radius: 50%;
 }
 
 /* 横滑页码指示点：卡片内部底部的居中一排小点 */

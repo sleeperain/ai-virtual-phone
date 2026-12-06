@@ -43,6 +43,7 @@ import { isCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-typ
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
 import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
 import { hydrateChatStorage } from "@/lib/chat-storage";
+import { useMusicControlsOptional } from "@/lib/music-context";
 import { getAppPageEntry, type AppPageTarget } from "@/lib/app-page-entries";
 import { getLatestUserChat } from "@/lib/recent-chat";
 import {
@@ -449,6 +450,16 @@ export function OrbMenu({
         getQaGeneratingServerSnapshot,
     );
 
+    /**
+     * 音乐是不是正在放。
+     * useMusicControlsOptional 给的是「除了 currentTime 之外」的那份 state，
+     * 进度条每秒变一次也不会把悬浮球带着重画；只有换歌 / 播放暂停才重渲染。
+     * 悬浮球如果在 MusicProvider 之外渲染，这里是 null，按"没在放"处理。
+     */
+    const musicControls = useMusicControlsOptional();
+    const musicPlaying = Boolean(musicControls?.isPlaying && musicControls?.currentTrack);
+    const musicCoverUrl = musicPlaying ? musicControls?.currentTrack?.coverUrl ?? null : null;
+
     const hasRecentChat = items.some(item => item.kind === "recent-chat");
     const [latestChatName, setLatestChatName] = useState<string | null>(null);
     useEffect(() => {
@@ -606,6 +617,14 @@ export function OrbMenu({
                                     <div className="orb-recent-page" key={`recent-page-${pageIndex}`}>
                                         {page.map(appId => {
                                             const custom = customAppMap.get(appId);
+                                            // 工坊正在输出 / 音乐正在播放：换成灰色状态字，
+                                            // 音乐还会把图标换成圆形专辑封面。
+                                            const busyLabel = appId === "qa" && qaGenerating
+                                                ? "正在工作中"
+                                                : appId === "music" && musicPlaying
+                                                    ? "正在播放"
+                                                    : null;
+                                            const showCover = appId === "music" && musicPlaying && Boolean(musicCoverUrl);
                                             return (
                                                 <button
                                                     key={appId}
@@ -620,7 +639,16 @@ export function OrbMenu({
                                                         尺寸、svg 大小、白色填充都由它统一给，
                                                         上面这一行和下面的宫格就不会一大一小 */}
                                                     <span className="orb-menu-cell-glyph orb-recent-cell-glyph">
-                                                        {custom ? (
+                                                        {showCover ? (
+                                                            // 播放中的圆形封面：和圆角方图同一个槽位尺寸，
+                                                            // 只是圆角拉成 50%
+                                                            <img
+                                                                className="orb-recent-cell-img orb-recent-cell-cover"
+                                                                src={musicCoverUrl ?? ""}
+                                                                alt=""
+                                                                draggable={false}
+                                                            />
+                                                        ) : custom ? (
                                                             // 自定义 APP：用包里的图标图；没有图标就退回按名字生成的字形
                                                             custom.iconDataUrl ? (
                                                                 <img
@@ -636,15 +664,11 @@ export function OrbMenu({
                                                             <IconGlyph id={appId as IconId} />
                                                         )}
                                                     </span>
-                                                    {/* 工坊正在输出时，把名字换成灰色的「正在工作中」：
-                                                        一眼知道它在忙，不用点进去才看见。 */}
                                                     <span
                                                         className="orb-recent-cell-label"
-                                                        data-busy={appId === "qa" && qaGenerating ? "1" : undefined}
+                                                        data-busy={busyLabel ? "1" : undefined}
                                                     >
-                                                        {appId === "qa" && qaGenerating
-                                                            ? "正在工作中"
-                                                            : custom ? custom.name : ICONS[appId as IconId]?.label || appId}
+                                                        {busyLabel ?? (custom ? custom.name : ICONS[appId as IconId]?.label || appId)}
                                                     </span>
                                                 </button>
                                             );
