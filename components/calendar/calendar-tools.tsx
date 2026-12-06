@@ -1,6 +1,7 @@
 "use client";
 
 // 日历的几个附加界面：备忘录（列表 / 查看 / 编辑）、一键清除、日历知情角色。
+// 知情角色的表单也导给了日历设置页（CalendarAccessSection），两处用的是同一份草稿逻辑。
 // 版式、文案、交互逐项照搬「用户日历与备忘录增强」插件；类名把插件的
 // ucal- 前缀一对一换成 caltool-，方便和插件 CSS 逐条对照。
 
@@ -773,9 +774,9 @@ function CompactAccessSelect({ className, options, shortLabels, value, disabled,
     );
 }
 
-function AccessPanel({ characters, nav, close }: { characters: CalendarToolCharacter[]; nav: CalendarToolNav; close: () => void }) {
+/** 知情角色的草稿状态：勾选、待办回应方式、修改权限。弹窗版和设置页子页共用一份。 */
+function useCalendarAccessDraft() {
     const [initial] = useState(() => loadCalendarExtras());
-    const sorted = [...characters].sort((a, b) => String(a.name).localeCompare(String(b.name), "zh-CN"));
     // 从没保存过就是谁都没勾（插件原来当成全部允许，所有角色都会看日历、都会发提醒）
     const [selected, setSelected] = useState<Set<string>>(() => new Set(initial.characterAccess ?? []));
     const [reactions, setReactions] = useState<Record<string, TodoReactionMode>>(() => Object.fromEntries(
@@ -783,6 +784,7 @@ function AccessPanel({ characters, nav, close }: { characters: CalendarToolChara
     ));
     const [writeAccess, setWriteAccess] = useState<Record<string, boolean>>(() => ({ ...initial.writeAccess }));
 
+    /** 落盘并返回要提示的那句话 */
     const save = () => {
         const current = loadCalendarExtras();
         // 回应方式整张表都留着（取消勾选的角色以后再勾上还是原来的选项），
@@ -792,10 +794,85 @@ function AccessPanel({ characters, nav, close }: { characters: CalendarToolChara
             return selected.has(characterId) && reactions[characterId] === "merge";
         });
         updateCalendarExtras({ characterAccess: Array.from(selected), todoReactions: reactions, todoCompletionQueue, writeAccess });
-        nav.notify("角色日历权限、待办回应与修改权限已保存");
-        close();
+        return "角色日历权限、待办回应与修改权限已保存";
     };
 
+    return { selected, setSelected, reactions, setReactions, writeAccess, setWriteAccess, save };
+}
+
+type CalendarAccessDraft = ReturnType<typeof useCalendarAccessDraft>;
+
+/** 角色列表本体：全选 / 全不选 + 每个角色一行（勾选 + 待办回应 / 修改权限两个下拉） */
+function CalendarAccessList({ characters, draft }: { characters: CalendarToolCharacter[]; draft: CalendarAccessDraft }) {
+    const sorted = [...characters].sort((a, b) => String(a.name).localeCompare(String(b.name), "zh-CN"));
+    const { selected, setSelected, reactions, setReactions, writeAccess, setWriteAccess } = draft;
+    if (sorted.length === 0) return <div className="caltool-empty">还没有可选择的角色</div>;
+    return (
+        <>
+            <div className="caltool-access-actions">
+                <button type="button" className="caltool-text-button" onClick={() => setSelected(new Set(sorted.map((character) => String(character.id))))}>全选</button>
+                <button type="button" className="caltool-text-button" onClick={() => setSelected(new Set())}>全不选</button>
+            </div>
+            <div className="caltool-access-list">
+                {sorted.map((character) => {
+                    const id = String(character.id);
+                    const on = selected.has(id);
+                    return (
+                        <label key={id} className="caltool-access-row">
+                            <span className="caltool-access-avatar">
+                                {character.avatar
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    ? <img src={character.avatar} alt="" />
+                                    : String(character.name || "角").slice(0, 1)}
+                            </span>
+                            <span className="caltool-access-copy">
+                                <span className="caltool-access-name">{character.name || "未命名角色"}</span>
+                                <CompactAccessSelect
+                                    className="caltool-reaction-control"
+                                    options={REACTION_OPTIONS}
+                                    shortLabels={REACTION_SHORT}
+                                    value={reactions[id] ?? "none"}
+                                    disabled={!on}
+                                    onChange={(value) => {
+                                        const mode = normalizeReaction(value);
+                                        setReactions((prev) => ({ ...prev, [id]: mode }));
+                                    }}
+                                />
+                                <CompactAccessSelect
+                                    className="caltool-write-control"
+                                    options={WRITE_OPTIONS}
+                                    shortLabels={WRITE_SHORT}
+                                    value={writeAccess[id] === true ? "allow" : "deny"}
+                                    disabled={!on}
+                                    onChange={(value) => setWriteAccess((prev) => ({ ...prev, [id]: value === "allow" }))}
+                                />
+                            </span>
+                            <input
+                                type="checkbox"
+                                checked={on}
+                                onChange={(event) => {
+                                    const checked = event.target.checked;
+                                    setSelected((prev) => {
+                                        const next = new Set(prev);
+                                        if (checked) next.add(id);
+                                        else next.delete(id);
+                                        return next;
+                                    });
+                                }}
+                            />
+                        </label>
+                    );
+                })}
+            </div>
+        </>
+    );
+}
+
+const ACCESS_INTRO = "右侧勾选后，角色可以在聊天与剧情中读取日历并接收临近提醒。两个菜单分别控制待办完成后的回应方式，以及角色能否在私聊中修改日历；修改权限不包含任何删除操作。";
+
+/** 弹窗版：月历页那颗入口键打开的这层 */
+function AccessPanel({ characters, nav, close }: { characters: CalendarToolCharacter[]; nav: CalendarToolNav; close: () => void }) {
+    const draft = useCalendarAccessDraft();
     return (
         <ToolSheet
             title="日历知情角色"
@@ -804,73 +881,44 @@ function AccessPanel({ characters, nav, close }: { characters: CalendarToolChara
             action={<HeaderTextAction>完成</HeaderTextAction>}
             onBack={close}
             onDismiss={close}
-            onAction={save}
+            onAction={() => {
+                nav.notify(draft.save());
+                close();
+            }}
         >
-            <p className="caltool-access-intro">
-                右侧勾选后，角色可以在聊天与剧情中读取日历并接收临近提醒。两个菜单分别控制待办完成后的回应方式，以及角色能否在私聊中修改日历；修改权限不包含任何删除操作。
-            </p>
-            {sorted.length === 0 ? (
-                <div className="caltool-empty">还没有可选择的角色</div>
-            ) : (
-                <>
-                    <div className="caltool-access-actions">
-                        <button type="button" className="caltool-text-button" onClick={() => setSelected(new Set(sorted.map((character) => String(character.id))))}>全选</button>
-                        <button type="button" className="caltool-text-button" onClick={() => setSelected(new Set())}>全不选</button>
-                    </div>
-                    <div className="caltool-access-list">
-                        {sorted.map((character) => {
-                            const id = String(character.id);
-                            const on = selected.has(id);
-                            return (
-                                <label key={id} className="caltool-access-row">
-                                    <span className="caltool-access-avatar">
-                                        {character.avatar
-                                            // eslint-disable-next-line @next/next/no-img-element
-                                            ? <img src={character.avatar} alt="" />
-                                            : String(character.name || "角").slice(0, 1)}
-                                    </span>
-                                    <span className="caltool-access-copy">
-                                        <span className="caltool-access-name">{character.name || "未命名角色"}</span>
-                                        <CompactAccessSelect
-                                            className="caltool-reaction-control"
-                                            options={REACTION_OPTIONS}
-                                            shortLabels={REACTION_SHORT}
-                                            value={reactions[id] ?? "none"}
-                                            disabled={!on}
-                                            onChange={(value) => {
-                                                const mode = normalizeReaction(value);
-                                                setReactions((prev) => ({ ...prev, [id]: mode }));
-                                            }}
-                                        />
-                                        <CompactAccessSelect
-                                            className="caltool-write-control"
-                                            options={WRITE_OPTIONS}
-                                            shortLabels={WRITE_SHORT}
-                                            value={writeAccess[id] === true ? "allow" : "deny"}
-                                            disabled={!on}
-                                            onChange={(value) => setWriteAccess((prev) => ({ ...prev, [id]: value === "allow" }))}
-                                        />
-                                    </span>
-                                    <input
-                                        type="checkbox"
-                                        checked={on}
-                                        onChange={(event) => {
-                                            const checked = event.target.checked;
-                                            setSelected((prev) => {
-                                                const next = new Set(prev);
-                                                if (checked) next.add(id);
-                                                else next.delete(id);
-                                                return next;
-                                            });
-                                        }}
-                                    />
-                                </label>
-                            );
-                        })}
-                    </div>
-                </>
-            )}
+            <p className="caltool-access-intro">{ACCESS_INTRO}</p>
+            <CalendarAccessList characters={characters} draft={draft} />
         </ToolSheet>
+    );
+}
+
+/** 设置页里的「日历知情角色」子页：同一份表单，底部一颗保存键，存完回列表 */
+export function CalendarAccessSection({
+    characters,
+    notify,
+    onDone,
+}: {
+    characters: CalendarToolCharacter[];
+    notify: (message: string) => void;
+    onDone: () => void;
+}) {
+    const draft = useCalendarAccessDraft();
+    return (
+        <div className="calendar-access-section">
+            <p className="caltool-access-intro">{ACCESS_INTRO}</p>
+            <CalendarAccessList characters={characters} draft={draft} />
+            <button
+                type="button"
+                className="calendar-block-btn"
+                data-variant="primary"
+                onClick={() => {
+                    notify(draft.save());
+                    onDone();
+                }}
+            >
+                保存
+            </button>
+        </div>
     );
 }
 

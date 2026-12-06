@@ -3104,7 +3104,71 @@
   padding: 4px var(--ui-padding) 40px;
 }
 
-/* 折叠栏：标题一行，点开下面才有内容 */
+/* 一级列表：一条对应一个子页，点进去展开，右侧箭头指向右 */
+.calendar-settings-list {
+  padding-top: 0;
+}
+
+.calendar-settings-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 15px 2px;
+  border: 0;
+  background: none;
+  color: var(--c-calendar-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.calendar-settings-entry + .calendar-settings-entry {
+  border-top: 1px solid var(--c-calendar-hair);
+}
+
+.calendar-settings-entry:active {
+  opacity: 0.6;
+}
+
+.calendar-settings-entry-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.calendar-settings-entry-title {
+  font-size: calc(15px * var(--app-text-scale, 1));
+  font-weight: 600;
+}
+
+.calendar-settings-entry-desc {
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  color: var(--c-calendar-sub);
+}
+
+.calendar-settings-entry-arrow {
+  flex: none;
+  color: var(--c-calendar-faint);
+}
+
+/* 子页：内容一栏一栏往下排 */
+.calendar-settings-subpage {
+  gap: 14px;
+  padding-top: 16px;
+}
+
+/* 设置页里的「日历知情角色」：介绍 + 角色列表 + 保存键 */
+.calendar-access-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 折叠栏：标题一行，点开下面才有内容（旧版设置页的样式，留着以防其它界面引用） */
 .calendar-settings-section + .calendar-settings-section {
   border-top: 1px solid var(--c-calendar-hair);
 }

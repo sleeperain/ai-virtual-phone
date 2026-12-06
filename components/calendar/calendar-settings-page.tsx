@@ -1,18 +1,20 @@
 "use client";
 
-// 日历设置：月历右上角单独的入口。五个折叠栏——经期设置（原来详情页的「周期设置」弹窗）、
-// 读取范围设置、节假日、视图设置、生活节律提示词。中间三栏是原来「用户日历与备忘录增强」
-// 插件的那张设置表，字段、文案原样照搬；节假日颜色是色板，对应节假日没开时那行色板隐藏。
-// 「生活节律提示词」是覆盖「AI 生成作息」那条指令的文本框，留空即内置。
+// 日历设置：月历右上角单独的入口。一级是条目列表，点任意一条进它自己的子页，
+// 子页返回回到列表，再返回才关掉设置（原来是一页里的五个折叠栏）。
+// 条目：经期设置（原来详情页的「周期设置」弹窗）、日历知情角色（原来月历页那颗入口键的
+// 弹窗，同一个表单）、读取范围设置、节假日、视图设置、生活节律提示词。中间几栏是原来
+// 「用户日历与备忘录增强」插件的那张设置表，字段、文案原样照搬；节假日颜色是色板，
+// 对应节假日没开时那行色板隐藏。「生活节律提示词」是覆盖「AI 生成作息」那条指令的文本框，留空即内置。
 // 配色用日历自己的那套（--c-calendar-*），和经期设置、日历主题一致。
 
 import { useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { PageShell } from "@/components/ui/page-shell";
 import { Toggle } from "@/components/ui/form";
 import { normalizeCalendarConfig, type CalendarConfig } from "@/lib/calendar-storage";
 import { buildDefaultRoutinePrompt, ROUTINE_PROMPT_NAME_TOKEN } from "@/lib/calendar-engine";
-import { MEMO_BANNER_COLORS } from "./calendar-tools";
+import { CalendarAccessSection, MEMO_BANNER_COLORS, type CalendarToolCharacter } from "./calendar-tools";
 
 type NumberKey = "nearMinutes" | "futureDays" | "maxEvents";
 
@@ -67,7 +69,17 @@ function HolidayColorPicker({ label, value, onChange }: { label: string; value: 
     );
 }
 
-export type CalendarSettingsSection = "period" | "scope" | "holiday" | "view" | "routine";
+export type CalendarSettingsSection = "period" | "access" | "scope" | "holiday" | "view" | "routine";
+
+/** 一级列表的顺序、标题、副标题 */
+const SECTION_ENTRIES: Array<{ key: CalendarSettingsSection; title: string; description: string }> = [
+    { key: "period", title: "经期设置", description: "周期参数、记录与预测" },
+    { key: "access", title: "日历知情角色", description: "哪些角色能读取日历、接收提醒、修改日程" },
+    { key: "scope", title: "读取范围设置", description: "读取范围、提醒时机与条数上限" },
+    { key: "holiday", title: "节假日", description: "中国法定节日与 Ontario 公共假日" },
+    { key: "view", title: "视图设置", description: "日历每周起始日" },
+    { key: "routine", title: "生活节律提示词", description: "AI 生成作息时发送的指令" },
+];
 
 /** 「AI 生成作息」提示词编辑器：改的是发出去的那整段指令，留空就回到内置那份 */
 function RoutinePromptEditor({ value, onChange }: { value: string; onChange: (next: string) => void }) {
@@ -112,43 +124,29 @@ function RoutinePromptEditor({ value, onChange }: { value: string; onChange: (ne
     );
 }
 
-function Section({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: ReactNode }) {
-    return (
-        <section className="calendar-settings-section" data-open={open ? "true" : undefined}>
-            <button type="button" className="calendar-settings-section-head" onClick={onToggle} aria-expanded={open}>
-                <span>{title}</span>
-                <ChevronDown size={17} />
-            </button>
-            {open ? <div className="calendar-settings-section-body">{children}</div> : null}
-        </section>
-    );
-}
-
 export function CalendarSettingsPage({
     config,
     onChange,
     onBack,
     periodSection,
+    characters = [],
+    onNotice,
     initialSection = null,
 }: {
     config: CalendarConfig;
     onChange: (next: CalendarConfig) => void;
     onBack: () => void;
-    /** 经期设置那一栏的内容（状态在日历页里） */
+    /** 经期设置子页的内容（状态在日历页里） */
     periodSection: ReactNode;
-    /** 一进来就展开哪一栏（详情页的周期设置按钮直接打开经期设置） */
+    /** 「日历知情角色」子页用的角色列表 */
+    characters?: CalendarToolCharacter[];
+    onNotice?: (message: string) => void;
+    /** 一进来就进哪个子页（详情页的周期设置按钮直接打开经期设置） */
     initialSection?: CalendarSettingsSection | null;
 }) {
     const set = (patch: Partial<CalendarConfig>) => onChange(normalizeCalendarConfig({ ...config, ...patch }));
-    const [openSections, setOpenSections] = useState<Set<CalendarSettingsSection>>(
-        () => new Set(initialSection ? [initialSection] : []),
-    );
-    const toggleSection = (key: CalendarSettingsSection) => setOpenSections((prev) => {
-        const next = new Set(prev);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-        return next;
-    });
+    /** null = 停在一级列表；其余 = 正在看的那个子页 */
+    const [current, setCurrent] = useState<CalendarSettingsSection | null>(initialSection ?? null);
 
     const numberField = (key: NumberKey) => (
         <input
@@ -162,17 +160,22 @@ export function CalendarSettingsPage({
         />
     );
 
-    return (
-        // 日历外壳是 flex 列布局，page-shell 自带 position: relative，直接放进去只会占半屏；
-        // 外面套一层铺满的底
-        <div className="calendar-settings-layer">
-            <PageShell title="日历设置" onBack={onBack}>
-                {/* 已经是单独一页了，内容直接铺在页面上，不再垫一层圆角卡片；分栏用折叠栏 */}
-                <div className="calendar-settings-body">
-                    <Section title="经期设置" open={openSections.has("period")} onToggle={() => toggleSection("period")}>
-                        {periodSection}
-                    </Section>
-                    <Section title="读取范围设置" open={openSections.has("scope")} onToggle={() => toggleSection("scope")}>
+    /** 各子页的内容。字段、文案和旧版折叠栏里一模一样，只是外壳换成了独立页面 */
+    const sectionBody = (key: CalendarSettingsSection): ReactNode => {
+        switch (key) {
+            case "period":
+                return periodSection;
+            case "access":
+                return (
+                    <CalendarAccessSection
+                        characters={characters}
+                        notify={(message) => onNotice?.(message)}
+                        onDone={() => setCurrent(null)}
+                    />
+                );
+            case "scope":
+                return (
+                    <>
                         <Row label="角色读取范围">
                             <select
                                 className="ui-select"
@@ -201,8 +204,11 @@ export function CalendarSettingsPage({
                             checked={config.includePastToday}
                             onChange={(value) => set({ includePastToday: value })}
                         />
-                    </Section>
-                    <Section title="节假日" open={openSections.has("holiday")} onToggle={() => toggleSection("holiday")}>
+                    </>
+                );
+            case "holiday":
+                return (
+                    <>
                         <ToggleRow
                             label="中国法定节日"
                             description="纯离线按现行法定节日本日与农历计算；不含每年另行公布的调休、补班安排。"
@@ -233,20 +239,24 @@ export function CalendarSettingsPage({
                                 />
                             </Row>
                         ) : null}
-                    </Section>
-                    <Section title="视图设置" open={openSections.has("view")} onToggle={() => toggleSection("view")}>
-                        <Row label="日历每周起始日" description="只调整日历的显示顺序，不改变日程日期。">
-                            <select
-                                className="ui-select"
-                                value={config.weekStartDay}
-                                onChange={(event) => set({ weekStartDay: event.target.value === "sunday" ? "sunday" : "monday" })}
-                            >
-                                <option value="monday">周一</option>
-                                <option value="sunday">周日</option>
-                            </select>
-                        </Row>
-                    </Section>
-                    <Section title="生活节律提示词" open={openSections.has("routine")} onToggle={() => toggleSection("routine")}>
+                    </>
+                );
+            case "view":
+                return (
+                    <Row label="日历每周起始日" description="只调整日历的显示顺序，不改变日程日期。">
+                        <select
+                            className="ui-select"
+                            value={config.weekStartDay}
+                            onChange={(event) => set({ weekStartDay: event.target.value === "sunday" ? "sunday" : "monday" })}
+                        >
+                            <option value="monday">周一</option>
+                            <option value="sunday">周日</option>
+                        </select>
+                    </Row>
+                );
+            case "routine":
+                return (
+                    <>
                         <Row
                             label="AI 生成作息时发送的提示词"
                             description={`留空则使用内置提示词；填写后整段替换内置内容（预设、世界书、人设等仍会照常拼在前面，这里只是最后那一条指令）。${ROUTINE_PROMPT_NAME_TOKEN} 会替换为角色名。`}
@@ -260,7 +270,44 @@ export function CalendarSettingsPage({
                             注意：生成结果要靠固定格式解析（每行 6 段：类型|开始时间|结束时间|地点|事项|备注，「类型」填「工作日」或「节假日」）。
                             自定义时请保留这段格式说明，否则生成结果无法入库。
                         </span>
-                    </Section>
+                    </>
+                );
+        }
+    };
+
+    // 日历外壳是 flex 列布局，page-shell 自带 position: relative，直接放进去只会占半屏；
+    // 外面套一层铺满的底
+    if (current) {
+        // 子页：标题栏就是这一项的名字，返回先回到列表
+        const entry = SECTION_ENTRIES.find((item) => item.key === current);
+        return (
+            <div className="calendar-settings-layer">
+                <PageShell title={entry?.title ?? "日历设置"} onBack={() => setCurrent(null)}>
+                    <div className="calendar-settings-body calendar-settings-subpage">{sectionBody(current)}</div>
+                </PageShell>
+            </div>
+        );
+    }
+
+    return (
+        <div className="calendar-settings-layer">
+            <PageShell title="日历设置" onBack={onBack}>
+                {/* 已经是单独一页了，内容直接铺在页面上，不再垫一层圆角卡片；一级用条目列表 */}
+                <div className="calendar-settings-body calendar-settings-list">
+                    {SECTION_ENTRIES.map((entry) => (
+                        <button
+                            key={entry.key}
+                            type="button"
+                            className="calendar-settings-entry"
+                            onClick={() => setCurrent(entry.key)}
+                        >
+                            <span className="calendar-settings-entry-copy">
+                                <span className="calendar-settings-entry-title">{entry.title}</span>
+                                <span className="calendar-settings-entry-desc">{entry.description}</span>
+                            </span>
+                            <ChevronRight size={17} className="calendar-settings-entry-arrow" aria-hidden="true" />
+                        </button>
+                    ))}
                 </div>
             </PageShell>
         </div>

@@ -144,7 +144,7 @@ export function PhoneCalendarApp({
   const [showThemePanel, setShowThemePanel] = useState(false);
   const [showSettingsPage, setShowSettingsPage] = useState(false);
   const [showDaysPanel, setShowDaysPanel] = useState(false);
-  /** 设置页一进来展开哪一栏；详情页的周期设置按钮直接打开经期设置 */
+  /** 设置页一进来进哪个子页；详情页的周期设置按钮直接打开经期设置 */
   const [settingsSection, setSettingsSection] = useState<CalendarSettingsSection | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [showGenerateConfirm, setShowGenerateConfirm] = useState(false);
@@ -279,11 +279,12 @@ export function PhoneCalendarApp({
     confirm: setConfirmRequest,
     notify: (message) => onNotice?.(message),
   }), [onNotice]);
+  // 知情角色列表：弹窗入口和设置页里的那个子页都要用，任一处打开时读一次
   const accessCharacters = useMemo(
-    () => (toolView?.kind === "access"
+    () => ((toolView?.kind === "access" || showSettingsPage)
       ? loadCharacters().map(char => ({ id: char.id, name: char.name, avatar: char.avatar || undefined }))
       : []),
-    [toolView],
+    [toolView, showSettingsPage],
   );
 
   // 经期标注：覆盖月历页 ±1 年范围
@@ -1043,6 +1044,8 @@ export function PhoneCalendarApp({
           }}
           onBack={() => setShowSettingsPage(false)}
           initialSection={settingsSection}
+          characters={accessCharacters}
+          onNotice={onNotice}
           periodSection={(
             <MenstrualSettingsSection
               config={menstrualConfig}
