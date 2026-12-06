@@ -24,7 +24,7 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Plus } from "lucide-react";
+import { FileText, Home, LayoutGrid, Plus, SlidersHorizontal } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type IconId } from "@/lib/desktop-config";
@@ -273,16 +273,32 @@ export function OrbMenu({
             left: side === "left"
                 ? Math.min(position.left + ORB_BUTTON_SIZE + GRID_GAP, Math.max(8, layerWidth - GRID_WIDTH - 8))
                 : Math.max(8, position.left - GRID_WIDTH - GRID_GAP),
+            // 宫格顶边与球顶边对齐（球在宫格右侧/左侧，两者上沿齐平）
             top: Math.min(
-                Math.max(8, position.top + ORB_BUTTON_SIZE / 2 - gridHeight / 2),
+                Math.max(8, position.top),
                 Math.max(8, layerHeight - gridHeight - 8),
             ),
         }
         : { right: ORB_EDGE_MARGIN, bottom: 120 };
 
-    const buttonStyle: CSSProperties | undefined = position
-        ? { left: position.left, top: position.top }
-        : { right: ORB_EDGE_MARGIN, bottom: 120 };
+    /**
+     * 贴边收起：球静止贴在左右边缘、宫格又没打开时，和原版提示词球一样往屏幕外
+     * 让出一部分，只露一条边；摸一下（打开宫格 / 开始拖动）就完全露出来。
+     */
+    const dockSide = position && layerWidth > 1
+        ? (position.left <= ORB_EDGE_MARGIN + 1
+            ? -1
+            : position.left >= layerWidth - ORB_BUTTON_SIZE - ORB_EDGE_MARGIN - 1
+                ? 1
+                : 0)
+        : 0;
+    const docked = !open && !dragging ? dockSide : 0;
+
+    // 主球复用了原版 .prompt-viewer-float-button，那个类自带 right/bottom 定位，
+    // 这里必须显式写成 auto，否则和 left/top 同时生效会把球拉变形。
+    const buttonStyle: CSSProperties = position
+        ? { left: position.left, top: position.top, right: "auto", bottom: "auto" }
+        : { right: ORB_EDGE_MARGIN, bottom: 120, left: "auto", top: "auto" };
 
     const skinStyle: CSSProperties | undefined = config.skinDataUrl
         ? { backgroundImage: `url("${config.skinDataUrl}")` }
@@ -335,7 +351,8 @@ export function OrbMenu({
                 data-open={open ? "1" : undefined}
                 data-dragging={dragging ? "1" : undefined}
                 data-skin={config.skinDataUrl ? "1" : undefined}
-                style={{ ...(buttonStyle ?? {}), ...(skinStyle ?? {}) }}
+                data-docked={docked !== 0 ? String(docked) : undefined}
+                style={{ ...buttonStyle, ...(skinStyle ?? {}) }}
                 onPointerDown={handlePointerDown}
                 onClick={handleButtonClick}
             >
@@ -386,52 +403,24 @@ export function OrbMenu({
     );
 }
 
-/** 主球默认图标：四格宫格意象，和九宫格对应 */
-const ORB_GLYPH_BLOCKS = ["M4 5h6v6H4z", "M14 5h6v6h-6z", "M4 13h6v6H4z", "M14 13h6v6h-6z"] as const;
-
+/** 主球图标：用 lucide 的标准宫格图标，和系统里的图标口径一致 */
 function OrbDefaultGlyph() {
-    return (
-        <svg className="orb-menu-button-icon" viewBox="0 0 24 24" aria-hidden="true">
-            {ORB_GLYPH_BLOCKS.map(d => (
-                <path key={d} d={d} fill="currentColor" opacity={0.82} />
-            ))}
-        </svg>
-    );
+    return <LayoutGrid className="orb-menu-button-icon" size={20} strokeWidth={2} aria-hidden />;
 }
 
-/** 宫格格子里的图标：固定位用 lucide，APP 位复用桌面的 mdi 字形 */
+/** 宫格格子里的图标：固定位用 lucide 标准图标，APP 位复用桌面的 mdi 字形 */
 function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     if (item.kind === "app" && item.appId) {
         return <IconGlyph id={item.appId} />;
     }
     if (item.kind === "home") {
-        return (
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                    d="M12 3 2.5 10.3l1.2 1.6L5 11v9h5.5v-5.5h3V20H19v-9l1.3 1 1.2-1.6L12 3z"
-                    fill="currentColor"
-                />
-            </svg>
-        );
+        return <Home size={22} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "quick-action") {
-        return (
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round">
-                <path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" />
-                <circle cx="16" cy="7" r="2" />
-                <circle cx="10" cy="12" r="2" />
-                <circle cx="18" cy="17" r="2" />
-            </svg>
-        );
+        return <SlidersHorizontal size={22} strokeWidth={2} aria-hidden />;
     }
     // prompt-viewer
-    return (
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M7 3h7l5 5v13H7z" />
-            <path d="M14 3v5h5" />
-            <path d="M10.5 12.5h5M10.5 16h3.5" />
-        </svg>
-    );
+    return <FileText size={22} strokeWidth={2} aria-hidden />;
 }
 
 /** 给设置页复用：某个 APP 在九宫格里叫什么 */

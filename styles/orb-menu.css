@@ -42,7 +42,26 @@
     opacity: 1;
     visibility: visible;
     transform: none;
-    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
+    transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, opacity 0.2s ease;
+}
+
+/* 主球复用了原版 .prompt-viewer-float-button，会连带继承它的焦点环等状态样式。
+   拖拽放大时露出来的那圈蓝边就是浏览器默认的 focus ring，这里一并清掉；
+   box-shadow 用 !important 盖住原版可能带进来的彩色投影。 */
+.orb-menu-layer .orb-menu-button,
+.orb-menu-layer .orb-menu-button:hover,
+.orb-menu-layer .orb-menu-button:active,
+.orb-menu-layer .orb-menu-button:focus,
+.orb-menu-layer .orb-menu-button:focus-visible {
+    outline: none !important;
+    -webkit-focus-ring-color: transparent;
+    -webkit-tap-highlight-color: transparent;
+    border: none !important;
+    filter: none !important;
+    box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.14) inset,
+        0 0 0 0.5px rgba(255, 255, 255, 0.1),
+        0 4px 14px rgba(0, 0, 0, 0.32) !important;
 }
 
 .orb-menu-button[data-skin="1"] {
@@ -50,21 +69,36 @@
     background-repeat: no-repeat;
     background-position: center;
     background-size: cover;
-    box-shadow:
-        0 0 0 0.5px rgba(255, 255, 255, 0.14),
-        0 4px 14px rgba(0, 0, 0, 0.34);
 }
 
 .orb-menu-button[data-open="1"] {
     transform: rotate(45deg);
 }
 
-.orb-menu-button[data-dragging="1"] {
+/* 贴边收起：和原版提示词球一样，静止贴边时往屏幕外让出一部分，只露一条边。
+   data-docked 为 1 表示贴右边缘，-1 表示贴左边缘；点一下（打开宫格）就完全露出来。 */
+.orb-menu-button[data-docked="1"] {
+    transform: translateX(20px);
+    opacity: 0.72;
+}
+
+.orb-menu-button[data-docked="-1"] {
+    transform: translateX(-20px);
+    opacity: 0.72;
+}
+
+.orb-menu-button[data-docked="1"]:active,
+.orb-menu-button[data-docked="-1"]:active {
+    opacity: 0.92;
+}
+
+.orb-menu-layer .orb-menu-button[data-dragging="1"] {
     cursor: grabbing;
     transform: scale(1.08);
+    opacity: 1;
     box-shadow:
         0 0 0 0.5px rgba(255, 255, 255, 0.2),
-        0 8px 22px rgba(0, 0, 0, 0.4);
+        0 8px 22px rgba(0, 0, 0, 0.4) !important;
 }
 
 .orb-menu-button[data-dragging="1"][data-open="1"] {
@@ -76,6 +110,7 @@
     height: 20px;
     transition: transform 0.18s ease;
     color: #ffffff;
+    display: block;
 }
 
 /* ── 九宫格 ── */
@@ -159,16 +194,20 @@
     display: block;
 }
 
-/* 桌面图标字形原本是白色（配彩色图标底），这里统一保持白色，去掉投影 */
-.orb-menu-cell-glyph svg path {
+/* 桌面图标字形（mdi 实心）原本是白色，这里统一保持白色，去掉投影。
+   必须排除描边图标：lucide 的 svg 带 fill="none"，被这里填白就变成一坨实心块了。 */
+.orb-menu-cell-glyph svg:not([fill="none"]) path {
     fill: #ffffff;
     filter: none;
 }
 
-/* 描边类图标（主桌面 / 快捷操作 / 提示词）保持描边白色 */
+/* 描边类图标（主桌面 / 快捷操作 / 提示词，都是 lucide）：保持细描边、不填充 */
 .orb-menu-cell-glyph svg[fill="none"] path,
-.orb-menu-cell-glyph svg[stroke] path,
-.orb-menu-cell-glyph svg[stroke] circle {
+.orb-menu-cell-glyph svg[fill="none"] circle,
+.orb-menu-cell-glyph svg[fill="none"] line,
+.orb-menu-cell-glyph svg[fill="none"] rect,
+.orb-menu-cell-glyph svg[fill="none"] polyline {
+    fill: none;
     stroke: #ffffff;
 }
 
@@ -243,7 +282,8 @@
     display: block;
 }
 
-.orb-settings-glyph svg path {
+/* 只改实心的 mdi 字形；lucide 的描边图标（带 fill="none"）不能被填实 */
+.orb-settings-glyph svg:not([fill="none"]) path {
     fill: currentColor;
     filter: none;
 }

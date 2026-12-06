@@ -7,7 +7,7 @@
 // 没有回桌面的入口了。后六格才是用户自由编排的。
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, Image as ImageIcon, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FileText, Home, Image as ImageIcon, LayoutGrid, Plus, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { Toggle } from "@/components/ui/form";
@@ -136,9 +136,7 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
             <div className="menu-group">
                 <div className="menu-item settings-tools-menu-item">
                     <span className="card-icon card-icon-glass">
-                        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M4 5h6v6H4zM14 5h6v6h-6zM4 13h6v6H4zM14 13h6v6h-6z" fill="currentColor" opacity="0.85" />
-                        </svg>
+                        <LayoutGrid size={20} strokeWidth={2} />
                     </span>
                     <span className="settings-tools-menu-copy">
                         <span className="menu-label appearance-menu-item-label">九宫格悬浮球</span>
@@ -158,11 +156,7 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                         style={config.skinDataUrl ? { backgroundImage: `url("${config.skinDataUrl}")` } : undefined}
                         aria-hidden
                     >
-                        {config.skinDataUrl ? null : (
-                            <svg viewBox="0 0 24 24">
-                                <path d="M4 5h6v6H4zM14 5h6v6h-6zM4 13h6v6H4zM14 13h6v6h-6z" fill="currentColor" opacity="0.85" />
-                            </svg>
-                        )}
+                        {config.skinDataUrl ? null : <LayoutGrid size={22} strokeWidth={2} />}
                     </span>
                     <div className="flex flex-col gap-1 min-w-0">
                         <span className="menu-label">主球皮肤</span>
@@ -299,7 +293,7 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
     );
 }
 
-/** 设置页里的小图标，和九宫格保持一致的口径 */
+/** 设置页里的小图标，与九宫格使用同一套 lucide 图标 */
 function OrbSettingsGlyph({ item }: { item: OrbMenuItem }) {
     // 桌面图标字形默认是白色（配彩色图标底），设置页这里是浅底，包一层改色
     if (item.kind === "app" && item.appId) {
@@ -310,27 +304,10 @@ function OrbSettingsGlyph({ item }: { item: OrbMenuItem }) {
         );
     }
     if (item.kind === "home") {
-        return (
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                <path d="M12 3 2.5 10.3l1.2 1.6L5 11v9h5.5v-5.5h3V20H19v-9l1.3 1 1.2-1.6L12 3z" fill="currentColor" />
-            </svg>
-        );
+        return <Home size={20} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "quick-action") {
-        return (
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round">
-                <path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12" />
-                <circle cx="16" cy="7" r="2" />
-                <circle cx="10" cy="12" r="2" />
-                <circle cx="18" cy="17" r="2" />
-            </svg>
-        );
+        return <SlidersHorizontal size={20} strokeWidth={2} aria-hidden />;
     }
-    return (
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M7 3h7l5 5v13H7z" />
-            <path d="M14 3v5h5" />
-            <path d="M10.5 12.5h5M10.5 16h3.5" />
-        </svg>
-    );
+    return <FileText size={20} strokeWidth={2} aria-hidden />;
 }
