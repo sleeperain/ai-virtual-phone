@@ -45,6 +45,11 @@ import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
 import { getAppPageEntry, type AppPageTarget } from "@/lib/app-page-entries";
 import { getLatestUserChat } from "@/lib/recent-chat";
 import {
+    getQaGeneratingServerSnapshot,
+    getQaGeneratingSnapshot,
+    subscribeQaGenerating,
+} from "@/lib/qa-busy-store";
+import {
     ORB_BUTTON_SIZE,
     ORB_EDGE_MARGIN,
     ORB_MAX_TOTAL,
@@ -433,6 +438,16 @@ export function OrbMenu({
      * 只在宫格开着、且真的配了这一格时才算——别为了它每次渲染都去扫聊天记录。
      * 每次展开重新算一遍：刚聊完切回来点一下，名字就是最新的。
      */
+    /**
+     * 工坊是不是正在输出。
+     * 快照是布尔值，只有 true/false 翻转才会重渲染——不会跟着流式输出的每个字重画。
+     */
+    const qaGenerating = useSyncExternalStore(
+        subscribeQaGenerating,
+        getQaGeneratingSnapshot,
+        getQaGeneratingServerSnapshot,
+    );
+
     const hasRecentChat = items.some(item => item.kind === "recent-chat");
     const [latestChatName, setLatestChatName] = useState<string | null>(null);
     useEffect(() => {
@@ -611,8 +626,15 @@ export function OrbMenu({
                                                             <IconGlyph id={appId as IconId} />
                                                         )}
                                                     </span>
-                                                    <span className="orb-recent-cell-label">
-                                                        {custom ? custom.name : ICONS[appId as IconId]?.label || appId}
+                                                    {/* 工坊正在输出时，把名字换成灰色的「正在工作中」：
+                                                        一眼知道它在忙，不用点进去才看见。 */}
+                                                    <span
+                                                        className="orb-recent-cell-label"
+                                                        data-busy={appId === "qa" && qaGenerating ? "1" : undefined}
+                                                    >
+                                                        {appId === "qa" && qaGenerating
+                                                            ? "正在工作中"
+                                                            : custom ? custom.name : ICONS[appId as IconId]?.label || appId}
                                                     </span>
                                                 </button>
                                             );

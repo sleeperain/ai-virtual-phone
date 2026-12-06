@@ -243,6 +243,15 @@
     white-space: nowrap;
 }
 
+/* 「正在工作中」：工坊在输出时顶替原名，压暗成灰字。
+   比正常名字再小一号、字距收一点，四个字才能在 60px 的格子里放下。 */
+.orb-recent-cell-label[data-busy="1"] {
+    color: rgba(255, 255, 255, 0.45);
+    opacity: 1;
+    font-size: 9px;
+    letter-spacing: -0.02em;
+}
+
 /* 横滑页码指示点：卡片内部底部的居中一排小点 */
 .orb-recent-dots {
     display: flex;

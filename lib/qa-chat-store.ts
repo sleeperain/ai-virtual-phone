@@ -2,6 +2,7 @@ import { callQaAgent, compactQaContext, formatQaErrorMessage, type QaContextEntr
 import { QA_TOOLS, formatQaToolSubtitle, type QaCreatedContent, type QaProposedCommit } from "./qa-agent-tools";
 import { loadQaGithubConfig } from "./qa-github";
 import { commitQaFiles, revertQaCommit, type QaCommitResult } from "./qa-github-write";
+import { setQaGenerating } from "./qa-busy-store";
 
 // ── 答疑 App 会话存储 ─────────────────────────────────
 // 模式与 mascot-chat-store 一致：裸 IndexedDB + 模块级单例 + subscribe/snapshot。
@@ -268,6 +269,9 @@ function emit() {
         contextUsage: contextUsageOf(sessions.find((s) => s.id === activeSessionId) ?? null),
         isCompacting,
     };
+    // 顺带把「正在输出」这个布尔值同步给桌面悬浮球用的极简 store：
+    // 那边只想知道要不要把「工坊」显示成「正在工作中」，不值得 import 整个 store。
+    setQaGenerating(isGenerating);
     for (const listener of listeners) listener();
 }
 
