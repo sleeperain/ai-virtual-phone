@@ -86,13 +86,13 @@ const CELL_GAP = 6;
 const GRID_PAD = 10;
 /** 宫格宽度：3 列 × 60 + 2 个 6px 间隙 + 左右各 10px 内边距 */
 const GRID_WIDTH = CELL_SIZE * 3 + CELL_GAP * 2 + GRID_PAD * 2;
-/** 最近打开卡片的单格高度与内边距（与 .orb-recent-cell / .orb-recent-card 保持一致） */
+/** 最近打开卡片的单格高度与上下内边距（与 .orb-recent-cell / .orb-recent-card 保持一致） */
 const RECENT_CELL = 60;
 const RECENT_PAD = 8;
 /** 拖动判定阈值：手指/鼠标轻微抖动不算拖拽 */
 const DRAG_THRESHOLD = 5;
-/** 面板与主球之间的间距 */
-const GRID_GAP = 10;
+/** 展开时面板与屏幕边缘的间距（主球此时隐藏，不需要再为它让位） */
+const PANEL_EDGE_MARGIN = 8;
 
 export function OrbMenu({
     activeApp,
@@ -311,15 +311,18 @@ export function OrbMenu({
         ? RECENT_CELL + RECENT_PAD * 2 + (recentPages.length > 1 ? 6 + 4 : 0)
         : 0;
     const panelHeight = gridHeight + (hasRecent ? recentCardHeight + 8 : 0);
-    // 还没量到尺寸时不摆位，交给 CSS 的兜底角落，避免算出负坐标飞到屏幕外
+    // 还没量到尺寸时不摆位，交给 CSS 的兜底角落，避免算出负坐标飞到屏幕外。
+    // 展开时主球是隐藏的，面板不需要再给它让出位置：直接贴到球所在的那一侧屏幕边，
+    // 只留 PANEL_EDGE_MARGIN 的小边距。之前按「球左坐标 - 宫格宽 - 10px」算，
+    // 面板右边缘会停在离屏幕边 50 多像素的地方，看着离边缘很远。
     const panelStyle: CSSProperties = (position && layerWidth > 1)
         ? {
             left: side === "left"
-                ? Math.min(position.left + ORB_BUTTON_SIZE + GRID_GAP, Math.max(8, layerWidth - GRID_WIDTH - 8))
-                : Math.max(8, position.left - GRID_WIDTH - GRID_GAP),
+                ? PANEL_EDGE_MARGIN
+                : Math.max(PANEL_EDGE_MARGIN, layerWidth - GRID_WIDTH - PANEL_EDGE_MARGIN),
             top: Math.min(
-                Math.max(8, position.top + ORB_BUTTON_SIZE / 2 - panelHeight / 2),
-                Math.max(8, layerHeight - panelHeight - 8),
+                Math.max(PANEL_EDGE_MARGIN, position.top + ORB_BUTTON_SIZE / 2 - panelHeight / 2),
+                Math.max(PANEL_EDGE_MARGIN, layerHeight - panelHeight - PANEL_EDGE_MARGIN),
             ),
         }
         : { right: ORB_EDGE_MARGIN, bottom: 120 };

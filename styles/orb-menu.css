@@ -115,7 +115,10 @@
 
 .orb-menu-panel {
     position: absolute;
-    width: 224px;
+    /* 必须与 components/orb-menu.tsx 的 GRID_WIDTH 完全一致：
+       3×60 列 + 2×6 间隙 + 2×10 内边距 = 212px。
+       之前写成 224px，多出的 12px 全堆在右侧，看起来像右边多了一块留白。 */
+    width: 212px;
     pointer-events: auto;
     display: flex;
     flex-direction: column;
@@ -130,8 +133,9 @@
     flex-direction: column;
     gap: 4px;
     border-radius: 16px;
-    /* 四边 8px；页码指示点在卡片内部底部，与格子之间隔 4px（见 .orb-recent-card 的 gap） */
-    padding: 8px;
+    /* 左右 10px 与九宫格的内边距对齐，让上下两块的格子左边线在同一条竖线上；
+       上下 8px 稍紧一点。页码指示点在卡片内部底部，与格子隔 4px（见 gap）。 */
+    padding: 8px 10px;
     /* 比九宫格再深一档，两块卡片才分得清是两块 */
     background: rgba(22, 22, 22, 0.88);
     backdrop-filter: blur(20px) saturate(160%);
@@ -160,11 +164,15 @@
     scroll-snap-align: start;
     display: flex;
     gap: 6px;
+    /* 从左往右依次排，不拉伸、不居中 */
+    justify-content: flex-start;
 }
 
 .orb-recent-cell {
-    flex: 1 1 0;
-    min-width: 0;
+    /* 定宽，和九宫格的格子同宽同节奏；不再 flex-grow 均分，
+       否则三个格子会被拉满整行、看起来像居中分布 */
+    flex: 0 0 60px;
+    width: 60px;
     height: 60px;
     display: flex;
     flex-direction: column;
