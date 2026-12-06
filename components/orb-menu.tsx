@@ -53,8 +53,8 @@ type OrbMenuProps = {
     onOpenApp: (appId: IconId) => void;
     /** 回桌面 */
     onGoHome: () => void;
-    /** 打开「设置悬浮球」这个设置页 */
-    onOpenSettings: () => void;
+    /** 打开「设置悬浮球」这个设置页；addPicker=true 时直接落到「添加应用」 */
+    onOpenSettings: (options?: { addPicker?: boolean }) => void;
 };
 
 type DragState = {
@@ -69,8 +69,12 @@ type DragState = {
     moved: boolean;
 };
 
-/** 宫格宽度：3 列 × 64 + 2 个 6px 间隙 + 左右各 10px 内边距 */
-const GRID_WIDTH = 64 * 3 + 6 * 2 + 10 * 2;
+/** 宫格几何（与 styles/orb-menu.css 里的 .orb-menu-grid 保持一致） */
+const CELL_SIZE = 60;
+const CELL_GAP = 6;
+const GRID_PAD = 10;
+/** 宫格宽度：3 列 × 60 + 2 个 6px 间隙 + 左右各 10px 内边距 */
+const GRID_WIDTH = CELL_SIZE * 3 + CELL_GAP * 2 + GRID_PAD * 2;
 /** 拖动判定阈值：手指/鼠标轻微抖动不算拖拽 */
 const DRAG_THRESHOLD = 5;
 /** 宫格与主球之间的间距 */
@@ -94,25 +98,42 @@ export function OrbMenu({
 
     const enabled = config.enabled;
 
+    /**
+     * 取可用范围的宽高。
+     * 优先用悬浮层自己的矩形；如果这层还没量出尺寸（首帧 / 被隐藏），退到手机外壳，
+     * 再退到视口——拿不到尺寸就没法算贴边位置，球会停在中间不动。
+     * 必须定义在下面那些 effect 之前：effect 的依赖数组在渲染期就会读它。
+     */
+    const measureBounds = useCallback((): { width: number; height: number } => {
+        const layerRect = layerRef.current?.getBoundingClientRect();
+        if (layerRect && layerRect.width > 1 && layerRect.height > 1) {
+            return { width: layerRect.width, height: layerRect.height };
+        }
+        const shell = layerRef.current?.parentElement;
+        const shellRect = shell?.getBoundingClientRect();
+        if (shellRect && shellRect.width > 1 && shellRect.height > 1) {
+            return { width: shellRect.width, height: shellRect.height };
+        }
+        if (typeof window === "undefined") return { width: 0, height: 0 };
+        return { width: window.innerWidth, height: window.innerHeight };
+    }, []);
+
     // 首次挂载读回上次拖到的位置；坐标是按像素存的，先夹回视口再落地
     useLayoutEffect(() => {
         if (!enabled) return;
-        const layer = layerRef.current;
-        if (!layer) return;
-        const rect = layer.getBoundingClientRect();
-        setViewport({ width: rect.width, height: rect.height });
-        setPosition(clampOrbPosition(loadOrbPosition(), rect.width, rect.height));
-    }, [enabled]);
+        const bounds = measureBounds();
+        setViewport(bounds);
+        setPosition(clampOrbPosition(loadOrbPosition(), bounds.width, bounds.height));
+        // measureBounds 是稳定的 useCallback，不会反复触发
+    }, [enabled, measureBounds]);
 
     // 转屏 / 改窗口尺寸：把球夹回屏内，否则可能正好落在屏幕外摸不到
     useEffect(() => {
         if (!enabled) return;
         const apply = () => {
-            const layer = layerRef.current;
-            if (!layer) return;
-            const rect = layer.getBoundingClientRect();
-            setViewport({ width: rect.width, height: rect.height });
-            setPosition(prev => clampOrbPosition(prev, rect.width, rect.height));
+            const bounds = measureBounds();
+            setViewport(bounds);
+            setPosition(prev => clampOrbPosition(prev, bounds.width, bounds.height));
         };
         window.addEventListener("resize", apply);
         window.addEventListener("orientationchange", apply);
@@ -120,7 +141,7 @@ export function OrbMenu({
             window.removeEventListener("resize", apply);
             window.removeEventListener("orientationchange", apply);
         };
-    }, [enabled]);
+    }, [enabled, measureBounds]);
 
     // 在根元素上挂个标记，样式表据此把原来那两颗常驻小球藏起来（见 styles/orb-menu.css）
     useEffect(() => {
@@ -156,13 +177,66 @@ export function OrbMenu({
         setOpen(false);
     }, [activeApp]);
 
+    /**
+     * 拖拽全程挂在 window 上，而不是依赖按钮的 pointer capture。
+     * 部分 WebView / 内嵌浏览器对 setPointerCapture 支持不稳，手指移出按钮后
+     * 收不到 pointermove，表现就是「拖动没反应、松手也不贴边」。
+     */
+    useEffect(() => {
+        const handleMove = (event: PointerEvent) => {
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            const deltaX = event.clientX - drag.startClientX;
+            const deltaY = event.clientY - drag.startClientY;
+            if (!drag.moved) {
+                if (Math.abs(deltaX) > DRAG_THRESHOLD || Math.abs(deltaY) > DRAG_THRESHOLD) {
+                    drag.moved = true;
+                    setDragging(true);
+                    setOpen(false);
+                } else {
+                    return;
+                }
+            }
+            const bounds = measureBounds();
+            const maxLeft = Math.max(0, bounds.width - ORB_BUTTON_SIZE);
+            const maxTop = Math.max(0, bounds.height - ORB_BUTTON_SIZE);
+            drag.liveLeft = Math.min(Math.max(0, drag.originLeft + deltaX), maxLeft);
+            drag.liveTop = Math.min(Math.max(0, drag.originTop + deltaY), maxTop);
+            setPosition({ left: drag.liveLeft, top: drag.liveTop });
+        };
+
+        const handleUp = (event: PointerEvent) => {
+            const drag = dragRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            dragRef.current = null;
+            setDragging(false);
+            if (!drag.moved) return;
+            // 拖过了就别再触发 click，否则松手会顺手把宫格打开
+            suppressClickRef.current = true;
+            const bounds = measureBounds();
+            const snapped = clampOrbPosition(
+                { left: drag.liveLeft, top: drag.liveTop },
+                bounds.width,
+                bounds.height,
+            );
+            setPosition(snapped);
+            saveOrbPosition(snapped);
+        };
+
+        window.addEventListener("pointermove", handleMove, { passive: true });
+        window.addEventListener("pointerup", handleUp);
+        window.addEventListener("pointercancel", handleUp);
+        return () => {
+            window.removeEventListener("pointermove", handleMove);
+            window.removeEventListener("pointerup", handleUp);
+            window.removeEventListener("pointercancel", handleUp);
+        };
+    }, [measureBounds]);
+
     function handlePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
         event.stopPropagation();
-        const button = event.currentTarget;
-        const layer = layerRef.current;
-        if (!layer) return;
-        const rect = layer.getBoundingClientRect();
-        const current = position ?? clampOrbPosition(null, rect.width, rect.height);
+        const bounds = measureBounds();
+        const current = position ?? clampOrbPosition(null, bounds.width, bounds.height);
         dragRef.current = {
             pointerId: event.pointerId,
             startClientX: event.clientX,
@@ -173,62 +247,6 @@ export function OrbMenu({
             liveTop: current.top,
             moved: false,
         };
-        button.setPointerCapture(event.pointerId);
-    }
-
-    function handlePointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
-        const drag = dragRef.current;
-        if (!drag || drag.pointerId !== event.pointerId) return;
-        event.stopPropagation();
-        const deltaX = event.clientX - drag.startClientX;
-        const deltaY = event.clientY - drag.startClientY;
-        if (!drag.moved) {
-            // 超过阈值才算拖拽，避免普通点击把位置写脏
-            if (Math.abs(deltaX) > DRAG_THRESHOLD || Math.abs(deltaY) > DRAG_THRESHOLD) {
-                drag.moved = true;
-                setDragging(true);
-                setOpen(false);
-            } else {
-                return;
-            }
-        }
-        const layer = layerRef.current;
-        if (!layer) return;
-        const rect = layer.getBoundingClientRect();
-        const maxLeft = Math.max(12, rect.width - ORB_BUTTON_SIZE - 12);
-        const maxTop = Math.max(12, rect.height - ORB_BUTTON_SIZE - 12);
-        const nextLeft = Math.min(Math.max(12, drag.originLeft + deltaX), maxLeft);
-        const nextTop = Math.min(Math.max(12, drag.originTop + deltaY), maxTop);
-        drag.liveLeft = nextLeft;
-        drag.liveTop = nextTop;
-        setPosition({ left: nextLeft, top: nextTop });
-    }
-
-    function handlePointerEnd(event: ReactPointerEvent<HTMLButtonElement>) {
-        const drag = dragRef.current;
-        if (!drag || drag.pointerId !== event.pointerId) return;
-        event.stopPropagation();
-        dragRef.current = null;
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-            event.currentTarget.releasePointerCapture(event.pointerId);
-        }
-        if (!drag.moved) {
-            setDragging(false);
-            return;
-        }
-        suppressClickRef.current = true;
-        setDragging(false);
-        const layer = layerRef.current;
-        const layerRect = layer?.getBoundingClientRect();
-        if (!layerRect) return;
-        // 松手吸附到最近一侧，纵向保持用户拖到的高度
-        const snapped = clampOrbPosition(
-            { left: drag.liveLeft, top: drag.liveTop },
-            layerRect.width,
-            layerRect.height,
-        );
-        setPosition(snapped);
-        saveOrbPosition(snapped);
     }
 
     function handleButtonClick() {
@@ -248,8 +266,9 @@ export function OrbMenu({
     const layerHeight = viewport.height;
     const side = orbDockSide(position, layerWidth || 1);
     const gridRows = Math.max(3, Math.ceil((items.length + (canAdd ? 1 : 0)) / 3));
-    const gridHeight = gridRows * 64 + (gridRows - 1) * 6 + 10 * 2;
-    const gridStyle: CSSProperties = position
+    const gridHeight = gridRows * CELL_SIZE + (gridRows - 1) * CELL_GAP + GRID_PAD * 2;
+    // 还没量到尺寸时不摆位，交给 CSS 的兜底角落，避免算出负坐标飞到屏幕外
+    const gridStyle: CSSProperties = (position && layerWidth > 1)
         ? {
             left: side === "left"
                 ? Math.min(position.left + ORB_BUTTON_SIZE + GRID_GAP, Math.max(8, layerWidth - GRID_WIDTH - 8))
@@ -308,7 +327,9 @@ export function OrbMenu({
             <button
                 ref={buttonRef}
                 type="button"
-                className="orb-menu-button"
+                // 复用原版提示词/快捷操作悬浮球的 UI 基类（毛玻璃、圆球、过渡都现成），
+                // 再用 orb-menu-button 覆盖尺寸与配色（见 styles/orb-menu.css 末尾的覆盖段）
+                className="prompt-viewer-float-button orb-menu-button"
                 aria-label={open ? "收起功能宫格" : "打开功能宫格"}
                 aria-expanded={open}
                 data-open={open ? "1" : undefined}
@@ -316,9 +337,6 @@ export function OrbMenu({
                 data-skin={config.skinDataUrl ? "1" : undefined}
                 style={{ ...(buttonStyle ?? {}), ...(skinStyle ?? {}) }}
                 onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerEnd}
-                onPointerCancel={handlePointerEnd}
                 onClick={handleButtonClick}
             >
                 {config.skinDataUrl ? null : <OrbDefaultGlyph />}
@@ -352,7 +370,8 @@ export function OrbMenu({
                             aria-label="添加功能"
                             onClick={() => {
                                 setOpen(false);
-                                onOpenSettings();
+                                // 直接落到「添加应用」那一步，不用再自己翻设置页
+                                onOpenSettings({ addPicker: true });
                             }}
                         >
                             <span className="orb-menu-cell-glyph">

@@ -24,6 +24,14 @@ export const ORB_MENU_UPDATED_EVENT = "orb-menu-updated";
 export const ORB_OPEN_PROMPT_VIEWER_EVENT = "orb-open-prompt-viewer";
 export const ORB_OPEN_QUICK_ACTION_EVENT = "orb-open-quick-action";
 
+/**
+ * 九宫格里的「+」→ 直接跳到悬浮球设置页的「添加应用」。
+ * 设置 App 可能还没挂载，所以同时留一份 sessionStorage 标记，
+ * 设置页挂载时读一次；已经挂载的情况走事件。
+ */
+export const ORB_ADD_PICKER_EVENT = "orb-add-picker";
+export const ORB_ADD_PICKER_STORAGE_KEY = "orb-menu-pending-add-picker";
+
 const ORB_CONFIG_KEY = "orb_menu_config_v1";
 const ORB_POSITION_KEY = "orb_menu_position_v1";
 
@@ -36,10 +44,10 @@ registerKvMigration(ORB_POSITION_KEY);
 export const ORB_MAX_EXTRA_ITEMS = 6;
 
 /** 主球直径（px）。拖拽边界、贴边吸附都从这里取，别再散落魔数 */
-export const ORB_BUTTON_SIZE = 56;
+export const ORB_BUTTON_SIZE = 44;
 
-/** 贴边后的留白 */
-export const ORB_EDGE_MARGIN = 18;
+/** 贴边后的留白：球小了，留白也收紧一点，视觉上才真的"贴着边" */
+export const ORB_EDGE_MARGIN = 10;
 
 export type OrbFixedKind = "prompt-viewer" | "quick-action" | "home";
 export type OrbItemKind = OrbFixedKind | "app";
@@ -149,26 +157,50 @@ function safeSet(key: string, value: string): void {
 }
 
 /**
- * 把任意来源的 items 规整成「固定三项 + 最多 6 个合法 APP 项」。
- * 读盘的数据可能被手改过、也可能是旧版本留下的脏数据，这里一次性兜住：
- * 固定项永远从 ORB_FIXED_ITEMS 重新生成，APP 项去重、校验、截断。
+ * 规整 items 列表。规则：
+ *   - 保留用户排出来的顺序（固定项也参与排版，可以被挪到任意格）；
+ *   - 三种固定功能项各只能出现一次，缺了就补在末尾——少了就没有回桌面的入口；
+ *   - APP 项校验 iconId、去重，最多 6 个；
+ *   - 总格数不超过 9（3×3）。
  */
 export function normalizeOrbItems(raw: unknown): OrbMenuItem[] {
-    const extra: OrbMenuItem[] = [];
+    const result: OrbMenuItem[] = [];
+    const seenFixedKinds = new Set<OrbFixedKind>();
+    let appCount = 0;
+
+    const push = (item: OrbMenuItem) => {
+        if (result.length >= ORB_MAX_EXTRA_ITEMS + ORB_FIXED_ITEMS.length) return;
+        result.push(item);
+    };
+
     if (Array.isArray(raw)) {
         for (const entry of raw) {
             if (!entry || typeof entry !== "object") continue;
             const candidate = entry as Partial<OrbMenuItem>;
-            if (candidate.kind !== "app") continue;
-            const appId = candidate.appId;
-            if (!appId || !(appId in ICONS)) continue;
-            // 同一个 APP 只允许出现一次，否则九宫格里会出现两个一样的格子
-            if (extra.some(item => item.appId === appId)) continue;
-            extra.push({ id: orbAppItemId(appId), kind: "app", appId });
-            if (extra.length >= ORB_MAX_EXTRA_ITEMS) break;
+            if (candidate.kind === "app") {
+                const appId = candidate.appId;
+                if (!appId || !(appId in ICONS)) continue;
+                if (result.some(item => item.appId === appId)) continue;
+                if (appCount >= ORB_MAX_EXTRA_ITEMS) continue;
+                appCount += 1;
+                push({ id: orbAppItemId(appId), kind: "app", appId });
+                continue;
+            }
+            const fixed = ORB_FIXED_ITEMS.find(item => item.kind === candidate.kind);
+            if (!fixed || seenFixedKinds.has(fixed.kind as OrbFixedKind)) continue;
+            seenFixedKinds.add(fixed.kind as OrbFixedKind);
+            push({ ...fixed });
         }
     }
-    return [...ORB_FIXED_ITEMS.map(item => ({ ...item })), ...extra];
+
+    // 缺哪个固定项就补哪个，保证功能位永远齐
+    for (const fixed of ORB_FIXED_ITEMS) {
+        if (seenFixedKinds.has(fixed.kind as OrbFixedKind)) continue;
+        seenFixedKinds.add(fixed.kind as OrbFixedKind);
+        push({ ...fixed });
+    }
+
+    return result;
 }
 
 export function defaultOrbMenuConfig(): OrbMenuConfig {
@@ -272,18 +304,20 @@ export function removeOrbItem(itemId: string): void {
     commit({ ...current, items: current.items.filter(item => item.id !== itemId) });
 }
 
-/** 在 APP 位之间上下挪动（固定三项始终钉在最前） */
+/**
+ * 上下挪动一格。
+ * 固定三项也参与排版（用户可以把「主桌面」挪到第二格），只是不能删除——
+ * 所以这里对整个列表做交换，不再把固定项钉死在前三格。
+ */
 export function moveOrbItem(itemId: string, direction: -1 | 1): void {
     const current = getOrbMenuConfig();
-    const fixed = current.items.filter(isOrbFixedItem);
-    const extras = current.items.filter(item => !isOrbFixedItem(item));
-    const index = extras.findIndex(item => item.id === itemId);
+    const index = current.items.findIndex(item => item.id === itemId);
     if (index < 0) return;
     const nextIndex = index + direction;
-    if (nextIndex < 0 || nextIndex >= extras.length) return;
-    const reordered = [...extras];
+    if (nextIndex < 0 || nextIndex >= current.items.length) return;
+    const reordered = [...current.items];
     [reordered[index], reordered[nextIndex]] = [reordered[nextIndex], reordered[index]];
-    commit({ ...current, items: [...fixed, ...reordered] });
+    commit({ ...current, items: normalizeOrbItems(reordered) });
 }
 
 // ── 主球位置 ──

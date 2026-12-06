@@ -76,6 +76,13 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
         if (full) setPickerOpen(false);
     }, [full, pickerOpen]);
 
+    // 从九宫格的「+」跳过来时，直接把「添加应用」展开
+    useEffect(() => {
+        const openPicker = () => setPickerOpen(true);
+        window.addEventListener("orb-open-add-picker", openPicker);
+        return () => window.removeEventListener("orb-open-add-picker", openPicker);
+    }, []);
+
     const handleToggle = useCallback((next: boolean) => {
         setOrbMenuEnabled(next);
         notify(next ? "已开启九宫格悬浮球" : "已关闭九宫格悬浮球");
@@ -199,24 +206,46 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
 
             <p className="card-section-label m-0 mx-2">九宫格内容</p>
             <div className="menu-group">
-                {config.items.filter(isOrbFixedItem).map(item => (
-                    <div className="menu-item settings-tools-menu-item" key={item.id}>
-                        <span className="card-icon card-icon-glass">
-                            <OrbSettingsGlyph item={item} />
-                        </span>
-                        <span className="settings-tools-menu-copy">
-                            <span className="menu-label appearance-menu-item-label">{orbItemLabel(item)}</span>
-                            <span className="menu-desc settings-tools-menu-desc">
-                                {item.kind === "home"
-                                    ? "固定功能位，点一下回到桌面"
-                                    : item.kind === "quick-action"
-                                        ? "固定功能位，快速切换 API 与世界书"
-                                        : "固定功能位，查看当前提示词"}
+                {config.items.map((item, index) => {
+                    const fixed = isOrbFixedItem(item);
+                    return (
+                        <div className="menu-item settings-tools-menu-item" key={item.id}>
+                            <span className="card-icon card-icon-glass">
+                                <OrbSettingsGlyph item={item} />
                             </span>
-                        </span>
-                        <span className="menu-right menu-desc !mt-0">固定</span>
-                    </div>
-                ))}
+                            <span className="orb-settings-item-title">
+                                <span className="menu-label appearance-menu-item-label">{orbItemLabel(item)}</span>
+                                {fixed ? <span className="orb-settings-fixed-tag">固定</span> : null}
+                            </span>
+                            <span className="orb-settings-move">
+                                <button
+                                    type="button"
+                                    aria-label="上移"
+                                    disabled={index === 0}
+                                    onClick={() => moveOrbItem(item.id, -1)}
+                                >
+                                    <ArrowUp size={14} />
+                                </button>
+                                <button
+                                    type="button"
+                                    aria-label="下移"
+                                    disabled={index === config.items.length - 1}
+                                    onClick={() => moveOrbItem(item.id, 1)}
+                                >
+                                    <ArrowDown size={14} />
+                                </button>
+                                {fixed ? (
+                                    // 固定功能位不能删（删了就没有回桌面的入口），位置留出来对齐
+                                    <span className="orb-settings-move-spacer" aria-hidden />
+                                ) : (
+                                    <button type="button" aria-label="移除" onClick={() => handleRemove(item)}>
+                                        <Trash2 size={14} />
+                                    </button>
+                                )}
+                            </span>
+                        </div>
+                    );
+                })}
 
                 {extraItems.length === 0 ? (
                     <div className="menu-item settings-tools-menu-item">
@@ -225,38 +254,6 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                         </span>
                     </div>
                 ) : null}
-
-                {extraItems.map((item, index) => (
-                    <div className="menu-item settings-tools-menu-item" key={item.id}>
-                        <span className="card-icon card-icon-glass">
-                            <OrbSettingsGlyph item={item} />
-                        </span>
-                        <span className="orb-settings-item-title">
-                            <span className="menu-label appearance-menu-item-label">{orbItemLabel(item)}</span>
-                        </span>
-                        <span className="orb-settings-move">
-                            <button
-                                type="button"
-                                aria-label="上移"
-                                disabled={index === 0}
-                                onClick={() => moveOrbItem(item.id, -1)}
-                            >
-                                <ArrowUp size={14} />
-                            </button>
-                            <button
-                                type="button"
-                                aria-label="下移"
-                                disabled={index === extraItems.length - 1}
-                                onClick={() => moveOrbItem(item.id, 1)}
-                            >
-                                <ArrowDown size={14} />
-                            </button>
-                            <button type="button" aria-label="移除" onClick={() => handleRemove(item)}>
-                                <Trash2 size={14} />
-                            </button>
-                        </span>
-                    </div>
-                ))}
             </div>
 
             <div className="flex flex-col gap-2">
@@ -294,7 +291,8 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                 ) : null}
 
                 <p className="orb-settings-hint">
-                    九宫格一共 9 格：前三格是固定的功能位，后六格由你挑选 APP，点一下直接跳到那个应用。
+                    九宫格一共 9 格：提示词、快捷操作、主桌面是固定功能位（可以挪位置，但不能删除），
+                    其余六格由你挑选 APP，点一下直接跳到那个应用。
                 </p>
             </div>
         </div>

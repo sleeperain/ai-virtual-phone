@@ -11,11 +11,17 @@
 
 /* ── 主球 ── */
 
+/* 主球：外观沿用原版 .prompt-viewer-float-button（毛玻璃圆球 + 过渡），
+   这里只负责覆盖尺寸与配色（黑白灰），以及关掉原版那套贴边/停靠状态。 */
 .orb-menu-button {
     position: absolute;
-    width: 56px;
-    height: 56px;
+    /* 尺寸与 lib/orb-menu-store.ts 的 ORB_BUTTON_SIZE 保持一致 */
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 0;
+    margin: 0;
     border: none;
     border-radius: 50%;
     pointer-events: auto;
@@ -25,24 +31,28 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--c-text, #1c1c1e);
-    background:
-        linear-gradient(160deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.72));
-    backdrop-filter: blur(18px) saturate(150%);
-    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    color: #ffffff;
+    background: rgba(37, 37, 37, 0.82);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
     box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.7) inset,
-        0 6px 20px rgba(0, 0, 0, 0.18),
-        0 1px 3px rgba(0, 0, 0, 0.12);
+        0 1px 0 rgba(255, 255, 255, 0.14) inset,
+        0 0 0 0.5px rgba(255, 255, 255, 0.1),
+        0 4px 14px rgba(0, 0, 0, 0.32);
+    opacity: 1;
+    visibility: visible;
+    transform: none;
     transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
 }
 
 .orb-menu-button[data-skin="1"] {
-    background-color: transparent;
+    background-color: rgba(37, 37, 37, 0.9);
     background-repeat: no-repeat;
     background-position: center;
     background-size: cover;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+    box-shadow:
+        0 0 0 0.5px rgba(255, 255, 255, 0.14),
+        0 4px 14px rgba(0, 0, 0, 0.34);
 }
 
 .orb-menu-button[data-open="1"] {
@@ -52,7 +62,9 @@
 .orb-menu-button[data-dragging="1"] {
     cursor: grabbing;
     transform: scale(1.08);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
+    box-shadow:
+        0 0 0 0.5px rgba(255, 255, 255, 0.2),
+        0 8px 22px rgba(0, 0, 0, 0.4);
 }
 
 .orb-menu-button[data-dragging="1"][data-open="1"] {
@@ -60,9 +72,10 @@
 }
 
 .orb-menu-button-icon {
-    width: 26px;
-    height: 26px;
+    width: 20px;
+    height: 20px;
     transition: transform 0.18s ease;
+    color: #ffffff;
 }
 
 /* ── 九宫格 ── */
@@ -71,18 +84,19 @@
     position: absolute;
     pointer-events: auto;
     display: grid;
-    grid-template-columns: repeat(3, 64px);
-    grid-auto-rows: 64px;
+    /* 列宽 / 行高与 components/orb-menu.tsx 的 CELL_SIZE 保持一致 */
+    grid-template-columns: repeat(3, 60px);
+    grid-auto-rows: 60px;
     gap: 6px;
     padding: 10px;
-    border-radius: 24px;
-    background: rgba(250, 250, 252, 0.82);
-    backdrop-filter: blur(26px) saturate(180%);
-    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    border-radius: 22px;
+    background: rgba(37, 37, 37, 0.86);
+    backdrop-filter: blur(28px) saturate(170%);
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
     box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.85) inset,
-        0 18px 48px rgba(0, 0, 0, 0.22),
-        0 2px 8px rgba(0, 0, 0, 0.1);
+        0 1px 0 rgba(255, 255, 255, 0.12) inset,
+        0 0 0 0.5px rgba(255, 255, 255, 0.1),
+        0 16px 42px rgba(0, 0, 0, 0.44);
     transform-origin: center center;
     animation: orb-menu-grid-in 0.2s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
@@ -112,42 +126,50 @@
     gap: 5px;
     padding: 0;
     border: none;
-    border-radius: 16px;
+    border-radius: 14px;
     background: transparent;
-    color: var(--c-text, #1c1c1e);
+    color: #ffffff;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     transition: background 0.14s ease, transform 0.14s ease;
 }
 
 .orb-menu-cell:hover {
-    background: rgba(0, 0, 0, 0.05);
+    background: rgba(255, 255, 255, 0.08);
 }
 
 .orb-menu-cell:active {
-    background: rgba(0, 0, 0, 0.1);
+    background: rgba(255, 255, 255, 0.16);
     transform: scale(0.94);
 }
 
 .orb-menu-cell-glyph {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex: none;
+    color: #ffffff;
 }
 
 .orb-menu-cell-glyph svg {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     display: block;
 }
 
-/* 桌面图标字形默认是白色（配深色图标底），九宫格是浅色毛玻璃底，统一压成深色 */
+/* 桌面图标字形原本是白色（配彩色图标底），这里统一保持白色，去掉投影 */
 .orb-menu-cell-glyph svg path {
-    fill: var(--c-text, #1c1c1e);
+    fill: #ffffff;
     filter: none;
+}
+
+/* 描边类图标（主桌面 / 快捷操作 / 提示词）保持描边白色 */
+.orb-menu-cell-glyph svg[fill="none"] path,
+.orb-menu-cell-glyph svg[stroke] path,
+.orb-menu-cell-glyph svg[stroke] circle {
+    stroke: #ffffff;
 }
 
 .orb-menu-cell-label {
@@ -158,72 +180,51 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    opacity: 0.86;
+    color: #ffffff;
+    opacity: 0.9;
 }
 
-/* 当前所在的 APP：给个浅浅的底，一眼知道自己在哪 */
+/* 当前所在的 APP：给个浅底，一眼知道自己在哪 */
 .orb-menu-cell[data-current="1"] {
-    background: rgba(0, 0, 0, 0.07);
+    background: rgba(255, 255, 255, 0.14);
 }
 
 /* 空位上的「+」 */
 .orb-menu-cell[data-add="1"] {
-    color: var(--c-text, #1c1c1e);
-    opacity: 0.55;
+    color: rgba(255, 255, 255, 0.66);
+    opacity: 1;
+}
+
+.orb-menu-cell[data-add="1"] .orb-menu-cell-label {
+    color: rgba(255, 255, 255, 0.66);
 }
 
 .orb-menu-cell[data-add="1"]:active {
-    opacity: 0.85;
+    background: rgba(255, 255, 255, 0.16);
 }
 
-/* ── 夜间模式：浅色毛玻璃在暗色桌面上太扎眼，压成深色玻璃 ── */
+/* ── 日间 / 夜间都用同一套黑白灰配色，夜间只是把底再压稳一点 ── */
 :root[data-night-mode="true"] .orb-menu-button {
-    color: #f2f2f7;
-    background: linear-gradient(160deg, rgba(58, 58, 62, 0.94), rgba(38, 38, 42, 0.86));
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.12) inset,
-        0 6px 20px rgba(0, 0, 0, 0.4);
+    background: rgba(32, 32, 32, 0.86);
 }
 
 :root[data-night-mode="true"] .orb-menu-grid {
-    background: rgba(38, 38, 44, 0.86);
-    box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.1) inset,
-        0 18px 48px rgba(0, 0, 0, 0.5);
-}
-
-:root[data-night-mode="true"] .orb-menu-cell {
-    color: #f2f2f7;
-}
-
-:root[data-night-mode="true"] .orb-menu-cell:hover {
-    background: rgba(255, 255, 255, 0.08);
-}
-
-:root[data-night-mode="true"] .orb-menu-cell:active {
-    background: rgba(255, 255, 255, 0.14);
-}
-
-:root[data-night-mode="true"] .orb-menu-cell-glyph svg path {
-    fill: #f2f2f7;
-}
-
-:root[data-night-mode="true"] .orb-menu-cell[data-current="1"] {
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(33, 33, 33, 0.9);
 }
 
 /* ── 九宫格模式：把原来那两颗常驻小球藏掉，统一由这颗球调用 ──
    注意用 opacity + pointer-events 而不是 display:none：快捷操作的气泡面板是
    按球的实际坐标算弹窗位置的（见 quick-action-float.tsx 的 useLayoutEffect），
    一旦 display:none 让球没有布局，气泡就会弹到屏幕左上角去。 */
-:root[data-orb-mode="true"] .prompt-viewer-float-button {
+/* 注意排除 .orb-menu-button：主球自己就复用了这个基类，不能把自己藏掉 */
+:root[data-orb-mode="true"] .prompt-viewer-float-button:not(.orb-menu-button) {
     opacity: 0;
     pointer-events: none;
     visibility: hidden;
 }
 
 /* 九宫格模式下这两个面板自己打开时（从九宫格点进去）也别再显示球 */
-:root[data-orb-mode="true"] .pv-panel .prompt-viewer-float-button {
+:root[data-orb-mode="true"] .pv-panel .prompt-viewer-float-button:not(.orb-menu-button) {
     display: none;
 }
 
@@ -345,6 +346,23 @@
 .orb-settings-move button:disabled {
     opacity: 0.3;
     cursor: default;
+}
+
+/* 固定功能位不显示删除按钮，但要占住同样的宽度，右侧按钮才对得齐 */
+.orb-settings-move-spacer {
+    width: 28px;
+    height: 28px;
+    flex: none;
+}
+
+.orb-settings-fixed-tag {
+    flex: none;
+    font-size: 10px;
+    line-height: 1;
+    padding: 3px 6px;
+    border-radius: 6px;
+    background: rgba(127, 127, 127, 0.16);
+    opacity: 0.7;
 }
 
 .orb-app-picker {

@@ -142,6 +142,7 @@ import type { DIYWidgetTemplate } from "@/lib/widget-types";
 import { DebugPromptPanel } from "@/components/debug-prompt-panel";
 import { QuickActionFloat } from "@/components/quick-action-float";
 import { OrbMenu } from "@/components/orb-menu";
+import { ORB_ADD_PICKER_EVENT, ORB_ADD_PICKER_STORAGE_KEY } from "@/lib/orb-menu-store";
 import { CHAT_MESSAGE_PUSHED_EVENT, CHAT_REQUEST_REPLY_EVENT, hydrateChatStorage, loadChatSessions, loadChatMessages, pushChatMessage, type ChatMessage, type ChatSession } from "@/lib/chat-storage";
 import { ensureGlobalBindingDefaults, resolveUserIdentity } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
@@ -5142,7 +5143,23 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 activeApp={activeApp}
                 onOpenApp={iconId => openApp(iconId)}
                 onGoHome={() => setActiveApp(null)}
-                onOpenSettings={() => openApp("settings")}
+                onOpenSettings={options => {
+                  // 设置 App 是懒挂载的：先落一个标记，等它挂起来自己读；
+                  // 已经开着的时候走事件，免得只改标记没人看。
+                  if (options?.addPicker) {
+                    try {
+                      sessionStorage.setItem(ORB_ADD_PICKER_STORAGE_KEY, "1");
+                    } catch {
+                      // 隐私模式下 sessionStorage 可能不可写，事件那条路仍然有效
+                    }
+                  }
+                  openApp("settings");
+                  if (options?.addPicker) {
+                    window.setTimeout(() => {
+                      window.dispatchEvent(new CustomEvent(ORB_ADD_PICKER_EVENT));
+                    }, 0);
+                  }
+                }}
               />
               <MascotFloat />
               {/* 预览弹窗宿主：独立于桌宠的展开/收起状态，否则桌宠收成小球时弹不出来 */}

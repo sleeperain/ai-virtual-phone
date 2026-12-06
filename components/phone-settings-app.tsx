@@ -22,6 +22,7 @@ import { ToolboxSettings } from "./settings/toolbox-settings";
 import { ModerationCenter } from "./settings/moderation-center";
 import { AgentComputerSettings } from "./settings/agent-computer-settings";
 import { OrbMenuSettings } from "./settings/orb-menu-settings";
+import { ORB_ADD_PICKER_EVENT, ORB_ADD_PICKER_STORAGE_KEY } from "@/lib/orb-menu-store";
 import { fetchIsAdmin } from "@/lib/moderation-client";
 import { PageShell } from "./ui/page-shell";
 import { CardGrid, FeaturedCard, type CardItem, type FeaturedCardItem } from "./ui/card-grid";
@@ -383,6 +384,31 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         };
         window.addEventListener("settings-navigate", onNav);
         return () => window.removeEventListener("settings-navigate", onNav);
+    }, []);
+
+    // 九宫格的「+」：直接落到悬浮球设置页，并且把「添加应用」展开
+    // （设置 App 可能是这次才挂载的，所以标记存一份在 sessionStorage）
+    useEffect(() => {
+        const openAddPicker = () => {
+            setCurrentPage("orbMenu");
+            window.dispatchEvent(new CustomEvent("orb-open-add-picker"));
+        };
+        let pending = false;
+        try {
+            pending = sessionStorage.getItem(ORB_ADD_PICKER_STORAGE_KEY) === "1";
+            if (pending) sessionStorage.removeItem(ORB_ADD_PICKER_STORAGE_KEY);
+        } catch {
+            pending = false;
+        }
+        if (pending) {
+            // 等设置页把子页渲染出来再展开挑选器
+            setCurrentPage("orbMenu");
+            window.setTimeout(() => {
+                window.dispatchEvent(new CustomEvent("orb-open-add-picker"));
+            }, 0);
+        }
+        window.addEventListener(ORB_ADD_PICKER_EVENT, openAddPicker);
+        return () => window.removeEventListener(ORB_ADD_PICKER_EVENT, openAddPicker);
     }, []);
 
     return (
