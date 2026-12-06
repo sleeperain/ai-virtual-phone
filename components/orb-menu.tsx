@@ -35,7 +35,7 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Brain, CloudUpload, Code2, Download, FileText, Home, KeyRound, LayoutGrid, Plus, Search, Settings, SlidersHorizontal, Wrench } from "lucide-react";
+import { Brain, CloudUpload, Code2, Download, FileText, Home, KeyRound, LayoutGrid, MessageCircle, Plus, Search, Settings, SlidersHorizontal, Wrench } from "lucide-react";
 
 import { CustomAppGlyph, IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type DesktopIconId, type IconId } from "@/lib/desktop-config";
@@ -43,6 +43,7 @@ import { isCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-typ
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
 import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
 import { getAppPageEntry, type AppPageTarget } from "@/lib/app-page-entries";
+import { getLatestUserChat } from "@/lib/recent-chat";
 import {
     ORB_BUTTON_SIZE,
     ORB_EDGE_MARGIN,
@@ -427,6 +428,26 @@ export function OrbMenu({
     // 3×3 一共 9 格，只放功能位；没满就留一个「+」出来
     const canAdd = items.length < ORB_MAX_TOTAL;
 
+    /**
+     * 「最近交流」是个动态目标，宫格里需要标出具体是谁（灰字副标题）。
+     * 只在宫格开着、且真的配了这一格时才算——别为了它每次渲染都去扫聊天记录。
+     * 每次展开重新算一遍：刚聊完切回来点一下，名字就是最新的。
+     */
+    const hasRecentChat = items.some(item => item.kind === "recent-chat");
+    const [latestChatName, setLatestChatName] = useState<string | null>(null);
+    useEffect(() => {
+        if (!hasRecentChat || !open) return;
+        const refresh = () => setLatestChatName(getLatestUserChat()?.name ?? null);
+        refresh();
+        // 会话有新消息 / 微信桥接写库后都会派这两个事件，副标题跟着变
+        window.addEventListener("chat-messages-updated", refresh);
+        window.addEventListener("weixin-messages-updated", refresh);
+        return () => {
+            window.removeEventListener("chat-messages-updated", refresh);
+            window.removeEventListener("weixin-messages-updated", refresh);
+        };
+    }, [hasRecentChat, open]);
+
     // 最近打开按页切分：一行显示 ORB_RECENT_PER_PAGE 个，横滑翻页。
     // 自定义 APP 卸载之后它的 id 还留在存储里，这里按「是否还装着」过滤掉，
     // 免得卡片上出现一个点不动的空格子。
@@ -616,6 +637,10 @@ export function OrbMenu({
                 <div className="orb-menu-grid" role="menu" aria-label="功能宫格">
                     {items.map(item => {
                         const isCurrent = item.kind === "app" && item.appId && item.appId === currentIconId;
+                        // 「最近交流」多一行灰字：标出这一格现在会跳到谁
+                        const subLabel = item.kind === "recent-chat"
+                            ? latestChatName ?? "暂无记录"
+                            : null;
                         return (
                             <button
                                 key={item.id}
@@ -623,12 +648,14 @@ export function OrbMenu({
                                 role="menuitem"
                                 className="orb-menu-cell"
                                 data-current={isCurrent ? "1" : undefined}
+                                data-has-sub={subLabel ? "1" : undefined}
                                 onClick={() => handleItemClick(item)}
                             >
                                 <span className="orb-menu-cell-glyph">
                                     <OrbItemGlyph item={item} />
                                 </span>
                                 <span className="orb-menu-cell-label">{orbItemLabel(item)}</span>
+                                {subLabel ? <span className="orb-menu-cell-sub">{subLabel}</span> : null}
                             </button>
                         );
                     })}
@@ -693,6 +720,9 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "music-search") {
         return <Search size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "recent-chat") {
+        return <MessageCircle size={22} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "orb-settings") {
         return <Settings size={22} strokeWidth={2} aria-hidden />;

@@ -381,6 +381,24 @@
     opacity: 0.9;
 }
 
+/* 「最近交流」这类动态目标：主标签下面再挂一行灰字，说明这一格现在会跳到谁。
+   加了第三行，要把网格的 gap 收一点，不然 60px 的格子装不下。 */
+.orb-menu-cell[data-has-sub] {
+    gap: 3px;
+}
+
+.orb-menu-cell-sub {
+    font-size: 8px;
+    line-height: 1.1;
+    text-align: center;
+    /* 名字可能很长，一格就 60px：超了省略，别把格子撑变形 */
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: rgba(255, 255, 255, 0.48);
+}
+
 /* 当前所在的 APP：给个浅底，一眼知道自己在哪 */
 .orb-menu-cell[data-current="1"] {
     background: rgba(255, 255, 255, 0.14);

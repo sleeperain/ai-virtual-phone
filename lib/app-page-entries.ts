@@ -20,8 +20,11 @@
 // 加新入口时记得各加一个分支，不加会落到「提示词」的兜底图标上。
 //
 // 注意：target 的 type 是「交给谁处理」，不是「哪个 App」——
-//   settings / resource / theme / music 各对应一个 App；home / panel 不是 App 跳转
+//   settings / resource / theme / music / chat 各对应一个 App；home / panel 不是 App 跳转
 //   （回桌面、开面板），但走同一条分发，调用方就不用关心区别。
+//
+// chat 是唯一的动态目标：具体跳到哪个会话要到点击那一刻才知道（见 lib/recent-chat.ts），
+// 所以它的 target 不带 id。宫格里会给它多渲染一行灰字标出当前指向谁。
 
 /** 「提示词 / 快捷操作」这两个是开浮层面板，不是跳 App */
 export type PromptPanelId = "prompt-viewer" | "quick-action";
@@ -39,7 +42,13 @@ export type AppPageTarget =
     /** 主题（外观）App 的某个分页（section 见 components/phone-theme-app.tsx 的 ThemeSection） */
     | { type: "theme"; section: string }
     /** 音乐 App 的某个标签页（tab 见 components/music/music-app.tsx 的 TabId） */
-    | { type: "music"; tab: string };
+    | { type: "music"; tab: string }
+    /**
+     * 聊天 App 里「用户最近一次发消息」的那个会话（单聊或群聊）。
+     * 这是唯一一个动态目标：具体是谁要到点击那一刻才知道，所以 target 里不带 id，
+     * 由 desktop-shell 分发时用 lib/recent-chat.ts 现算。
+     */
+    | { type: "chat" };
 
 /** 宫格里一格 = 一条入口 */
 export type AppPageEntry = {
@@ -73,6 +82,10 @@ export const APP_PAGE_ENTRIES = [
     { kind: "orb-settings", label: "悬浮球设置", target: { type: "settings", page: "orbMenu" } },
     { kind: "theme-css", label: "全局 CSS", target: { type: "theme", section: "css" } },
     { kind: "music-search", label: "搜索音乐", target: { type: "music", tab: "search" } },
+    // 动态目标：点的时候才知道是谁，宫格里会在这行下面用灰字标出具体名称。
+    // 默认不放进宫格（默认排布见 orb-menu-store 的 DEFAULT_FUNCTION_KINDS），
+    // 需要的人在「添加功能」里自己勾。
+    { kind: "recent-chat", label: "最近交流", target: { type: "chat" } },
 ] as const satisfies readonly AppPageEntry[];
 
 /** 所有入口的 kind 联合类型（宫格配置里的 kind 就是这些之一） */

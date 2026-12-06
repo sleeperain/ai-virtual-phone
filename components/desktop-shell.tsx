@@ -143,6 +143,7 @@ import { DebugPromptPanel } from "@/components/debug-prompt-panel";
 import { QuickActionFloat } from "@/components/quick-action-float";
 import { OrbMenu } from "@/components/orb-menu";
 import { dispatchAppPage, writePendingAppPage } from "@/lib/app-page-entries";
+import { getLatestUserChat } from "@/lib/recent-chat";
 import {
   ORB_ADD_PICKER_EVENT,
   ORB_ADD_PICKER_STORAGE_KEY,
@@ -5212,6 +5213,26 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       openApp("music");
                       window.setTimeout(() => dispatchAppPage(target), 0);
                       return;
+                    case "chat": {
+                      // 动态目标：点这一刻才算「最近一次用户发消息的聊天室」是谁。
+                      // 群聊也算（群里的发言同样是一次交流）。
+                      const latest = getLatestUserChat();
+                      if (!latest) {
+                        // 一条都没发过：正常打开聊天，落在会话列表，给一句说明
+                        setNotice("还没有聊过天，先去挑个角色吧");
+                        openApp("chat");
+                        return;
+                      }
+                      // 两条通道：chatInitSessionId 管「本次才挂载」，事件管「已经开着」
+                      setChatInitSessionId(latest.sessionId);
+                      openApp("chat");
+                      window.setTimeout(() => {
+                        window.dispatchEvent(new CustomEvent(CHAT_OPEN_SESSION_EVENT, {
+                          detail: { sessionId: latest.sessionId },
+                        }));
+                      }, 0);
+                      return;
+                    }
                     case "panel":
                       // 「提示词 / 快捷操作」要贴着主球坐标弹面板，由 OrbMenu 就地派事件，
                       // 不会分发到这里。
