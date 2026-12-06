@@ -22,6 +22,8 @@
 //     记忆库 → 资源 App 的 memory 子页；
 // 宫格里只放功能位（合计最多 9 格，都能在设置里增删调序）。
 // APP 不占宫格：宫格上方那一行「最近打开」才是 APP 入口，横滑三页共 9 个。
+// 内置 APP 和自定义 APP 都会进「最近打开」：自定义 APP 用包里的图标图
+// （30px 圆角方图，圆角 14px），没配图标就按名字生成一个 mdi 字形。
 
 import {
     useCallback,
@@ -36,8 +38,10 @@ import {
 } from "react";
 import { Brain, CloudUpload, Download, FileText, Home, KeyRound, LayoutGrid, Plus, Settings, SlidersHorizontal, Wrench } from "lucide-react";
 
-import { IconGlyph } from "@/components/icon-glyph";
-import { ICONS, type IconId } from "@/lib/desktop-config";
+import { CustomAppGlyph, IconGlyph } from "@/components/icon-glyph";
+import { ICONS, type DesktopIconId, type IconId } from "@/lib/desktop-config";
+import { isCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-types";
+import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
 import {
     ORB_BUTTON_SIZE,
     ORB_EDGE_MARGIN,
@@ -59,13 +63,14 @@ import {
     subscribeRecentApps,
     type OrbMenuItem,
     type OrbPosition,
+    type OrbRecentId,
 } from "@/lib/orb-menu-store";
 
 type OrbMenuProps = {
     /** 当前打开的 APP，用于九宫格里高亮；null = 在桌面上 */
     activeApp: string | null;
-    /** 跳到某个 APP */
-    onOpenApp: (appId: IconId) => void;
+    /** 跳到某个 APP（内置 IconId 或自定义 APP 的 custom_app:<id>） */
+    onOpenApp: (appId: DesktopIconId) => void;
     /** 回桌面 */
     onGoHome: () => void;
     /**
@@ -142,6 +147,24 @@ export function OrbMenu({
     const suppressClickRef = useRef(false);
 
     const enabled = config.enabled;
+
+    /**
+     * 已安装的自定义 APP：「最近打开」要拿它们的名字和图标图。
+     * 走 store 的安装更新事件重读，装/卸/换图标之后卡片立刻跟着变。
+     */
+    const [customApps, setCustomApps] = useState<InstalledCustomApp[]>([]);
+    useEffect(() => {
+        const refresh = () => setCustomApps(loadInstalledCustomApps());
+        refresh();
+        window.addEventListener(CUSTOM_APPS_UPDATED_EVENT, refresh);
+        return () => window.removeEventListener(CUSTOM_APPS_UPDATED_EVENT, refresh);
+    }, []);
+
+    const customAppMap = useMemo(() => {
+        const map = new Map<string, InstalledCustomApp>();
+        for (const app of customApps) map.set(`custom_app:${app.id}`, app);
+        return map;
+    }, [customApps]);
 
     /**
      * 取可用范围的宽高。
@@ -376,14 +399,19 @@ export function OrbMenu({
     // 3×3 一共 9 格，只放功能位；没满就留一个「+」出来
     const canAdd = items.length < ORB_MAX_TOTAL;
 
-    // 最近打开按页切分：一行显示 ORB_RECENT_PER_PAGE 个，横滑翻页
+    // 最近打开按页切分：一行显示 ORB_RECENT_PER_PAGE 个，横滑翻页。
+    // 自定义 APP 卸载之后它的 id 还留在存储里，这里按「是否还装着」过滤掉，
+    // 免得卡片上出现一个点不动的空格子。
     const recentPages = useMemo(() => {
-        const pages: IconId[][] = [];
-        for (let i = 0; i < recentApps.length; i += ORB_RECENT_PER_PAGE) {
-            pages.push(recentApps.slice(i, i + ORB_RECENT_PER_PAGE));
+        const visible: OrbRecentId[] = recentApps.filter(id =>
+            isCustomAppIconId(id) ? customAppMap.has(id) : id in ICONS,
+        );
+        const pages: OrbRecentId[][] = [];
+        for (let i = 0; i < visible.length; i += ORB_RECENT_PER_PAGE) {
+            pages.push(visible.slice(i, i + ORB_RECENT_PER_PAGE));
         }
         return pages;
-    }, [recentApps]);
+    }, [recentApps, customAppMap]);
 
     // 最近打开变少后当前页可能越界，夹回去
     useEffect(() => {
@@ -532,24 +560,41 @@ export function OrbMenu({
                             >
                                 {recentPages.map((page, pageIndex) => (
                                     <div className="orb-recent-page" key={`recent-page-${pageIndex}`}>
-                                        {page.map(iconId => (
-                                            <button
-                                                key={iconId}
-                                                type="button"
-                                                className="orb-recent-cell"
-                                                onClick={() => {
-                                                    setOpen(false);
-                                                    onOpenApp(iconId);
-                                                }}
-                                            >
-                                                <span className="orb-recent-cell-glyph">
-                                                    <IconGlyph id={iconId} />
-                                                </span>
-                                                <span className="orb-recent-cell-label">
-                                                    {ICONS[iconId]?.label || iconId}
-                                                </span>
-                                            </button>
-                                        ))}
+                                        {page.map(appId => {
+                                            const custom = customAppMap.get(appId);
+                                            return (
+                                                <button
+                                                    key={appId}
+                                                    type="button"
+                                                    className="orb-recent-cell"
+                                                    onClick={() => {
+                                                        setOpen(false);
+                                                        onOpenApp(appId as DesktopIconId);
+                                                    }}
+                                                >
+                                                    <span className="orb-recent-cell-glyph">
+                                                        {custom ? (
+                                                            // 自定义 APP：用包里的图标图；没有图标就退回按名字生成的字形
+                                                            custom.iconDataUrl ? (
+                                                                <img
+                                                                    className="orb-recent-cell-img"
+                                                                    src={custom.iconDataUrl}
+                                                                    alt=""
+                                                                    draggable={false}
+                                                                />
+                                                            ) : (
+                                                                <CustomAppGlyph seed={custom.name} />
+                                                            )
+                                                        ) : (
+                                                            <IconGlyph id={appId as IconId} />
+                                                        )}
+                                                    </span>
+                                                    <span className="orb-recent-cell-label">
+                                                        {custom ? custom.name : ICONS[appId as IconId]?.label || appId}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 ))}
                             </div>

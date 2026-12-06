@@ -120,7 +120,7 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                             >
                                 <ArrowDown size={14} />
                             </button>
-                            {/* 功能位和 APP 位现在都能删，按钮统一出现 */}
+                            {/* 功能位也允许删（早期版本是锁死的），删完可以用「添加功能」加回来 */}
                             <button
                                 type="button"
                                 aria-label="移除"
@@ -133,7 +133,7 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                 ))}
 
                 {/* 「添加功能」作为列表的最后一行，跟在已配置条目下面，
-                    点开在原地下方展开挑选项（功能 + 应用两组） */}
+                    点开在原地下方展开挑选项（只有功能，APP 走上方「最近打开」） */}
                 <button
                     type="button"
                     className="menu-item settings-tools-menu-item orb-add-app-row"
@@ -183,7 +183,8 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                 九宫格一共 {ORB_MAX_TOTAL} 格，只放功能，都能加、都能删、都能上下调序。
                 功能位有：提示词、快捷操作、主桌面、API 设置、记忆库、数据管理、云服务、工具箱、
                 悬浮球设置，每种只能放一个；删掉「主桌面」之后宫格里就没有一键回桌面的格子了，留意留一个。
-                APP 不占宫格——宫格上方那一行「最近打开」会自动记最近 9 个打开过的应用，横滑三页。
+                APP 不占宫格——宫格上方那一行「最近打开」会自动记最近 9 个打开过的应用，横滑三页；
+                内置应用和自定义应用都会记上，自定义应用显示它自己的图标。
             </p>
         </div>
     );

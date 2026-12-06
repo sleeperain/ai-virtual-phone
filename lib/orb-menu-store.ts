@@ -13,6 +13,7 @@
 
 import { hydrateKvDb, isKvHydrated, kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { ICONS, type IconId } from "@/lib/desktop-config";
+import { isCustomAppIconId } from "@/lib/custom-app-types";
 
 /** 配置变化时派发的窗口事件（设置页改完，悬浮球即时跟着变） */
 export const ORB_MENU_UPDATED_EVENT = "orb-menu-updated";
@@ -379,10 +380,12 @@ export function orbDockSide(position: OrbPosition | null, parentWidth: number): 
 
 // ── 最近打开 ──
 //
-// 九宫格上方那条独立横滑卡片读的是这里的数据。只记内置 APP（IconId），
-// 自定义 APP 的图标 id 是另一套命名、也不一定还装着，跳过更安全。
-// 记录入口在 desktop-shell：监听 activeApp 变化，桌面图标 / 悬浮球 / 外部跳转
-// 全都覆盖到，不用去改 openApp。
+// 九宫格上方那条独立横滑卡片读的是这里的数据。内置 APP（IconId）和自定义 APP
+// （custom_app:<id>）都记：自定义 APP 的图标、名字由组件那边按 id 去查，
+// 这里只存 id 字符串——卸载了 APP 之后卡片会自动跳过这条，不用清存储。
+//
+// 内置 APP 的记录入口在 desktop-shell（监听 activeApp 变化，桌面图标 / 悬浮球 /
+// 外部跳转全覆盖）；自定义 APP 在 OrbMenu 里补记一条。
 
 const RECENT_APPS_KEY = "orb_recent_apps_v1";
 registerKvMigration(RECENT_APPS_KEY);
@@ -392,21 +395,29 @@ export const ORB_RECENT_MAX = 9;
 /** 横滑一行显示几个（9 个正好分三页） */
 export const ORB_RECENT_PER_PAGE = 3;
 
-let _recent: IconId[] | null = null;
+/** 最近打开里的一条：内置 IconId 或 custom_app:<id> */
+export type OrbRecentId = string;
+
+let _recent: OrbRecentId[] | null = null;
 const _recentListeners = new Set<() => void>();
 
-function loadRecentApps(): IconId[] {
+/** 只收认得的 id：内置的要在 ICONS 里，自定义的要看前缀（是否还装着由组件判断） */
+function isKnownRecentId(value: string): boolean {
+    return value in ICONS || isCustomAppIconId(value);
+}
+
+function loadRecentApps(): OrbRecentId[] {
     const raw = safeGet(RECENT_APPS_KEY);
     if (!raw) return [];
     try {
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) return [];
-        const result: IconId[] = [];
+        const result: OrbRecentId[] = [];
         for (const entry of parsed) {
             if (typeof entry !== "string") continue;
-            if (!(entry in ICONS)) continue;
-            if (result.includes(entry as IconId)) continue;
-            result.push(entry as IconId);
+            if (!isKnownRecentId(entry)) continue;
+            if (result.includes(entry)) continue;
+            result.push(entry);
             if (result.length >= ORB_RECENT_MAX) break;
         }
         return result;
@@ -416,14 +427,14 @@ function loadRecentApps(): IconId[] {
 }
 
 /** 服务端渲染时的稳定空数组：useSyncExternalStore 要求快照引用不变 */
-const EMPTY_RECENT: IconId[] = [];
+const EMPTY_RECENT: OrbRecentId[] = [];
 
-export function getRecentApps(): IconId[] {
+export function getRecentApps(): OrbRecentId[] {
     if (!_recent) _recent = loadRecentApps();
     return _recent;
 }
 
-export function getRecentAppsServerSnapshot(): IconId[] {
+export function getRecentAppsServerSnapshot(): OrbRecentId[] {
     return EMPTY_RECENT;
 }
 
@@ -442,10 +453,11 @@ if (typeof window !== "undefined" && !isKvHydrated()) {
 }
 
 /** 记一笔「打开过某 APP」。已经在最前面就不重复写，避免无谓的重渲染 */
-export function recordRecentApp(iconId: IconId): void {
+export function recordRecentApp(appId: OrbRecentId): void {
+    if (!isKnownRecentId(appId)) return;
     const current = getRecentApps();
-    if (current[0] === iconId) return;
-    const next = [iconId, ...current.filter(id => id !== iconId)].slice(0, ORB_RECENT_MAX);
+    if (current[0] === appId) return;
+    const next = [appId, ...current.filter(id => id !== appId)].slice(0, ORB_RECENT_MAX);
     _recent = next;
     safeSet(RECENT_APPS_KEY, JSON.stringify(next));
     _recentListeners.forEach(fn => fn());

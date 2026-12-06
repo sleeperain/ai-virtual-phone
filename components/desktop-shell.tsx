@@ -1354,11 +1354,12 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     activeAppRef.current = activeApp;
   }, [activeApp]);
   // 记录「最近打开」：悬浮球九宫格上方那条横滑卡片读的就是这份数据。
-  // 挂在 activeApp 上而不是 openApp 里，桌面图标 / 悬浮球 / 外部跳转几条路径全都覆盖；
-  // 自定义 APP 的 icon id 不在 ICONS 里，直接跳过。
+  // 挂在 activeApp 上而不是 openApp 里，桌面图标 / 悬浮球 / 外部跳转几条路径全都覆盖。
+  // 内置 APP 记 IconId，自定义 APP 记 custom_app:<id>（卡片那边按 id 去查名字和图标图），
+  // 文件夹不是 APP，跳过。
   useEffect(() => {
-    if (!activeApp || !(activeApp in ICONS)) return;
-    recordRecentApp(activeApp as IconId);
+    if (!activeApp || isFolderIconId(activeApp)) return;
+    recordRecentApp(activeApp);
   }, [activeApp]);
   // Listen for theme CSS updates from 小卷
   useEffect(() => {

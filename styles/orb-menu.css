@@ -199,8 +199,10 @@
 }
 
 .orb-recent-cell-glyph {
-    width: 22px;
-    height: 22px;
+    /* 图标槽位放大到 30px：自定义 APP 用的是它自己的图标图（方图），
+        槽位太小的话图会被压成一团；内置字形跟着一起放大，两种格子才一样大。 */
+    width: 30px;
+    height: 30px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -209,14 +211,28 @@
 }
 
 .orb-recent-cell-glyph svg {
-    width: 22px;
-    height: 22px;
+    width: 30px;
+    height: 30px;
     display: block;
 }
 
 .orb-recent-cell-glyph svg path {
     fill: #ffffff;
     filter: none;
+}
+
+/* 自定义 APP 的图标图：30px 的圆角方图，圆角 14px。
+   14px 落在 30px 的方图上正好是「圆角方」的观感（iOS 图标那种），
+   想更方/更圆直接改这个变量就行，不用动别的地方。 */
+.orb-recent-cell-img {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--orb-recent-icon-radius, 14px);
+    object-fit: cover;
+    display: block;
+    background: rgba(255, 255, 255, 0.12);
+    /* 深色底上的浅色图标容易糊在卡片上，压一道细边把它托出来 */
+    box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.18);
 }
 
 .orb-recent-cell-label {
