@@ -201,15 +201,22 @@ export function passphraseChanged(prev: GitHubBackupConfig, next: GitHubBackupCo
 // 为什么需要：token 只在创建时显示一次，之后 GitHub 再也拿不出来；本机配置又
 // 刻意被排除在任何备份之外（钥匙不和保险箱放一起）。于是换设备 / 清浏览器数据
 // 就等于永久丢失这份凭据，用户只能重新生成 token、重新勾权限、重新配一遍仓库和
-// 口令——仓库名或分支记错一个字符，之前的备份就再也连不上了。
-// 所以把整份配置导成一个由用户自己保管的文件，相当于把钥匙实体化。
+// 分支——仓库名或分支记错一个字符，之前的备份就再也连不上了。
+// 所以把连接信息导成一个由用户自己保管的文件，相当于把钥匙实体化。
+//
+// 文件内容只有三行（Token / 仓库 / 分支）：够连上仓库，剩下的数据在仓库里，
+// 导入后点「云端恢复」即可。不要再往里塞别的字段——用户要的是能一眼看懂的钥匙，
+// 不是一份需要研究格式的配置快照。
 // ══════════════════════════════════════════════════════════════════
 
 /** 导出文件名。用户要求固定名字：搬家时一眼就能认出是哪一个文件。 */
 export const GITHUB_BACKUP_CONFIG_FILE_NAME = "Github备份配置.txt";
-/** 文件里的格式标识，导入时用来确认「选的是不是这个文件」。 */
+/**
+ * 历史格式标识。现在的导出不再写这一行（文件只有 Token/仓库/分支三行），
+ * 保留常量只为导入时识别「旧版导出过的那份文件」，以及格式明显不对时给提示。
+ */
 export const GITHUB_BACKUP_CONFIG_FILE_FORMAT = "ai-phone-github-backup-config";
-/** 当前文件版本（字段只增不改时不必升版本）。 */
+/** 历史文件版本号，同上：只在读旧文件时跳过这一行使用。 */
 export const GITHUB_BACKUP_CONFIG_FILE_VERSION = 1;
 
 /** 值里混进换行会把 key=value 结构撑破，导出前一律压成单行。 */
@@ -218,53 +225,28 @@ function oneLine(value: string): string {
 }
 
 /**
- * 整份配置 → 人可读的 txt 文本。
+ * 配置 → txt 文本。
  *
- * 刻意用「注释 + key = value」而不是 JSON：用户搬家时可能要在手机上查看、手抄，
- * 甚至手动改一个仓库名再用；JSON 漏个引号就整份读不出来。
+ * 只有三行：Token、仓库、分支。够搬家用了，也方便手抄手改。
+ *
+ * 刻意不写注释、不写 format/version/时间戳：文件是给用户在文件管理器里
+ * 一眼看懂并自己保管的，不是给人研究格式的。安全提示放在导出时的界面
+ * 提示里说一次就够，不必在文件里重复一大段。
+ *
+ * 也刻意不用 JSON：手机上要能手改，JSON 漏个引号就整份读不出来。
  */
-export function exportGitHubBackupConfigText(config: GitHubBackupConfig, exportedAt: Date = new Date()): string {
+export function exportGitHubBackupConfigText(config: GitHubBackupConfig): string {
   const c = normalizeGitHubBackupConfig(config);
   const lines = [
-    "# ===== AI 虚拟手机 · GitHub 备份配置 =====",
-    "# 由「设置 → 数据管理 → 备份到你的 GitHub 私有仓库 → 导出配置」生成。",
-    "#",
-    "# 换设备的用法：",
-    "#   1. 在新设备同一个位置点「导入配置」，选回本文件；",
-    "#   2. 点「云端恢复」，从仓库里挑一份备份把数据恢复出来。",
-    "#   连接信息和数据都在，不必重新生成 Token，也不用重新配仓库。",
-    "#",
-    "# 本文件只保存三样：Token、仓库、分支。",
-    "# 备份目录（dir）和企业版 API 地址只有在改过、不是默认值时才多出一行。",
-    "# 注意：如果仓库里的备份开了「备份加密」，恢复时还需要当初设置的加密口令；",
-    "#       本文件刻意不保存口令，请自己另外记住。",
-    "#",
-    "# ⚠️ Token 是仓库的钥匙，请妥善保管：",
-    "#   · 不要发到群聊 / 论坛，不要上传到公开仓库或公开网盘；",
-    "#   · 建议存进密码管理器，或只有你能访问的加密盘；",
-    "#   · 怀疑泄露时：去 GitHub → Settings → Developer settings 吊销它，",
-    "#     再生成新的填回设置里。吊销只废掉这把钥匙，仓库里的备份数据不受影响。",
-    "#",
-    "# 格式：每行「字段 = 值」，# 开头是注释。可以手改后重新导入；留空表示未设置。",
-    "",
-    `format = ${GITHUB_BACKUP_CONFIG_FILE_FORMAT}`,
-    `version = ${GITHUB_BACKUP_CONFIG_FILE_VERSION}`,
-    `exportedAt = ${exportedAt.toISOString()}`,
-    "",
-    "# 凭据：fine-grained PAT，只需目标私有仓库的 Contents: Read and write",
-    `token = ${oneLine(c.token)}`,
-    "",
-    "# 备份仓库（必须是 Private 仓库）",
-    `owner = ${oneLine(c.owner)}`,
-    `repo = ${oneLine(c.repo)}`,
-    `branch = ${oneLine(c.branch)}`,
+    `Token：${oneLine(c.token)}`,
+    `仓库：${c.owner && c.repo ? `${c.owner}/${c.repo}` : ""}`,
+    `分支：${oneLine(c.branch)}`,
   ];
-  // 这两项只在改过非默认值时才写：默认情况下文件保持「三行干净」，
-  // 改过的人也不会因为文件里缺它们而在新设备上找不到旧备份。
-  if (c.dir && c.dir !== DEFAULT_GITHUB_BACKUP_CONFIG.dir) lines.push(`dir = ${oneLine(c.dir)}`);
-  if (c.apiBase && c.apiBase !== DEFAULT_GITHUB_BACKUP_CONFIG.apiBase) lines.push(`apiBase = ${oneLine(c.apiBase)}`);
-  lines.push("");
-  return lines.join("\n");
+  // 只在改过非默认值时才多写一行：默认情况下文件就是干净的三行，
+  // 而改过备份目录/企业地址的人不会因为文件里缺它而在新设备上找不到旧备份。
+  if (c.dir && c.dir !== DEFAULT_GITHUB_BACKUP_CONFIG.dir) lines.push(`目录：${oneLine(c.dir)}`);
+  if (c.apiBase && c.apiBase !== DEFAULT_GITHUB_BACKUP_CONFIG.apiBase) lines.push(`API地址：${oneLine(c.apiBase)}`);
+  return `${lines.join("\n")}\n`;
 }
 
 /**
@@ -319,6 +301,8 @@ const CONFIG_FIELD_ALIASES: Record<string, keyof GitHubBackupConfig> = {
   保留份数: "keepCount",
   加密: "encrypt",
   口令: "passphrase",
+   api地址: "apiBase",
+  地址: "apiBase",
 };
 
 function stripQuotes(value: string): string {
