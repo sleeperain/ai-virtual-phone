@@ -175,10 +175,18 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
    * 这是唯一能跨设备带走凭据的通道——token 不会进任何备份。
    */
   const exportConfig = async () => {
-    // 编辑区开着就先按草稿保存一次：用户刚粘完 token 就想导出一份留底，
-    // 这里若直接读 config，导出的会是一份还没有 token 的旧配置。
-    const target = editing ? saveDraft() : config;
-    if (!target) return;
+    // 编辑区开着时按「当前表单内容」导出，而不是已保存的 config：
+    // 用户刚粘完 token 就想导出一份留底，读 config 会导出一份还没 token 的旧配置。
+    // 这里刻意不要求表单先通过校验（saveDraft 会拦下仓库格式等错误）——
+    // 导出只是一份留底，不该因为仓库还没填好就出不来。
+    let target: GitHubBackupConfig = config;
+    if (editing) {
+      const parsed = parseRepoInput(repoInput);
+      target = {
+        ...draft,
+        ...(parsed.owner && parsed.repo ? { owner: parsed.owner, repo: parsed.repo } : {}),
+      };
+    }
     if (!target.token.trim()) {
       onNotice?.("当前还没有配置 Token，没有可导出的内容。");
       return;
@@ -352,6 +360,53 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
   };
 
   /**
+   * 配置搬家（导入/导出）。放在配置区里紧跟「备份分支」输入框之后：
+   * 它搬的就是上面这几个字段，摆在凭据旁边，用户配完顺手就能存一份留底。
+   * 教程展开时也插在教程第 4 步的分支输入框下面，两种状态位置一致。
+   */
+  // 注意：coreFields 里引用了 configTransferBlock，所以后者必须先声明——
+  // JSX 的 {...} 是在构造 coreFields 的那一刻就求值的，声明在后面会踩到 TDZ。
+  const configTransferBlock = (
+    <>
+      <div className="data-cloud-actions" style={{ flexWrap: "wrap" }}>
+        <button
+          type="button"
+          className="ui-btn ui-btn-outline py-1 px-3 ts-12"
+          onClick={() => void exportConfig()}
+          disabled={busy || (!draft.token.trim() && !config.token.trim())}
+        >
+          <FileDown size={14} /> 导出配置
+        </button>
+        <button
+          type="button"
+          className={`ui-btn ui-btn-outline py-1 px-3 ts-12 ${importing ? "is-busy" : ""}`}
+          onClick={() => importInputRef.current?.click()}
+          disabled={busy || importing}
+        >
+          {importing ? <><Loader2 size={14} className="animate-spin" /> 读取中…</> : <><FileUp size={14} /> 导入配置</>}
+        </button>
+        <input
+          ref={importInputRef}
+          type="file"
+          accept=".txt,text/plain"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            const file = e.target.files?.[0] ?? null;
+            // 清空 value：同一个文件选第二次也要能触发 onChange。
+            e.target.value = "";
+            void handleImportFile(file);
+          }}
+        />
+      </div>
+      <span className="menu-desc" style={{ lineHeight: 1.7 }}>
+        「导出配置」把上面这些（含 Token、加密口令）写成一份 <b>{GITHUB_BACKUP_CONFIG_FILE_NAME}</b>，
+        搬家时在新设备「导入配置」选回它即可，不必重新生成 Token。
+        该文件等同钥匙，不在任何备份里，请自己妥善保管。
+      </span>
+    </>
+  );
+
+  /**
    * 三个必填输入框。教程展开时它们被放进对应步骤里，边看边填不用来回滚；
    * 教程收起时原样摆在下方，熟手可以直接填。
    */
@@ -383,6 +438,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
           onChange={(e) => setDraft({ ...draft, branch: e.target.value })}
         />
       </label>
+      {configTransferBlock}
     </>
   );
 
@@ -506,6 +562,8 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
                           onChange={(e) => setDraft({ ...draft, branch: e.target.value })}
                         />
                       </label>
+                      {/* 教程态也放在分支输入框下面，与收起态位置一致 */}
+                      {configTransferBlock}
                       <span className="menu-desc">
                         分支保持默认 <b>ai-phone-backup</b> 即可：备份会写进这个独立分支，不会弄乱你的代码分支历史。
                       </span>
@@ -648,42 +706,6 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
           >
             <CloudDownload size={16} /> {showRestore ? "收起" : "云端恢复"}
           </button>
-        </div>
-
-        {/* 配置搬家：token 刻意不进任何备份，换设备时只能靠这个文件把凭据带过去。 */}
-        <div className="data-cloud-actions" style={{ flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="ui-btn ui-btn-outline"
-            onClick={() => void exportConfig()}
-            disabled={busy || !config.token.trim()}
-          >
-            <FileDown size={16} /> 导出配置
-          </button>
-          <button
-            type="button"
-            className={`ui-btn ui-btn-outline ${importing ? "is-busy" : ""}`}
-            onClick={() => importInputRef.current?.click()}
-            disabled={busy || importing}
-          >
-            {importing ? <><Loader2 size={16} className="animate-spin" /> 读取中…</> : <><FileUp size={16} /> 导入配置</>}
-          </button>
-          <input
-            ref={importInputRef}
-            type="file"
-            accept=".txt,text/plain"
-            style={{ display: "none" }}
-            onChange={(e) => {
-              const file = e.target.files?.[0] ?? null;
-              // 清空 value：同一个文件选第二次也要能触发 onChange。
-              e.target.value = "";
-              void handleImportFile(file);
-            }}
-          />
-        </div>
-        <div className="menu-desc" style={{ lineHeight: 1.7 }}>
-          搬家时用「导出配置」把 Token、仓库、分支、加密口令写成一份 <b>{GITHUB_BACKUP_CONFIG_FILE_NAME}</b>；
-          新设备上「导入配置」选回它即可，不必重新生成 Token。该文件等同钥匙，请自己妥善保管。
         </div>
 
         {/* 只在备份时显示。恢复的进度条画在下面「云端恢复」展开区里面，这里再画
