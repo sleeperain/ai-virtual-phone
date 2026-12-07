@@ -17,6 +17,7 @@ import {
   passphraseChanged,
   saveGitHubBackupConfig,
   type GitHubBackupConfig,
+  type ParsedGitHubBackupConfigFile,
 } from "@/lib/github-backup/config";
 import { createEncryptionSalt, isEncryptionSupported } from "@/lib/github-backup/crypto";
 import {
@@ -106,8 +107,8 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
   /** 配置搬家的隐藏文件选择框（导入用）。 */
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [importing, setImporting] = useState(false);
-  /** 解析成功、等用户确认覆盖本机配置的那一份。 */
-  const [importPending, setImportPending] = useState<{ config: GitHubBackupConfig; warnings: string[] } | null>(null);
+  /** 解析成功、等用户确认写入本机配置的那一份。 */
+  const [importPending, setImportPending] = useState<ParsedGitHubBackupConfigFile | null>(null);
 
   useEffect(() => {
     const loaded = loadGitHubBackupConfig();
@@ -171,8 +172,9 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
   };
 
   /**
-   * 导出配置：把 token、仓库、分支、加密口令等写成一份 txt 交给用户保管。
+   * 导出配置：只写 Token、仓库、分支三样（备份目录/API 地址改过才多一行）。
    * 这是唯一能跨设备带走凭据的通道——token 不会进任何备份。
+   * 加密口令刻意不写：换设备后用这份文件连上仓库，恢复时再输口令。
    */
   const exportConfig = async () => {
     // 编辑区开着时按「当前表单内容」导出，而不是已保存的 config：
@@ -197,8 +199,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
         new Blob([text], { type: "text/plain;charset=utf-8" }),
         GITHUB_BACKUP_CONFIG_FILE_NAME,
       );
-      const secret = target.passphrase.trim() ? "Token 和加密口令" : "Token";
-      onNotice?.(`已导出 ${GITHUB_BACKUP_CONFIG_FILE_NAME}。该文件含${secret}，请存放在只有你能访问的地方。`);
+      onNotice?.(`已导出 ${GITHUB_BACKUP_CONFIG_FILE_NAME}（Token、仓库、分支）。该文件等同仓库钥匙，请存放在只有你能访问的地方。`);
     } catch (error) {
       onNotice?.(error instanceof Error ? error.message : "导出配置失败。");
     }
@@ -218,9 +219,16 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
     }
   };
 
-  const confirmImport = (pending: { config: GitHubBackupConfig; warnings: string[] }) => {
+  const confirmImport = (pending: ParsedGitHubBackupConfigFile) => {
     setImportPending(null);
-    const saved = persist(pending.config);
+    // 只覆盖文件里出现过的字段。文件只带 token/仓库/分支，
+    // 本机的备份加密开关、口令、自动备份设置一律保持原样——
+    // 否则「导入一份新 token」会顺手把已开的加密悄悄关掉，之后的备份变明文。
+    const merged: GitHubBackupConfig = { ...loadGitHubBackupConfig() };
+    for (const field of pending.fields) {
+      (merged as Record<string, unknown>)[field] = (pending.config as Record<string, unknown>)[field];
+    }
+    const saved = persist(merged);
     setDraft(saved);
     setRepoInput(saved.owner && saved.repo ? `${saved.owner}/${saved.repo}` : "");
     // 配置不完整（文件缺 token 等）时把编辑区打开，让用户当场补。
@@ -230,7 +238,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
     const head = `配置已导入：${saved.owner || "（未填）"}/${saved.repo || "（未填）"}@${saved.branch}。`;
     const tail = pending.warnings.length > 0
       ? ` ${pending.warnings[0]}`
-      : " 点「保存并测试」确认能连上仓库。";
+      : " 接下来点「云端恢复」就能从仓库里把数据取回来。";
     onNotice?.(head + tail);
   };
 
@@ -399,8 +407,8 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
         />
       </div>
       <span className="menu-desc" style={{ lineHeight: 1.7 }}>
-        「导出配置」把上面这些（含 Token、加密口令）写成一份 <b>{GITHUB_BACKUP_CONFIG_FILE_NAME}</b>，
-        搬家时在新设备「导入配置」选回它即可，不必重新生成 Token。
+        「导出配置」把 Token、仓库、分支写成一份 <b>{GITHUB_BACKUP_CONFIG_FILE_NAME}</b>。
+        搬家时在新设备「导入配置」选回它，再点「云端恢复」就能从仓库取回数据，不必重新生成 Token。
         该文件等同钥匙，不在任何备份里，请自己妥善保管。
       </span>
     </>
@@ -863,16 +871,13 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
         <ConfirmDialog
           title="导入这份 GitHub 备份配置？"
           message={[
-            `将用「${GITHUB_BACKUP_CONFIG_FILE_NAME}」里的内容覆盖本机的 GitHub 备份配置：`,
+            `将把「${GITHUB_BACKUP_CONFIG_FILE_NAME}」里的连接信息写入本机：`,
             "",
             `· 仓库：${importPending.config.owner || "（空）"}/${importPending.config.repo || "（空）"}@${importPending.config.branch}`,
             `· Token：${importPending.config.token ? "已读到" : "未读到"}`,
-            `· 自动备份：${importPending.config.enabled ? "开启" : "关闭"}（间隔 ${importPending.config.intervalHours} 小时，保留 ${importPending.config.keepCount} 份）`,
-            `· 备份加密：${importPending.config.encrypt
-              ? (importPending.config.passphrase.trim() ? "开启（已含口令）" : "开启，但文件里没有口令")
-              : "关闭"}`,
             "",
-            "本机现有的 GitHub 备份配置会被整体覆盖。建议先「导出配置」保存当前设置再导入。",
+            "导入只是把「连哪个仓库」配好，之后点「云端恢复」才会真正取回数据。",
+            "本机其他设置（备份加密、自动备份等）保持原样，不会被这个文件改动。",
             ...(importPending.warnings.length > 0 ? ["", ...importPending.warnings.map((item) => `⚠️ ${item}`)] : []),
           ].join("\n")}
           icon={ArrowUpFromLine}

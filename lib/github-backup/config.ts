@@ -228,18 +228,24 @@ export function exportGitHubBackupConfigText(config: GitHubBackupConfig, exporte
   const lines = [
     "# ===== AI 虚拟手机 · GitHub 备份配置 =====",
     "# 由「设置 → 数据管理 → 备份到你的 GitHub 私有仓库 → 导出配置」生成。",
-    "# 换设备后在同一个位置点「导入配置」，选择本文件即可一次性恢复这些设置。",
     "#",
-    "# ⚠️ 本文件是一把钥匙，请妥善保管：",
-    c.encrypt
-      ? "#   里面有 GitHub Token 和「备份加密口令」——两者合在一起足以解开你的备份。"
-      : "#   里面有 GitHub Token（本次未开启备份加密，所以文件里没有加密口令）。",
+    "# 换设备的用法：",
+    "#   1. 在新设备同一个位置点「导入配置」，选回本文件；",
+    "#   2. 点「云端恢复」，从仓库里挑一份备份把数据恢复出来。",
+    "#   连接信息和数据都在，不必重新生成 Token，也不用重新配仓库。",
+    "#",
+    "# 本文件只保存三样：Token、仓库、分支。",
+    "# 备份目录（dir）和企业版 API 地址只有在改过、不是默认值时才多出一行。",
+    "# 注意：如果仓库里的备份开了「备份加密」，恢复时还需要当初设置的加密口令；",
+    "#       本文件刻意不保存口令，请自己另外记住。",
+    "#",
+    "# ⚠️ Token 是仓库的钥匙，请妥善保管：",
     "#   · 不要发到群聊 / 论坛，不要上传到公开仓库或公开网盘；",
     "#   · 建议存进密码管理器，或只有你能访问的加密盘；",
-    "#   · 一旦怀疑泄露：立刻去 GitHub → Settings → Developer settings 吊销这个 Token，",
-    "#     再生成新的并重新导入配置。吊销只影响这把钥匙，仓库里的备份数据不受影响。",
+    "#   · 怀疑泄露时：去 GitHub → Settings → Developer settings 吊销它，",
+    "#     再生成新的填回设置里。吊销只废掉这把钥匙，仓库里的备份数据不受影响。",
     "#",
-    "# 格式：每行「字段 = 值」，# 开头的是注释。可以手改字段后重新导入；留空表示未设置。",
+    "# 格式：每行「字段 = 值」，# 开头是注释。可以手改后重新导入；留空表示未设置。",
     "",
     `format = ${GITHUB_BACKUP_CONFIG_FILE_FORMAT}`,
     `version = ${GITHUB_BACKUP_CONFIG_FILE_VERSION}`,
@@ -252,21 +258,12 @@ export function exportGitHubBackupConfigText(config: GitHubBackupConfig, exporte
     `owner = ${oneLine(c.owner)}`,
     `repo = ${oneLine(c.repo)}`,
     `branch = ${oneLine(c.branch)}`,
-    `dir = ${oneLine(c.dir)}`,
-    "",
-    "# 自动备份",
-    `enabled = ${c.enabled}`,
-    `intervalHours = ${c.intervalHours}`,
-    `keepCount = ${c.keepCount}`,
-    "",
-    "# 备份内容与加密",
-    `excludeMedia = ${c.excludeMedia}`,
-    `encrypt = ${c.encrypt}`,
-    `passphrase = ${oneLine(c.passphrase)}`,
-    `encryptSalt = ${oneLine(c.encryptSalt)}`,
-    `apiBase = ${oneLine(c.apiBase ?? "")}`,
-    "",
   ];
+  // 这两项只在改过非默认值时才写：默认情况下文件保持「三行干净」，
+  // 改过的人也不会因为文件里缺它们而在新设备上找不到旧备份。
+  if (c.dir && c.dir !== DEFAULT_GITHUB_BACKUP_CONFIG.dir) lines.push(`dir = ${oneLine(c.dir)}`);
+  if (c.apiBase && c.apiBase !== DEFAULT_GITHUB_BACKUP_CONFIG.apiBase) lines.push(`apiBase = ${oneLine(c.apiBase)}`);
+  lines.push("");
   return lines.join("\n");
 }
 
@@ -338,7 +335,13 @@ function parseBoolish(value: string): boolean {
 
 export type ParsedGitHubBackupConfigFile = {
   config: GitHubBackupConfig;
-  /** 导入时值得提醒用户的点（缺 token、加密缺口令等）。不影响导入结果本身。 */
+  /**
+   * 文件里真正出现过的字段。导入时只覆盖这些字段，
+   * 本机其余的设置（尤其是备份加密开关与口令）保持原样——
+   * 文件只带 token/仓库/分支，不该顺手把本机开着的加密清掉。
+   */
+  fields: (keyof GitHubBackupConfig)[];
+  /** 导入时值得提醒用户的点（缺 token、仓库不完整等）。不影响导入结果本身。 */
   warnings: string[];
 };
 
@@ -353,6 +356,7 @@ export function parseGitHubBackupConfigText(text: string): ParsedGitHubBackupCon
 
   const warnings: string[] = [];
   const patch: Partial<GitHubBackupConfig> = {};
+  const fields: (keyof GitHubBackupConfig)[] = [];
   let formatOk = false;
   let formatMismatch = false;
   let recognized = 0;
@@ -372,6 +376,7 @@ export function parseGitHubBackupConfigText(text: string): ParsedGitHubBackupCon
     const field = CONFIG_FIELD_ALIASES[key];
     if (!field) return;
     recognized += 1;
+    if (!fields.includes(field)) fields.push(field);
     switch (field) {
       case "enabled":
       case "excludeMedia":
@@ -436,17 +441,20 @@ export function parseGitHubBackupConfigText(text: string): ParsedGitHubBackupCon
     if (pair.owner && pair.repo) {
       patch.owner = pair.owner;
       patch.repo = pair.repo;
+      if (!fields.includes("owner")) fields.push("owner");
     }
   }
 
   const config = normalizeGitHubBackupConfig(patch);
   if (!config.token) warnings.push("文件里没有读到 Token，导入后仍需手动填写。");
   if (!config.owner || !config.repo) warnings.push("文件里没有读到完整的仓库（owner/repo），导入后需要补填。");
-  if (config.encrypt && !config.passphrase.trim()) {
-    warnings.push("配置里标记了「备份加密」，但没有口令：已加密的历史备份将无法恢复，请补上当初设置的口令。");
+  // 加密相关的告警只对「文件里确实带了加密字段」的老格式生效；
+  // 现在的导出不再写 encrypt/passphrase，所以正常情况下不会触发。
+  if (fields.includes("encrypt") && config.encrypt && !config.passphrase.trim()) {
+    warnings.push("文件标记了「备份加密」，但没有口令：已加密的历史备份将无法恢复，请补上当初设置的口令。");
   }
-  if (config.encrypt && !config.encryptSalt.trim()) {
-    warnings.push("配置里标记了「备份加密」，但缺少加密盐值（encryptSalt），已加密的历史备份将无法解密；请确认导出文件是否完整。");
+  if (fields.includes("encrypt") && config.encrypt && !config.encryptSalt.trim()) {
+    warnings.push("文件标记了「备份加密」，但缺少加密盐值（encryptSalt），已加密的历史备份将无法解密；请确认导出文件是否完整。");
   }
-  return { config, warnings };
+  return { config, fields, warnings };
 }
