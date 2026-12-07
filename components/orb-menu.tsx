@@ -52,6 +52,11 @@ import {
     subscribeQaGenerating,
 } from "@/lib/qa-busy-store";
 import {
+    getStoryBusyServerSnapshot,
+    getStoryBusySnapshot,
+    subscribeStoryBusy,
+} from "@/lib/story-busy-store";
+import {
     ORB_BUTTON_SIZE,
     ORB_EDGE_MARGIN,
     ORB_MAX_TOTAL,
@@ -455,6 +460,18 @@ export function OrbMenu({
     );
 
     /**
+     * 剧情在不在写：「正在书写 / 已完成 / 出错了」。
+     * 快照只在开始、结束、报错这几个节点换对象，不会跟着流式输出重画。
+     * 剧情页切走后生成继续在后台跑，所以这里读的是模块级 store
+     * （lib/story-busy-store.ts），不是剧情页自己的 state。
+     */
+    const storyStatus = useSyncExternalStore(
+        subscribeStoryBusy,
+        getStoryBusySnapshot,
+        getStoryBusyServerSnapshot,
+    ).app;
+
+    /**
      * 音乐是不是正在放。
      * useMusicControlsOptional 给的是「除了 currentTime 之外」的那份 state，
      * 进度条每秒变一次也不会把悬浮球带着重画；只有换歌 / 播放暂停才重渲染。
@@ -629,13 +646,22 @@ export function OrbMenu({
                                     <div className="orb-recent-page" key={`recent-page-${pageIndex}`}>
                                         {page.map(appId => {
                                             const custom = customAppMap.get(appId);
-                                            // 工坊正在输出 / 音乐正在播放：换成灰色状态字，
-                                            // 音乐还会把图标换成圆形专辑封面。
-                                            const busyLabel = appId === "qa" && qaGenerating
-                                                ? "正在工作中"
-                                                : appId === "music" && musicPlaying
-                                                    ? "正在播放"
-                                                    : null;
+                                            // 状态字顶替 APP 原名：
+                                            //   工坊在输出 / 音乐在播 → 灰字；
+                                            //   剧情 → 正在书写（灰）/ 已完成（绿）/ 出错了（红）。
+                                            // tone 只影响文字颜色，见 styles/orb-menu.css 的 [data-tone]。
+                                            const busy: { label: string; tone: "busy" | "writing" | "done" | "error" } | null =
+                                                appId === "qa" && qaGenerating
+                                                    ? { label: "正在工作中", tone: "busy" }
+                                                    : appId === "music" && musicPlaying
+                                                        ? { label: "正在播放", tone: "busy" }
+                                                        : appId === "story" && storyStatus !== "idle"
+                                                            ? {
+                                                                label: storyStatus === "writing" ? "正在书写" : storyStatus === "done" ? "已完成" : "出错了",
+                                                                tone: storyStatus,
+                                                            }
+                                                            : null;
+                                            const busyLabel = busy?.label ?? null;
                                             const showCover = appId === "music" && musicPlaying && Boolean(musicCoverUrl);
                                             return (
                                                 <button
@@ -679,6 +705,7 @@ export function OrbMenu({
                                                     <span
                                                         className="orb-recent-cell-label"
                                                         data-busy={busyLabel ? "1" : undefined}
+                                                        data-tone={busy?.tone}
                                                     >
                                                         {busyLabel ?? (custom ? custom.name : ICONS[appId as IconId]?.label || appId)}
                                                     </span>

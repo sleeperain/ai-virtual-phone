@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
   BookOpenIcon,
@@ -75,6 +75,15 @@ import {
   updateStorySession,
 } from "@/lib/story-storage";
 import { buildStoryExtraInstruction, normalizeStoryExtraConfig, storyExtraHistory } from "@/lib/story-extra";
+import {
+  ackStoryRuns,
+  beginStoryRun,
+  cancelStoryRun,
+  endStoryRun,
+  getStoryBusyServerSnapshot,
+  getStoryBusySnapshot,
+  subscribeStoryBusy,
+} from "@/lib/story-busy-store";
 import { shareStoryExtraToChat, splitStoryShareContent } from "@/lib/story-share";
 import {
   StoryBindingPicker,
@@ -542,8 +551,11 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   const [customCssDraft, setCustomCssDraft] = useState("");
   const [foldTagsDraft, setFoldTagsDraft] = useState("");
   const [contextExcludedTagsDraft, setContextExcludedTagsDraft] = useState("");
-  // 生成状态按会话记录：避免在 A 会话生成时切到 B 会话也显示"正在生成"
-  const [generatingSessionIds, setGeneratingSessionIds] = useState<ReadonlySet<string>>(() => new Set());
+  // 生成状态按会话记录：避免在 A 会话生成时切到 B 会话也显示"正在生成"。
+  // 放在模块级 store 里而不是组件 state——切到别的 APP 时剧情页会整体卸载，
+  // 后台还在跑的请求不能因为卸载就把「正在生成」一起丢掉（悬浮球的最近打开也读它）
+  const storyBusy = useSyncExternalStore(subscribeStoryBusy, getStoryBusySnapshot, getStoryBusyServerSnapshot);
+  const generatingSessionIds = useMemo(() => new Set<string>(storyBusy.writing), [storyBusy]);
   // 抽屉滑动手势用 ref 而不是 state：手指按住时 touchmove 每帧都在触发，
   // 逐帧 setState 会让整个剧情页以事件频率重渲染（iOS 上拉到顶/底按住不动时
   // 表现为持续的重排/闪烁）
@@ -674,22 +686,32 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   // 番外模板、指令里代入的名字（剧情历史不走宏替换）
   const storyUserName = userIdentity?.name?.trim() || "用户";
 
-  const markGenerating = useCallback((sessionId: string, on: boolean) => {
-    setGeneratingSessionIds((prev) => {
-      if (on === prev.has(sessionId)) return prev;
-      const next = new Set(prev);
-      if (on) next.add(sessionId); else next.delete(sessionId);
-      return next;
-    });
+  /**
+   * 标记某个窗口开始 / 结束生成。
+   * ok=false 是报错收场（悬浮球那一格会显示「出错了」）。
+   * 状态记在模块级 store 里：页面卸载了，后台的请求还在跑，状态不能跟着没。
+   */
+  const markGenerating = useCallback((sessionId: string, on: boolean, ok = true) => {
+    if (!sessionId) return;
+    if (on) beginStoryRun(sessionId);
+    else endStoryRun(sessionId, ok);
   }, []);
 
+  // 进剧情页 = 用户看到结果了：「已完成 / 出错了」的提示收掉
+  useEffect(() => {
+    ackStoryRuns();
+  }, []);
+
+  /**
+   * 卸载时只记一笔「我不在了」，绝不 abort 正在跑的生成：
+   * 切到聊天、回桌面都会走到这里，abort 掉的话等半天的那段剧情就白写了。
+   * 请求继续跑，写库照常进行，回来时从 IndexedDB 里读得到；
+   * 想真正停下来只能由用户点停止（handleStopGeneration）。
+   */
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (activeSessionIdRef.current) {
-        cancelStoryGenerationRun(activeSessionIdRef.current);
-      }
     };
   }, []);
 
@@ -1186,7 +1208,9 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     markGenerating(sessionId, true);
     const generationRun = createStoryGenerationRun(sessionId);
     const generationRunId = generationRun.runId;
-    const isCurrentGeneration = () => mountedRef.current && isStoryGenerationRunActive(sessionId, generationRunId);
+    // 不看 mountedRef：剧情页切走了，这一轮也要把结果写进库，回来才有内容
+    const isCurrentGeneration = () => isStoryGenerationRunActive(sessionId, generationRunId);
+    let failed = false;
 
     try {
       const sessionHistory = loadStoryMessages(sessionId);
@@ -1199,7 +1223,9 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         extra,
       });
       if (!isCurrentGeneration()) return;
-      const assistantMessage = pushStoryMessage({
+      // 先落库（pushStoryMessage 直接写 IndexedDB），再谈界面：
+      // 剧情页已经切走时下面那些 setState 都不做，但内容已经存好了
+      pushStoryMessage({
         sessionId,
         role: "assistant",
         rawContent: result.rawText,
@@ -1208,10 +1234,12 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         regexSignature: result.regexSignature,
         parserVersion: result.parserVersion,
       });
-      if (activeSessionIdRef.current === sessionId) {
-        setMessages(loadStoryMessages(sessionId)); // 按会话从存储重读，杜绝跨会话串消息
+      if (mountedRef.current) {
+        if (activeSessionIdRef.current === sessionId) {
+          setMessages(loadStoryMessages(sessionId)); // 按会话从存储重读，杜绝跨会话串消息
+        }
+        setStorageVersion((value) => value + 1);
       }
-      setStorageVersion((value) => value + 1);
 
       const storyCharacter = characters.find((character) => character.id === characterId);
       // 番外读记忆区但不写进去，也不触发总结
@@ -1228,29 +1256,33 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
       }
     } catch (error) {
       if (!isCurrentGeneration() || isAbortLikeError(error)) return;
+      failed = true;
       const errText = error instanceof Error ? error.message : "剧情生成失败，请稍后再试。";
-      const systemMessage = pushStoryMessage({
+      pushStoryMessage({
         sessionId,
         role: "system",
         rawContent: errText,
         renderedContent: errText,
       });
-      if (activeSessionIdRef.current === sessionId) {
-        setMessages(loadStoryMessages(sessionId));
+      if (mountedRef.current) {
+        if (activeSessionIdRef.current === sessionId) {
+          setMessages(loadStoryMessages(sessionId));
+        }
+        setStorageVersion((value) => value + 1);
       }
-      setStorageVersion((value) => value + 1);
     } finally {
       if (finishStoryGenerationRun(sessionId, generationRunId)) {
-        markGenerating(sessionId, false);
+        if (generationRun.controller.signal.aborted) cancelStoryRun(sessionId);
+        else markGenerating(sessionId, false, !failed);
       }
     }
   }
 
   function handleStopGeneration() {
     if (!activeSessionId) return;
-    const cancelled = cancelStoryGenerationRun(activeSessionId);
-    if (!cancelled && !isGenerating) return;
-    markGenerating(activeSessionId, false);
+    if (!cancelStoryGenerationRun(activeSessionId)) return;
+    // 用户自己停的：不留「已完成 / 出错了」的提示
+    cancelStoryRun(activeSessionId);
   }
 
   function handleTouchStart(clientX: number) {
@@ -1497,7 +1529,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     markGenerating(sessionId, true);
     const generationRun = createStoryGenerationRun(sessionId);
     const generationRunId = generationRun.runId;
-    const isCurrentGeneration = () => mountedRef.current && isStoryGenerationRunActive(sessionId, generationRunId);
+    const isCurrentGeneration = () => isStoryGenerationRunActive(sessionId, generationRunId);
+    let failed = false;
     try {
       const result = await generateStoryCompletion(characterId, isExtra ? storyExtraHistory(contextMessages) : contextMessages, {
         sessionFoldTags: display?.foldTags,
@@ -1507,22 +1540,28 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         extra: isExtra,
       });
       if (!isCurrentGeneration()) return;
-      const assistantMessage = pushStoryMessage({
+      pushStoryMessage({
         sessionId, role: "assistant",
         rawContent: result.rawText, renderedContent: result.renderedText,
         storySummary: result.storySummary, regexSignature: result.regexSignature, parserVersion: result.parserVersion,
       });
-      if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
-      setStorageVersion(v => v + 1);
+      if (mountedRef.current) {
+        if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
+        setStorageVersion(v => v + 1);
+      }
     } catch (error) {
       if (!isCurrentGeneration() || isAbortLikeError(error)) return;
+      failed = true;
       const errText = error instanceof Error ? error.message : "重试失败，请稍后再试。";
-      const systemMessage = pushStoryMessage({ sessionId, role: "system", rawContent: errText, renderedContent: errText });
-      if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
-      setStorageVersion(v => v + 1);
+      pushStoryMessage({ sessionId, role: "system", rawContent: errText, renderedContent: errText });
+      if (mountedRef.current) {
+        if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
+        setStorageVersion(v => v + 1);
+      }
     } finally {
       if (finishStoryGenerationRun(sessionId, generationRunId)) {
-        markGenerating(sessionId, false);
+        if (generationRun.controller.signal.aborted) cancelStoryRun(sessionId);
+        else markGenerating(sessionId, false, !failed);
       }
     }
   }
@@ -1543,7 +1582,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     markGenerating(sessionId, true);
     const generationRun = createStoryGenerationRun(sessionId);
     const generationRunId = generationRun.runId;
-    const isCurrentGeneration = () => mountedRef.current && isStoryGenerationRunActive(sessionId, generationRunId);
+    const isCurrentGeneration = () => isStoryGenerationRunActive(sessionId, generationRunId);
+    let failed = false;
     try {
       const result = await generateStoryContinuation(
         characterId,
@@ -1563,17 +1603,23 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         rawContent: result.rawText, renderedContent: result.renderedText,
         storySummary: result.storySummary, regexSignature: result.regexSignature, parserVersion: result.parserVersion,
       });
-      if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
-      setStorageVersion(v => v + 1);
+      if (mountedRef.current) {
+        if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
+        setStorageVersion(v => v + 1);
+      }
     } catch (error) {
       if (!isCurrentGeneration() || isAbortLikeError(error)) return;
+      failed = true;
       const errText = error instanceof Error ? error.message : "续写失败，请稍后再试。";
       pushStoryMessage({ sessionId, role: "system", rawContent: errText, renderedContent: errText });
-      if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
-      setStorageVersion(v => v + 1);
+      if (mountedRef.current) {
+        if (activeSessionIdRef.current === sessionId) setMessages(loadStoryMessages(sessionId));
+        setStorageVersion(v => v + 1);
+      }
     } finally {
       if (finishStoryGenerationRun(sessionId, generationRunId)) {
-        markGenerating(sessionId, false);
+        if (generationRun.controller.signal.aborted) cancelStoryRun(sessionId);
+        else markGenerating(sessionId, false, !failed);
       }
     }
   }

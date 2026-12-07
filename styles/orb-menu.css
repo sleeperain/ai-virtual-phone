@@ -252,6 +252,17 @@
     letter-spacing: -0.02em;
 }
 
+/* 剧情那一格的结果色：写完=绿、报错=红。
+   必须写在上面的 [data-busy="1"] 之后——两者选择器权重相同，靠顺序覆盖灰字颜色；
+   「正在书写 / 正在工作中 / 正在播放」不设 data-tone，继续用上面的灰。 */
+.orb-recent-cell-label[data-tone="done"] {
+    color: #4ade80;
+}
+
+.orb-recent-cell-label[data-tone="error"] {
+    color: #ff6b6b;
+}
+
 /* 播放中的圆形专辑封面：尺寸跟方图共用（22px 槽位），只把圆角拉满。
    50% 对正方形就是正圆，不用再写死像素。 */
 .orb-recent-cell-img.orb-recent-cell-cover {
