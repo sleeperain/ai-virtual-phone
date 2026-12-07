@@ -194,3 +194,259 @@ export function passphraseChanged(prev: GitHubBackupConfig, next: GitHubBackupCo
   if (!prev.passphrase.trim()) return false; // 首次设置口令不算「变更」
   return prev.passphrase !== next.passphrase;
 }
+
+// ══════════════════════════════════════════════════════════════════
+// 配置搬家（导出 / 导入一个 txt 文件）
+//
+// 为什么需要：token 只在创建时显示一次，之后 GitHub 再也拿不出来；本机配置又
+// 刻意被排除在任何备份之外（钥匙不和保险箱放一起）。于是换设备 / 清浏览器数据
+// 就等于永久丢失这份凭据，用户只能重新生成 token、重新勾权限、重新配一遍仓库和
+// 口令——仓库名或分支记错一个字符，之前的备份就再也连不上了。
+// 所以把整份配置导成一个由用户自己保管的文件，相当于把钥匙实体化。
+// ══════════════════════════════════════════════════════════════════
+
+/** 导出文件名。用户要求固定名字：搬家时一眼就能认出是哪一个文件。 */
+export const GITHUB_BACKUP_CONFIG_FILE_NAME = "Github备份配置.txt";
+/** 文件里的格式标识，导入时用来确认「选的是不是这个文件」。 */
+export const GITHUB_BACKUP_CONFIG_FILE_FORMAT = "ai-phone-github-backup-config";
+/** 当前文件版本（字段只增不改时不必升版本）。 */
+export const GITHUB_BACKUP_CONFIG_FILE_VERSION = 1;
+
+/** 值里混进换行会把 key=value 结构撑破，导出前一律压成单行。 */
+function oneLine(value: string): string {
+  return (value || "").replace(/[\r\n]+/g, " ").trim();
+}
+
+/**
+ * 整份配置 → 人可读的 txt 文本。
+ *
+ * 刻意用「注释 + key = value」而不是 JSON：用户搬家时可能要在手机上查看、手抄，
+ * 甚至手动改一个仓库名再用；JSON 漏个引号就整份读不出来。
+ */
+export function exportGitHubBackupConfigText(config: GitHubBackupConfig, exportedAt: Date = new Date()): string {
+  const c = normalizeGitHubBackupConfig(config);
+  const lines = [
+    "# ===== AI 虚拟手机 · GitHub 备份配置 =====",
+    "# 由「设置 → 数据管理 → 备份到你的 GitHub 私有仓库 → 导出配置」生成。",
+    "# 换设备后在同一个位置点「导入配置」，选择本文件即可一次性恢复这些设置。",
+    "#",
+    "# ⚠️ 本文件是一把钥匙，请妥善保管：",
+    c.encrypt
+      ? "#   里面有 GitHub Token 和「备份加密口令」——两者合在一起足以解开你的备份。"
+      : "#   里面有 GitHub Token（本次未开启备份加密，所以文件里没有加密口令）。",
+    "#   · 不要发到群聊 / 论坛，不要上传到公开仓库或公开网盘；",
+    "#   · 建议存进密码管理器，或只有你能访问的加密盘；",
+    "#   · 一旦怀疑泄露：立刻去 GitHub → Settings → Developer settings 吊销这个 Token，",
+    "#     再生成新的并重新导入配置。吊销只影响这把钥匙，仓库里的备份数据不受影响。",
+    "#",
+    "# 格式：每行「字段 = 值」，# 开头的是注释。可以手改字段后重新导入；留空表示未设置。",
+    "",
+    `format = ${GITHUB_BACKUP_CONFIG_FILE_FORMAT}`,
+    `version = ${GITHUB_BACKUP_CONFIG_FILE_VERSION}`,
+    `exportedAt = ${exportedAt.toISOString()}`,
+    "",
+    "# 凭据：fine-grained PAT，只需目标私有仓库的 Contents: Read and write",
+    `token = ${oneLine(c.token)}`,
+    "",
+    "# 备份仓库（必须是 Private 仓库）",
+    `owner = ${oneLine(c.owner)}`,
+    `repo = ${oneLine(c.repo)}`,
+    `branch = ${oneLine(c.branch)}`,
+    `dir = ${oneLine(c.dir)}`,
+    "",
+    "# 自动备份",
+    `enabled = ${c.enabled}`,
+    `intervalHours = ${c.intervalHours}`,
+    `keepCount = ${c.keepCount}`,
+    "",
+    "# 备份内容与加密",
+    `excludeMedia = ${c.excludeMedia}`,
+    `encrypt = ${c.encrypt}`,
+    `passphrase = ${oneLine(c.passphrase)}`,
+    `encryptSalt = ${oneLine(c.encryptSalt)}`,
+    `apiBase = ${oneLine(c.apiBase ?? "")}`,
+    "",
+  ];
+  return lines.join("\n");
+}
+
+/**
+ * 字段别名表（键在查表前已小写、去空白/下划线/连字符）。
+ * 允许别名是为了兼容用户手改过的文件、以及历史上导出的旧格式。
+ */
+const CONFIG_FIELD_ALIASES: Record<string, keyof GitHubBackupConfig> = {
+  token: "token",
+  pat: "token",
+  githubpat: "token",
+  githubtoken: "token",
+  ghtoken: "token",
+  owner: "owner",
+  user: "owner",
+  username: "owner",
+  account: "owner",
+  repo: "repo",
+  repository: "repo",
+  branch: "branch",
+  ref: "branch",
+  dir: "dir",
+  directory: "dir",
+  folder: "dir",
+  path: "dir",
+  enabled: "enabled",
+  auto: "enabled",
+  autobackup: "enabled",
+  intervalhours: "intervalHours",
+  interval: "intervalHours",
+  hours: "intervalHours",
+  keepcount: "keepCount",
+  keep: "keepCount",
+  excludemedia: "excludeMedia",
+  encrypt: "encrypt",
+  encryption: "encrypt",
+  passphrase: "passphrase",
+  password: "passphrase",
+  key: "passphrase",
+  encryptsalt: "encryptSalt",
+  salt: "encryptSalt",
+  apibase: "apiBase",
+  api: "apiBase",
+  endpoint: "apiBase",
+  // 中文键：方便用户手抄/手改
+  令牌: "token",
+  仓库: "repo",
+  用户名: "owner",
+  分支: "branch",
+  目录: "dir",
+  自动备份: "enabled",
+  间隔: "intervalHours",
+  保留份数: "keepCount",
+  加密: "encrypt",
+  口令: "passphrase",
+};
+
+function stripQuotes(value: string): string {
+  if (value.length >= 2) {
+    const first = value[0];
+    if ((first === '"' || first === "'") && value.endsWith(first)) return value.slice(1, -1);
+  }
+  return value;
+}
+
+function parseBoolish(value: string): boolean {
+  return /^(1|true|yes|y|on|是|开|开启)$/i.test(value.trim());
+}
+
+export type ParsedGitHubBackupConfigFile = {
+  config: GitHubBackupConfig;
+  /** 导入时值得提醒用户的点（缺 token、加密缺口令等）。不影响导入结果本身。 */
+  warnings: string[];
+};
+
+/**
+ * txt → 配置。解析失败一律抛错（错误文案直接给用户看），
+ * 「能读出字段但字段不全」则走 warnings 交给 UI 提示，不阻断导入。
+ */
+export function parseGitHubBackupConfigText(text: string): ParsedGitHubBackupConfigFile {
+  const raw = (text || "").replace(/^\uFEFF/, "");
+  const trimmed = raw.trim();
+  if (!trimmed) throw new Error("文件是空的，没读到任何内容。");
+
+  const warnings: string[] = [];
+  const patch: Partial<GitHubBackupConfig> = {};
+  let formatOk = false;
+  let formatMismatch = false;
+  let recognized = 0;
+  /** 仓库可能被写成「owner/repo」一整串，拆开要在所有行读完后再做。 */
+  let repoValue = "";
+
+  const applyPair = (rawKey: string, rawValue: string) => {
+    const key = rawKey.trim().toLowerCase().replace(/[\s_\-]/g, "");
+    const value = stripQuotes(rawValue.trim());
+    if (key === "format") {
+      if (value === GITHUB_BACKUP_CONFIG_FILE_FORMAT) formatOk = true;
+      else formatMismatch = true;
+      return;
+    }
+    // version / exportedAt 只是给人看的信息，不参与配置。
+    if (key === "version" || key === "exportedat" || key === "导出时间") return;
+    const field = CONFIG_FIELD_ALIASES[key];
+    if (!field) return;
+    recognized += 1;
+    switch (field) {
+      case "enabled":
+      case "excludeMedia":
+      case "encrypt":
+        patch[field] = parseBoolish(value);
+        break;
+      case "intervalHours":
+      case "keepCount":
+        patch[field] = Number(value);
+        break;
+      case "repo":
+        repoValue = value;
+        patch.repo = value;
+        break;
+      default:
+        // 其余都是字符串字段（token / owner / branch / dir / passphrase / encryptSalt / apiBase）
+        (patch as Record<string, unknown>)[field] = value;
+    }
+  };
+
+  if (trimmed.startsWith("{")) {
+    // 兼容：用户可能直接把配置粘成 JSON 存成了 txt
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      throw new Error("文件看起来是 JSON，但解析失败（可能被截断或改坏了）。请重新导出一次。");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("文件内容不是一份 GitHub 备份配置。");
+    }
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (v === null || v === undefined) continue;
+      if (typeof v === "object") continue;
+      applyPair(k, String(v));
+    }
+  } else {
+    for (const line of trimmed.split(/\r?\n/)) {
+      const s = line.trim();
+      if (!s || s.startsWith("#") || s.startsWith("//")) continue;
+      // 分隔符取第一个（= 或 :），值里允许再出现这些字符（如 apiBase 的 https://）
+      const idx = s.search(/[=:：＝]/);
+      if (idx <= 0) continue;
+      applyPair(s.slice(0, idx), s.slice(idx + 1));
+    }
+  }
+
+  if (recognized === 0) {
+    throw new Error(
+      formatMismatch
+        ? `这不是本应用的 GitHub 备份配置文件（format 应为 ${GITHUB_BACKUP_CONFIG_FILE_FORMAT}）。`
+        : "没有读到任何可识别的配置字段，请确认选的是「Github备份配置.txt」。",
+    );
+  }
+  if (formatMismatch && !formatOk) {
+    warnings.push("文件头的格式标识不是本应用的 GitHub 备份配置格式，已按字段尽力解析，导入后请核对仓库与分支。");
+  }
+
+  // 「owner/repo」整串或整条仓库网址：拆开覆盖
+  if (repoValue && repoValue.includes("/")) {
+    const pair = parseRepoInput(repoValue);
+    if (pair.owner && pair.repo) {
+      patch.owner = pair.owner;
+      patch.repo = pair.repo;
+    }
+  }
+
+  const config = normalizeGitHubBackupConfig(patch);
+  if (!config.token) warnings.push("文件里没有读到 Token，导入后仍需手动填写。");
+  if (!config.owner || !config.repo) warnings.push("文件里没有读到完整的仓库（owner/repo），导入后需要补填。");
+  if (config.encrypt && !config.passphrase.trim()) {
+    warnings.push("配置里标记了「备份加密」，但没有口令：已加密的历史备份将无法恢复，请补上当初设置的口令。");
+  }
+  if (config.encrypt && !config.encryptSalt.trim()) {
+    warnings.push("配置里标记了「备份加密」，但缺少加密盐值（encryptSalt），已加密的历史备份将无法解密；请确认导出文件是否完整。");
+  }
+  return { config, warnings };
+}

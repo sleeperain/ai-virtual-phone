@@ -1,14 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, CloudDownload, CloudUpload, Github, Loader2, Lock, Save, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, CloudDownload, CloudUpload, FileDown, FileUp, Github, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { Input, Select, Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { downloadFile } from "@/lib/download-utils";
 import { assertRepoIsPrivate, testGitHubConnection } from "@/lib/github-backup/client";
 import {
   DEFAULT_GITHUB_BACKUP_CONFIG,
+  GITHUB_BACKUP_CONFIG_FILE_NAME,
+  exportGitHubBackupConfigText,
   isGitHubBackupConfigured,
   loadGitHubBackupConfig,
+  parseGitHubBackupConfigText,
   parseRepoInput,
   passphraseChanged,
   saveGitHubBackupConfig,
@@ -99,6 +103,12 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
   /** 加密开关旁的确认：开启前必须让用户明确知道「口令丢了就完了」。 */
   const [encryptPending, setEncryptPending] = useState(false);
 
+  /** 配置搬家的隐藏文件选择框（导入用）。 */
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const [importing, setImporting] = useState(false);
+  /** 解析成功、等用户确认覆盖本机配置的那一份。 */
+  const [importPending, setImportPending] = useState<{ config: GitHubBackupConfig; warnings: string[] } | null>(null);
+
   useEffect(() => {
     const loaded = loadGitHubBackupConfig();
     setConfig(loaded);
@@ -158,6 +168,62 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
     setEditing(false);
     setTestMessage(null);
     return saved;
+  };
+
+  /**
+   * 导出配置：把 token、仓库、分支、加密口令等写成一份 txt 交给用户保管。
+   * 这是唯一能跨设备带走凭据的通道——token 不会进任何备份。
+   */
+  const exportConfig = async () => {
+    // 编辑区开着就先按草稿保存一次：用户刚粘完 token 就想导出一份留底，
+    // 这里若直接读 config，导出的会是一份还没有 token 的旧配置。
+    const target = editing ? saveDraft() : config;
+    if (!target) return;
+    if (!target.token.trim()) {
+      onNotice?.("当前还没有配置 Token，没有可导出的内容。");
+      return;
+    }
+    try {
+      const text = exportGitHubBackupConfigText(target);
+      await downloadFile(
+        new Blob([text], { type: "text/plain;charset=utf-8" }),
+        GITHUB_BACKUP_CONFIG_FILE_NAME,
+      );
+      const secret = target.passphrase.trim() ? "Token 和加密口令" : "Token";
+      onNotice?.(`已导出 ${GITHUB_BACKUP_CONFIG_FILE_NAME}。该文件含${secret}，请存放在只有你能访问的地方。`);
+    } catch (error) {
+      onNotice?.(error instanceof Error ? error.message : "导出配置失败。");
+    }
+  };
+
+  const handleImportFile = async (file: File | null) => {
+    if (!file) return;
+    setImporting(true);
+    try {
+      const parsed = parseGitHubBackupConfigText(await file.text());
+      // 不直接写入：导入会覆盖本机已有配置，先让用户看一眼要覆盖成什么。
+      setImportPending(parsed);
+    } catch (error) {
+      onNotice?.(error instanceof Error ? error.message : "读取配置文件失败。");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const confirmImport = (pending: { config: GitHubBackupConfig; warnings: string[] }) => {
+    setImportPending(null);
+    const saved = persist(pending.config);
+    setDraft(saved);
+    setRepoInput(saved.owner && saved.repo ? `${saved.owner}/${saved.repo}` : "");
+    // 配置不完整（文件缺 token 等）时把编辑区打开，让用户当场补。
+    setEditing(!isGitHubBackupConfigured(saved));
+    setTestMessage(null);
+    setState(loadGitHubBackupState());
+    const head = `配置已导入：${saved.owner || "（未填）"}/${saved.repo || "（未填）"}@${saved.branch}。`;
+    const tail = pending.warnings.length > 0
+      ? ` ${pending.warnings[0]}`
+      : " 点「保存并测试」确认能连上仓库。";
+    onNotice?.(head + tail);
   };
 
   /**
@@ -549,14 +615,16 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
               </>
             )}
 
-            <div className="data-cloud-actions">
-              <button type="button" className={`ui-btn ui-btn-primary ${testing ? "is-busy" : ""}`} onClick={() => void runTest()} disabled={testing || busy}>
-                {testing ? <><Loader2 size={16} className="animate-spin" /> 测试中…</> : <><ShieldCheck size={16} /> 保存并测试</>}
-              </button>
-              <button type="button" className="ui-btn ui-btn-outline" onClick={() => { if (saveDraft()) onNotice?.("配置已保存。"); }} disabled={busy}>
-                <Save size={16} /> 仅保存
-              </button>
-            </div>
+            {/* 教程展开时它自己的第 4 步里已经有一个「保存并测试」，这里再放一个
+                就是同一屏两个同样的主按钮，用户不知道该点哪个，所以整块让位。
+                （原来这里还有个「仅保存」，已按需求去掉：保存+测试已覆盖保存动作。） */}
+            {!helpOpen && (
+              <div className="data-cloud-actions">
+                <button type="button" className={`ui-btn ui-btn-primary ${testing ? "is-busy" : ""}`} onClick={() => void runTest()} disabled={testing || busy}>
+                  {testing ? <><Loader2 size={16} className="animate-spin" /> 测试中…</> : <><ShieldCheck size={16} /> 保存并测试</>}
+                </button>
+              </div>
+            )}
             {testMessage && (
               <div className={`data-cloud-result ${testMessage.ok ? "" : "is-err"}`} role="status">{testMessage.text}</div>
             )}
@@ -580,6 +648,42 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
           >
             <CloudDownload size={16} /> {showRestore ? "收起" : "云端恢复"}
           </button>
+        </div>
+
+        {/* 配置搬家：token 刻意不进任何备份，换设备时只能靠这个文件把凭据带过去。 */}
+        <div className="data-cloud-actions" style={{ flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="ui-btn ui-btn-outline"
+            onClick={() => void exportConfig()}
+            disabled={busy || !config.token.trim()}
+          >
+            <FileDown size={16} /> 导出配置
+          </button>
+          <button
+            type="button"
+            className={`ui-btn ui-btn-outline ${importing ? "is-busy" : ""}`}
+            onClick={() => importInputRef.current?.click()}
+            disabled={busy || importing}
+          >
+            {importing ? <><Loader2 size={16} className="animate-spin" /> 读取中…</> : <><FileUp size={16} /> 导入配置</>}
+          </button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".txt,text/plain"
+            style={{ display: "none" }}
+            onChange={(e) => {
+              const file = e.target.files?.[0] ?? null;
+              // 清空 value：同一个文件选第二次也要能触发 onChange。
+              e.target.value = "";
+              void handleImportFile(file);
+            }}
+          />
+        </div>
+        <div className="menu-desc" style={{ lineHeight: 1.7 }}>
+          搬家时用「导出配置」把 Token、仓库、分支、加密口令写成一份 <b>{GITHUB_BACKUP_CONFIG_FILE_NAME}</b>；
+          新设备上「导入配置」选回它即可，不必重新生成 Token。该文件等同钥匙，请自己妥善保管。
         </div>
 
         {/* 只在备份时显示。恢复的进度条画在下面「云端恢复」展开区里面，这里再画
@@ -724,6 +828,30 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
           </Select>
         </label>
       </div>
+
+      {importPending && (
+        <ConfirmDialog
+          title="导入这份 GitHub 备份配置？"
+          message={[
+            `将用「${GITHUB_BACKUP_CONFIG_FILE_NAME}」里的内容覆盖本机的 GitHub 备份配置：`,
+            "",
+            `· 仓库：${importPending.config.owner || "（空）"}/${importPending.config.repo || "（空）"}@${importPending.config.branch}`,
+            `· Token：${importPending.config.token ? "已读到" : "未读到"}`,
+            `· 自动备份：${importPending.config.enabled ? "开启" : "关闭"}（间隔 ${importPending.config.intervalHours} 小时，保留 ${importPending.config.keepCount} 份）`,
+            `· 备份加密：${importPending.config.encrypt
+              ? (importPending.config.passphrase.trim() ? "开启（已含口令）" : "开启，但文件里没有口令")
+              : "关闭"}`,
+            "",
+            "本机现有的 GitHub 备份配置会被整体覆盖。建议先「导出配置」保存当前设置再导入。",
+            ...(importPending.warnings.length > 0 ? ["", ...importPending.warnings.map((item) => `⚠️ ${item}`)] : []),
+          ].join("\n")}
+          icon={FileUp}
+          variant="action"
+          confirmLabel="确认导入"
+          onConfirm={() => confirmImport(importPending)}
+          onCancel={() => setImportPending(null)}
+        />
+      )}
 
       {encryptPending && (
         <ConfirmDialog
