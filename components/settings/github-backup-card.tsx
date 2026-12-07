@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, CloudDownload, CloudUpload, FileDown, FileUp, Github, Loader2, Lock, ShieldCheck } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, ChevronRight, CloudDownload, CloudUpload, Github, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { Input, Select, Toggle } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { downloadFile } from "@/lib/download-utils";
@@ -375,7 +375,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
           onClick={() => void exportConfig()}
           disabled={busy || (!draft.token.trim() && !config.token.trim())}
         >
-          <FileDown size={14} /> 导出配置
+          <ArrowDownToLine size={14} /> 导出配置
         </button>
         <button
           type="button"
@@ -383,7 +383,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
           onClick={() => importInputRef.current?.click()}
           disabled={busy || importing}
         >
-          {importing ? <><Loader2 size={14} className="animate-spin" /> 读取中…</> : <><FileUp size={14} /> 导入配置</>}
+          {importing ? <><Loader2 size={14} className="animate-spin" /> 读取中…</> : <><ArrowUpFromLine size={14} /> 导入配置</>}
         </button>
         <input
           ref={importInputRef}
@@ -677,8 +677,16 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
                 就是同一屏两个同样的主按钮，用户不知道该点哪个，所以整块让位。
                 （原来这里还有个「仅保存」，已按需求去掉：保存+测试已覆盖保存动作。） */}
             {!helpOpen && (
+              // 独占一行：它是这里唯一的主操作，宽度铺满比缩在左边一小块更容易点中，
+              // 视觉上也和下面「立即备份」那排按钮区分开（那是两个并列动作）。
               <div className="data-cloud-actions">
-                <button type="button" className={`ui-btn ui-btn-primary ${testing ? "is-busy" : ""}`} onClick={() => void runTest()} disabled={testing || busy}>
+                <button
+                  type="button"
+                  className={`ui-btn ui-btn-primary ${testing ? "is-busy" : ""}`}
+                  style={{ width: "100%" }}
+                  onClick={() => void runTest()}
+                  disabled={testing || busy}
+                >
                   {testing ? <><Loader2 size={16} className="animate-spin" /> 测试中…</> : <><ShieldCheck size={16} /> 保存并测试</>}
                 </button>
               </div>
@@ -867,7 +875,7 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
             "本机现有的 GitHub 备份配置会被整体覆盖。建议先「导出配置」保存当前设置再导入。",
             ...(importPending.warnings.length > 0 ? ["", ...importPending.warnings.map((item) => `⚠️ ${item}`)] : []),
           ].join("\n")}
-          icon={FileUp}
+          icon={ArrowUpFromLine}
           variant="action"
           confirmLabel="确认导入"
           onConfirm={() => confirmImport(importPending)}
