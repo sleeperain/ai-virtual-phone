@@ -687,11 +687,13 @@ export function GitHubBackupCard({ onNotice, onRestoreDone, onConfiguredChange }
             {!helpOpen && (
               // 独占一行：它是这里唯一的主操作，宽度铺满比缩在左边一小块更容易点中，
               // 视觉上也和下面「立即备份」那排按钮区分开（那是两个并列动作）。
-              <div className="data-cloud-actions">
+              // ⚠️ .data-cloud-actions 在 components.css 里是 repeat(2, minmax(0,1fr)) 的两列网格，
+              // 只放一个按钮时它只占第一列（表现为半个宽）。给按钮加 width:100% 治不了这个问题——
+              // 那是列内宽度。必须把容器本身改成单列，所以这里用内联 gridTemplateColumns 覆盖。
+              <div className="data-cloud-actions" style={{ gridTemplateColumns: "1fr" }}>
                 <button
                   type="button"
                   className={`ui-btn ui-btn-primary ${testing ? "is-busy" : ""}`}
-                  style={{ width: "100%" }}
                   onClick={() => void runTest()}
                   disabled={testing || busy}
                 >
