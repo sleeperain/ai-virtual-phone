@@ -114,7 +114,9 @@ function AnniversaryEditor({
   const [mode, setMode] = useState<AnniversaryMode>(source?.mode ?? "countdown");
   const [date, setDate] = useState(source?.date ?? formatIsoDate(new Date()));
   const [characterId, setCharacterId] = useState(source?.characterId ?? "");
-  const [repeat, setRepeat] = useState<AnniversaryRepeat>(source?.repeat ?? "yearly");
+  // 新建时默认「不重复」：多数人记的是「已经过了多少天」这种一次性累计，
+  // 默认每年重复会让正数模式只算最近一次周年，天数被截断
+  const [repeat, setRepeat] = useState<AnniversaryRepeat>(source?.repeat ?? "none");
   const [note, setNote] = useState(source?.note ?? "");
 
   const back = () => nav.go({ kind: "anniversaryList" });
