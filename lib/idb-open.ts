@@ -21,7 +21,13 @@ export function openIndexedDbAtLeast(
     new Promise((resolve, reject) => {
       let req: IDBOpenDBRequest;
       try {
-        req = version ? indexedDB.open(name, version) : indexedDB.open(name);
+        // 版本号只接受 1 ~ 2^53-1 的整数：NaN / 负数 / 超范围会让 indexedDB.open
+        // 直接抛 TypeError（Value is outside the 'unsigned long long' value range），
+        // 调用方的 catch 只处理 VersionError，这个 store 就会被整块打成「打不开」。
+        // 非法值一律退回不带版本的 open。
+        req = typeof version === "number" && Number.isSafeInteger(version) && version >= 1
+          ? indexedDB.open(name, version)
+          : indexedDB.open(name);
       } catch (err) {
         reject(err);
         return;

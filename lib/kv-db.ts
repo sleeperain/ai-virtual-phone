@@ -9,6 +9,34 @@ const KV_DB_NAME = "AiPhoneKvDB";
 const KV_DB_VERSION = 1;
 const KV_DB_STORES = { entries: "key" };
 
+/**
+ * IndexedDB 版本号只接受 1 ~ 2^53-1 的整数。超出范围（NaN / Infinity / 负数 /
+ * 过大）时 indexedDB.open 会直接抛
+ * `TypeError: Failed to execute 'open' on 'IDBFactory': Value is outside the
+ * 'unsigned long long' value range.`
+ *
+ * 这个值来自「探测库里真实版本」，而探测结果可能是 NaN（损坏的库、部分 WebView
+ * 对异常库返回非数值）。NaN 极容易漏网：`probe.version ?? 默认值` 挡不住 NaN
+ * （?? 只处理 null/undefined），`Math.max(1, NaN)` 还是 NaN，直接把 NaN 交给
+ * Dexie，启动水合就抛上面那条 TypeError → 拦截页（用户实报）。
+ * 所以任何要传给 indexedDB.open 的版本号，都必须先过这道闸。
+ */
+const MAX_DB_VERSION = 2 ** 53 - 1;
+
+function sanitizeDbVersion(value: unknown): number | null {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) return null;
+    return value;
+}
+
+/** 「版本号非法」的 TypeError，跟存储损坏是两回事（重开一次就能好）。 */
+function isIllegalVersionError(err: unknown): boolean {
+    if (!(err instanceof TypeError)) return false;
+    const message = err.message || "";
+    return message.includes("unsigned long long")
+        || message.includes("IDBFactory")
+        || message.includes("indexedDB.open");
+}
+
 class KvDatabase extends Dexie {
     entries!: Dexie.Table<{ key: string; value: string }, string>;
     // 版本必须从构造参数传进来。Dexie 的 version() 只允许在实例 open 之前调用：
@@ -18,7 +46,10 @@ class KvDatabase extends Dexie {
     // DatabaseClosedError。所以一律「先探出库里真实版本，再构造实例」。
     constructor(version: number) {
         super(KV_DB_NAME);
-        this.version(version).stores(KV_DB_STORES);
+        // 最后一道闸：任何调用方漏了校验，也不会把 NaN / 超范围值交给
+        // indexedDB.open（那会抛 "Value is outside the 'unsigned long long'
+        // value range." 把整个启动打死）。
+        this.version(sanitizeDbVersion(version) ?? KV_DB_VERSION).stores(KV_DB_STORES);
     }
 }
 
@@ -194,7 +225,14 @@ function probeStoredDbVersion(): Promise<DbProbe> {
         request.onsuccess = () => {
             clearTimeout(timer);
             const db = request.result;
-            const version = db.version;
+            if (settled) {
+                // 已经超时放弃了：这次连接没人要，关掉防泄漏
+                db.close();
+                return;
+            }
+            // 版本号必须过闸：拿到 NaN / 超范围值就当「没探测到」，交给声明版本，
+            // 绝不能原样传给 Dexie（见 sanitizeDbVersion 的注释）。
+            const version = sanitizeDbVersion(db.version);
             const hasEntries = db.objectStoreNames.contains("entries");
             db.close();
             finish({ version, error: null, blocked: false, hasEntries });
@@ -251,8 +289,13 @@ async function openDb(): Promise<KvDatabase> {
     const opening = (async () => {
         const probe = await probeStoredDbVersion();
         if (probe.error && !probe.blocked) {
-            _storageBroken = true;
-            throw probe.error;
+            // 版本号非法的 TypeError 不算存储故障：下面按声明版本让 Dexie 再开一次
+            // 就能正常起来，不该判成「底层存储不可用」而放行到空桌面（那会误导用户）。
+            if (!isIllegalVersionError(probe.error)) {
+                _storageBroken = true;
+                throw probe.error;
+            }
+            console.warn("[KvDB] 探测时报版本号非法，改用声明版本打开:", probe.error);
         }
 
         // 版本号在构造实例时就定下来，open 之后绝不再补 version()。
@@ -261,11 +304,16 @@ async function openDb(): Promise<KvDatabase> {
         // 2) 库存在但缺 entries 表（被旧版的探测逻辑建成空库）：升一版把表建出来，
         //    这条同时能就地修好已经被搞坏的空库；
         // 3) 库版本被恢复备份抬高：按库里版本打开，Dexie 算出的 diff 为空，不动数据。
-        let version = Math.max(KV_DB_VERSION, probe.version ?? KV_DB_VERSION);
-        if (!probe.missing && probe.hasEntries === false && probe.version !== null) {
-            version = probe.version + 1;
+        // 探测值一律先过闸：NaN 用 ?? 挡不住（?? 只处理 null/undefined），
+        // Math.max(1, NaN) 仍然是 NaN，再交给 indexedDB.open 就是那条范围 TypeError。
+        const probedVersion = sanitizeDbVersion(probe.version);
+        let version = probedVersion ?? KV_DB_VERSION;
+        if (!probe.missing && probe.hasEntries === false && probedVersion !== null) {
+            // +1 也不能越过上限：到了 2^53-1 就退回声明版本，宁可不动 schema
+            version = probedVersion >= MAX_DB_VERSION ? KV_DB_VERSION : probedVersion + 1;
         }
         if (probe.missing) version = KV_DB_VERSION;
+        version = sanitizeDbVersion(version) ?? KV_DB_VERSION;
         let candidate = new KvDatabase(version);
         try {
             await candidate.open();
@@ -275,8 +323,10 @@ async function openDb(): Promise<KvDatabase> {
             // 顺便就地修好「被探测逻辑建成空库」的库。
             const backend = (candidate as unknown as { backendDB?: () => IDBDatabase }).backendDB?.();
             if (backend && !backend.objectStoreNames.contains("entries")) {
+                // verno 理论上总是数字，但这里同样过闸：升版算错等于把启动再次打死
+                const bumped = sanitizeDbVersion(candidate.verno + 1) ?? KV_DB_VERSION;
                 candidate.close();
-                candidate = new KvDatabase(candidate.verno + 1);
+                candidate = new KvDatabase(bumped);
                 await candidate.open();
                 console.warn("[KvDB] 库里缺少 entries 表，已升版重建（原有数据不受影响）");
             }
@@ -286,13 +336,31 @@ async function openDb(): Promise<KvDatabase> {
             } catch {
                 // 关不掉也不影响判断
             }
-            if (isStorageLayerError(err)) _storageBroken = true;
-            throw err;
+            // 兜底：只要浏览器还是拒收版本号，就退回声明版本重开一次。
+            // 这类错跟数据损坏无关，重开能正常起来，不该把用户锁在拦截页。
+            if (isIllegalVersionError(err) && version !== KV_DB_VERSION) {
+                console.warn(`[KvDB] 版本号 ${version} 被浏览器拒绝，退回声明版本 ${KV_DB_VERSION} 重开`);
+                candidate = new KvDatabase(KV_DB_VERSION);
+                try {
+                    await candidate.open();
+                } catch (retryErr) {
+                    try {
+                        candidate.close();
+                    } catch {
+                        // 同上
+                    }
+                    if (isStorageLayerError(retryErr)) _storageBroken = true;
+                    throw retryErr;
+                }
+            } else {
+                if (isStorageLayerError(err)) _storageBroken = true;
+                throw err;
+            }
         }
 
         _db = candidate;
-        if (probe.version !== null && probe.version > KV_DB_VERSION) {
-            console.warn(`[KvDB] 库版本(${probe.version}) 高于声明版本(${KV_DB_VERSION})，已按库版本打开（多为恢复备份导致）`);
+        if (probedVersion !== null && probedVersion > KV_DB_VERSION) {
+            console.warn(`[KvDB] 库版本(${probedVersion}) 高于声明版本(${KV_DB_VERSION})，已按库版本打开（多为恢复备份导致）`);
         }
         return candidate;
     })().finally(() => {

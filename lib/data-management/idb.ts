@@ -490,7 +490,15 @@ async function ensureStores(dbName: string, specs: StoreSpec[]): Promise<IDBData
 
   if (missing.length === 0 && !knownIndexRepairNeeded && !indexRepairNeeded) return db;
 
-  const nextVersion = db.version + 1;
+  // 版本号必须过闸再传：db.version 理论上总是正整数，但一旦算成 NaN 或越过
+  // 2^53-1，indexedDB.open 会抛
+  // "Value is outside the 'unsigned long long' value range."，整次导入直接失败。
+  // 拿不到可安全抬高的版本就维持现状：缺失的 store 由导入侧逐条上报，不硬开。
+  const storedVersion = Number.isSafeInteger(db.version) && db.version >= 1 ? db.version : null;
+  const nextVersion = storedVersion === null || storedVersion >= 2 ** 53 - 1
+    ? null
+    : storedVersion + 1;
+  if (nextVersion === null) return db;
   db.close();
   db = await openDb(dbName, nextVersion, (upgradeDb, upgradeTx) => {
     for (const spec of specs) {
