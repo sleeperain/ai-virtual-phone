@@ -60,7 +60,8 @@ describe("lib/ 下每个直接构造 Dexie 的 store 都必须有版本抬高兜
   it("lib/kv-db.ts 的超时兜底与重试出口都在", () => {
     const source = readFileSync(join(LIB_DIR, "kv-db.ts"), "utf8");
     // probe 超时必须按 blocked 收尾（报「干净状态」会让 open 直接挂死）
-    expect(source).toMatch(/blocked: true \}, 1500\)/);
+    // 注意实际源码是 finish({...}) 的闭合括号后才是 1500，正则要写成 \}, 1500\)
+    expect(source).toMatch(/blocked: true \}\), 1500\)/);
     // 拦截页重试专用出口
     expect(source).toMatch(/export function resetKvHydrationForRetry/);
     // open 超时守卫

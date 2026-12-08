@@ -138,8 +138,16 @@ Dexie 版的「按库里真实版本打开」，抽出来给所有 store 复用�
 
 ## 五、CI（`.github/workflows/ci.yml`）
 
-push 与 pull_request 触发：安装依赖 → `tsc --noEmit`（`npm run typecheck`）→ eslint
-（仓库已配 `.eslintrc.json`）→ `npm test` → `npm run build`。
+push 与 pull_request 触发，顺序是：安装依赖 → 类型检查 → eslint → `npm test` → `npm run build`。
+
+**只有 `test` 和 `build` 是门槛**（失败即红）；`typecheck` 与 `lint` 设了
+`continue-on-error`，只作提示。原因：`next.config.mjs` 里已经关掉了构建期的类型检查与
+eslint（`ignoreBuildErrors` / `ignoreDuringBuilds`），其注释列明项目存在若干历史 TS
+错误（chat-message-list 缺模块、weixin 路由 socket 字段、world-builder prop 不匹配等）。
+把这个当门槛的结果是「Vercel 部署成功、CI 每次推送都失败发邮件」，那种红没有信息量。
+
+> 记住：**CI 红不等于线上坏了**。Vercel 不跑这份 workflow，判断站点是否正常看 Vercel
+> 的部署结果；CI 红要当作「要么测试回归，要么构建挂了」来看。
 
 Node 版本**固定为 `24`**，与 `package.json` 的 `engines` 写同一个大版本（`24.x`）。
 这里刻意不用范围值：曾写成 `">=20"`，结果 Vercel 按范围解析成当时最新的 26.x，

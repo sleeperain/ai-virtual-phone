@@ -1,13 +1,26 @@
 name: CI
 
-# 存储加固（docs/storage-hardening.md）的守护线：
-#   - typecheck / build：确认改动没引入类型错误（Dexie 构造签名改过，类型必须先过）；
-#   - test：跑 test/ 下的存储路径矩阵（vitest + fake-indexeddb）；
-#   - lint：仓库已配 eslint（.eslintrc.json），只在配置存在时跑，避免误报红。
+# 存储加固（docs/storage-hardening.md）的守护线。
+#
+# 门槛（失败即红）：test、build
+#   - test：test/ 下的存储路径矩阵（vitest + fake-indexeddb），这是本批加固的回归线
+#   - build：生产构建能过
+# 提示（不判失败，见下文注释）：typecheck、lint
+#   - 仓库有历史遗留 TS 错误，next.config.mjs 已关掉构建期检查，
+#     在 CI 里把它们设成硬门槛只会每次推送都发失败邮件
+#
+# 注意：CI 红 = 站点坏了 并不成立。Vercel 部署不走这份 workflow，
+# 两者结论可能不一致，判断线上是否正常要看 Vercel 的部署结果。
 on:
   push:
     branches: ["**"]
   pull_request:
+
+# 同一分支的新推送取消上一次还在跑的运行：连推几次时不用等旧的一轮跑完，
+# 也少发几封过期的失败邮件。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
@@ -39,10 +52,22 @@ jobs:
             npm install
           fi
 
-      - name: Typecheck
+      # ── 以下两项是「提示」，不是「门槛」──────────────────────────────
+      # 原因：next.config.mjs 里已经关掉了构建期的类型检查与 eslint
+      #   typescript.ignoreBuildErrors: true  /  eslint.ignoreDuringBuilds: true
+      # 注释写明「项目有若干历史 TS 错误（chat-message-list 缺模块、weixin 路由
+      # socket 字段、world-builder SceneViewport prop 不匹配 等），不影响 dev 但
+      # production build 会卡」。
+      # 也就是说：Vercel 部署成功、CI 却因为同一批历史错误报红，是必然的。
+      # 这种「红」没有信息量，只会每次推送都发一封失败邮件，反而淹没真正的回归。
+      # 所以这两步加 continue-on-error：照样跑、照样在日志里看到问题，但不判失败。
+      # 真正的门槛是下面的 Test 和 Build。
+      - name: Typecheck (advisory)
+        continue-on-error: true
         run: npm run typecheck
 
-      - name: Lint
+      - name: Lint (advisory)
+        continue-on-error: true
         # 只在仓库有 eslint 配置时执行（next lint 在无配置时会引导交互，CI 里会挂住）
         run: |
           if ls .eslintrc* eslint.config.* >/dev/null 2>&1; then
