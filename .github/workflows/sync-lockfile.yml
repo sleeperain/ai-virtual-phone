@@ -1,0 +1,55 @@
+name: Sync package-lock
+
+# 一次性维护工作流：在 GitHub 的机器上跑 npm，把 package-lock.json 修成与
+# package.json 一致，然后自动提交回仓库。
+#
+# 为什么需要它：本地没有 node 环境（比如只有手机）时，package.json 里新增了依赖
+# 却没法跑 `npm install` 刷新锁文件，锁文件就会长期落后于 package.json。
+# 托管平台（Vercel / Netlify）一旦走严格安装 `npm ci`，就会直接失败：
+#   npm ci can only install packages when your package.json and
+#   package-lock.json are in sync
+#
+# 用法：仓库 Actions 页面 → 左侧选「Sync package-lock」→ Run workflow。
+# 跑完看提交记录里有没有新的 chore(deps) 提交即可。手机浏览器也能操作。
+on:
+  workflow_dispatch:
+
+# 需要写权限把锁文件提交回去。
+# 注意：这里用的是 Actions 自带的 GITHUB_TOKEN，不需要用户自己的 PAT。
+permissions:
+  contents: write
+
+jobs:
+  sync-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 显式指定分支，并带上 token 以便后面 push
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          # 与 package.json 的 engines 保持一致
+          node-version: "24"
+
+      - name: Sync lockfile
+        # --package-lock-only 只按 package.json 计算并写入锁文件，
+        # 不下载安装 node_modules，几秒就完成，也不会占用构建机磁盘。
+        run: npm install --package-lock-only
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "锁文件已经是最新的，无需提交。"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          # [skip ci]：避免这次纯维护提交再触发一轮完整 CI
+          git commit -m "chore(deps): 同步 package-lock，补入 vitest 与 fake-indexeddb [skip ci]"
+          git push

@@ -141,10 +141,30 @@ Dexie 版的「按库里真实版本打开」，抽出来给所有 store 复用�
 push 与 pull_request 触发：安装依赖 → `tsc --noEmit`（`npm run typecheck`）→ eslint
 （仓库已配 `.eslintrc.json`）→ `npm test` → `npm run build`。
 
-Node 版本**固定为 `24`**，与 `package.json` 的 `engines` 写的是同一个大版本（`24.x`）。
-这里刻意不用范围值：曾经写成 `">=20"`，结果是 Vercel 按范围解析成当时最新的 26.x，
-而项目实际跑在 24.x，部署面板上就出现「实际 26.x / 项目设置 24.x」的覆盖警告。
-范围值会让每个托管平台各自解析成不同版本，出问题时很难第一时间想到是 Node 变了。
+Node 版本**固定为 `24`**，与 `package.json` 的 `engines` 写同一个大版本（`24.x`）。
+这里刻意不用范围值：曾写成 `">=20"`，结果 Vercel 按范围解析成当时最新的 26.x，
+而项目实际跑在 24.x，部署面板就出现「实际 26.x / 项目设置 24.x」的覆盖警告。
+范围值会让每个托管平台各自解析成不同版本，平台改默认 Node 时项目会被悄悄带上去。
+
+### 没有本地 node 环境时怎么同步锁文件
+
+`package.json` 新增依赖后必须让 `package-lock.json` 跟上，否则托管平台走严格安装
+（`npm ci`）会直接失败：
+
+```
+npm ci can only install packages when your package.json and package-lock.json are in sync
+```
+
+只有手机、跑不了 `npm install` 的话，用仓库自带的
+`.github/workflows/sync-lockfile.yml`：
+
+1. 打开仓库 Actions 页面 → 左侧选「Sync package-lock」→ **Run workflow**；
+2. 它在 GitHub 的机器上跑 `npm install --package-lock-only`（只算锁文件，不装
+   node_modules，几秒完成），有变化就自动提交回 `main`；
+3. 跑完看提交记录里有没有一条 `chore(deps): 同步 package-lock...` 即可。
+
+用的是 Actions 自带的 `GITHUB_TOKEN`，**不需要用户自己的 PAT**；提交带 `[skip ci]`，
+不会额外触发一轮完整 CI。若 `main` 开了分支保护，这一步可能被拒，需要临时放开。
 
 ---
 
