@@ -139,8 +139,12 @@ Dexie 版的「按库里真实版本打开」，抽出来给所有 store 复用�
 ## 五、CI（`.github/workflows/ci.yml`）
 
 push 与 pull_request 触发：安装依赖 → `tsc --noEmit`（`npm run typecheck`）→ eslint
-（仓库已配 `.eslintrc.json`）→ `npm test` → `npm run build`。Node 版本 `20`，与
-`package.json` 的 `engines` 对齐。
+（仓库已配 `.eslintrc.json`）→ `npm test` → `npm run build`。
+
+Node 版本**固定为 `24`**，与 `package.json` 的 `engines` 写的是同一个大版本（`24.x`）。
+这里刻意不用范围值：曾经写成 `">=20"`，结果是 Vercel 按范围解析成当时最新的 26.x，
+而项目实际跑在 24.x，部署面板上就出现「实际 26.x / 项目设置 24.x」的覆盖警告。
+范围值会让每个托管平台各自解析成不同版本，出问题时很难第一时间想到是 Node 变了。
 
 ---
 

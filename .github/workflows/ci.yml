@@ -18,8 +18,10 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          # 与 package.json 的 engines 对齐（>=20）
-          node-version: "20"
+          # 与 package.json 的 engines 固定同一个大版本（24.x）。
+          # 注意别写成范围（">=20"）：范围会让托管平台各自解析成不同的最新版本，
+          # Vercel 那边就会出现「实际 26.x / 项目设置 24.x」的警告。
+          node-version: "24"
           cache: "npm"
 
       # package-lock.json 与 package.json 同步时走 npm ci（严格、快）；
