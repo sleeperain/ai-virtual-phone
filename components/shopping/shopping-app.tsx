@@ -1449,7 +1449,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                     disabled={loading || blackMarketTransition}
                     style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", color: "#222", fontSize: "calc(13px*var(--app-text-scale,1))", height: "38px" }}
                   />
-                  <button type="submit" disabled={!searchInput.trim() || loading || blackMarketTransition} style={{ border: "none", background: searchInput.trim() && !loading && !blackMarketTransition ? "#ff6b00" : "#eee", color: searchInput.trim() && !loading && !blackMarketTransition ? "#fff" : "#aaa", borderRadius: "8px", height: "30px", padding: "0 12px", minWidth: "88px", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: 700, whiteSpace: "nowrap" }}>
+                  <button type="submit" disabled={!searchInput.trim() || loading || blackMarketTransition} style={{ border: "none", background: searchInput.trim() && !loading && !blackMarketTransition ? "#ff6b00" : "#eee", color: searchInput.trim() && !loading && !blackMarketTransition ? "#fff" : "#aaa", borderRadius: "999px", height: "30px", padding: "0 12px", minWidth: "88px", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: 700, whiteSpace: "nowrap" }}>
                     搜索新物品
                   </button>
                 </form>
@@ -1479,24 +1479,43 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                         aria-selected={active}
                         onClick={() => setSelectedCategoryId(category.id)}
                         style={{
+                          position: "relative",
                           flex: "0 0 auto",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
                           minHeight: "36px",
-                          border: active ? "none" : "1px solid #eee",
-                          borderRadius: "8px",
-                          background: active ? "#ff6b00" : "#fff",
-                          color: active ? "#fff" : "#555",
-                          padding: "0 14px",
+                          border: "none",
+                          borderRadius: 0,
+                          background: "transparent",
+                          color: active ? "#ff6b00" : "#555",
+                          padding: "0 8px",
                           fontSize: "calc(12px*var(--app-text-scale,1))",
                           fontWeight: active ? 700 : 600,
                           whiteSpace: "nowrap",
                           maxWidth: category.id === "search" ? "136px" : undefined,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
                           boxShadow: "none",
                           cursor: "pointer",
                         }}
                       >
-                        {category.title}
+                        <span style={{ display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {category.title}
+                        </span>
+                        {active ? (
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              position: "absolute",
+                              left: "50%",
+                              bottom: 0,
+                              width: "66.6667%",
+                              height: "3px",
+                              background: "#ff6b00",
+                              transform: "translateX(-50%)",
+                              borderRadius: 0,
+                            }}
+                          />
+                        ) : null}
                       </button>
                     );
                   })}
