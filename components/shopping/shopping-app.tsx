@@ -1449,7 +1449,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                     disabled={loading || blackMarketTransition}
                     style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", color: "#222", fontSize: "calc(13px*var(--app-text-scale,1))", height: "38px" }}
                   />
-                  <button type="submit" disabled={!searchInput.trim() || loading || blackMarketTransition} style={{ border: "none", background: searchInput.trim() && !loading && !blackMarketTransition ? "#ff6b00" : "#eee", color: searchInput.trim() && !loading && !blackMarketTransition ? "#fff" : "#aaa", borderRadius: "16px", height: "30px", padding: "0 12px", minWidth: "88px", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: 700, whiteSpace: "nowrap" }}>
+                  <button type="submit" disabled={!searchInput.trim() || loading || blackMarketTransition} style={{ border: "none", background: searchInput.trim() && !loading && !blackMarketTransition ? "#ff6b00" : "#eee", color: searchInput.trim() && !loading && !blackMarketTransition ? "#fff" : "#aaa", borderRadius: "8px", height: "30px", padding: "0 12px", minWidth: "88px", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: 700, whiteSpace: "nowrap" }}>
                     搜索新物品
                   </button>
                 </form>
@@ -1482,7 +1482,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                           flex: "0 0 auto",
                           minHeight: "36px",
                           border: active ? "none" : "1px solid #eee",
-                          borderRadius: "18px",
+                          borderRadius: "8px",
                           background: active ? "#ff6b00" : "#fff",
                           color: active ? "#fff" : "#555",
                           padding: "0 14px",
@@ -1492,7 +1492,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                           maxWidth: category.id === "search" ? "136px" : undefined,
                           overflow: "hidden",
                           textOverflow: "ellipsis",
-                          boxShadow: active ? "0 8px 18px rgba(255,107,0,0.22)" : "0 3px 10px rgba(0,0,0,0.018)",
+                          boxShadow: "none",
                           cursor: "pointer",
                         }}
                       >
@@ -1633,11 +1633,11 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                         <span>{formatShoppingAmount(cartTotals.totalPayment)}</span>
                       </div>
                       <div style={{ display: "grid", gap: "10px" }}>
-                        <button type="button" onClick={openCheckoutSheet} style={{ width: "100%", background: "#ff6b00", color: "#fff", borderRadius: "24px", padding: "14px 0", fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: "bold", border: "none" }}>Checkout</button>
+                        <button type="button" onClick={openCheckoutSheet} style={{ width: "100%", background: "#ff6b00", color: "#fff", borderRadius: "16px", padding: "14px 0", fontSize: "calc(14px*var(--app-text-scale,1))", fontWeight: "bold", border: "none" }}>Checkout</button>
                         <button
                           type="button"
                           onClick={openPaymentRequestSheet}
-                          style={{ width: "100%", background: "#fff7ed", color: "#b45309", borderRadius: "24px", padding: "13px 0", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 800, border: "1px solid rgba(255,107,0,0.18)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px" }}
+                          style={{ width: "100%", background: "#fff7ed", color: "#b45309", borderRadius: "16px", padding: "13px 0", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 800, border: "1px solid rgba(255,107,0,0.18)", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px" }}
                         >
                           <HeartHandshake size={16} strokeWidth={2.4} />
                           请TA代付
@@ -1778,7 +1778,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  boxShadow: "0 14px 30px rgba(255,107,0,0.34)",
+                  boxShadow: "none",
                   cursor: loading ? "default" : "pointer",
                 }}
               >
@@ -1834,7 +1834,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                     background: selectedProductRecentlyAdded ? "#16a34a" : "#222",
                     color: "#fff",
                     border: "none",
-                    borderRadius: "24px",
+                    borderRadius: "16px",
                     padding: "12px 24px",
                     fontSize: "calc(13px*var(--app-text-scale,1))",
                     fontWeight: "bold",
@@ -2152,10 +2152,10 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               <div style={{ marginTop: "10px", fontSize: "calc(12px*var(--app-text-scale,1))", color: "#e5484d" }}>{pickupProxyError}</div>
             ) : null}
             <div style={{ display: "flex", gap: "10px", marginTop: "14px" }}>
-              <button type="button" onClick={() => setPickupProxyOpen(false)} style={{ flex: 1, height: "42px", borderRadius: "12px", border: "1px solid #e5e5e5", background: "#fff", color: "#555", fontSize: "calc(14px*var(--app-text-scale,1))" }}>
+              <button type="button" onClick={() => setPickupProxyOpen(false)} style={{ flex: 1, height: "42px", borderRadius: "8px", border: "1px solid #e5e5e5", background: "#fff", color: "#555", fontSize: "calc(14px*var(--app-text-scale,1))" }}>
                 取消
               </button>
-              <button type="button" onClick={submitPickupProxy} style={{ flex: 1, height: "42px", borderRadius: "12px", border: "none", background: "#ff6b00", color: "#fff", fontWeight: 700, fontSize: "calc(14px*var(--app-text-scale,1))" }}>
+              <button type="button" onClick={submitPickupProxy} style={{ flex: 1, height: "42px", borderRadius: "8px", border: "none", background: "#ff6b00", color: "#fff", fontWeight: 700, fontSize: "calc(14px*var(--app-text-scale,1))" }}>
                 发送取件码
               </button>
             </div>
@@ -2173,10 +2173,10 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               确认退货退款吗？退款将原路退回，商品直接退回商家，不会放入背包，物流显示「已签收」。
             </p>
             <div style={{ display: "flex", gap: "10px" }}>
-              <button type="button" onClick={() => setAfterSaleConfirmOrderId(null)} style={{ flex: 1, height: "40px", borderRadius: "12px", border: "1px solid #e5e5e5", background: "#fff", color: "#555", fontSize: "calc(14px*var(--app-text-scale,1))" }}>
+              <button type="button" onClick={() => setAfterSaleConfirmOrderId(null)} style={{ flex: 1, height: "40px", borderRadius: "8px", border: "1px solid #e5e5e5", background: "#fff", color: "#555", fontSize: "calc(14px*var(--app-text-scale,1))" }}>
                 取消
               </button>
-              <button type="button" onClick={confirmAfterSale} style={{ flex: 1, height: "40px", borderRadius: "12px", border: "none", background: "#e5484d", color: "#fff", fontWeight: 600, fontSize: "calc(14px*var(--app-text-scale,1))" }}>
+              <button type="button" onClick={confirmAfterSale} style={{ flex: 1, height: "40px", borderRadius: "8px", border: "none", background: "#e5484d", color: "#fff", fontWeight: 600, fontSize: "calc(14px*var(--app-text-scale,1))" }}>
                 确认退货
               </button>
             </div>
@@ -2194,10 +2194,10 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               这条退货记录将被删除，无法恢复。退款已经到账，商品也已经退回。
             </p>
             <div style={{ display: "flex", gap: "10px" }}>
-              <button type="button" onClick={() => setDeleteOrderConfirmId(null)} style={{ flex: 1, height: "40px", borderRadius: "12px", border: "1px solid #e5e5e5", background: "#fff", color: "#555", fontSize: "calc(14px*var(--app-text-scale,1))" }}>
+              <button type="button" onClick={() => setDeleteOrderConfirmId(null)} style={{ flex: 1, height: "40px", borderRadius: "8px", border: "1px solid #e5e5e5", background: "#fff", color: "#555", fontSize: "calc(14px*var(--app-text-scale,1))" }}>
                 取消
               </button>
-              <button type="button" onClick={confirmDeleteOrder} style={{ flex: 1, height: "40px", borderRadius: "12px", border: "none", background: "#e5484d", color: "#fff", fontWeight: 600, fontSize: "calc(14px*var(--app-text-scale,1))" }}>
+              <button type="button" onClick={confirmDeleteOrder} style={{ flex: 1, height: "40px", borderRadius: "8px", border: "none", background: "#e5484d", color: "#fff", fontWeight: 600, fontSize: "calc(14px*var(--app-text-scale,1))" }}>
                 删除
               </button>
             </div>
@@ -2212,7 +2212,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               <span>售后已受理</span>
             </div>
             <p style={{ margin: "4px 0 16px", fontSize: "calc(13.5px*var(--app-text-scale,1))", lineHeight: 1.8, color: "#555" }}>{afterSaleResult}</p>
-            <button type="button" onClick={() => setAfterSaleResult(null)} style={{ width: "100%", height: "40px", borderRadius: "12px", border: "none", background: "#222", color: "#fff", fontWeight: 600, fontSize: "calc(14px*var(--app-text-scale,1))" }}>
+            <button type="button" onClick={() => setAfterSaleResult(null)} style={{ width: "100%", height: "40px", borderRadius: "8px", border: "none", background: "#222", color: "#fff", fontWeight: 600, fontSize: "calc(14px*var(--app-text-scale,1))" }}>
               知道了
             </button>
           </div>
@@ -2243,10 +2243,10 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               是否确定清除所有购物页面痕迹？将清空商城、订单、收藏与喜欢，且无法恢复。
             </p>
             <div style={{ display: "flex", gap: "10px" }}>
-              <button type="button" onClick={() => setClearConfirmOpen(false)} style={{ flex: 1, height: "40px", borderRadius: "12px", border: "1px solid #e5e5e5", background: "#fff", color: "#555", fontSize: "calc(14px*var(--app-text-scale,1))" }}>
+              <button type="button" onClick={() => setClearConfirmOpen(false)} style={{ flex: 1, height: "40px", borderRadius: "8px", border: "1px solid #e5e5e5", background: "#fff", color: "#555", fontSize: "calc(14px*var(--app-text-scale,1))" }}>
                 取消
               </button>
-              <button type="button" onClick={clearAllShoppingTraces} style={{ flex: 1, height: "40px", borderRadius: "12px", border: "none", background: "#e5484d", color: "#fff", fontWeight: 600, fontSize: "calc(14px*var(--app-text-scale,1))" }}>
+              <button type="button" onClick={clearAllShoppingTraces} style={{ flex: 1, height: "40px", borderRadius: "8px", border: "none", background: "#e5484d", color: "#fff", fontWeight: 600, fontSize: "calc(14px*var(--app-text-scale,1))" }}>
                 确认清空
               </button>
             </div>
@@ -2277,7 +2277,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                         setExpandedPrompts(new Set());
                       }
                     }}
-                    style={{ border: active ? "none" : "1px solid #eee", background: active ? "#ff6b00" : "#fff", color: active ? "#fff" : "#555", borderRadius: "16px", padding: "9px 12px", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: 700 }}
+                    style={{ border: active ? "none" : "1px solid #eee", background: active ? "#ff6b00" : "#fff", color: active ? "#fff" : "#555", borderRadius: "8px", padding: "9px 12px", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: 700 }}
                   >
                     {tab.label}
                   </button>
@@ -2332,7 +2332,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                   <strong style={{ display: "block", fontSize: "calc(12px*var(--app-text-scale,1))", color: "#222", lineHeight: 1.25 }}>物流时间模拟</strong>
                   <span style={{ display: "block", fontSize: "calc(11px*var(--app-text-scale,1))", color: "#999", marginTop: "3px", lineHeight: 1.35 }}>新订单会在该范围内自动到货</span>
                 </div>
-                <button type="button" onClick={resetDeliveryDraft} style={{ flex: "0 0 auto", border: "1px solid #eee", background: "#fafafa", color: "#666", borderRadius: "14px", padding: "7px 10px", fontSize: "calc(11px*var(--app-text-scale,1))" }}>默认</button>
+                <button type="button" onClick={resetDeliveryDraft} style={{ flex: "0 0 auto", border: "1px solid #eee", background: "#fafafa", color: "#666", borderRadius: "8px", padding: "7px 10px", fontSize: "calc(11px*var(--app-text-scale,1))" }}>默认</button>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
                 <label style={{ display: "flex", flexDirection: "column", gap: "6px", minWidth: 0 }}>
@@ -2361,10 +2361,10 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               </div>
             )}
             <div style={{ display: "flex", gap: "10px", justifyContent: "space-between", marginTop: "14px" }}>
-              <button type="button" onClick={settingsTab === "prompts" ? resetPromptDraft : resetDeliveryDraft} style={{ border: "1px solid #eee", background: "#fff", color: "#555", borderRadius: "16px", padding: "9px 14px", fontSize: "calc(12px*var(--app-text-scale,1))" }}>
+              <button type="button" onClick={settingsTab === "prompts" ? resetPromptDraft : resetDeliveryDraft} style={{ border: "1px solid #eee", background: "#fff", color: "#555", borderRadius: "8px", padding: "9px 14px", fontSize: "calc(12px*var(--app-text-scale,1))" }}>
                 {settingsTab === "prompts" ? "恢复默认提示词" : "恢复默认时间"}
               </button>
-              <button type="button" onClick={handleSavePrompt} style={{ border: "none", background: "#ff6b00", color: "#fff", borderRadius: "16px", padding: "9px 18px", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: 700 }}>保存</button>
+              <button type="button" onClick={handleSavePrompt} style={{ border: "none", background: "#ff6b00", color: "#fff", borderRadius: "8px", padding: "9px 18px", fontSize: "calc(12px*var(--app-text-scale,1))", fontWeight: 700 }}>保存</button>
             </div>
           </div>
         </div>
@@ -2429,7 +2429,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                       alignItems: "center",
                       gap: "12px",
                       textAlign: "left",
-                      boxShadow: active ? "0 10px 24px rgba(255,107,0,0.12)" : "0 4px 14px rgba(0,0,0,0.025)",
+                      boxShadow: active ? "none" : "0 4px 14px rgba(0,0,0,0.025)",
                     }}
                   >
                     <div style={{ width: "42px", height: "42px", borderRadius: "16px", background: active ? "#ff6b00" : "#f4f4f5", color: active ? "#fff" : "#555", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -2460,8 +2460,8 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               <button type="button" onClick={() => {
                 setConfirmCheckoutOpen(false);
                 setPaymentError(null);
-              }} style={{ flex: 1, border: "1px solid #eee", background: "#fff", color: "#555", borderRadius: "18px", padding: "12px 0", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 700 }}>取消</button>
-              <button type="button" disabled={!selectedPaymentSource || !selectedPaymentSourceCanPay} onClick={handleCheckout} style={{ flex: 1.4, border: "none", background: selectedPaymentSource && selectedPaymentSourceCanPay ? "#ff6b00" : "#eee", color: selectedPaymentSource && selectedPaymentSourceCanPay ? "#fff" : "#aaa", borderRadius: "18px", padding: "12px 0", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 800 }}>确认付款</button>
+              }} style={{ flex: 1, border: "1px solid #eee", background: "#fff", color: "#555", borderRadius: "16px", padding: "12px 0", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 700 }}>取消</button>
+              <button type="button" disabled={!selectedPaymentSource || !selectedPaymentSourceCanPay} onClick={handleCheckout} style={{ flex: 1.4, border: "none", background: selectedPaymentSource && selectedPaymentSourceCanPay ? "#ff6b00" : "#eee", color: selectedPaymentSource && selectedPaymentSourceCanPay ? "#fff" : "#aaa", borderRadius: "16px", padding: "12px 0", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 800 }}>确认付款</button>
             </div>
           </div>
         </div>
@@ -2522,7 +2522,7 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
                         alignItems: "center",
                         gap: "12px",
                         textAlign: "left",
-                        boxShadow: active ? "0 10px 24px rgba(255,107,0,0.12)" : "0 4px 14px rgba(0,0,0,0.025)",
+                        boxShadow: active ? "none" : "0 4px 14px rgba(0,0,0,0.025)",
                       }}
                     >
                       <div style={{ width: "42px", height: "42px", borderRadius: "16px", background: active ? "#ff6b00" : "#f4f4f5", color: active ? "#fff" : "#555", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" }}>
@@ -2554,8 +2554,8 @@ export function ShoppingApp({ onClose, visible = true, onIdle, onBusyChange }: S
               <button type="button" onClick={() => {
                 setPaymentRequestOpen(false);
                 setPaymentRequestError(null);
-              }} style={{ flex: 1, border: "1px solid #eee", background: "#fff", color: "#555", borderRadius: "18px", padding: "12px 0", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 700 }}>取消</button>
-              <button type="button" disabled={!selectedPaymentRequestTargetId} onClick={sendPaymentRequest} style={{ flex: 1.4, border: "none", background: selectedPaymentRequestTargetId ? "#ff6b00" : "#eee", color: selectedPaymentRequestTargetId ? "#fff" : "#aaa", borderRadius: "18px", padding: "12px 0", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 800 }}>发送请求</button>
+              }} style={{ flex: 1, border: "1px solid #eee", background: "#fff", color: "#555", borderRadius: "16px", padding: "12px 0", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 700 }}>取消</button>
+              <button type="button" disabled={!selectedPaymentRequestTargetId} onClick={sendPaymentRequest} style={{ flex: 1.4, border: "none", background: selectedPaymentRequestTargetId ? "#ff6b00" : "#eee", color: selectedPaymentRequestTargetId ? "#fff" : "#aaa", borderRadius: "16px", padding: "12px 0", fontSize: "calc(13px*var(--app-text-scale,1))", fontWeight: 800 }}>发送请求</button>
             </div>
           </div>
         </div>
