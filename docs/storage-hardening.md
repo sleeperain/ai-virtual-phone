@@ -146,6 +146,18 @@ Node 版本**固定为 `24`**，与 `package.json` 的 `engines` 写同一个大
 而项目实际跑在 24.x，部署面板就出现「实际 26.x / 项目设置 24.x」的覆盖警告。
 范围值会让每个托管平台各自解析成不同版本，平台改默认 Node 时项目会被悄悄带上去。
 
+**两个不同的「Node 版本」警告，别混：**
+
+| 警告 | 说的是谁 | 修法 |
+|---|---|---|
+| Vercel 面板「实际 26.x / 项目设置 24.x」 | **项目**跑在哪个 Node（由 `engines` 决定） | `engines` 写固定大版本 `24.x`，不写范围 |
+| Actions「Node.js 20 已被弃用…actions/checkout@v4、actions/setup-node@v4」 | **Action 自身代码**的运行时（与构建用哪个 Node 无关） | Action 升到 `@v5`（v5 本身基于 node24） |
+
+后者的成因：GitHub 淘汰了 Actions 的 node20 运行时，会把声明 node20 的 Action
+强制搬到 node24 上跑——行为仍然正常，只是刷警告。本仓库的 `ci.yml` 与
+`sync-lockfile.yml` 已升到 `actions/checkout@v5` / `actions/setup-node@v5`；
+`node-version: "24"` 这一项与它无关，两者要分别改。
+
 ### 没有本地 node 环境时怎么同步锁文件
 
 `package.json` 新增依赖后必须让 `package-lock.json` 跟上，否则托管平台走严格安装

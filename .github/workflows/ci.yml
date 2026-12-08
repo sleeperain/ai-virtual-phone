@@ -13,10 +13,14 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Action 用 v5：v4 内部声明的是 node20 运行时，GitHub 已淘汰 node20 并强制
+      # 搬到 node24 上跑（会刷「Node.js 20 已被弃用」的警告）；v5 自身就基于 node24。
+      # 注意这跟下面 setup-node 的 node-version 是两件事：那个是「构建项目用哪个 Node」，
+      # 这里升级的是「Action 自己的代码用哪个 Node」。
+      - uses: actions/checkout@v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           # 与 package.json 的 engines 固定同一个大版本（24.x）。
           # 注意别写成范围（">=20"）：范围会让托管平台各自解析成不同的最新版本，

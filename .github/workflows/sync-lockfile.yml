@@ -23,15 +23,17 @@ jobs:
   sync-lock:
     runs-on: ubuntu-latest
     steps:
+      # Action 用 v5：v4 内部声明 node20 运行时，GitHub 已淘汰 node20 并强制搬到
+      # node24（会刷弃用警告）；v5 自身基于 node24。
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           # 显式指定分支，并带上 token 以便后面 push
           ref: main
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           # 与 package.json 的 engines 保持一致
           node-version: "24"
