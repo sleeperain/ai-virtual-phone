@@ -1,5 +1,6 @@
 import Dexie from "dexie";
-import { hydrateKvDb, kvGet, kvKeysWithPrefix, kvRemove, kvSet } from "./kv-db";
+import { hydrateKvDb, kvGet, kvKeysWithPrefix, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
+import { openDexieAtStoredVersion } from "./dexie-resilient";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 
 export type StoryUiPrefs = {
@@ -106,20 +107,60 @@ export type StoryProjectionEntry = {
   content: string;
 };
 
+const STORY_DB_NAME = "AiPhoneStoryDB";
+/** 代码声明的库版本；以后新增 schema 时同步 +1。 */
+const STORY_DB_VERSION = 1;
+
 class StoryDatabase extends Dexie {
   sessions!: Dexie.Table<StorySession, string>;
   messages!: Dexie.Table<StoryMessage, string>;
 
-  constructor() {
-    super("AiPhoneStoryDB");
-    this.version(1).stores({
+  // 版本从构造参数传进来：Dexie 的 version() 只能在 open 之前调用，open 过再补版
+  // 会抛 SchemaError，而实例一旦因版本对不上 open 失败就会被标成 closed、
+  // 之后每个写操作都变成 DatabaseClosedError。所以一律「先探真实版本再构造」。
+  constructor(version: number = STORY_DB_VERSION) {
+    super(STORY_DB_NAME);
+    this.version(version).stores({
       sessions: "id, characterId, updatedAt",
       messages: "id, sessionId, createdAt",
     });
   }
 }
 
-const storyDb = new StoryDatabase();
+// 加固（同 settings-db）：以前是模块级 `new StoryDatabase()` + 写死 version(1)。
+// 恢复/导入备份会把库版本抬高（lib/data-management/idb.ts 的 ensureStores 用
+// 当前版本 +1 建表），之后这里每次 open 都是 VersionError，剧情库整个读不出来；
+// 而 hydrateStoryStorage 读失败时只是「不置 _hydrated」，界面上就是一个空剧情 App，
+// 用户在里面新建会话、发消息，全落不到盘上。
+// 现在改为按库里真实版本打开（lib/dexie-resilient.ts），并给 open 加了超时：
+// 裸 open 被别的标签页占住时会永久挂起，水合就永远不结束。
+let _db: StoryDatabase | null = null;
+let _dbOpening: Promise<StoryDatabase> | null = null;
+
+function getStoryDb(): Promise<StoryDatabase> {
+  if (_db) return Promise.resolve(_db);
+  if (_dbOpening) return _dbOpening;
+  const opening = openDexieAtStoredVersion<StoryDatabase>({
+    name: STORY_DB_NAME,
+    declaredVersion: STORY_DB_VERSION,
+    create: (version) => new StoryDatabase(version),
+  }).then((db) => {
+    _db = db;
+    return db;
+  }).finally(() => {
+    _dbOpening = null;
+  });
+  _dbOpening = opening;
+  return opening;
+}
+
+/**
+ * fire-and-forget 写库：拿实例本身是异步的（版本要按库里真实版本定），
+ * 写失败一律吞掉——剧情库写不进去不该让聊天/剧情界面抛异常。
+ */
+function withStoryDb(task: (db: StoryDatabase) => Promise<unknown>): void {
+  void getStoryDb().then(task).catch(() => undefined);
+}
 
 let _hydrated = false;
 let _sessionsCache: StorySession[] = [];
@@ -204,7 +245,7 @@ function normalizeStorySessions(sessions: StorySession[]): { items: StorySession
 // 只写回整理后的会话，不删库里的记录：同一格里被挤掉的那个留在库里，
 // 它的消息在「找回剧情」里还能挂回来（以前这里先清空整张表，挤掉的会话连同引言等设置就没了）
 function persistStorySessionsSnapshot(sessions: StorySession[]): void {
-  storyDb.sessions.bulkPut(sessions).catch(() => undefined);
+  withStoryDb((db) => db.sessions.bulkPut(sessions));
 }
 
 // ── 会话备份 ──
@@ -212,6 +253,10 @@ function persistStorySessionsSnapshot(sessions: StorySession[]): void {
 // 剧情库里的会话记录要是没了（不管什么原因），只要它的消息还在，下次打开就从这里原样补回来：
 // 正文、记忆区的剧情事件、引言、CSS、背景都在，不用手动找回。
 const SESSION_BACKUP_PREFIX = "ai_phone_story_session_backup_v1:";
+// 登记动态前缀：会话备份是逐个会话的 kv 键。登记后这些键的写入会带 localStorage
+// 镜像兜底（IndexedDB 这一笔落不了盘时还有一份可读），启动水合时也会把早期版本
+// 留在 localStorage 里的同前缀键一并迁进 kv——不登记就等于这批数据没有兜底。
+registerDynamicPrefix(SESSION_BACKUP_PREFIX);
 // KV 库读好之后才写：没读出来时写进去的半份会把原来那份盖掉
 let _backupReady = false;
 const _backupSignatures = new Map<string, string>();
@@ -276,27 +321,56 @@ function withLastMessageFrom(session: StorySession, messages: StoryMessage[]): S
   };
 }
 
-async function readStoryTables(): Promise<{ ok: boolean; sessions: StorySession[]; messages: StoryMessage[] }> {
+async function readStoryTables(): Promise<{ ok: boolean; sessions: StorySession[]; messages: StoryMessage[]; error?: unknown }> {
   // iOS 上 IndexedDB 偶尔会读失败（刚从后台回来时尤其多），多试几次
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const [sessions, messages] = await Promise.all([storyDb.sessions.toArray(), storyDb.messages.toArray()]);
+      const db = await getStoryDb();
+      const [sessions, messages] = await Promise.all([db.sessions.toArray(), db.messages.toArray()]);
       return { ok: true, sessions, messages };
     } catch (error) {
       lastError = error;
+      // 上一轮可能把实例留在了 closed 状态（open 被占用/超时失败的典型后遗症）：
+      // 作废它，下一次 attempt 重新探测版本、重新 open。
+      _db = null;
+      _dbOpening = null;
       await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
     }
   }
   console.warn("[Story] 读取剧情库失败:", lastError);
-  return { ok: false, sessions: [], messages: [] };
+  return { ok: false, sessions: [], messages: [], error: lastError };
 }
 
 let _hydrating: Promise<void> | null = null;
+/** 最近一次水合失败的原因（成功后清空）。 */
+let _hydrateError: unknown = null;
 
 /** 剧情库读好了没有。没读出来时别新建会话（那样会拿空库当真，新建一堆空会话） */
 export function isStoryStorageHydrated(): boolean {
   return _hydrated;
+}
+
+/** 最近一次水合失败的原因（成功后清空）。配合 isStoryStorageHydrated() 判断失败态。 */
+export function getStoryStorageHydrationError(): unknown {
+  return _hydrateError;
+}
+
+/**
+ * 作废卡死的在途水合，让下一次 hydrateStoryStorage 真正重跑。
+ *
+ * 防的故障：上一次水合如果卡在 open 上（被别的标签页占用、最后超时），
+ * _hydrating 会一直是那个 pending 的 promise，之后每次调用都把它原样返回，
+ * 拦截/降级界面的「重试」等于什么都没做。只在未水合时生效。
+ */
+export function resetStoryStorageHydrationForRetry(): void {
+  if (_hydrated) return;
+  _hydrating = null;
+  _hydrateError = null;
+  // 连实例一起作废：上一轮 open 失败/超时留下的实例可能已是 closed 状态，
+  // 继续用只会一直 DatabaseClosedError。真实版本在重试时重新探测。
+  _db = null;
+  _dbOpening = null;
 }
 
 export function hydrateStoryStorage(): Promise<void> {
@@ -308,8 +382,13 @@ export function hydrateStoryStorage(): Promise<void> {
         readStoryTables(),
         hydrateKvDb().then(() => true, () => false),
       ]);
-      // 读失败不当成空库：_hydrated 保持 false，下次打开再读（和 kv-db 一样，成功才算读好）
-      if (!read.ok) return;
+      // 读失败不当成空库：_hydrated 保持 false，下次打开再读（和 kv-db 一样，成功才算读好）。
+      // 失败原因记下来，供重试入口显示与判断（原来这里静默 return，界面上
+      // 只是一个空剧情 App，用户完全看不出「读失败了」还是「本来就没有」）。
+      if (!read.ok) {
+        _hydrateError = read.error ?? new Error("[Story] 剧情库读取失败");
+        return;
+      }
       const { messages } = read;
       let sessions = read.sessions;
 
@@ -328,7 +407,7 @@ export function hydrateStoryStorage(): Promise<void> {
         }
         if (restored.length > 0) {
           console.warn(`[Story] 从备份补回 ${restored.length} 个会话记录`);
-          storyDb.sessions.bulkPut(restored).catch(() => undefined);
+          withStoryDb((db) => db.sessions.bulkPut(restored));
           sessions = [...sessions, ...restored];
         }
         _backupReady = true;
@@ -341,7 +420,12 @@ export function hydrateStoryStorage(): Promise<void> {
       _sessionsCache = normalized.items;
       if (normalized.changed) persistStorySessionsSnapshot(normalized.items);
       _hydrated = true;
-    })().finally(() => {
+      _hydrateError = null;
+    })().catch((err) => {
+      // 走不到（读失败在上面的分支里记过原因了），但兜一层：任何意外异常都
+      // 不能变成未处理的 rejection，更不能把 _hydrated 置成 true。
+      _hydrateError = err;
+    }).finally(() => {
       _hydrating = null;
     });
   }
@@ -405,7 +489,7 @@ export function createOrGetStorySession(characterId: string, kind: "main" | "ext
     uiPrefs: {},
   };
   _sessionsCache.unshift(session);
-  storyDb.sessions.put(session).catch(() => undefined);
+  withStoryDb((db) => db.sessions.put(session));
   backupStorySession(session);
   return session;
 }
@@ -420,7 +504,7 @@ export function updateStorySession(sessionId: string, updates: Partial<StorySess
     updatedAt: updates.updatedAt || new Date().toISOString(),
   };
   _sessionsCache[idx] = next;
-  storyDb.sessions.put(next).catch(() => undefined);
+  withStoryDb((db) => db.sessions.put(next));
   backupStorySession(next);
   return next;
 }
@@ -434,7 +518,7 @@ export function pushStoryMessage(
     createdAt: new Date().toISOString(),
   };
   _messagesCache.push(message);
-  storyDb.messages.put(message).catch(() => undefined);
+  withStoryDb((db) => db.messages.put(message));
 
   const previewSource = message.renderedContent || message.rawContent;
   const preview = previewSource.replace(/\s+/g, " ").trim().slice(0, 64);
@@ -450,7 +534,7 @@ export function pushStoryMessage(
 /** Delete a single story message */
 export function deleteStoryMessage(messageId: string): void {
     _messagesCache = _messagesCache.filter(m => m.id !== messageId);
-    storyDb.messages.delete(messageId).catch(() => undefined);
+    withStoryDb((db) => db.messages.delete(messageId));
 }
 
 /** Delete a message and all messages after it (by createdAt in same session) */
@@ -461,7 +545,7 @@ export function deleteStoryMessagesFrom(sessionId: string, messageId: string): v
         .filter(m => m.sessionId === sessionId && m.createdAt >= msg.createdAt)
         .map(m => m.id);
     _messagesCache = _messagesCache.filter(m => !idsToDelete.includes(m.id));
-    storyDb.messages.bulkDelete(idsToDelete).catch(() => undefined);
+    withStoryDb((db) => db.messages.bulkDelete(idsToDelete));
 }
 
 /** Edit a story message's rawContent (renderedContent will be rebuilt by cache invalidation) */
@@ -475,7 +559,7 @@ export function editStoryMessage(messageId: string, newRawContent: string): void
         regexSignature: undefined,
         parserVersion: undefined,
     };
-    storyDb.messages.put(_messagesCache[idx]).catch(() => undefined);
+    withStoryDb((db) => db.messages.put(_messagesCache[idx]));
 }
 
 /** 续写完：同一条消息换成接好之后的整条（已经解析过） */
@@ -486,23 +570,22 @@ export function updateStoryMessageContent(
     const idx = _messagesCache.findIndex(m => m.id === messageId);
     if (idx === -1) return null;
     _messagesCache[idx] = { ..._messagesCache[idx], ...updates };
-    storyDb.messages.put(_messagesCache[idx]).catch(() => undefined);
+    withStoryDb((db) => db.messages.put(_messagesCache[idx]));
     return _messagesCache[idx];
 }
 
 /** 清空一个会话的全部消息（番外「清空番外」用） */
 export function clearStoryMessages(sessionId: string): void {
   _messagesCache = _messagesCache.filter((message) => message.sessionId !== sessionId);
-  storyDb.messages.where("sessionId").equals(sessionId).delete().catch(() => undefined);
+  withStoryDb((db) => db.messages.where("sessionId").equals(sessionId).delete());
   updateStorySession(sessionId, { lastMessageId: undefined, lastMessagePreview: undefined });
 }
 
 export function replaceStoryMessages(sessionId: string, messages: StoryMessage[]): void {
   _messagesCache = _messagesCache.filter((message) => message.sessionId !== sessionId);
   _messagesCache.push(...messages);
-  storyDb.messages.where("sessionId").equals(sessionId).delete()
-    .then(() => storyDb.messages.bulkPut(messages))
-    .catch(() => undefined);
+  withStoryDb((db) => db.messages.where("sessionId").equals(sessionId).delete()
+    .then(() => db.messages.bulkPut(messages)));
 }
 
 function compactProjectionText(text: string, maxLen = 160): string {
@@ -583,7 +666,9 @@ export async function listOrphanStoryGroups(markers?: Map<string, string>): Prom
     else groups.set(message.sessionId, [message]);
   }
   if (groups.size === 0) return [];
-  const records = await storyDb.sessions.bulkGet([...groups.keys()]).catch(() => [] as (StorySession | undefined)[]);
+  const db = await getStoryDb().catch(() => null);
+  if (!db) return [];
+  const records = await db.sessions.bulkGet([...groups.keys()]).catch(() => [] as (StorySession | undefined)[]);
   const recordById = new Map(records.filter((item): item is StorySession => !!item).map((item) => [item.id, item]));
   return [...groups.entries()].map(([sessionId, list]) => {
     const sorted = [...list].sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
@@ -628,10 +713,14 @@ export async function attachOrphanStoryGroup(
   const movedIds = new Set(moved.map((message) => message.id));
   _messagesCache = _messagesCache.filter((message) => !movedIds.has(message.id));
   _messagesCache.push(...moved);
-  await storyDb.messages.bulkPut(moved);
+  // 拿不到实例（库打不开）就只更新内存：迁移本身不能因此抛给界面。
+  const db = await getStoryDb().catch(() => null);
+  if (db) await db.messages.bulkPut(moved).catch(() => undefined);
 
   // 原来的会话记录还在的话，这边没设过的显示设置（引言、CSS 等）从那边拿回来
-  const record = await storyDb.sessions.get(orphanSessionId).catch(() => undefined);
+  const record = db
+    ? await db.sessions.get(orphanSessionId).catch(() => undefined)
+    : undefined;
   const restored: Partial<StorySession> = {};
   if (record) {
     for (const field of STORY_DISPLAY_FIELDS) {
@@ -655,7 +744,7 @@ export async function attachOrphanStoryGroup(
   }) ?? target;
   // 消息都搬走了，留着的旧记录只会在下次整理时又被挤掉，删掉
   if (!_sessionsCache.some((session) => session.id === orphanSessionId)) {
-    if (record) await storyDb.sessions.delete(orphanSessionId).catch(() => undefined);
+    if (record && db) await db.sessions.delete(orphanSessionId).catch(() => undefined);
     removeStorySessionBackup(orphanSessionId);
   }
   return next;

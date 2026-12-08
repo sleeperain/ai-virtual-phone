@@ -8,8 +8,12 @@ import { DEFAULT_READING_BILINGUAL_PROMPT } from "./bilingual-prompt-defaults";
 import { DEFAULT_READING_ANNOTATION_GUIDANCE, DEFAULT_READING_SUMMARY_PROMPT } from "./reading-prompt-defaults";
 import { deleteReadingAnnotationMemosByBook, migrateReadingMemoKinds } from "./reading-memory";
 import { deleteReadingMarksByBook } from "./reading-marks";
+import { createResilientDexieHandle } from "./dexie-resilient";
 
 // ── Database ──
+
+/** 代码声明的库版本（最高 schema 版本）；以后新增 schema 时同步 +1。 */
+const READING_DB_VERSION = 4;
 
 class ReadingDB extends Dexie {
     books!: Dexie.Table<Book, string>;
@@ -19,7 +23,10 @@ class ReadingDB extends Dexie {
     rawFiles!: Dexie.Table<{ bookId: string; data: Blob }, string>;
     bookmarks!: Dexie.Table<ReadingBookmark, string>;
 
-    constructor() {
+    // 声明版本从构造参数传进来（见 lib/dexie-resilient.ts 的说明）：
+    // 恢复/导入备份会把 reading-db 抬到 4 以上，固定版本号的实例一 open 就是
+    // VersionError，书架与批注整个读不出来。
+    constructor(declared: number = READING_DB_VERSION) {
         super("reading-db");
         this.version(1).stores({
             books: "id",
@@ -48,10 +55,30 @@ class ReadingDB extends Dexie {
             rawFiles: "bookId",
             bookmarks: "id, bookId",
         });
+        // 库里版本比声明版本更高（恢复/导入备份时 ensureStores 会「当前版本 + 1」
+        // 建表）时，必须把声明补齐到那个版本，否则 Dexie 只会以声明版本去 open →
+        // VersionError，书架与全部批注都读不出来。
+        if (declared > READING_DB_VERSION) {
+            this.version(declared).stores({
+                books: "id, createdAt",
+                chapters: "id, bookId, [bookId+index]",
+                progress: "bookId",
+                annotations: "id, [bookId+chapterIndex]",
+                rawFiles: "bookId",
+                bookmarks: "id, bookId",
+            });
+        }
     }
 }
 
-const db = new ReadingDB();
+const readingDbHandle = createResilientDexieHandle<ReadingDB>({
+    name: "reading-db",
+    declaredVersion: READING_DB_VERSION,
+    create: (version) => new ReadingDB(version),
+    // 换代后同步给 db：本文件所有读写都走 db，换代即自动用上新实例
+    onSwap: (next) => { db = next; },
+});
+let db = readingDbHandle.current;
 
 // ── 连接坏了就重连 ──
 // iOS 把 App 放后台久了，IndexedDB 的连接可能悄悄坏掉：之后的读写要么报错，要么一直不回来，
@@ -73,6 +100,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 async function reconnect(reason: unknown): Promise<void> {
     console.warn("[Reading] IndexedDB 连接坏了，重连：", reason);
     db.close();
+    // 先按库里真实版本对齐实例：连接坏掉有可能正是因为「库被别的标签页升级过」，
+    // 直接拿旧实例 open 会一直 VersionError。
+    await readingDbHandle.ensure();
     await db.open();
 }
 

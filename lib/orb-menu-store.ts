@@ -14,7 +14,7 @@
 //
 // 配置走 kv（IndexedDB），位置同样走 kv；两者都做了 SSR / 读失败兜底。
 
-import { hydrateKvDb, isKvHydrated, kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
+import { KV_HYDRATED_EVENT, kvGet, kvSet, registerKvMigration } from "@/lib/kv-db";
 import { ICONS, type IconId } from "@/lib/desktop-config";
 import { isCustomAppIconId } from "@/lib/custom-app-types";
 import { APP_PAGE_ENTRIES, appPageEntryLabel, type AppPageEntryKind } from "@/lib/app-page-entries";
@@ -240,16 +240,6 @@ export function subscribeOrbMenu(fn: () => void): () => void {
     };
 }
 
-// kv 的底子从 IndexedDB 来，水合完成前 kvGet 一律是空的。首次渲染若正好落在
-// 水合之前，会读到「未启用」的默认值并缓存住——用户明明开着九宫格，刷新后球却
-// 不出现。这里等水合完把缓存作废、重新读一次，通知订阅者重画。
-if (typeof window !== "undefined" && !isKvHydrated()) {
-    void hydrateKvDb().then(() => {
-        _config = null;
-        _listeners.forEach(fn => fn());
-    }).catch(() => undefined);
-}
-
 function commit(next: OrbMenuConfig): void {
     _config = next;
     safeSet(ORB_CONFIG_KEY, JSON.stringify(next));
@@ -400,6 +390,29 @@ export type OrbRecentId = string;
 let _recent: OrbRecentId[] | null = null;
 const _recentListeners = new Set<() => void>();
 
+// ── kv 水合收敛：只等入口通知，不在模块作用域自己发起水合 ──
+//
+// 防的故障（两种）：
+//   1) 首次渲染若正好落在水合之前，kvGet 一律是空的，会读到「未启用」的默认值并
+//      缓存住——用户明明开着九宫格，刷新后球却不出现。所以水合成功后必须把缓存
+//      作废、重读一次并通知订阅者。
+//   2) 以前这里是在模块作用域直接调 hydrateKvDb()：模块一被 import 就和启动流程
+//      抢水合，等于凭空多了一条并发水合路径；而且水合失败时 .catch 什么都不做，
+//      缓存永远停在默认值上，用户看到的是「设置被清了」。
+//
+// 现在统一由入口 components/main-app.tsx 在 kv 水合成功后派发
+// KV_HYDRATED_EVENT，这里订阅后清缓存（配置缓存 + 最近打开一起清）并通知订阅者。
+// 未水合前返回默认值、水合后刷新的外部行为保持不变；水合失败时事件不派发，
+// 与改造前的表现一致。
+if (typeof window !== "undefined") {
+    window.addEventListener(KV_HYDRATED_EVENT, () => {
+        _config = null;
+        _recent = null;
+        _listeners.forEach(fn => fn());
+        _recentListeners.forEach(fn => fn());
+    });
+}
+
 /** 只收认得的 id：内置的要在 ICONS 里，自定义的要看前缀（是否还装着由组件判断） */
 function isKnownRecentId(value: string): boolean {
     return value in ICONS || isCustomAppIconId(value);
@@ -442,13 +455,6 @@ export function subscribeRecentApps(fn: () => void): () => void {
     return () => {
         _recentListeners.delete(fn);
     };
-}
-
-if (typeof window !== "undefined" && !isKvHydrated()) {
-    void hydrateKvDb().then(() => {
-        _recent = null;
-        _recentListeners.forEach(fn => fn());
-    }).catch(() => undefined);
 }
 
 /**

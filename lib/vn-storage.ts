@@ -1,14 +1,21 @@
 import Dexie from "dexie";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
+import { createResilientDexieHandle } from "./dexie-resilient";
 import type { VnSession, VnMessage, VnChapterMeta, VnLayoutPrefs, VnBeat, VnFrameAudio } from "./vn-types";
 export type { VnSession, VnMessage, VnChapterMeta, VnLayoutPrefs, VnBeat };
+
+/** 代码声明的库版本（最高 schema 版本）；以后新增 schema 时同步 +1。 */
+const VN_DB_VERSION = 2;
 
 class VnDatabase extends Dexie {
   sessions!: Dexie.Table<VnSession, string>;
   messages!: Dexie.Table<VnMessage, string>;
   config!: Dexie.Table<{ key: string; value: string }, string>;
 
-  constructor() {
+  // 声明版本（最高 schema 版本）从构造参数传进来：恢复备份会把 AiPhoneVnDB 抬到
+  // 2 以上，固定版本号的实例一 open 就是 VersionError，视觉小说的会话与正文
+  // 整个读不出来（表现成「剧情没了」）。见 lib/dexie-resilient.ts。
+  constructor(declared: number = VN_DB_VERSION) {
     super("AiPhoneVnDB");
     this.version(1).stores({
       sessions: "id, characterId, updatedAt",
@@ -19,10 +26,26 @@ class VnDatabase extends Dexie {
       messages: "id, sessionId, chapterIndex, createdAt",
       config: "key",
     });
+    // 库里版本比声明版本更高（被恢复备份抬高）时，必须把声明补齐到那个版本，
+    // 否则 Dexie 会以声明版本去 open → VersionError。
+    if (declared > VN_DB_VERSION) {
+      this.version(declared).stores({
+        sessions: "id, characterId, updatedAt",
+        messages: "id, sessionId, chapterIndex, createdAt",
+        config: "key",
+      });
+    }
   }
 }
 
-const vnDb = new VnDatabase();
+const vnDbHandle = createResilientDexieHandle<VnDatabase>({
+  name: "AiPhoneVnDB",
+  declaredVersion: VN_DB_VERSION,
+  create: (version) => new VnDatabase(version),
+  // 换代后同步给 vnDb：本文件所有读写都走 vnDb，换代即自动用上新实例
+  onSwap: (next) => { vnDb = next; },
+});
+let vnDb = vnDbHandle.current;
 
 let _hydrated = false;
 let _sessionsCache: VnSession[] = [];
@@ -96,6 +119,10 @@ function persistVnSessionsSnapshot(sessions: VnSession[]): void {
 
 export async function hydrateVnStorage(): Promise<void> {
   if (_hydrated || typeof window === "undefined") return;
+  // 先按库里真实版本对齐实例（版本被恢复备份抬高时靠这一步救回来）。
+  // 失败不阻断：下面的读各自有 .catch(() => [])，读不到就是空缓存，_hydrated
+  // 的语义与改造前一致（漫画/视觉小说这边没有「整包覆盖写」的路径）。
+  await vnDbHandle.ensure();
   const [sessions, messages] = await Promise.all([
     vnDb.sessions.toArray().catch(() => []),
     vnDb.messages.toArray().catch(() => []),

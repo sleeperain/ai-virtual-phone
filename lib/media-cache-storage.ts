@@ -1,4 +1,5 @@
 import Dexie from "dexie";
+import { createResilientDexieHandle } from "./dexie-resilient";
 
 // ── Database ─────────────────────────────────────
 
@@ -10,12 +11,17 @@ interface MediaCacheEntry {
     createdAt: number;
 }
 
+/** 代码声明的库版本；以后新增 schema 时同步 +1。 */
+const MEDIA_CACHE_DB_VERSION = 1;
+
 class MediaCacheDatabase extends Dexie {
     entries!: Dexie.Table<MediaCacheEntry, string>;
 
-    constructor() {
+    // 版本从构造参数传进来：恢复/导入备份会把 AiPhoneMediaCacheDB 抬到 1 以上，
+    // 固定版本号的实例一 open 就是 VersionError，缓存里的图片/音频整块取不出来。
+    constructor(version: number = MEDIA_CACHE_DB_VERSION) {
         super("AiPhoneMediaCacheDB");
-        this.version(1).stores({
+        this.version(version).stores({
             entries: "id, createdAt",
         });
     }
@@ -23,8 +29,15 @@ class MediaCacheDatabase extends Dexie {
 
 let db: MediaCacheDatabase | null = null;
 
+const mediaCacheHandle = createResilientDexieHandle<MediaCacheDatabase>({
+    name: "AiPhoneMediaCacheDB",
+    declaredVersion: MEDIA_CACHE_DB_VERSION,
+    create: (version) => new MediaCacheDatabase(version),
+    onSwap: (next) => { db = next; },
+});
+
 function getDb(): MediaCacheDatabase {
-    if (!db) db = new MediaCacheDatabase();
+    if (!db) db = mediaCacheHandle.current;
     return db;
 }
 
@@ -90,6 +103,9 @@ function generateId(): string {
 }
 
 export async function storeMediaBlob(blob: Blob, mimeType: string, category: MediaCacheEntry["mediaCategory"]): Promise<string> {
+    // 先按库里真实版本对齐实例：版本被恢复备份抬高时，直接用声明版本的实例写
+    // 只会抛 VersionError，媒体就存不进去（而且调用方以为存成功了）。
+    await mediaCacheHandle.ensure();
     const id = generateId();
     await getDb().entries.put({ id, blob, mimeType, mediaCategory: category, createdAt: Date.now() });
     return `${MEDIA_STORE_PROTOCOL}${id}`;
@@ -107,6 +123,7 @@ export async function storeMediaBase64(b64: string, declaredMime?: string): Prom
 
 export async function loadMediaBlob(ref: string): Promise<{ blob: Blob; mimeType: string; category: MediaCacheEntry["mediaCategory"] } | null> {
     const id = ref.startsWith(MEDIA_STORE_PROTOCOL) ? ref.slice(MEDIA_STORE_PROTOCOL.length) : ref;
+    await mediaCacheHandle.ensure();
     const entry = await getDb().entries.get(id);
     if (!entry) return null;
     return { blob: entry.blob, mimeType: entry.mimeType, category: entry.mediaCategory };
@@ -115,6 +132,7 @@ export async function loadMediaBlob(ref: string): Promise<{ blob: Blob; mimeType
 export async function deleteMediaRef(ref: string | undefined): Promise<void> {
     if (!ref || !ref.startsWith(MEDIA_STORE_PROTOCOL)) return;
     const id = ref.slice(MEDIA_STORE_PROTOCOL.length);
+    await mediaCacheHandle.ensure();
     await getDb().entries.delete(id);
 }
 
@@ -138,6 +156,7 @@ export type MediaCacheSummary = {
 /** 逐条流式读取 id/大小/类别——blob.size 只读元数据，不会把媒体内容载入内存。 */
 export async function listMediaCacheSummaries(): Promise<MediaCacheSummary[]> {
     const out: MediaCacheSummary[] = [];
+    await mediaCacheHandle.ensure();
     await getDb().entries.each((entry) => {
         out.push({
             id: entry.id,

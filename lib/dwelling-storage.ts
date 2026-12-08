@@ -1,5 +1,6 @@
 import Dexie from "dexie";
 import { findCohabForCharacter, resolveDwellingOwnerKey } from "./dwelling-cohab";
+import { createResilientDexieHandle } from "./dexie-resilient";
 
 // ── Types ──────────────────────────────────────
 
@@ -59,20 +60,34 @@ type DwellingItemHtmlRow = {
     html: string;
 };
 
+/** 代码声明的库版本；以后新增 schema 时同步 +1。 */
+const DWELLING_DB_VERSION = 3;
+
 class DwellingDatabase extends Dexie {
     layouts!: Dexie.Table<DwellingLayoutRow, string>;
     itemHtml!: Dexie.Table<DwellingItemHtmlRow, string>;
 
-    constructor() {
+    // 版本从构造参数传进来：Dexie 的 version() 只能在 open 之前调用，open 过再
+    // 补版会抛 SchemaError；实例一旦因版本对不上 open 失败，之后每个读写都是
+    // DatabaseClosedError。所以「恢复备份把库版本抬到 3 以上」时必须按库里真实
+    // 版本重新构造实例（见 lib/dexie-resilient.ts）。
+    constructor(version: number = DWELLING_DB_VERSION) {
         super("AiPhoneDwellingDB");
-        this.version(3).stores({
+        this.version(version).stores({
             layouts: "characterId",
             itemHtml: "id, characterId",
         });
     }
 }
 
-const db = new DwellingDatabase();
+const dbHandle = createResilientDexieHandle<DwellingDatabase>({
+    name: "AiPhoneDwellingDB",
+    declaredVersion: DWELLING_DB_VERSION,
+    create: (version) => new DwellingDatabase(version),
+    // 换代后同步给 db：本文件所有读写都走 db，换代即自动用上新实例
+    onSwap: (next) => { db = next; },
+});
+let db = dbHandle.current;
 
 // ── In-memory cache ───────────────────────────
 
@@ -103,6 +118,10 @@ export function hydrateDwellingStorage(): Promise<void> {
     if (_hydrated || typeof window === "undefined") return Promise.resolve();
     if (_hydratePromise) return _hydratePromise;
     _hydratePromise = (async () => {
+        // 先按库里真实版本对齐实例：恢复备份把 AiPhoneDwellingDB 抬到 3 以上时，
+        // 直接用声明版本的实例读只会抛 VersionError，整个住所以为「什么都没探索过」。
+        const ready = await dbHandle.ensure();
+        if (!ready.ok) throw ready.error ?? new Error("住所数据库打不开");
         const [allLayouts, allHtml] = await Promise.all([
             db.layouts.toArray(),
             db.itemHtml.toArray(),

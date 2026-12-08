@@ -13,7 +13,15 @@ import { SplashAnimation } from "./splash-animation";
 import { LockScreen } from "./lock-screen";
 import { LocalErrorBoundary } from "@/components/ui/local-error-boundary";
 import { MusicProvider } from "@/lib/music-context";
-import { getKvHydrationError, hydrateKvDb, isKvHydrated, isKvStorageUnavailable, resetKvStorageState } from "@/lib/kv-db";
+import {
+  getKvHydrationError,
+  hydrateKvDb,
+  isKvHydrated,
+  isKvStorageUnavailable,
+  KV_HYDRATED_EVENT,
+  resetKvHydrationForRetry,
+  resetKvStorageState,
+} from "@/lib/kv-db";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
 import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/tool-executor";
@@ -349,6 +357,12 @@ export function MainApp() {
       }
       setKvHydrateFailed(false);
       setStorageDegraded(degraded);
+      // kv 真的读出来了：通知模块作用域的 store（九宫格配置、最近打开等）
+      // 作废水合前缓存住的那份默认值。只在水合成功时派发——失败时缓存本来就是
+      // 空的，刷新只会把默认值再读一遍，反而盖掉真实的失败态。
+      if (isKvHydrated() && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(KV_HYDRATED_EVENT));
+      }
 
       // 水合完成，主题配置才是真的：这时才决定开屏是播动画还是进锁屏。
       // 降级时缓存是空的，读出来就是默认主题——但无论如何必须给 splashMode 一个
@@ -444,6 +458,14 @@ export function MainApp() {
                 // 清掉上一次的「存储不可用」判定，重试时重新探一次库：
                 // 用户关掉占用中的标签页之后，往往就能恢复正常。
                 resetKvStorageState();
+                // 上一次水合若卡在 open 上（被占用/超时），_hydratePromise 还是个
+                // pending 的 promise：不作废它的话 hydrateKvDb() 把旧 promise 原样返回，
+                // 重试等于什么都没做，界面就一直停在拦截页。两个 reset 合起来才保证
+                // 「重试」在任何失败路径下（含 open 挂死）都是真重试。
+                resetKvHydrationForRetry();
+                // 重新水合后（下面的 effect）会重新读 isKvHydrated() /
+                // getKvHydrationError() 驱动界面：成功就进桌面，仍失败就带着新的
+                // 错误详情回到这张拦截页。
                 setInitAttempt((n) => n + 1);
               }}
               style={{ padding: "10px 32px", borderRadius: 20, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(255,255,255,0.08)", color: "#fff", fontSize: 14, cursor: "pointer" }}

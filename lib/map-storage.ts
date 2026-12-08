@@ -6,6 +6,7 @@ import type { MapWorld, GameSave, CharacterAgent, StoryDirector, CharStats } fro
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { kvGet, kvSet, kvRemove, registerKvMigration, registerDynamicPrefix } from "./kv-db";
 import { DEFAULT_ADVENTURE_BILINGUAL_PROMPT } from "./bilingual-prompt-defaults";
+import { createResilientDexieHandle } from "./dexie-resilient";
 
 /** Roll 3d6×5 for each stat (CoC-style, range 15-90) */
 function roll3d6x5(): number {
@@ -31,12 +32,18 @@ function rollStatsFromPersonality(p: string): CharStats {
   };
 }
 
+/** 代码声明的库版本；以后新增 schema 时同步 +1。 */
+const MAP_DB_VERSION = 2;
+
 class MapDatabase extends Dexie {
   worlds!: Dexie.Table<MapWorld, string>;
   saves!: Dexie.Table<GameSave, string>;
   themeBlobs!: Dexie.Table<{ id: string; worldId: string; bgImage: string | null; customFont: string | null }, string>;
 
-  constructor() {
+  // 版本从构造参数传进来：数据恢复/导入备份会把 AiPhoneMapDB 抬到 2 以上
+  // （lib/data-management/idb.ts 的 ensureStores 用「当前版本 + 1」建表），此时
+  // 固定版本号的实例一 open 就是 VersionError，地图与存档整个读不出来。
+  constructor(version: number = MAP_DB_VERSION) {
     super("AiPhoneMapDB");
     this.version(1).stores({
       worlds: "id, createdAt",
@@ -50,7 +57,14 @@ class MapDatabase extends Dexie {
   }
 }
 
-const mapDb = new MapDatabase();
+const mapDbHandle = createResilientDexieHandle<MapDatabase>({
+  name: "AiPhoneMapDB",
+  declaredVersion: MAP_DB_VERSION,
+  create: (version) => new MapDatabase(version),
+  // 换代后同步给 mapDb：本文件所有读写都走 mapDb，换代即自动用上新实例
+  onSwap: (next) => { mapDb = next; },
+});
+let mapDb = mapDbHandle.current;
 
 let _worldsCache: MapWorld[] = [];
 let _savesCache: GameSave[] = [];
@@ -58,6 +72,9 @@ let _hydrated = false;
 
 export async function hydrateMapStorage(): Promise<void> {
   if (_hydrated || typeof window === "undefined") return;
+  // 先按库里真实版本对齐实例：版本被恢复备份抬高时，直接用声明版本的实例读
+  // 只会抛 VersionError，地图世界和存档会全部读不出来（表现成「存档不见了」）。
+  await mapDbHandle.ensure();
   try {
     _worldsCache = await mapDb.worlds.toArray();
     _savesCache = await mapDb.saves.toArray();

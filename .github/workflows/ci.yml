@@ -1,0 +1,56 @@
+name: CI
+
+# 存储加固（docs/storage-hardening.md）的守护线：
+#   - typecheck / build：确认改动没引入类型错误（Dexie 构造签名改过，类型必须先过）；
+#   - test：跑 test/ 下的存储路径矩阵（vitest + fake-indexeddb）；
+#   - lint：仓库已配 eslint（.eslintrc.json），只在配置存在时跑，避免误报红。
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          # 与 package.json 的 engines 对齐（>=20）
+          node-version: "20"
+          cache: "npm"
+
+      # package-lock.json 与 package.json 同步时走 npm ci（严格、快）；
+      # 不同步（比如新增了 vitest / fake-indexeddb 但还没在本地跑过 npm install
+      # 刷新锁文件）时退回 npm install，避免 CI 直接红在这上面。
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci || npm install
+          else
+            npm install
+          fi
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        # 只在仓库有 eslint 配置时执行（next lint 在无配置时会引导交互，CI 里会挂住）
+        run: |
+          if ls .eslintrc* eslint.config.* >/dev/null 2>&1; then
+            npm run lint
+          else
+            echo "未配置 eslint，跳过"
+          fi
+
+      - name: Test (storage hardening matrix)
+        run: npm test
+
+      - name: Build
+        # build 脚本自带 NEXT_PUBLIC_* 之外的运行时依赖，单机模式变量不设也能过
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_SELF_HOSTED_MODE: "true"

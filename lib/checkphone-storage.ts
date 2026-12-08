@@ -1,4 +1,5 @@
 import Dexie from "dexie";
+import { createResilientDexieHandle } from "./dexie-resilient";
 import { CHECKPHONE_APP_SPECS, type CheckPhoneAppId, type CheckPhoneManifest, type CheckPhoneSnapshot } from "./checkphone-config";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 import { formatPromptTimestamp } from "./prompt-time";
@@ -17,11 +18,16 @@ const MAX_CHECKPHONE_EVENTS_PER_CHARACTER = 120;
 
 registerDynamicPrefix(CHECKPHONE_EVENT_PREFIX);
 
+/** 代码声明的库版本（最高 schema 版本）；以后新增 schema 时同步 +1。 */
+const CHECKPHONE_DB_VERSION = 2;
+
 class CheckPhoneDatabase extends Dexie {
   manifests!: Dexie.Table<CheckPhoneManifestRow, string>;
   snapshots!: Dexie.Table<CheckPhoneSnapshotRow, string>;
 
-  constructor() {
+  // 声明版本从构造参数传进来：恢复备份会把 AiPhoneCheckPhoneDB 抬到 2 以上，
+  // 固定版本号的实例一 open 就是 VersionError，查手机的快照与清单整个读不出来。
+  constructor(declared: number = CHECKPHONE_DB_VERSION) {
     super("AiPhoneCheckPhoneDB");
     this.version(1).stores({
       manifests: "characterId, updatedAt",
@@ -30,10 +36,25 @@ class CheckPhoneDatabase extends Dexie {
       manifests: "characterId, updatedAt",
       snapshots: "id, characterId, appId, updatedAt, [characterId+appId]",
     });
+    // 库里版本更高时把声明补齐：Dexie 只会以最高声明版本去 open，声明停在 2
+    // 而库在 3 就是 VersionError。
+    if (declared > CHECKPHONE_DB_VERSION) {
+      this.version(declared).stores({
+        manifests: "characterId, updatedAt",
+        snapshots: "id, characterId, appId, updatedAt, [characterId+appId]",
+      });
+    }
   }
 }
 
-const db = new CheckPhoneDatabase();
+const dbHandle = createResilientDexieHandle<CheckPhoneDatabase>({
+  name: "AiPhoneCheckPhoneDB",
+  declaredVersion: CHECKPHONE_DB_VERSION,
+  create: (version) => new CheckPhoneDatabase(version),
+  // 换代后同步给 db：本文件所有读写都走 db，换代即自动用上新实例
+  onSwap: (next) => { db = next; },
+});
+let db = dbHandle.current;
 const manifestCache = new Map<string, CheckPhoneManifest>();
 const snapshotCache = new Map<string, CheckPhoneSnapshot>();
 let hydrated = false;
@@ -104,6 +125,9 @@ function recordCheckPhoneSnapshotEvent(snapshot: CheckPhoneSnapshot): void {
 export async function hydrateCheckPhoneStorage(): Promise<void> {
   if (hydrated || typeof window === "undefined") return;
   hydrated = true;
+  // 先按库里真实版本对齐实例（恢复备份抬版本时靠这一步救回来）。
+  // 失败不阻断：下面的读有 catch，读不到就是空缓存，行为与改造前一致。
+  await dbHandle.ensure();
   try {
     const [rows, snapshots] = await Promise.all([
       db.manifests.toArray(),

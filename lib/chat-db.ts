@@ -3,18 +3,25 @@
 // Provides async persistence behind the synchronous in-memory cache in chat-storage.ts.
 
 import Dexie from "dexie";
+import { createResilientDexieHandle } from "./dexie-resilient";
 import type { ChatMessage, ChatSession, ChatContact } from "./chat-storage";
 
 // ── Database Schema ──────────────────────────────
+
+/** 代码声明的库版本；以后新增 schema 时同步 +1。 */
+const CHAT_DB_VERSION = 1;
 
 class ChatDatabase extends Dexie {
     messages!: Dexie.Table<ChatMessage, string>;
     sessions!: Dexie.Table<ChatSession, string>;
     contacts!: Dexie.Table<ChatContact, string>;
 
-    constructor() {
+    // 版本从构造参数传进来：恢复/导入备份会把 AiPhoneChatDB 抬到 1 以上
+    // （lib/data-management/idb.ts 的 ensureStores 用「当前版本 + 1」建表），
+    // 固定版本号的实例一 open 就是 VersionError —— 聊天记录整个读不出来。
+    constructor(version: number = CHAT_DB_VERSION) {
         super("AiPhoneChatDB");
-        this.version(1).stores({
+        this.version(version).stores({
             messages: "id, sessionId, createdAt",
             sessions: "id, contactId",
             contacts: "id, characterId",
@@ -22,7 +29,15 @@ class ChatDatabase extends Dexie {
     }
 }
 
-export const chatDb = new ChatDatabase();
+// 必须是 let + live binding：版本对齐后实例会换代，别的模块 import 到的
+// chatDb 也必须跟着换（否则它们还在用那个已经 closed 的旧实例）。
+const chatDbHandle = createResilientDexieHandle<ChatDatabase>({
+    name: "AiPhoneChatDB",
+    declaredVersion: CHAT_DB_VERSION,
+    create: (version) => new ChatDatabase(version),
+    onSwap: (next) => { chatDb = next; },
+});
+export let chatDb = chatDbHandle.current;
 
 // ── Initialization + Migration from localStorage ──
 
@@ -113,6 +128,9 @@ export async function initChatDb(): Promise<{
     }
 
     // Already migrated: load from IndexedDB (retry up to 3 times on failure)
+    // 先按库里真实版本对齐实例：版本被恢复备份抬高时，直接用声明版本的实例
+    // 读只有 VersionError，聊天记录会整块读不出来。
+    await chatDbHandle.ensure();
     let lastErr: unknown;
     for (let attempt = 0; attempt < 3; attempt++) {
         try {

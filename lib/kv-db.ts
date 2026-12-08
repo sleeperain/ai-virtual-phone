@@ -23,7 +23,8 @@ const KV_DB_STORES = { entries: "key" };
  */
 const MAX_DB_VERSION = 2 ** 53 - 1;
 
-function sanitizeDbVersion(value: unknown): number | null {
+// 导出仅为存储加固测试矩阵（test/kv-db.test.ts）使用，业务代码不要直接调用。
+export function sanitizeDbVersion(value: unknown): number | null {
     if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) return null;
     return value;
 }
@@ -167,7 +168,7 @@ function isAbortLikeError(err: unknown): boolean {
     );
 }
 
-type DbProbe = {
+export type DbProbe = {
     /** 库里真实的版本号；读不到为 null。 */
     version: number | null;
     /** 底层给出的错误；null 表示没报错（可能只是超时）。 */
@@ -187,7 +188,8 @@ type DbProbe = {
  * 底层故障下，再让 Dexie open 一次只会多一条同样的错，并且把实例标成 closed，
  * 之后每个 kvSet 都变成 DatabaseClosedError 刷屏。拿到 error 就直接降级。
  */
-function probeStoredDbVersion(): Promise<DbProbe> {
+// 导出仅为存储加固测试矩阵（test/kv-db.test.ts）使用，业务代码不要直接调用。
+export function probeStoredDbVersion(): Promise<DbProbe> {
     return new Promise((resolve) => {
         if (typeof window === "undefined" || typeof indexedDB === "undefined") {
             resolve({ version: null, error: null, blocked: false });
@@ -206,8 +208,11 @@ function probeStoredDbVersion(): Promise<DbProbe> {
             settled = true;
             resolve(result);
         };
-        // 被别的标签页的升级请求占住时 onsuccess 不会来，兜底放行，别把启动拖死
-        const timer = setTimeout(() => finish({ version: null, error: null, blocked: false }), 1500);
+        // 被别的标签页的升级请求占住时 onsuccess 不会来，兜底放行，别把启动拖死。
+        // 超时按 blocked 收尾，绝不报成「干净状态」：报干净会让 openDb 拿声明版本
+        // 直接去 open，而那个 open 只会一直挂起——用户看到的是无限白屏，连拦截页
+        // 都等不到（拦截页的前提是 open 抛错）。标成 blocked，恢复交给重试按钮。
+        const timer = setTimeout(() => finish({ version: null, error: null, blocked: true }), 1500);
         // 库不存在时 onupgradeneeded 会触发：必须立刻中止，绝不能留下一个空库。
         // 这里曾经留空不处理，后果是「探测」把库建成了 v1 且没有任何 object store，
         // 随后 Dexie 按同一版本号打开，认为无需升级，.stores() 根本不执行 →
@@ -255,6 +260,26 @@ function probeStoredDbVersion(): Promise<DbProbe> {
     });
 }
 
+/** Dexie open 的超时上限：被其他标签页的升级请求占住时 open 会一直不回调。 */
+const OPEN_TIMEOUT_MS = 5000;
+
+/**
+ * 带超时守卫的 open。
+ *
+ * 防的故障：别的标签页正在升级这个库（或正持有一个卡住的连接）时，
+ * `db.open()` 既不 resolve 也不 reject，启动水合就永久挂在这一行——
+ * 既没有错误可以显示，拦截页的重试按钮也永远不会出现。
+ * 超时后 reject，交给 openDb 的 catch 处理（那边会 close + 判定是否存储故障）。
+ */
+function openWithGuard(db: KvDatabase): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("数据库打开超时（可能被其他标签页占用）")), OPEN_TIMEOUT_MS);
+        db.open()
+            .then(() => { clearTimeout(timer); resolve(); })
+            .catch((err) => { clearTimeout(timer); reject(err); });
+    });
+}
+
 /** 判断一个错误是不是「底层存储本身打不开」（而不是版本/占用/业务逻辑问题）。 */
 function isStorageLayerError(err: unknown): boolean {
     let current: unknown = err;
@@ -288,6 +313,11 @@ async function openDb(): Promise<KvDatabase> {
 
     const opening = (async () => {
         const probe = await probeStoredDbVersion();
+        if (probe.blocked) {
+            // 探测期就被别的标签页升级/占用挡住：现在去 open 只会无限挂起，
+            // 抛出可重试错误，恢复交给拦截页的重试按钮。
+            throw new Error("本地数据库正被本站其他标签页升级或占用，请关掉其他标签页后重试");
+        }
         if (probe.error && !probe.blocked) {
             // 版本号非法的 TypeError 不算存储故障：下面按声明版本让 Dexie 再开一次
             // 就能正常起来，不该判成「底层存储不可用」而放行到空桌面（那会误导用户）。
@@ -316,7 +346,7 @@ async function openDb(): Promise<KvDatabase> {
         version = sanitizeDbVersion(version) ?? KV_DB_VERSION;
         let candidate = new KvDatabase(version);
         try {
-            await candidate.open();
+            await openWithGuard(candidate);
             // 兜底自检：确认 entries 表真的存在于库里。Dexie 打开「版本号相同但没有
             // 这张表」的库时不会报错，只会在第一次读写时抛 NotFoundError——那会让
             // 启动水合失败、页面被拦，而且用户完全看不出原因。这里发现就升一版重开，
@@ -327,7 +357,7 @@ async function openDb(): Promise<KvDatabase> {
                 const bumped = sanitizeDbVersion(candidate.verno + 1) ?? KV_DB_VERSION;
                 candidate.close();
                 candidate = new KvDatabase(bumped);
-                await candidate.open();
+                await openWithGuard(candidate);
                 console.warn("[KvDB] 库里缺少 entries 表，已升版重建（原有数据不受影响）");
             }
         } catch (err) {
@@ -342,7 +372,25 @@ async function openDb(): Promise<KvDatabase> {
                 console.warn(`[KvDB] 版本号 ${version} 被浏览器拒绝，退回声明版本 ${KV_DB_VERSION} 重开`);
                 candidate = new KvDatabase(KV_DB_VERSION);
                 try {
-                    await candidate.open();
+                    await openWithGuard(candidate);
+                } catch (retryErr) {
+                    try {
+                        candidate.close();
+                    } catch {
+                        // 同上
+                    }
+                    if (isStorageLayerError(retryErr)) _storageBroken = true;
+                    throw retryErr;
+                }
+            } else if (err instanceof DOMException && err.name === "VersionError") {
+                // 探测超时/竞态导致按声明版本打开失败：重探一次，按库里真实版本开。
+                // 走到这里说明库确实被抬高了版本（多为恢复备份），直接用声明版本
+                // 重试只会一直是同一个 VersionError。
+                const reprobe = await probeStoredDbVersion();
+                const v = sanitizeDbVersion(reprobe.version) ?? KV_DB_VERSION;
+                candidate = new KvDatabase(v);
+                try {
+                    await openWithGuard(candidate);
                 } catch (retryErr) {
                     try {
                         candidate.close();
@@ -370,6 +418,18 @@ async function openDb(): Promise<KvDatabase> {
     _dbOpening = opening;
     return opening;
 }
+
+/**
+ * kv 水合完成的窗口事件。
+ *
+ * 用途：模块作用域的 store（如 lib/orb-menu-store.ts）在 kv 水合前读到的是
+ * 默认值并缓存住，必须在「真的读出来了」之后作废缓存重读一次。以前它们各自
+ * 在模块作用域调 hydrateKvDb()，等于模块一被 import 就开始和启动流程抢水合，
+ * 且拿不到「水合失败」的分支（.catch 里什么都不做，缓存永远停在默认值）。
+ * 现在统一由入口（components/main-app.tsx）在水合成功后派发本事件，各 store
+ * 订阅后刷新自己；水合失败时事件不派发，行为与改造前一致。
+ */
+export const KV_HYDRATED_EVENT = "aiphone-kv-hydrated";
 
 // ── Hydration (call once at app startup) ──
 // 语义与 chat-storage 对齐：成功才置 _hydrated，失败清掉在途 promise 允许下次重试。
@@ -475,6 +535,23 @@ export function isKvStorageUnavailable(): boolean {
 export function resetKvStorageState(): void {
     if (!_storageBroken) return;
     _storageBroken = false;
+}
+
+/**
+ * 拦截页「重试」专用：作废卡死的在途水合，让 hydrateKvDb 下一次调用真正重跑。
+ *
+ * 防的故障：上一次水合如果卡在 open 上（被别的标签页占用，最后超时），
+ * _hydratePromise 会一直是那个 pending 的 promise。用户点「重试」时
+ * hydrateKvDb() 直接把它返回，什么都不重做——界面停在拦截页，看起来像
+ * 「重试按钮没反应」。这里把在途 promise 和上次的错误一起清掉。
+ *
+ * 只在未水合时生效：已水合时 _hydratePromise 本来就是 null，且不能把
+ * 成功状态退回失败态。
+ */
+export function resetKvHydrationForRetry(): void {
+    if (_hydrated) return;
+    _hydratePromise = null;
+    _hydrateError = null;
 }
 
 export function kvGet(key: string): string | null {
