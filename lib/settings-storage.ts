@@ -46,7 +46,7 @@ import { orderLikeFolders } from "./item-folders";
 import { loadApiConfigFolders, loadApiConfigRootOrder } from "./api-config-folders";
 import { loadWorldBookFolders, loadWorldBookRootOrder } from "./worldbook-folders";
 import { loadRegexFolders, loadRegexRootOrder } from "./regex-folders";
-import { kvGet, kvSet, kvRemove, registerKvMigration } from "./kv-db";
+import { kvGet, kvSet, kvRemove, registerKvMigration, isKvHydrated } from "./kv-db";
 import { GENERATION_PARAMETER_KEYS, isGenerationParameterKey } from "./generation-parameters";
 
 // --- Unsupported import format detection ---
@@ -975,6 +975,16 @@ export function loadBindingConfig(): BindingConfig {
 
 export function saveBindingConfig(config: BindingConfig, notify: boolean = true): void {
     if (typeof window === "undefined") return;
+    // 绑定配置存在 kv 库里，而 kvGet 未水合时一律返回 null —— loadBindingConfig 于是
+    // 给出「空绑定」。任何「先读、改一项、再存」的入口（聊天设置、剧情侧栏、
+    // 配置绑定页的清理逻辑、全局默认兜底）若发生在水合之前，就会拿这份空配置
+    // 当基线整份写回，把用户已经绑好的预设/世界书/API 全部抹掉。
+    // 覆盖式写入一旦落盘不可恢复，所以这里直接拒写：宁可这一次改动不生效，
+    // 也不能用空基线覆盖真实数据。
+    if (!isKvHydrated()) {
+        console.warn("[SettingsStorage] saveBindingConfig skipped: kv store not hydrated yet.");
+        return;
+    }
     kvSet(BINDINGS_KEY, JSON.stringify(config));
     if (notify) window.dispatchEvent(new CustomEvent("settings-bindings-updated"));
 }
@@ -988,6 +998,12 @@ export function saveBindingConfig(config: BindingConfig, notify: boolean = true)
  */
 export function ensureGlobalBindingDefaults(): void {
     if (typeof window === "undefined") return;
+    // 这里会把「列表里找不到的 id」当成悬空绑定，并改写成兜底值后落库。
+    // 判断依据来自 loadPresets / loadApiConfigs / loadUserIdentities 三个列表，
+    // 而它们在水合完成前分别只会给出「只有内置预设的兜底」和「空表」——
+    // 拿这种残缺列表去判定，用户的全局预设就会在启动时被改写成内置预设
+    // （表现为「每次刷新绑定都退回默认预设」）。数据源没就绪就整体不动。
+    if (!isSettingsHydrated() || !isKvHydrated()) return;
     const config = loadBindingConfig();
     const global = config.globalDefaults;
     let changed = false;
