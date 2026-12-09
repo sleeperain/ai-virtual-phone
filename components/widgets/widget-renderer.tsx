@@ -32,7 +32,7 @@ type WidgetRendererProps = {
 };
 
 export function WidgetRenderer({ widget, preview, onConfigChange }: WidgetRendererProps) {
-  // 外观 → 桌面组件 → 右上角菜单 →「隐藏桌面组件文字」。
+  // 外观 → 桌面组件 → 右上角菜单 →「隐藏桌面组件标签」。
   // 用 useSyncExternalStore 订阅独立的显示偏好：拨开关时桌面上所有组件一起重渲染，
   // 不用等主题重新应用。
   const hideWidgetLabel = useSyncExternalStore(

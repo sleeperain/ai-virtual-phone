@@ -1965,7 +1965,7 @@ function WallpaperPage({
 /* ══════════════════════════════════════════
    Widget Settings Page
    桌面组件页右上角菜单进来的独立设置页。
-   目前只有「隐藏桌面组件文字」：关掉组件下方那行 widgets / 组件名。
+   目前只有「隐藏桌面组件标签」：关掉组件下方那行 widgets / 组件名。
    数据存在 lib/widget-display-settings.ts（独立键，不进主题包，
    换壁纸、重置主题都不会把用户的这个偏好改回去）。
    ══════════════════════════════════════════ */
@@ -1981,7 +1981,7 @@ function WidgetSettingsPage({ onNotice }: { onNotice: (text: string) => void }) 
   const handleToggle = useCallback((next: boolean) => {
     setHideLabel(next);
     saveWidgetDisplaySettings({ hideLabel: next });
-    onNotice(next ? "已隐藏桌面组件文字" : "已显示桌面组件文字");
+    onNotice(next ? "已隐藏桌面组件标签" : "已显示桌面组件标签");
   }, [onNotice]);
 
   return (
@@ -1989,7 +1989,7 @@ function WidgetSettingsPage({ onNotice }: { onNotice: (text: string) => void }) 
       <div className="menu-group">
         <div className="menu-item">
           <span className="card-icon card-icon-glass"><GlassIcon name="widgets" /></span>
-          <span className="menu-label appearance-menu-item-label">{"隐藏桌面组件文字"}</span>
+          <span className="menu-label appearance-menu-item-label">{"隐藏桌面组件标签"}</span>
           {/* 靠 ml-auto 推到行尾，跟本页其它开关同一位置 */}
           <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center" }}>
             <Toggle checked={hideLabel} onChange={handleToggle} />
@@ -1998,7 +1998,7 @@ function WidgetSettingsPage({ onNotice }: { onNotice: (text: string) => void }) 
       </div>
 
       <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>
-        {"打开后，桌面组件下方那行「widgets」文字不再显示，组件本身和图标都不受影响。只改桌面，锁屏上的组件本来就不显示这行字。"}
+        {"打开后，桌面组件下方那行标签（「widgets」或自定义组件名）不再显示，组件本身不受影响。只改桌面，锁屏上的组件本来就不显示标签。"}
       </p>
     </div>
   );
