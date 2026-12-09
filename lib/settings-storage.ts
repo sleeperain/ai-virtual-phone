@@ -46,7 +46,7 @@ import { orderLikeFolders } from "./item-folders";
 import { loadApiConfigFolders, loadApiConfigRootOrder } from "./api-config-folders";
 import { loadWorldBookFolders, loadWorldBookRootOrder } from "./worldbook-folders";
 import { loadRegexFolders, loadRegexRootOrder } from "./regex-folders";
-import { kvGet, kvSet, kvRemove, registerKvMigration, isKvHydrated } from "./kv-db";
+import { kvGet, kvSet, kvRemove, registerKvMigration, isKvHydrated, isKvStorageUnavailable } from "./kv-db";
 import { GENERATION_PARAMETER_KEYS, isGenerationParameterKey } from "./generation-parameters";
 
 // --- Unsupported import format detection ---
@@ -981,7 +981,10 @@ export function saveBindingConfig(config: BindingConfig, notify: boolean = true)
     // 当基线整份写回，把用户已经绑好的预设/世界书/API 全部抹掉。
     // 覆盖式写入一旦落盘不可恢复，所以这里直接拒写：宁可这一次改动不生效，
     // 也不能用空基线覆盖真实数据。
-    if (!isKvHydrated()) {
+    if (!isKvHydrated() && !isKvStorageUnavailable()) {
+        // 但「浏览器存储整体打不开」（降级运行）时不能拦：那种情况 IndexedDB 里
+        // 没有可覆盖的真数据，写路径会退到 localStorage 镜像，拦下来只会让用户
+        // 在降级会话里连绑定都改不动。
         console.warn("[SettingsStorage] saveBindingConfig skipped: kv store not hydrated yet.");
         return;
     }

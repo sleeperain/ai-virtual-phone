@@ -181,6 +181,12 @@ export function hydrateSettingsDb(): Promise<void> {
         .then(() => {
             _hydrated = true;
             _hydrateError = null;
+            // 广播一次「设置库已就绪」：启动水合完成前就挂载的页面（提示词查看器、
+            // 以及任何在挂载瞬间读过一次缓存的列表）据此刷新，否则它们会一直停在
+            // 水合前读到的那份空数据上，直到用户手动切页面才恢复。
+            if (typeof window !== "undefined") {
+                window.dispatchEvent(new CustomEvent("settings-db-hydrated"));
+            }
         })
         .catch((err) => {
             // 不向上抛：既有调用方大多不接 catch。失败状态通过 isSettingsHydrated() /

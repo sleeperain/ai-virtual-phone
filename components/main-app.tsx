@@ -22,6 +22,7 @@ import {
   resetKvHydrationForRetry,
   resetKvStorageState,
 } from "@/lib/kv-db";
+import { ensureSettingsStorageHydrated } from "@/lib/settings-storage";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
 import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/tool-executor";
@@ -362,6 +363,21 @@ export function MainApp() {
       // 空的，刷新只会把默认值再读一遍，反而盖掉真实的失败态。
       if (isKvHydrated() && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent(KV_HYDRATED_EVENT));
+      }
+
+      // 设置库（预设 / 世界书 / 正则）是另一个 IndexedDB：AiPhoneSettingsDB。
+      // 启动时如果只等 kv、不等它，进入桌面后所有 readPresetsCache() 都是空的：
+      //   · 提示词查看器只显示「默认预设（内置）」
+      //   · 预设页 / 世界书页 / 正则页列表为空
+      //   · 绑定里的 presetId 被判成悬空，可能被改写成内置预设
+      // 之前只有「设置 → 配置绑定」等少数页面会自己 await，于是出现
+      // 「必须先点进绑定页，预设才加载出来」这种怪现象。
+      // 这里统一在启动阶段水合一次，让所有页面直接读到真实数据。
+      // 失败不拦入口（与 kv 不同）：读不出来不会造成覆盖写入，各写路径已自行兜底。
+      try {
+        await ensureSettingsStorageHydrated();
+      } catch (error) {
+        console.warn("[MainApp] settings storage hydration failed:", error);
       }
 
       // 水合完成，主题配置才是真的：这时才决定开屏是播动画还是进锁屏。
