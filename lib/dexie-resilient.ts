@@ -274,10 +274,31 @@ export async function openDexieAtStoredVersion<T extends Dexie>(options: Resilie
   const declared = sanitizeDexieVersion(options.declaredVersion) ?? 1;
   const openTimeoutMs = options.openTimeoutMs ?? OPEN_TIMEOUT_MS;
 
-  const probe = await probeDexieVersion(name, options.probeTimeoutMs ?? PROBE_TIMEOUT_MS);
+  // 探测超时不能一次就判「被占用」。1.5 秒在手机上太短：冷启动、库较大、
+  // 页面刚唤醒时，一次正常的 open 也可能超过这个时间，于是被误判成
+  // 「正被其他标签页占用」，水合直接失败——预设、世界书、正则全部读不出来，
+  // 聊天静默退回内置预设、世界书完全不注入（用户实报的高频故障）。
+  // 所以：超时先按更长的时限重探一次，仍然不行才认定真的被占用。
+  const baseProbeTimeout = options.probeTimeoutMs ?? PROBE_TIMEOUT_MS;
+  let probe = await probeDexieVersion(name, baseProbeTimeout);
   if (probe.blocked) {
-    // 探测期就被别的标签页升级/占用挡住：现在去 open 只会无限挂起，抛出可重试
-    // 错误，恢复交给入口的「重试」按钮。
+    probe = await probeDexieVersion(name, baseProbeTimeout * 3);
+  }
+  if (probe.blocked) {
+    // 两次都超时但底层没报错：多半是设备慢而不是真被占用。这里仍然尝试
+    // 直接 open（openDexie 自己有 5 秒超时，不会永久挂起），失败再往上报，
+    // 免得把「慢」永久判成「坏」。
+    const fallback = create(sanitizeDexieVersion(options.declaredVersion) ?? 1);
+    try {
+      await openDexie(fallback, openTimeoutMs);
+      return fallback;
+    } catch {
+      try {
+        fallback.close();
+      } catch {
+        // 关不掉不影响判断
+      }
+    }
     throw new Error(`本地数据库「${name}」正被本站其他标签页升级或占用，请关掉其他标签页后重试`);
   }
   if (probe.error && !isIllegalDexieVersionError(probe.error)) {
