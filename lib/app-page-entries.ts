@@ -68,14 +68,17 @@ export type AppPageTarget =
  * 入口的来源分组：「添加功能」面板按它分段列出，同来源的排在一起，
  * 用户在设置里见过的东西就不用去外面找。
  */
-export type AppPageGroup = "panel" | "settings" | "chat" | "resource";
+export type AppPageGroup = "common" | "settings" | "chat" | "resource" | "music" | "theme";
 
 /** 分组顺序与标题（标题就是面板里那行灰色小字） */
 export const APP_PAGE_GROUPS: readonly { id: AppPageGroup; label: string }[] = [
-    { id: "panel", label: "浮层面板" },
+    // 「常用」放最前：这几格是天天要按的，排在第一位才不用往下找
+    { id: "common", label: "常用" },
     { id: "settings", label: "设置" },
     { id: "chat", label: "聊天" },
     { id: "resource", label: "资源" },
+    { id: "music", label: "音乐" },
+    { id: "theme", label: "主题" },
 ];
 
 /** 宫格里一格 = 一条入口 */
@@ -101,15 +104,10 @@ export type AppPageEntry = {
  *   - 宫格只有 9 格，放之前先想清楚它是常驻还是偶尔。
  */
 export const APP_PAGE_ENTRIES = [
-    // ── 浮层面板：不跳 App，就地弹浮层 / 回桌面 ──
-    { kind: "prompt-viewer", label: "提示词", group: "panel", target: { type: "panel", panel: "prompt-viewer" } },
-    { kind: "quick-action", label: "快捷操作", group: "panel", target: { type: "panel", panel: "quick-action" } },
-    // 开关型入口：点一下显示桌面歌词、再点一下收起。
-    // 没有在放歌时点了不会有可见变化（歌词浮窗本身要跟着曲目才出现）。
-    { kind: "desktop-lyrics", label: "桌面歌词", group: "panel", target: { type: "panel", panel: "desktop-lyrics" } },
-    { kind: "home", label: "主桌面", group: "panel", target: { type: "home" } },
-    { kind: "theme-css", label: "全局 CSS", group: "panel", target: { type: "theme", section: "css" } },
-    { kind: "music-search", label: "搜索音乐", group: "panel", target: { type: "music", tab: "search" } },
+    // ── 常用：天天要按的几格（浮层 / 回桌面）──
+    { kind: "prompt-viewer", label: "提示词", group: "common", target: { type: "panel", panel: "prompt-viewer" } },
+    { kind: "quick-action", label: "快捷操作", group: "common", target: { type: "panel", panel: "quick-action" } },
+    { kind: "home", label: "主桌面", group: "common", target: { type: "home" } },
     // ── 设置：设置 App 里的各个子页（page 见 phone-settings-app 的 SubPage）──
     { kind: "api-settings", label: "API 设置", group: "settings", target: { type: "settings", page: "api" } },
     { kind: "presets", label: "预设", group: "settings", target: { type: "settings", page: "presets" } },
@@ -131,6 +129,13 @@ export const APP_PAGE_ENTRIES = [
     { kind: "recent-chat", label: "最近交流", group: "chat", target: { type: "chat" } },
     // ── 资源：资源 App 里的子页 ──
     { kind: "memory", label: "记忆库", group: "resource", target: { type: "resource", page: "memory" } },
+    // ── 音乐：音乐 App 的标签页，以及「桌面歌词」这个开关 ──
+    { kind: "music-search", label: "搜索音乐", group: "music", target: { type: "music", tab: "search" } },
+    // 开关型入口：点一下显示桌面歌词、再点一下收起。
+    // 没有在放歌时点了不会有可见变化（歌词浮窗本身要跟着曲目才出现）。
+    { kind: "desktop-lyrics", label: "桌面歌词", group: "music", target: { type: "panel", panel: "desktop-lyrics" } },
+    // ── 主题：外观（主题）App 的分页 ──
+    { kind: "theme-css", label: "全局 CSS", group: "theme", target: { type: "theme", section: "css" } },
 ] as const satisfies readonly AppPageEntry[];
 
 /** 所有入口的 kind 联合类型（宫格配置里的 kind 就是这些之一） */
