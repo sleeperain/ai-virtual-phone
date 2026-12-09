@@ -23,6 +23,11 @@ import {
   resetKvStorageState,
 } from "@/lib/kv-db";
 import { ensureSettingsStorageHydrated } from "@/lib/settings-storage";
+import {
+  getSettingsHydrationError,
+  isSettingsHydrated,
+  resetSettingsHydrationForRetry,
+} from "@/lib/settings-db";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
 import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/tool-executor";
@@ -290,6 +295,11 @@ export function MainApp() {
   const [errorCopied, setErrorCopied] = useState(false);
   // 降级运行：浏览器底层存储打不开，KV 读不出来，但放行进入（否则页面完全打不开）。
   const [storageDegraded, setStorageDegraded] = useState(false);
+  // 设置库（预设 / 世界书 / 正则所在的 AiPhoneSettingsDB）水合失败的原因。
+  // 手机端没有控制台，而这条失败以前只写 console.warn：用户能看到的只有
+  // 「预设变成默认预设、世界书没注入、回答不遵守格式」，却没有任何线索。
+  // 这里把它摆到屏幕上，至少能说清是哪一步崩的。
+  const [settingsHydrateError, setSettingsHydrateError] = useState<string | null>(null);
   // 开屏那一屏显示什么：pending = 配置还没读出来，animation = 开屏动画，lock = 锁屏。
   // 主题配置存在 IndexedDB 里，水合完成前 kvGet 只有空缓存、读出来永远是默认值，
   // 所以必须等水合完再定，否则「关掉开屏动画」只在当次会话生效、重开又播回动画。
@@ -378,6 +388,16 @@ export function MainApp() {
         await ensureSettingsStorageHydrated();
       } catch (error) {
         console.warn("[MainApp] settings storage hydration failed:", error);
+      }
+      // hydrateSettingsDb 内部会把异常吞掉（既有调用方大多不接 catch），
+      // 真实状态只能从 isSettingsHydrated / getSettingsHydrationError 读。
+      // 失败时把原因摆到界面上：这条一失败，预设/世界书/正则就全是空的，
+      // 聊天会退回内置预设、世界书完全不注入——必须让用户看得见发生了什么。
+      if (!isSettingsHydrated()) {
+        const described = describeHydrationError(getSettingsHydrationError());
+        setSettingsHydrateError(described.message ? `${described.name}: ${described.message}` : described.name);
+      } else {
+        setSettingsHydrateError(null);
       }
 
       // 水合完成，主题配置才是真的：这时才决定开屏是播动画还是进锁屏。
@@ -521,6 +541,45 @@ export function MainApp() {
 
   return (
     <AccountGate>
+      {/* 设置库读取失败提示条：预设/世界书/正则在另一个库里，它没读出来时聊天会
+          静默退回内置预设（世界书完全不注入），而界面上一切看起来正常——这是
+          最难排查的一种状态，必须显式告诉用户，并给出重试。 */}
+      {settingsHydrateError ? (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            zIndex: 4001,
+            padding: "8px 12px",
+            fontSize: 11,
+            lineHeight: 1.6,
+            color: "#ffc9c9",
+            background: "rgba(46,14,14,0.96)",
+            borderBottom: "1px solid rgba(255,120,120,0.4)",
+          }}
+        >
+          设置数据（预设 / 世界书 / 正则）这次没读出来，聊天会退回内置预设、世界书不会注入。
+          数据仍在磁盘上，<b>不要清除站点数据</b>。
+          <div style={{ marginTop: 4, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 10, opacity: 0.8, wordBreak: "break-all" }}>
+            {settingsHydrateError}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsHydrateError(null);
+              // 上一次水合若卡在 open 上，_hydrating 仍是 pending：不作废它，
+              // 重试时 hydrateSettingsDb 会把旧 promise 原样返回，等于什么都没做。
+              resetSettingsHydrationForRetry();
+              setInitAttempt((n) => n + 1);
+            }}
+            style={{ marginTop: 6, padding: "4px 12px", borderRadius: 12, border: "1px solid rgba(255,150,150,0.5)", background: "transparent", color: "#ffc9c9", fontSize: 11, cursor: "pointer" }}
+          >
+            重试读取
+          </button>
+        </div>
+      ) : null}
       {/* 降级提示条：读不出来却什么都不说，用户会以为数据被删了，然后在空数据上
           继续操作、以为「保存成功了」。宁可难看也要说清楚。 */}
       {storageDegraded ? (
