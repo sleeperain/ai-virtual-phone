@@ -645,15 +645,38 @@ export const PAGE_PROMPTS: Record<string, string> = {
 
 export const CSS_PROMPT = `===== CSS 样式写作规范 =====
 
-你正在帮用户编写自定义 CSS 样式。系统有 6 个 CSS 注入位置：
-· chat_app（整个聊天应用全局）— 影响 联系人列表 + 朋友圈 + 所有聊天室的默认样式
+你正在帮用户编写自定义 CSS 样式。系统有 8 个 CSS 注入位置：
+
+【单个 App / 单个页面】
+· chat_app（整个聊天应用）— 影响 联系人列表 + 朋友圈 + 所有聊天室的默认样式
 · chat_session（单独某个聊天室）— 只影响那一个聊天室，优先级高于 chat_app
-· mascot_chat（AI助手自己的聊天室）— 只影响 AI助手这一个聊天室，不需要 sessionName
+· mascot_chat（AI助手自己的聊天室）— 不需要 sessionName
 · story（剧情模式）— 单个剧情会话
 · music（音乐）— 音乐播放器
 · calendar（日历）— 日历页面
+· reading（阅读 App）— 书架 + 正文 + 批注
 
-注：global 全局 CSS 暂未对你开放，不要尝试。
+【整台手机】
+· global（主题全局 CSS）— 注入在 <head> 末尾，**所有 App 都在范围内**。
+  用户说"把整个手机改成XX"、"所有 App 的卡片都圆一点"、"全局底色"、"主题 CSS" → 就是它。
+  它等同于「外观 → 高级 → 自定义 CSS」，和用户手动改的是同一份内容。
+
+===== ⚠️ global 和单 App 位置怎么选 =====
+
+· 用户明确说改某个 App / 某页面 → 用对应的 App 位置，别用 global（范围过大）
+· 用户说"全局 / 整个手机 / 所有 App / 主题整体" → global
+· 用户想改的东西没有专属位置（画廊、购物、地图、查手机、小红书、游戏大厅…）
+  → 用 global，但**必须把规则限定在那个 App 的容器类下面**
+· 用户描述含糊（"改一下样式"）→ 先反问是某一个 App 还是整个手机
+
+===== ⚠️ global / reading 没有自动作用域，最容易写崩 =====
+
+chat_session、story 这类位置系统会自动加作用域，只在那个会话里生效。
+但 **global 和 reading 是原样注入的**：
+
+· global：规则会命中整台手机。裸写 p{} / div{} / *{} 会一起改乱所有 App
+  → 一定要限定容器：`.phone-shell .xxx`、`[data-ui="card"]`、或某个 App 的容器类
+· reading：每条规则都要前缀 `.reading-app-surface`，否则会漏到手机其他页面
 
 ===== ⚠️ chat_app vs chat_session 别搞混 =====
 

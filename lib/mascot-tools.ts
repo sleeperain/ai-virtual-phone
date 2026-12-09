@@ -55,7 +55,7 @@ export type MascotToolPackage = {
 // ── 工具参数 Schema 定义 ────────────────────────────────
 
 // ── CSS 工具 ──
-const CSS_LOCATION_ENUM = ["chat_app", "chat_session", "mascot_chat", "story", "music", "calendar"];
+const CSS_LOCATION_ENUM = ["global", "chat_app", "chat_session", "mascot_chat", "story", "music", "calendar", "reading"];
 
 const SESSION_NAME_DESC = "（仅 location=chat_session 或 story 时使用）会话名：聊天室填角色名/备注名/群名；剧情会话填角色名/标题。不传则用当前页面正在打开的会话；当前页面没打开会话时，工具会返回可选会话列表让你确认。mascot_chat 不需要传。";
 
@@ -964,7 +964,7 @@ export const MASCOT_TOOL_PACKAGES: MascotToolPackage[] = [
         label: "CSS样式套件",
         description: "查看 / 检索选择器 / 看页面结构 / 覆写 / 清除 各页面的自定义 CSS。工作流：读取CSS 拿当前内容 → 查找选择器 + 查看页面结构核准真实类名和层级 → 把（要保留的旧内容 + 要修改的部分）拼成完整新内容 → 覆写CSS 写回（写入后自动自检）。",
         subTools: [
-            { name: "读取CSS", description: "读取指定位置的当前 CSS 内容 + 该位置可用的选择器/变量参考。修改前必读。不传 location 时返回 6 个位置的状态概览。", parameterSchema: READ_CSS_SCHEMA },
+            { name: "读取CSS", description: "读取指定位置的当前 CSS 内容 + 该位置可用的选择器/变量参考。修改前必读。不传 location 时返回全部位置的状态概览（含主题全局 CSS）。", parameterSchema: READ_CSS_SCHEMA },
             { name: "查找选择器", description: "在页面已加载的全部样式里检索真实选择器（含 styles/*.css 全量规则，不只是参考示例里的常见几条），返回选择器、命中元素数、来源文件、声明摘要。写选择器前用它核对类名，别凭记忆猜。", parameterSchema: FIND_SELECTOR_SCHEMA },
             { name: "查看页面结构", description: "抓当前页面的真实 DOM 层级树（类名/data 属性/文本摘要，限深限量）。需要知道某个区域里到底有哪些元素、怎么嵌套时用它。", parameterSchema: SNAPSHOT_DOM_SCHEMA },
             { name: "覆写CSS", description: "用新内容替换该位置的全部 CSS。需要小卷自己把（保留的旧规则 + 改动）拼成完整内容再写入。写入后会自动自检选择器命中数与变量引用。", parameterSchema: OVERWRITE_CSS_SCHEMA },
@@ -1579,12 +1579,14 @@ async function handleUploadCssAsset(args: Record<string, unknown>): Promise<Tool
 // ── CSS Handlers ────────────────────────────────
 
 const CSS_LOCATION_LABELS: Record<string, { label: string; storageKey?: string; needsSession?: "chat" | "story" }> = {
+    global: { label: "主题全局 CSS（作用于整台手机，可写任意 App）" },
     chat_app: { label: "聊天应用 CSS", storageKey: "chat-app-custom-css" },
     chat_session: { label: "单独聊天室 CSS", needsSession: "chat" },
     mascot_chat: { label: "AI助手聊天室 CSS" },
     story: { label: "剧情模式 CSS", needsSession: "story" },
     music: { label: "音乐 CSS", storageKey: "music-custom-css" },
     calendar: { label: "日历 CSS", storageKey: "calendar-custom-css" },
+    reading: { label: "阅读 CSS", storageKey: "reading-custom-css" },
 };
 
 async function handleListCssLocations(): Promise<ToolResult> {
@@ -1595,6 +1597,10 @@ async function handleListCssLocations(): Promise<ToolResult> {
         let status = "—";
         if (key === "mascot_chat") {
             status = getMascotSettingsSnapshot().chatCustomCSS ? "已设置" : "空";
+        } else if (key === "global") {
+            const { readThemeProfile } = await import("./theme-storage");
+            const css = readThemeProfile().globalCustomCSS || "";
+            status = css.trim() ? `已设置（${css.length} 字符）` : "空";
         } else if (info.storageKey) {
             const has = !!kvGet(info.storageKey);
             status = has ? "已设置" : "空";
@@ -1681,6 +1687,8 @@ async function resolveStorySession(sessionName: string | undefined, ctx: MascotT
 
 /** 用着日间以外的搭配时，CSS 工具读写的是这一格那套搭配的那份（lib/night-mode） */
 function nightCssKey(location: string, sessionId?: string): string | null {
+    if (location === "global") return nightSlotKeys.themeCss;
+    if (location === "reading") return nightSlotKeys.reading;
     if (location === "chat_app") return nightSlotKeys.chatApp;
     if (location === "mascot_chat") return nightSlotKeys.mascot;
     if (location === "music") return nightSlotKeys.music;
@@ -1699,6 +1707,12 @@ async function readCssAt(location: string, ctx: MascotToolContext, sessionName?:
 
 async function readDayCssAt(location: string, ctx: MascotToolContext, sessionName?: string): Promise<{ css: string; sessionId?: string; displayName?: string; note?: string; choices?: string[] }> {
     const { kvGet } = await import("./kv-db");
+    if (location === "global") {
+        // 主题全局 CSS：存在 ThemeProfile.globalCustomCSS（外观 App → 自定义 CSS 同一份）
+        const { readThemeProfile } = await import("./theme-storage");
+        return { css: readThemeProfile().globalCustomCSS || "", displayName: "主题全局" };
+    }
+    if (location === "reading") return { css: kvGet("reading-custom-css") || "" };
     if (location === "chat_app") return { css: kvGet("chat-app-custom-css") || "" };
     if (location === "mascot_chat") {
         const { getMascotSettingsSnapshot } = await import("./mascot-settings");
@@ -1771,12 +1785,14 @@ async function handleReadCss(args: Record<string, unknown>, ctx: MascotToolConte
 
     const cssExamples = await import("./css-examples");
     const refMap: Record<string, string> = {
+        global: cssExamples.GLOBAL_CSS_EXAMPLE,
         chat_app: cssExamples.CHAT_APP_CSS_EXAMPLE,
         chat_session: cssExamples.CHAT_SESSION_CSS_EXAMPLE,
         mascot_chat: cssExamples.CHAT_SESSION_CSS_EXAMPLE,
         story: cssExamples.STORY_CSS_EXAMPLE,
         music: cssExamples.MUSIC_CSS_EXAMPLE,
         calendar: cssExamples.CALENDAR_CSS_EXAMPLE,
+        reading: cssExamples.READING_CSS_EXAMPLE,
     };
     const reference = refMap[location] || "";
     const parts: string[] = [];
@@ -1807,6 +1823,22 @@ async function writeCssAt(location: string, css: string, ctx: MascotToolContext,
             setNightBinding(key, trimmed ? { kind: "own", value: trimmed } : null, activeLookSet());
             return { displayName: target?.displayName, lookSet: lookSetName(activeLookSet()) };
         }
+    }
+    if (location === "global") {
+        // 写进主题配置（外观 App → 自定义 CSS 里能看到、能继续手改）。
+        // desktop-shell 常驻监听 theme-css-updated，收到后重读配置、换掉注入的
+        // <style>，因此不用重开页面就能看到效果，也不会和用户手改的那份打架
+        //（两边读写的是同一个 globalCustomCSS 字段）。
+        const { readThemeProfile, writeThemeProfile } = await import("./theme-storage");
+        const profile = readThemeProfile();
+        writeThemeProfile({ ...profile, globalCustomCSS: trimmed });
+        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("theme-css-updated"));
+        return { displayName: "主题全局" };
+    }
+    if (location === "reading") {
+        if (trimmed) kvSet("reading-custom-css", trimmed); else kvRemove("reading-custom-css");
+        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("reading-css-updated", { detail: trimmed }));
+        return { displayName: "阅读" };
     }
     if (location === "chat_app") {
         if (trimmed) kvSet("chat-app-custom-css", trimmed); else kvRemove("chat-app-custom-css");

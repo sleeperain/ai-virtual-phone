@@ -2262,3 +2262,150 @@ export const MUSIC_CSS_EXAMPLE = `/* ══════════════�
   /* background: var(--c-music-accent-dim); */
 }
 `;
+
+/* ═══════════════════════════════════════════════════════════
+   主题全局 CSS（外观 App → 高级 → 自定义 CSS）
+   ───────────────────────────────────────────────────────────
+   注入在 <head> 末尾、没有任何作用域包裹：整台手机的所有 App 都在
+   覆盖范围内。所以规则要自己限定容器，别裸写 p{} / div{} / *{}。
+   ═══════════════════════════════════════════════════════════ */
+export const GLOBAL_CSS_EXAMPLE = `/* ═══ 主题全局 CSS 示例 ═══ */
+/* 作用范围：整台手机的所有 App。没有自动作用域，选择器必须自己限定容器。 */
+
+/* ── 全局颜色变量（这里是最适合用 :root 的地方）── */
+:root {
+  --c-header-bg: #FFFFFF;              /* 标题栏底色 */
+  --c-page-body-bg: #F1F2F6;           /* 页面内容区底色 */
+  --c-card: rgba(255, 255, 255, 0.7);  /* 卡片底色 */
+  --c-card-border: #E0E0E0;            /* 卡片边框 */
+  --c-panel: #FFFFFF;                  /* 操作面板底色 */
+  --c-input: #F2F3F5;                  /* 输入框底色 */
+  --c-text-title: #2C3440;             /* 强调文字 */
+  --c-text: #797E85;                   /* 普通文字 */
+  --c-icon: #A0A3A8;                   /* 普通图标 */
+  --c-icon-active: #5B8FB9;            /* 强调色 / 品牌色 */
+  --c-bubble-self: #95EC69;            /* 己方气泡 */
+  --c-bubble-other: #FFFFFF;           /* 对方气泡 */
+  --c-success: #34C759;
+  --c-danger: #FF3B30;
+  --c-warning: #FF9500;
+}
+
+/* ── 手机外壳 ── */
+.phone-shell {
+  /* background: #ffffff; */
+  /* border-radius: 42px; */
+}
+
+.phone-wallpaper {
+  /* 桌面壁纸层（在图标下面） */
+  /* background-image: url("图片链接"); */
+}
+
+.phone-status-bar {
+  /* color: #1a1a1a; */
+}
+
+/* ── 通用页面骨架（几乎所有 App 都是这套）── */
+[data-ui="header"],
+.page-header {
+  background: var(--c-header-bg);
+  /* backdrop-filter: blur(20px); */
+}
+
+.page-title {
+  color: var(--c-text-title);
+}
+
+.page-body,
+[data-ui="body"] {
+  background: var(--c-page-body-bg);
+}
+
+/* ── 卡片与按钮（data-ui 是稳定语义属性，比类名更耐改版）── */
+[data-ui="card"],
+.ui-card {
+  border-radius: 14px;
+  background: var(--c-card);
+}
+
+.ui-btn {
+  border-radius: 999px;
+}
+
+/* ── 桌面图标与 Dock ── */
+.icon-item .icon-label {
+  /* color: #4A4A4A; */
+  /* text-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); */
+}
+
+.dock {
+  /* background: rgba(255, 255, 255, 0.35); */
+  /* backdrop-filter: blur(24px); */
+}
+
+/* ── 跟着搭配切换（外层根节点带标记，只有这两条放宽了 :root）── */
+:root[data-night-mode="true"] {
+  /* 夜间生效的规则写这里 */
+  /* --c-page-body-bg: #14161a; */
+}
+
+/* ── 只想改某个 App 时：用那个 App 的容器类圈定范围 ── */
+/* 聊天气泡 .chat-room-wrapper ｜ 剧情 .story-header ｜ 阅读 .reading-app-surface
+   音乐/日历等各自有前缀；找不到确切类名就用「查找选择器」搜，别凭记忆写。 */
+`;
+
+/* ═══════════════════════════════════════════════════════════
+   阅读 App 自定义 CSS（阅读 → 设置 → 自定义 CSS）
+   ───────────────────────────────────────────────────────────
+   同样是**直接注入、没有自动作用域**的：规则必须自己前缀
+   .reading-app-surface，否则会漏到手机其他页面去。
+   ═══════════════════════════════════════════════════════════ */
+export const READING_CSS_EXAMPLE = `/* ═══ 阅读 App 自定义 CSS 示例 ═══ */
+/* ⚠️ 没有自动作用域：所有规则都写在 .reading-app-surface 下面。 */
+
+/* ── 阅读区外观变量（写在容器上）── */
+.reading-app-surface {
+  /* --reading-font-size: 17px; */
+  /* --reading-line-height: 1.8; */
+  /* --reading-text-color: #2b2b2b; */
+  /* 背景图由外观设置下发，改 --reading-bg-image 通常会被覆盖 */
+}
+
+/* ── 正文 ── */
+.reading-app-surface .reading-paragraph,
+.reading-app-surface .reading-line {
+  /* text-align: justify; */
+  /* letter-spacing: 0.02em; */
+}
+
+.reading-app-surface .reading-paragraph {
+  /* text-indent: 2em; */
+  /* margin-bottom: 0.8em; */
+}
+
+/* ── 高亮 / 划线 / 批注 ── */
+.reading-app-surface .reading-mark[data-style="highlight"] {
+  /* background: rgba(255, 214, 102, 0.6); */
+}
+
+.reading-app-surface .reading-mark[data-style="underline"] {
+  /* border-bottom-color: rgba(120, 160, 255, 0.85); */
+}
+
+.reading-app-surface .reading-annotation {
+  /* border-radius: 10px; */
+  /* background: #ffffff; */
+}
+
+/* ── 悬浮批注卡（点🪶弹出）── */
+.reading-floating-note-card {
+  /* border-radius: 12px; */
+  /* background: #fffdf7; */
+}
+
+/* ── 白天 / 夜晚分开写（外层根节点带标记）── */
+:root[data-night-mode="true"] .reading-app-surface {
+  /* --reading-text-color: #d6d6d6; */
+}
+`;
