@@ -3586,3 +3586,170 @@
   align-items: center;
   justify-content: center;
 }
+
+/* ----------------------------------------------------
+   纪念日 · 双人头像 Widget (2x4)
+   作者给的版式：上 20px / 下 6px 内边距，气泡头像块贴顶、
+   底部一行天数贴底；两个头像各自贴最左 / 最右。
+   气泡是纯白小方块带一个倒三角尾巴；头像外圈是呼吸灯边框，
+   用中性灰白（浅透明 ↔ 深实色）。数字固定蓝色 #8FB2C8。
+   字号全部跟 --app-text-scale 缩放，跟其它组件一致。
+---------------------------------------------------- */
+.wg-ap {
+  width: 100%;
+  height: 100%;
+  padding: 20px 0 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  font-family: var(--app-font-family);
+}
+
+.wg-ap-row {
+  flex: 0 0 auto;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.wg-ap-cell {
+  flex: 0 0 auto;
+  width: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 头像上方：白色小气泡（尾巴靠 ::after 旋转小方块做） */
+.wg-ap-bubble {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  width: 90%;
+  min-height: 26px;
+  margin-bottom: -11px;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.wg-ap-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: #ffffff;
+  transform: rotate(45deg);
+  border-radius: 0 0 3px 0;
+}
+
+/* 文字单独一层，长文本在气泡里省略，不影响尾巴露出来 */
+.wg-ap-bubble-text {
+  max-width: 100%;
+  font-size: calc(11px * var(--app-text-scale, 1));
+  line-height: 1.3;
+  color: #252525;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 圆形头像：64px，2px 边框 + 3px 内边距，呼吸灯同步改颜色和透明度 */
+.wg-ap-ava {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px solid rgba(198, 198, 204, 1);
+  padding: 3px;
+  animation: wgApBreathe 2.8s ease-in-out infinite;
+}
+
+.wg-ap-ava-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #f4f4f7;
+}
+
+@keyframes wgApBreathe {
+  0%, 100% { border-color: rgba(198, 198, 204, 0.15); }
+  50% { border-color: rgba(158, 158, 166, 0.95); }
+}
+
+/* 头像正下方那行小字：空着时也留出高度，点它能开编辑弹窗 */
+.wg-ap-plain {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: calc(18px * var(--app-text-scale, 1));
+  margin-top: 4px;
+  font-size: calc(14px * var(--app-text-scale, 1));
+  line-height: 1.3;
+  color: #252525;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* 底部：左文字 + 蓝色天数 + 「天」，整行上移 2px 跟原稿一致 */
+.wg-ap-days {
+  flex: 0 0 auto;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 1px;
+  line-height: 1;
+  min-height: 22px;
+  padding: 2px 4px;
+  position: relative;
+  top: -2px;
+}
+
+.wg-ap-side {
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 500;
+  color: #252525;
+  line-height: 1.4;
+  max-width: 70%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-ap-num {
+  font-size: calc(20px * var(--app-text-scale, 1));
+  font-weight: 700;
+  color: #8FB2C8;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  padding: 0 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 没置顶任何纪念日时的提示（不是错误，只是还没选） */
+.wg-ap-hint {
+  font-size: calc(11px * var(--app-text-scale, 1));
+  color: #9a9aa2;
+  line-height: 1.3;
+  text-align: center;
+}

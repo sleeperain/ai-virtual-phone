@@ -26,6 +26,8 @@ export type CalendarAnniversary = {
     characterId: string;
     repeat: AnniversaryRepeat;
     note: string;
+    /** 置顶到桌面组件：全局只允许一条，新的置顶会自动取消旧的 */
+    pinned: boolean;
     createdAt: string;
     updatedAt: string;
 };
@@ -113,6 +115,8 @@ export function describeAnniversary(
 /** 列表顺序：日子近的在前（同一天按名称），日期坏掉的垫到最后 */
 export function sortAnniversaries(items: CalendarAnniversary[], today: Date): CalendarAnniversary[] {
     return [...items].sort((a, b) => {
+        // 置顶的那条永远排最前（全局只有一条，不会打架）
+        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
         const sa = describeAnniversary(a, today);
         const sb = describeAnniversary(b, today);
         if (!sa && !sb) return a.name.localeCompare(b.name, "zh-CN");
@@ -147,6 +151,8 @@ function normalizeItem(raw: unknown): CalendarAnniversary | null {
         characterId: typeof o.characterId === "string" ? o.characterId : "",
         repeat: normalizeRepeat(o.repeat),
         note: typeof o.note === "string" ? o.note : "",
+        // 老数据没有这个字段：一律按「没置顶」处理
+        pinned: o.pinned === true,
         createdAt: typeof o.createdAt === "string" ? o.createdAt : now,
         updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : now,
     };
@@ -164,8 +170,17 @@ export function loadAnniversaries(): CalendarAnniversary[] {
     }
 }
 
+/** 纪念日数据变更广播：桌面上的纪念日组件靠它重新读一遍（弹窗和组件不在同一棵渲染树里） */
+export const ANNIVERSARY_UPDATED_EVENT = "calendar-anniversaries-updated";
+
+function notifyAnniversariesUpdated(): void {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent(ANNIVERSARY_UPDATED_EVENT));
+}
+
 export function saveAnniversaries(items: CalendarAnniversary[]): void {
     kvSet(ANNIVERSARY_KEY, JSON.stringify(items));
+    notifyAnniversariesUpdated();
 }
 
 /** 新增或更新一条；返回存下来的那条 */
@@ -177,6 +192,8 @@ export function upsertAnniversary(draft: {
     characterId: string;
     repeat: AnniversaryRepeat;
     note: string;
+    /** 不传就保持原状（编辑页没有这个开关，置顶走列表上的图钉） */
+    pinned?: boolean;
 }): CalendarAnniversary {
     const now = new Date().toISOString();
     const items = loadAnniversaries();
@@ -189,6 +206,7 @@ export function upsertAnniversary(draft: {
         characterId: draft.characterId,
         repeat: draft.repeat,
         note: draft.note,
+        pinned: draft.pinned ?? (index >= 0 ? items[index].pinned : false),
         createdAt: index >= 0 ? items[index].createdAt : now,
         updatedAt: now,
     };
@@ -200,4 +218,35 @@ export function upsertAnniversary(draft: {
 
 export function deleteAnniversary(id: string): void {
     saveAnniversaries(loadAnniversaries().filter(item => item.id !== id));
+}
+
+/** 桌面纪念日组件展示的那条：只看置顶，没置顶就返回 null */
+export function getPinnedAnniversary(): CalendarAnniversary | null {
+    return loadAnniversaries().find(item => item.pinned) ?? null;
+}
+
+/**
+ * 置顶 / 取消置顶。
+ * 置顶是互斥单选：置顶某条时其它条自动取消——桌面那个组件只显示一条，
+ * 留多个「已置顶」会让人不知道该看哪个。传 null = 全部取消。
+ */
+export function setPinnedAnniversary(id: string | null): void {
+    const items = loadAnniversaries();
+    let changed = false;
+    const next = items.map(item => {
+        const pinned = id !== null && item.id === id;
+        if (item.pinned !== pinned) changed = true;
+        return item.pinned === pinned
+            ? item
+            : { ...item, pinned, updatedAt: new Date().toISOString() };
+    });
+    if (changed) saveAnniversaries(next);
+}
+
+/** 点一下图钉：在「置顶」和「取消置顶」之间切换，返回切换后的状态 */
+export function toggleAnniversaryPin(id: string): boolean {
+    const target = loadAnniversaries().find(item => item.id === id);
+    const nextPinned = !(target?.pinned ?? false);
+    setPinnedAnniversary(nextPinned ? id : null);
+    return nextPinned;
 }

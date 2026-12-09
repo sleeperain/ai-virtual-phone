@@ -14,6 +14,7 @@ import {
   loadAnniversaries,
   parseAnniversaryDate,
   sortAnniversaries,
+  toggleAnniversaryPin,
   upsertAnniversary,
   type AnniversaryMode,
   type AnniversaryRepeat,
@@ -45,9 +46,16 @@ function formatAnniversaryDate(value: string): string {
 
 function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
   // 每次进这一页重新读（编辑页存完回来要能看到新的一条）
-  const [items] = useState<CalendarAnniversary[]>(() => loadAnniversaries());
+  const [items, setItems] = useState<CalendarAnniversary[]>(() => loadAnniversaries());
   const today = new Date();
   const rows = sortAnniversaries(items, today);
+
+  // 图钉是互斥单选：点某条置顶时，原来那条自动摘下（桌面组件只显示一条）
+  const handleTogglePin = (id: string) => {
+    const pinned = toggleAnniversaryPin(id);
+    setItems(loadAnniversaries());
+    nav.notify(pinned ? "已置顶，桌面组件显示这一条" : "已取消置顶");
+  };
 
   return (
     <ToolSheet
@@ -68,13 +76,57 @@ function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => vo
         <div className="caltool-anniv-list">
           {rows.map((item) => {
             const summary = describeAnniversary(item, today);
+            // 条目本身是可点区域（进编辑页）；右上角的图钉是独立按钮，
+            // 所以外层不能再是 <button>（按钮不能嵌套按钮）
             return (
-              <button
+              <div
                 key={item.id}
-                type="button"
                 className="caltool-anniv-item"
+                data-pinned={item.pinned ? "true" : undefined}
+                role="button"
+                tabIndex={0}
                 onClick={() => nav.go({ kind: "anniversaryEdit", anniversaryId: item.id })}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    nav.go({ kind: "anniversaryEdit", anniversaryId: item.id });
+                  }
+                }}
               >
+                <button
+                  type="button"
+                  className="caltool-anniv-pin"
+                  data-active={item.pinned ? "true" : undefined}
+                  title={item.pinned ? "取消置顶" : "置顶到桌面组件"}
+                  aria-label={item.pinned ? "取消置顶" : "置顶到桌面组件"}
+                  aria-pressed={item.pinned ? true : false}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleTogglePin(item.id);
+                  }}
+                >
+                  {/* 图钉：置顶那条填充实心，其余是灰色描边 */}
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="13"
+                    height="13"
+                    fill={item.pinned ? "currentColor" : "none"}
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    {item.pinned ? (
+                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                    ) : (
+                      <>
+                        <path d="M12 17v5" />
+                        <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+                      </>
+                    )}
+                  </svg>
+                </button>
                 <span className="caltool-anniv-copy">
                   {/* 第一行：名称 + 还有/已经；第二行：灰色小字日期 */}
                   <span className="caltool-anniv-line">
@@ -87,7 +139,7 @@ function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => vo
                   <i>{summary ? summary.days : "—"}</i>
                   <em>天</em>
                 </span>
-              </button>
+              </div>
             );
           })}
         </div>

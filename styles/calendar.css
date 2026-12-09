@@ -3346,6 +3346,41 @@
   opacity: 0.7;
 }
 
+/* 图钉在右上角，右边那串「N天」要给它让出位置，所以右侧内边距比左侧大 */
+.calendar-app-shell .caltool-anniv-item {
+  position: relative;
+  padding-right: 28px;
+}
+
+.calendar-app-shell .caltool-anniv-pin {
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c-calendar-anniv-sub, var(--c-calendar-sub));
+  opacity: 0.4;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 已置顶那条：图钉实心、跟天数同色，一眼能看出是哪一条上了桌面 */
+.calendar-app-shell .caltool-anniv-pin[data-active="true"] {
+  opacity: 1;
+  color: var(--c-calendar-anniv-num, var(--c-calendar-today));
+}
+
+.calendar-app-shell .caltool-anniv-pin:active {
+  transform: scale(0.9);
+}
+
 .calendar-app-shell .caltool-anniv-copy {
   display: flex;
   flex: 1;

@@ -10,6 +10,13 @@ import { ContentDialog } from "@/components/ui/modal";
 import { getMascotState, activateMascot, subscribeMascot } from "@/lib/mascot-state";
 import { getMascotSettingsSnapshot, resolveMascotImageRef, subscribeMascotSettings } from "@/lib/mascot-settings";
 import { loadDIYTemplates } from "@/lib/widget-storage";
+import {
+  ANNIVERSARY_UPDATED_EVENT,
+  describeAnniversary,
+  getPinnedAnniversary,
+  type CalendarAnniversary,
+} from "@/lib/calendar-anniversary";
+import { loadCharacters } from "@/lib/character-storage";
 import { DIYWidgetRenderer } from "@/components/widgets/diy-widget-renderer";
 import { LargeTimeDisplay } from "@/components/widgets/large-time-display";
 
@@ -27,7 +34,7 @@ export function WidgetRenderer({ widget, preview, onConfigChange }: WidgetRender
   const [rows, cols] = WIDGET_SIZE_CELLS[widget.size];
   const sizeClass = `widget-${widget.size}`;
   const isKawaii = ["kawaiiCat", "kawaiiBubble", "kawaiiWeather", "kawaiiDate", "kawaiiBattery", "kawaiiMusicIcon"].includes(widget.type);
-  const isFullBleed = ["kawaiiMusicPlayer", "iosMenu", "mySpace", "socialPost", "photoViewer", "largeTime", "moodPill"].includes(widget.type);
+  const isFullBleed = ["kawaiiMusicPlayer", "iosMenu", "mySpace", "socialPost", "photoViewer", "largeTime", "moodPill", "anniversaryPair"].includes(widget.type);
 
   const catalogEntry = WIDGET_CATALOG.find((e) => e.type === widget.type);
   const isFreestyle = catalogEntry?.track === "freestyle" || widget.type.startsWith("diy-");
@@ -156,6 +163,8 @@ function WidgetContent({
       return <FreestyleFrame90Widget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} />;
     case "profileCard":
       return <ProfileCardWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} />;
+    case "anniversaryPair":
+      return <AnniversaryPairWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} />;
     default:
       return null;
   }
@@ -702,6 +711,194 @@ function ProfileCardWidget({ config, widgetId, onConfigChange, preview }: any) {
             value={draft.location}
             onChange={(e) => setDraft({ ...draft, location: e.target.value })}
             placeholder={PROFILE_CARD_DEFAULTS.location}
+            style={{ width: "100%" }}
+          />
+        </ContentDialog>,
+        document.querySelector(".phone-shell") ?? document.body
+      )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------
+//   纪念日 · 双人头像 Widget (2x4)
+//   排版照作者给的组件：左右各一格，头像上方是白色气泡文字、
+//   下方是一行小字，底部中间「名称 + 已经/还有」+ 蓝色天数 + 「天」。
+//   数据来自日历里**置顶的那一条**纪念日；左右头像分别是用户自己
+//   和该纪念日绑定的角色，都没有时用白灰占位图。
+//   文字不就地编辑，点任意文字块弹出编辑弹窗（复用 ContentDialog）。
+// ----------------------------------------------------
+const AP_EMPTY_AVATAR =
+  "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20fill='%23f1f1f4'/%3E%3Ccircle%20cx='32'%20cy='24'%20r='11'%20fill='%23b9b9c4'/%3E%3Cpath%20d='M11,62c0-12,9-19,21-19s21,7,21,19z'%20fill='%23b9b9c4'/%3E%3C/svg%3E";
+
+function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: any) {
+  const topLeft = typeof config?.topLeft === "string" ? config.topLeft : "";
+  const topRight = typeof config?.topRight === "string" ? config.topRight : "";
+  const bottomLeft = typeof config?.bottomLeft === "string" ? config.bottomLeft : "";
+  const bottomRight = typeof config?.bottomRight === "string" ? config.bottomRight : "";
+
+  const [pinned, setPinned] = useState<CalendarAnniversary | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const [showEdit, setShowEdit] = useState(false);
+  const [draft, setDraft] = useState({ topLeft, topRight, bottomLeft, bottomRight });
+
+  // 日历弹窗和桌面组件不在同一棵渲染树里：靠存储层的广播事件同步
+  useEffect(() => {
+    const sync = () => setPinned(getPinnedAnniversary());
+    sync();
+    window.addEventListener(ANNIVERSARY_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(ANNIVERSARY_UPDATED_EVENT, sync);
+  }, []);
+
+  // 跨零点后「还剩多少天」要自己变，每分钟重算一次
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const summary = pinned ? describeAnniversary(pinned, now) : null;
+
+  // 左边是用户自己（走角色身份绑定，没绑定就是当前账号）
+  const userIdentity = resolveUserIdentity(pinned?.characterId || undefined);
+  // 右边是这条纪念日绑定的角色
+  const boundCharacter = pinned?.characterId
+    ? loadCharacters().find((item) => item.id === pinned.characterId)
+    : undefined;
+
+  function openEdit(e: React.MouseEvent) {
+    if (preview) return;
+    e.stopPropagation();
+    setDraft({ topLeft, topRight, bottomLeft, bottomRight });
+    setShowEdit(true);
+  }
+
+  function handleSave() {
+    onConfigChange?.(widgetId, {
+      topLeft: draft.topLeft.trim(),
+      topRight: draft.topRight.trim(),
+      bottomLeft: draft.bottomLeft.trim(),
+      bottomRight: draft.bottomRight.trim(),
+    });
+    setShowEdit(false);
+  }
+
+  const editFieldLabel = {
+    fontSize: "calc(13px*var(--app-text-scale,1))",
+    color: "var(--c-text)",
+    margin: "10px 0 4px",
+    display: "block",
+  } as React.CSSProperties;
+
+  const editable = preview ? undefined : "button";
+
+  return (
+    <div className="wg-ap">
+      <div className="wg-ap-row">
+        <div className="wg-ap-cell">
+          <div
+            className="wg-ap-bubble"
+            onClick={openEdit}
+            role={editable}
+            tabIndex={preview ? undefined : 0}
+            title={preview ? undefined : "点击编辑文字"}
+          >
+            <span className="wg-ap-bubble-text">{topLeft}</span>
+          </div>
+          <div className="wg-ap-ava">
+            {userIdentity?.avatarUrl ? (
+              <img src={userIdentity.avatarUrl} alt="" className="wg-ap-ava-img" />
+            ) : (
+              <img src={AP_EMPTY_AVATAR} alt="" className="wg-ap-ava-img" />
+            )}
+          </div>
+          <div
+            className="wg-ap-plain"
+            onClick={openEdit}
+            role={editable}
+            tabIndex={preview ? undefined : 0}
+            title={preview ? undefined : "点击编辑文字"}
+          >
+            {bottomLeft}
+          </div>
+        </div>
+
+        <div className="wg-ap-cell">
+          <div
+            className="wg-ap-bubble"
+            onClick={openEdit}
+            role={editable}
+            tabIndex={preview ? undefined : 0}
+            title={preview ? undefined : "点击编辑文字"}
+          >
+            <span className="wg-ap-bubble-text">{topRight}</span>
+          </div>
+          <div className="wg-ap-ava">
+            {typeof boundCharacter?.avatar === "string" && boundCharacter.avatar ? (
+              <img src={boundCharacter.avatar} alt="" className="wg-ap-ava-img" />
+            ) : (
+              <img src={AP_EMPTY_AVATAR} alt="" className="wg-ap-ava-img" />
+            )}
+          </div>
+          <div
+            className="wg-ap-plain"
+            onClick={openEdit}
+            role={editable}
+            tabIndex={preview ? undefined : 0}
+            title={preview ? undefined : "点击编辑文字"}
+          >
+            {bottomRight}
+          </div>
+        </div>
+      </div>
+
+      <div className="wg-ap-days">
+        {summary && pinned ? (
+          <>
+            <span className="wg-ap-side">{`${pinned.name || "纪念日"}${summary.word}`}</span>
+            <span className="wg-ap-num">{summary.days}</span>
+            <span className="wg-ap-side">天</span>
+          </>
+        ) : (
+          <span className="wg-ap-hint">在日历 → 纪念日里置顶一条</span>
+        )}
+      </div>
+
+      {showEdit && !preview && createPortal(
+        <ContentDialog
+          title="编辑纪念日组件文字"
+          onConfirm={handleSave}
+          onCancel={() => setShowEdit(false)}
+        >
+          <label style={{ ...editFieldLabel, marginTop: 0 }}>左侧头像上方（留空不显示）</label>
+          <input
+            className="ui-input"
+            value={draft.topLeft}
+            onChange={(e) => setDraft({ ...draft, topLeft: e.target.value })}
+            placeholder="比如：我们"
+            style={{ width: "100%" }}
+          />
+          <label style={editFieldLabel}>右侧头像上方（留空不显示）</label>
+          <input
+            className="ui-input"
+            value={draft.topRight}
+            onChange={(e) => setDraft({ ...draft, topRight: e.target.value })}
+            placeholder="比如：相遇"
+            style={{ width: "100%" }}
+          />
+          <label style={editFieldLabel}>左侧头像下方（留空不显示）</label>
+          <input
+            className="ui-input"
+            value={draft.bottomLeft}
+            onChange={(e) => setDraft({ ...draft, bottomLeft: e.target.value })}
+            placeholder="比如：今天也想见你"
+            style={{ width: "100%" }}
+          />
+          <label style={editFieldLabel}>右侧头像下方（留空不显示）</label>
+          <input
+            className="ui-input"
+            value={draft.bottomRight}
+            onChange={(e) => setDraft({ ...draft, bottomRight: e.target.value })}
+            placeholder="比如：一直在"
             style={{ width: "100%" }}
           />
         </ContentDialog>,
