@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
+import { Component, Fragment, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
 import { registerBackLayer, setBackBaseHandler } from "@/lib/back-navigation";
@@ -180,6 +180,10 @@ const DOCK_PAGE_KEY = "dock" as const;
 type DragPageKey = DesktopPageKey | typeof DOCK_PAGE_KEY;
 const SWIPE_THRESHOLD_RATIO = 0.2;
 const SWIPE_MIN_THRESHOLD = 60;
+
+/** 「全部应用」页不收录的占位图标：它们是别的 App 内部用的过渡入口，
+ *  放出来点了只会落到「功能占位」页，没有意义。 */
+const APP_LIBRARY_EXCLUDED: ReadonlySet<IconId> = new Set<IconId>(["vnplay", "vnchapters"]);
 
 function parseColorAlpha(value: string): { hex: string; alpha: number } {
   const rgbaMatch = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/);
@@ -1419,6 +1423,8 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   // ── Edit mode (long-press drag) ──
   const [editMode, setEditMode] = useState(false);
   const [showWidgetPicker, setShowWidgetPicker] = useState(false);
+  // 编辑态「添加」按钮的两种模式：组件目录 / 桌面没有的应用
+  const [addPickerMode, setAddPickerMode] = useState<"widget" | "app">("widget");
   const [diyTemplates, setDiyTemplates] = useState<DIYWidgetTemplate[]>([]);
 
   useEffect(() => {
@@ -1447,6 +1453,13 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     if (!editMode) return;
     return registerBackLayer(() => setEditMode(false));
   }, [editMode]);
+
+  // 停在「全部应用」页时，系统返回手势回上一页桌面而不是直接关 App
+  const onAppLibraryPage = currentPageIndex >= pageCount;
+  useEffect(() => {
+    if (!onAppLibraryPage) return;
+    return registerBackLayer(() => setCurrentPageIndex(Math.max(0, pageCount - 1)));
+  }, [onAppLibraryPage, pageCount]);
 
   const mergedCatalog = useMemo(() => {
     const diyEntries = diyTemplates.map(t => ({
@@ -2462,14 +2475,17 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     };
   }, []);
 
+  // 「全部应用」页挂在最后一页之后：索引 === pageCount，不落进 layout/widgets 数据里。
+  // 因此这里允许 currentPageIndex 走到 pageCount（多一格），其余布局计算仍只认真实页。
   useEffect(() => {
-    if (currentPageIndex > pageCount - 1) {
-      setCurrentPageIndex(Math.max(0, pageCount - 1));
+    if (currentPageIndex > pageCount) {
+      setCurrentPageIndex(Math.max(0, pageCount));
     }
   }, [currentPageIndex, pageCount]);
 
-  const boundedCurrentPageIndex = Math.min(currentPageIndex, Math.max(0, pageCount - 1));
-  const currentPageKey = pageKeys[boundedCurrentPageIndex] ?? "page1";
+  const boundedCurrentPageIndex = Math.min(currentPageIndex, Math.max(0, pageCount));
+  const isAppLibraryPage = boundedCurrentPageIndex >= pageCount;
+  const currentPageKey = pageKeys[Math.min(boundedCurrentPageIndex, Math.max(0, pageCount - 1))] ?? "page1";
   const currentIcons = layout[currentPageKey] ?? [];
   const currentPage = getDesktopPageNumber(currentPageKey) || 1;
   const currentPageWidgets = useMemo(
@@ -2510,6 +2526,130 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   }, [getCustomAppForIcon]);
 
   const activeIcon = activeApp ? getDesktopIconMeta(activeApp) : null;
+
+  // ── 桌面图标 / 全部应用 ──────────────────────────────────────────
+  // 「在桌面上」= 页面格子 ∪ dock ∪ 文件夹成员。三处都算，否则折进文件夹的
+  // 应用会被当成"不在桌面"，又被「添加应用」重复摆一份到页面上。
+  const placedIconIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of getDesktopIconLayoutItems(layout)) {
+      if (!isFolderIconId(item.id)) set.add(item.id);
+    }
+    for (const id of dock) set.add(id);
+    for (const folder of Object.values(folders)) {
+      for (const id of folder.icons) set.add(id);
+    }
+    return set;
+  }, [layout, dock, folders]);
+
+  /** 全部应用页的完整清单：内置 App + 已安装的自定义 App */
+  const libraryAppIds = useMemo<DesktopIconId[]>(() => {
+    const builtins = (Object.keys(ICONS) as IconId[]).filter(id => !APP_LIBRARY_EXCLUDED.has(id));
+    return [...builtins, ...customApps.map(app => toCustomAppIconId(app.id))];
+  }, [customApps]);
+
+  /** 「添加应用」列表：只在桌面全都不在的应用 */
+  const missingAppIds = useMemo(
+    () => libraryAppIds.filter(id => !placedIconIds.has(id)),
+    [libraryAppIds, placedIconIds]
+  );
+
+  // 一处画图标盒：全部应用页 / 添加应用列表共用（皮肤 > 自定义图标 > 内置字形）
+  const renderIconGlyphBox = useCallback((
+    iconId: DesktopIconId,
+    meta: { id: DesktopIconId; tone: string; customApp: InstalledCustomApp | null },
+    extraClass = ""
+  ) => {
+    const customApp = meta.customApp;
+    const skinId = activeIconSkins[iconId];
+    const skinUrl = skinId ? themeAssets[skinId] ?? null : null;
+    const customUrl = customApp && customAppIconStyles[customApp.id] !== "global"
+      ? customApp.iconDataUrl ?? null
+      : null;
+    const imageUrl = skinUrl || customUrl;
+    const badge = customApp ? customAppBadges[customApp.id] ?? 0 : 0;
+    return (
+      <span
+        className={imageUrl ? `icon-glyph-box icon-glyph-box-skin ${extraClass}`.trim() : `icon-glyph-box ${extraClass}`.trim()}
+        style={imageUrl ? undefined : { "--icon-tone": meta.tone } as CSSProperties}
+        aria-hidden
+      >
+        {imageUrl ? <span className="icon-skin-layer" style={{ backgroundImage: `url("${imageUrl}")` }} /> : null}
+        {customApp ? (
+          customUrl ? null : <CustomAppGlyph seed={customApp.name} className="icon-glyph" />
+        ) : (
+          <IconGlyph id={meta.id as IconId} className={skinUrl ? "icon-glyph icon-glyph-hidden" : "icon-glyph"} />
+        )}
+        {badge > 0 ? (
+          <span className="desktop-icon-badge" aria-label={`${badge} 条未读`}>{badge > 99 ? "99+" : badge}</span>
+        ) : null}
+      </span>
+    );
+  }, [activeIconSkins, customAppBadges, customAppIconStyles, themeAssets]);
+
+  /** 把图标从桌面三处（页面 / dock / 文件夹）一起摘掉，并收拾空页与空文件夹 */
+  function removeDesktopIcon(iconId: DesktopIconId, label: string): void {
+    const currentWidgets = widgetsRef.current;
+    const pageKeysNow = getDesktopPageKeysForState(layoutRef.current, currentWidgets);
+    const nextLayout = cloneDesktopLayout(layoutRef.current, currentWidgets);
+    for (const pageKey of pageKeysNow) {
+      ensureDesktopPage(nextLayout, pageKey);
+      nextLayout[pageKey] = nextLayout[pageKey].filter(ic => ic.id !== iconId);
+    }
+
+    const nextDock = dockRef.current.filter(id => id !== iconId);
+    const nextFolders: DesktopFolderMap = { ...foldersRef.current };
+
+    for (const [folderId, folder] of Object.entries(nextFolders)) {
+      if (!folder.icons.includes(iconId)) continue;
+      const members = folder.icons.filter(id => id !== iconId);
+      if (members.length > 1) {
+        nextFolders[folderId] = { ...folder, icons: members };
+        continue;
+      }
+      // 只剩 ≤1 人：解散文件夹，剩下的成员顶回 tile 的格子（没人就整格消失）
+      const remaining = members[0] ?? null;
+      delete nextFolders[folderId];
+      for (const pageKey of pageKeysNow) {
+        const tile = (nextLayout[pageKey] ?? []).find(ic => ic.id === folderId);
+        if (!tile) continue;
+        nextLayout[pageKey] = nextLayout[pageKey].filter(ic => ic.id !== folderId);
+        if (remaining) {
+          nextLayout[pageKey] = [...nextLayout[pageKey], { id: remaining, row: tile.row, col: tile.col }];
+        }
+        break;
+      }
+    }
+
+    const trimmed = trimEmptyTrailingPages(nextLayout, currentWidgets);
+    const trimmedPageCount = getDesktopPageKeysForState(trimmed, currentWidgets).length;
+    layoutRef.current = trimmed;
+    dockRef.current = nextDock;
+    foldersRef.current = nextFolders;
+    setLayout(trimmed);
+    setDock(nextDock);
+    setFolders(nextFolders);
+    setOpenFolderId(current => (current && !nextFolders[current] ? null : current));
+    setCurrentPageIndex(index => Math.min(index, Math.max(0, trimmedPageCount)));
+    kvSet(ICON_LAYOUT_STORAGE_KEY, JSON.stringify(trimmed));
+    kvSet(DOCK_LAYOUT_STORAGE_KEY, JSON.stringify(nextDock));
+    writeDesktopFolders(nextFolders);
+    setNotice(`「${label}」已从桌面移除，可在「全部应用」重新添加`);
+  }
+
+  /** 把应用摆回桌面：从第 1 页开始找最近空位 */
+  function addDesktopIcon(iconId: DesktopIconId, label: string): void {
+    if (placedIconIds.has(iconId)) return;
+    const currentWidgets = widgetsRef.current;
+    const next = cloneDesktopLayout(layoutRef.current, currentWidgets);
+    ensureDesktopPage(next, "page1");
+    placeIconOnAvailablePage(next, currentWidgets, { id: iconId, row: 1, col: 1 }, 1);
+    const trimmed = trimEmptyTrailingPages(next, currentWidgets);
+    layoutRef.current = trimmed;
+    setLayout(trimmed);
+    kvSet(ICON_LAYOUT_STORAGE_KEY, JSON.stringify(trimmed));
+    setNotice(`「${label}」已放回桌面`);
+  }
 
   // 文件夹 tile 里的迷你图标：皮肤/自定义图标优先，否则画小号 glyph。
   // 底板样式全靠 CSS 变量，跟随图标材质调节。
@@ -4150,7 +4290,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     const pageWidth = getSwipePageWidth();
     const page = currentPageIndexRef.current;
     let translateX = -page * pageWidth + dx;
-    const minTranslateX = -Math.max(0, pageCount - 1) * pageWidth;
+    // pageCount 页 + 「全部应用」页：右滑最多走到索引 pageCount
+    const minTranslateX = -Math.max(0, pageCount) * pageWidth;
     if (translateX > 0) translateX *= 0.25;
     if (translateX < minTranslateX) translateX = minTranslateX + (translateX - minTranslateX) * 0.25;
 
@@ -4198,7 +4339,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     const page = currentPageIndexRef.current;
     let targetPageIndex = page;
     if (Math.abs(dx) > swipeThreshold) {
-      targetPageIndex = Math.min(Math.max(0, pageCount - 1), Math.max(0, page + (dx < 0 ? 1 : -1)));
+      // 末页再右滑 = 「全部应用」页（索引 pageCount）。
+      // 编辑态不进那一页：拖拽落点全都按"当前页的网格"算，站到只读页上会算错。
+      const lastReachable = editMode ? pageCount - 1 : pageCount;
+      targetPageIndex = Math.min(Math.max(0, lastReachable), Math.max(0, page + (dx < 0 ? 1 : -1)));
     }
 
     // Re-enable the transition, clear the finger offset, and commit the page.
@@ -4825,9 +4969,32 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 {/* Edit mode Done button */}
                 {editMode && !activeApp && (
                   <>
-                    <button type="button" className="edit-mode-edit" style={{ left: 16 }} onPointerDown={e => e.stopPropagation()} onClick={() => { setShowWidgetPicker(true); setShowDesktopCustomizer(false); }}>
-                      添加
-                    </button>
+                    <div className="edit-mode-add" style={{ left: 16 }} onPointerDown={e => e.stopPropagation()}>
+                      {/* 纯文字按钮：文字跟着当前模式走，点了打开对应面板 */}
+                      <button
+                        type="button"
+                        className="edit-mode-add-text"
+                        onClick={() => { setShowWidgetPicker(true); setShowDesktopCustomizer(false); }}
+                      >
+                        {addPickerMode === "widget" ? "添加组件" : "添加应用"}
+                      </button>
+                      {/* 右侧灰色切换图标：只换模式，不打开面板。箭头互指 =
+                          两个方向可互换，图标本身即说明这个按钮能干什么 */}
+                      <button
+                        type="button"
+                        className="edit-mode-add-switch"
+                        aria-label={addPickerMode === "widget" ? "切换为添加应用" : "切换为添加组件"}
+                        title={addPickerMode === "widget" ? "切换为添加应用" : "切换为添加组件"}
+                        onClick={() => setAddPickerMode(mode => (mode === "widget" ? "app" : "widget"))}
+                      >
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                          <path d="M4 8.5h13.5" />
+                          <path d="M14 5l3.5 3.5L14 12" />
+                          <path d="M20 15.5H6.5" />
+                          <path d="M10 12l-3.5 3.5L10 19" />
+                        </svg>
+                      </button>
+                    </div>
                     <button type="button" className="edit-mode-edit" style={{ left: "50%", transform: "translateX(-50%)" }} onPointerDown={e => e.stopPropagation()} onClick={() => { setShowDesktopCustomizer(true); setShowWidgetPicker(false); }}>
                       装扮
                     </button>
@@ -4940,7 +5107,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                               if (isFolderIconId(iconId)) {
                                 const folder = folders[iconId];
                                 if (!folder) return null;
-                                const folderBadge = folder.icons.reduce((sum, memberId) => {
+                                // 文件夹成员也可以有一个成员被「×」删掉后剩 0 人，兜一下空值
+                            const folderBadge = (folder.icons ?? []).reduce((sum, memberId) => {
                                   const appId = customAppIdFromIconId(memberId);
                                   return sum + (appId ? customAppBadges[appId] ?? 0 : 0);
                                 }, 0);
@@ -4980,8 +5148,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                               const hasImageIcon = Boolean(iconImageUrl);
                               const badgeCount = customApp ? customAppBadges[customApp.id] ?? 0 : 0;
                               return (
+                                <Fragment key={iconId}>
                                 <button
-                                  key={iconId}
                                   data-flip-id={`icon:${iconId}`}
                                   className={itemClass}
                                   style={{ gridRow: pos.row, gridColumn: pos.col }}
@@ -5023,11 +5191,51 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                   </span>
                                   <span className="icon-label">{icon.label}</span>
                                 </button>
+                                {/* 与组件一致的「×」：只在编辑态出现，同一格右上角叠放 */}
+                                {editMode && (
+                                  <button
+                                    type="button"
+                                    className="icon-delete-btn"
+                                    style={{ gridRow: pos.row, gridColumn: pos.col }}
+                                    onPointerDown={(e) => e.stopPropagation()}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      removeDesktopIcon(iconId, icon.label);
+                                    }}
+                                    aria-label={`从桌面移除${icon.label}`}
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                                </Fragment>
                               );
                             })}
                           </section>
                         );
                       })}
+
+                      {/* 「全部应用」：末页再右滑出现的整屏页面。只作入口，
+                          不写进 layout，所以不占格、不参与拖拽落点。 */}
+                      <section className="app-library-page" aria-label="全部应用">
+                        <h2 className="app-library-title">全部应用</h2>
+                        <div className="app-library-grid">
+                          {libraryAppIds.map(iconId => {
+                            const meta = getDesktopIconMeta(iconId);
+                            if (!meta) return null;
+                            return (
+                              <button
+                                key={iconId}
+                                type="button"
+                                className="app-library-item"
+                                onClick={() => openApp(iconId)}
+                              >
+                                {renderIconGlyphBox(iconId, meta)}
+                                <span className="icon-label">{meta.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </section>
                     </div>
 
                     <div className="page-controls">
@@ -5040,6 +5248,13 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                           onClick={() => setCurrentPageIndex(pageIndex)}
                         />
                       ))}
+                      {/* 全部应用页也有自己的点，位置在最后一页之后，点了能直接过去 */}
+                      <button
+                        type="button"
+                        className={isAppLibraryPage ? "dot active dot-btn" : "dot dot-btn"}
+                        aria-label="全部应用"
+                        onClick={() => setCurrentPageIndex(pageCount)}
+                      />
                     </div>
                   </>
                 ) : (
@@ -5092,7 +5307,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 )}
               </div>
 
-              {!activeApp ? (
+              {/* 「全部应用」页要让黑色毛玻璃铺满整屏，所以那时收起 dock */}
+              {!activeApp && !isAppLibraryPage ? (
                 <footer
                   ref={dockElRef}
                   className={editMode ? "dock edit-mode" : "dock"}
@@ -5105,7 +5321,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   {dockSkinUrl && (
                     <span className="dock-skin-layer" style={{ backgroundImage: `url("${dockSkinUrl}")` }} />
                   )}
-                  {dock.map((iconId) => {
+                  {dock.map((iconId, dockIndex) => {
                     const icon = getDesktopIconMeta(iconId);
                     if (!icon) return null;
                     const customApp = icon.customApp;
@@ -5119,8 +5335,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                     const hasImageIcon = Boolean(iconImageUrl);
                     const isDragging = dragItem?.type === "icon" && dragItem.id === iconId;
                     return (
+                      <Fragment key={iconId}>
                       <button
-                        key={iconId}
                         type="button"
                         data-flip-id={`icon:${iconId}`}
                         className={isDragging ? "dock-item dragging" : "dock-item"}
@@ -5158,6 +5374,22 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                         </span>
                         <span className="icon-label">{icon.label}</span>
                       </button>
+                      {editMode && (
+                        <button
+                          type="button"
+                          className="icon-delete-btn dock-icon-delete-btn"
+                          style={{ gridRow: 1, gridColumn: dockIndex + 1 }}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeDesktopIcon(iconId, icon.label);
+                          }}
+                          aria-label={`从桌面移除${icon.label}`}
+                        >
+                          ×
+                        </button>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </footer>
@@ -5272,11 +5504,12 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 <div className="widget-picker-sheet" onClick={e => e.stopPropagation()}>
                   <div className="wm-header" style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span className="ts-16 font-medium text-[var(--c-text-title)] flex items-center gap-2">
-                      <LayoutGrid size={18} /> 添加组件
+                      <LayoutGrid size={18} /> {addPickerMode === "widget" ? "添加组件" : "添加应用"}
                     </span>
                     <button className="ui-bare-btn text-[var(--c-icon)]" onClick={() => setShowWidgetPicker(false)}>✕</button>
                   </div>
 
+                  {addPickerMode === "widget" && (
                   <div className="px-4 py-3 flex gap-2 w-full">
                     {[
                       { id: "standard", label: "全局套件" },
@@ -5291,7 +5524,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       </button>
                     ))}
                   </div>
+                  )}
 
+                  {addPickerMode === "widget" ? (
                   <div className="wm-catalog-list" style={{ overflow: "auto", maxHeight: "calc(65vh - 120px)", paddingTop: 10 }}>
                     {widgetPickerTab === "standard" && mergedCatalog.filter(e => e.track !== "freestyle").map(entry => {
                       const sizeClass = `wm-cat-size-${entry.size}`;
@@ -5366,6 +5601,32 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                     );
                   })}
                   </div>
+                  ) : (
+                    <div className="wm-app-list">
+                      {missingAppIds.length === 0 ? (
+                        <p className="wm-app-empty">桌面上的应用都在这里了</p>
+                      ) : (
+                        missingAppIds.map(iconId => {
+                          const meta = getDesktopIconMeta(iconId);
+                          if (!meta) return null;
+                          return (
+                            <button
+                              key={iconId}
+                              type="button"
+                              className="wm-app-item"
+                              onClick={() => {
+                                addDesktopIcon(iconId, meta.label);
+                                setShowWidgetPicker(false);
+                              }}
+                            >
+                              {renderIconGlyphBox(iconId, meta, "wm-app-glyph")}
+                              <span className="icon-label">{meta.label}</span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
               {showDesktopCustomizer && (
