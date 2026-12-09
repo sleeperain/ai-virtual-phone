@@ -796,27 +796,50 @@
   animation: none;
 }
 
-/* dock 里每个图标外面那层格子：让图标居中，同时给 × 一个定位基准。
-   align-self: stretch 撑满 dock 行高，百分比才好算。 */
+/* dock 里每个图标外面那层格子。
+   尺寸**严格等于图标盒**（--dock-glyph），在列里居中——这样 × 的
+   top/right 百分比直接就是"图标边缘"，不用再去减列宽与图标的差值。
+   （之前用 100% - 图标 去算，列宽 66 / 图标 58 时算出来是负数，按钮就偏出去了。）
+
+   z-index 必须显式给：.dock 是层叠上下文，里面有 .dock-skin-layer(z0)、
+   ::after 高光描边(z1)、.dock-item(z2)。格子若留 auto，它和 × 会被这些
+   装饰层压在下面（表现为"× 在 tab 栏层级下面"）。 */
 .dock-cell {
   position: relative;
-  align-self: stretch;
-  height: 100%;
-  width: var(--slot-size);
+  z-index: 3;
+  justify-self: center;
+  align-self: center;
+  width: var(--dock-glyph, 58px);
+  height: var(--dock-glyph, 58px);
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-/* × 压住图标右上角：从格子上边/右边各退到图标边缘，再外移 8px，
-   让按钮中心落在图标右上角附近（和桌面图标的手感一致）。 */
+/* dock 里的 .dock-item 原本按列宽写死了宽度、还有 min-height，
+   放进 58px 见方的格子里要收回来，否则会溢出/把格子撑高 */
+.dock-cell .dock-item {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+/* × 压住图标右上角：格子=图标，所以 -6px 就是"图标边缘再外移 6px"，
+   按钮中心正好落在图标右上角上。与桌面图标同一手感。 */
 .dock-delete-btn {
   position: absolute;
-  top: calc((100% - var(--dock-glyph, 58px)) / 2 - 8px);
-  right: calc((100% - var(--dock-glyph, 58px)) / 2 - 8px);
+  top: -6px;
+  right: -6px;
   margin: 0;
-  z-index: 6;
+  z-index: 7;
+}
+
+/* 编辑态下 dock 不能再裁溢出：× 有一半在图标盒之外（-6px），
+   overflow:hidden 会把它切掉/压进圆角里边。非编辑态保持裁剪，
+   图片皮肤壁纸仍按圆角收边。 */
+.dock.edit-mode {
+  overflow: visible;
 }
 
 /* 「添加应用」列表：固定四列网格，按书写顺序从左到右、从上到下填。
