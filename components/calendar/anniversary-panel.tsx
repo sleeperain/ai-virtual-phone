@@ -28,6 +28,7 @@ import {
   type CalendarToolNav,
 } from "./calendar-tools";
 import { Toggle } from "@/components/ui/form";
+import { Pin } from "lucide-react";
 
 export type AnniversaryToolView =
   | { kind: "anniversaryList" }
@@ -90,22 +91,8 @@ function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => vo
                 {/* 只有被置顶的那条显示图钉标记；置顶开关在编辑弹窗里 */}
                 {item.pinned ? (
                   <span className="caltool-anniv-pin" aria-label="已置顶">
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="12"
-                      height="12"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      {/* 垂直图钉：顶部横帽 + 左右对称的钉身 + 竖直向下的针 */}
-                      <path d="M9 3h6" />
-                      <path d="M10.2 3v6.4L8.5 12h7l-1.7-2.6V3" />
-                      <path d="M12 12v9" />
-                    </svg>
+                    {/* 用图标库里的标准 Pin（垂直图钉），和日历其它图标同一套线条 */}
+                    <Pin size={13} strokeWidth={2} aria-hidden="true" />
                   </span>
                 ) : null}
                 <span className="caltool-anniv-copy">
