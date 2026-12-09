@@ -3711,42 +3711,43 @@
 }
 
 /* 底部：左文字 + 蓝色天数 + 「天」 */
+/* 这行不再用 flex + ellipsis：文字长了就换行，尽量把纪念日名字显示完整 */
 .wg-ap-days {
   flex: 0 0 auto;
   width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  column-gap: 4px;
-  row-gap: 1px;
-  line-height: 1;
   min-height: 24px;
-  padding: 2px 4px;
+  padding: 2px 3px;
+  text-align: center;
+  line-height: 1.35;
+  /* 名字特别长时最多占三行，再多就收起来，别把头像那一排挤变形 */
+  max-height: calc(58px * var(--app-text-scale, 1));
+  overflow: hidden;
   position: relative;
-  /* 原来 −2px 是贴底微调；字号调大后不再上移，整行更靠下，和上方文字分得开 */
-  top: 0;
 }
 
 .wg-ap-side {
+  display: inline;
   font-size: calc(14px * var(--app-text-scale, 1));
   font-weight: 500;
   color: #252525;
-  line-height: 1.4;
-  max-width: 70%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
+  /* 跟着这一行一起流动换行，长名字显示完整 */
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .wg-ap-num {
+  display: inline;
   font-size: calc(20px * var(--app-text-scale, 1));
   font-weight: 700;
   color: #8FB2C8;
-  line-height: 1;
+  line-height: 1.1;
   letter-spacing: 0.5px;
   padding: 0 2px;
   font-variant-numeric: tabular-nums;
+  /* 和两侧文字同一条基线，连着读是「相识已经 520 天」 */
+  vertical-align: baseline;
 }
 
 /* 没置顶任何纪念日时的提示（不是错误，只是还没选） */
