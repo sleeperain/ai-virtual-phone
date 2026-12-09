@@ -803,12 +803,16 @@
   margin-right: 4px;
 }
 
-/* 「添加应用」列表：三列，复用应用图标的画法 */
+/* 「添加应用」列表：固定四列网格，按书写顺序从左到右、从上到下填。
+   列宽定死（1fr 均分），图标在列内居中，行高固定 —— 不随数量变化。 */
 .wm-app-list {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  row-gap: 16px;
-  column-gap: 8px;
+  grid-template-columns: repeat(4, 1fr);
+  /* 每行高度固定：图标盒 58 + 标签行 ≈ 26 */
+  grid-auto-rows: 88px;
+  row-gap: 14px;
+  column-gap: 6px;
+  align-content: start;
   justify-items: center;
   overflow: auto;
   max-height: calc(65vh - 120px);
@@ -826,6 +830,7 @@
   align-items: center;
   gap: 6px;
   width: 100%;
+  height: 100%;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
