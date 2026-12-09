@@ -744,6 +744,7 @@ const WRITE_STATUS_BAR_SCHEMA = {
         contract: { type: "string", description: "输出契约：提示词「状态栏」章节的整段正文。必须含【逻辑】【格式】，且明确要求把内容整块用 [状态栏]...[/状态栏] 包裹。禁止使用 {{char}} 宏。" },
         renderHtml: { type: "string", description: "输出渲染：完整 HTML（可含 <style>/<script>），沙盒 iframe 执行。数据从 window.STATUS_RAW 取（原文字符串），或用 {{RAW}} 直插（已 HTML 转义）。" },
         previewRaw: { type: "string", description: "示例数据：按契约格式编造的一份样例，供编辑弹窗预览。不给的话用户打开弹窗会看到与契约对不上的默认样例。" },
+        ignorePresetCheck: { type: "boolean", description: "可选：跳过「预设是否声明状态区宏」的检查。仅当用户明确知道当前预设不支持、仍要求写入时才传 true。" },
     },
     required: ["contract", "renderHtml", "previewRaw"],
     additionalProperties: false,
@@ -801,6 +802,15 @@ const STATUS_BAR_PROMPT = `线上聊天状态栏 = 让 AI 每轮在 [状态栏].
 · 必填。按自己写的契约格式编一份真实感的样例，字段要和契约完全对得上。
 · 不给的话，用户打开编辑弹窗看到的是内置的默认样例（微博字段），和新契约对不上，
   预览会一片空白或错乱，用户会以为坏了。
+
+===== ⚠️ 预设必须声明状态区宏，否则写了不生效 =====
+契约是通过预设里的宏 {{statusRegionSection}} 拼进系统提示词的。预设没声明这个宏时，
+契约永远进不了提示词，AI 照原生格式输出、折叠区交给你的渲染 → 状态栏一片空白。
+「写线上状态栏」会自动检查当前会话的预设，不含宏时直接报错并给出处理办法：
+· 让用户切到内置默认预设（它天生带宏），或换一个声明了宏的自定义预设
+· 或用预设套件把「内心想法」那一节改成 {{statusRegionSection}}
+· 只有用户明确表示知道这个限制、仍要写入时，才传 ignorePresetCheck=true 强制写入
+不要一上来就传 ignorePresetCheck 绕过检查——那正是要让用户看见的问题。
 
 ===== 写完要告诉用户的 =====
 · 已写入哪个会话，可在 聊天信息 → 自定义状态栏 里看到并继续手改。
@@ -1931,6 +1941,44 @@ async function handleReadStatusBar(args: Record<string, unknown>, ctx: MascotToo
     return { name: NAME, success: true, data: lines.join("\n") };
 }
 
+/**
+ * 当前会话用的预设是否声明了状态区宏（{{statusRegionSection}}）。
+ *
+ * 为什么需要这道检查：契约只有通过这个宏才会被拼进系统提示词。预设不含宏时，
+ * 写进去的契约永远不会生效——AI 照原生格式输出，而折叠区已经被自定义渲染接管，
+ * 结果就是状态栏空着。这种情况工具却返回「成功」，用户只能看到「没反应」，
+ * 是最难排查的一类静默失败。判定逻辑与聊天信息面板的 statusPresetSupported 一致。
+ *
+ * 返回 null 表示判断不了（拿不到预设/读取出错）——此时一律放行，宁可漏报不可误报。
+ */
+async function inspectSessionPresetStatusMacro(sessionId: string): Promise<{ supported: boolean; presetName: string } | null> {
+    try {
+        const settings = await loadPresetStorage();
+        const { loadChatSessions } = await import("./chat-storage");
+        const session = loadChatSessions().find((s) => s.id === sessionId);
+        if (!session) return null;
+        const presets = settings.loadPresets();
+        if (!presets || presets.length === 0) return null;
+
+        // 单聊：优先用这个角色绑定给聊天的预设，没绑就用内置预设（与面板一致）
+        let preset = presets.find((item) => item.builtIn) ?? null;
+        if (!session.isGroup) {
+            const slot = settings.resolveBinding(settings.loadBindingConfig(), session.contactId, "chat");
+            const picked = slot.presetId ? presets.find((item) => item.id === slot.presetId) : null;
+            if (picked) preset = picked;
+        }
+        if (!preset) return null;
+
+        const { presetSupportsStatusRegion } = await import("./chat-status-region");
+        return {
+            supported: presetSupportsStatusRegion((preset.prompts ?? []).map((item) => item.content)),
+            presetName: preset.name || "当前预设",
+        };
+    } catch {
+        return null;
+    }
+}
+
 async function handleWriteStatusBar(args: Record<string, unknown>, ctx: MascotToolContext): Promise<ToolResult> {
     const NAME = "写线上状态栏";
     const contract = typeof args.contract === "string" ? args.contract.trim() : "";
@@ -1948,6 +1996,27 @@ async function handleWriteStatusBar(args: Record<string, unknown>, ctx: MascotTo
     const r = await statusBarSession(args.sessionName as string | undefined, ctx, NAME);
     if (r.err) return r.err;
     const { sessionId, displayName } = r.ok;
+
+    // 预设不含状态区宏 → 契约拼不进提示词，写了也不生效。明确报错而不是假成功。
+    if (args.ignorePresetCheck !== true) {
+        const presetCheck = await inspectSessionPresetStatusMacro(sessionId);
+        if (presetCheck && !presetCheck.supported) {
+            return {
+                name: NAME,
+                success: false,
+                error: [
+                    `「${displayName}」当前用的预设是「${presetCheck.presetName}」，它没有声明状态区宏 {{statusRegionSection}}，`,
+                    "写进去的契约不会拼进系统提示词 —— 状态栏不会生效（折叠区已被自定义渲染接管，会显示空白）。",
+                    "",
+                    "处理办法（选一个）：",
+                    "· 让用户切到内置默认预设，或声明了该宏的自定义预设，再写入；",
+                    "· 或在预设里补上宏：把「内心想法」那一节换成 {{statusRegionSection}}（可用预设套件的「更新预设条目」改）；",
+                    "· 群聊会话按内置预设判定，若用户确认预设没问题，可传 ignorePresetCheck=true 强制写入。",
+                ].join("\n"),
+            };
+        }
+    }
+
     const { saveStatusRegionConfig, STATUS_REGION_UPDATED_EVENT } = await import("./chat-status-region");
     saveStatusRegionConfig(sessionId, { mode: "custom", contract, renderHtml, previewRaw });
     // 广播：聊天信息页开着时同步刷新，用户立刻能在输入框里看到并继续手改
