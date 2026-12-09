@@ -181,9 +181,7 @@ type DragPageKey = DesktopPageKey | typeof DOCK_PAGE_KEY;
 const SWIPE_THRESHOLD_RATIO = 0.2;
 const SWIPE_MIN_THRESHOLD = 60;
 
-/** 「全部应用」页不收录的占位图标：它们是别的 App 内部用的过渡入口，
- *  放出来点了只会落到「功能占位」页，没有意义。 */
-const APP_LIBRARY_EXCLUDED: ReadonlySet<IconId> = new Set<IconId>(["vnplay", "vnchapters"]);
+
 
 function parseColorAlpha(value: string): { hex: string; alpha: number } {
   const rgbaMatch = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/);
@@ -1460,12 +1458,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   const pageKeys = useMemo(() => getDesktopPageKeysForState(layout, widgets), [layout, widgets]);
   const pageCount = pageKeys.length;
 
-  // 停在「全部应用」页时，系统返回手势回上一页桌面而不是直接关 App
-  const onAppLibraryPage = currentPageIndex >= pageCount;
-  useEffect(() => {
-    if (!onAppLibraryPage) return;
-    return registerBackLayer(() => setCurrentPageIndex(Math.max(0, pageCount - 1)));
-  }, [onAppLibraryPage, pageCount]);
+
 
   const mergedCatalog = useMemo(() => {
     const diyEntries = diyTemplates.map(t => ({
@@ -2479,17 +2472,14 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     };
   }, []);
 
-  // 「全部应用」页挂在最后一页之后：索引 === pageCount，不落进 layout/widgets 数据里。
-  // 因此这里允许 currentPageIndex 走到 pageCount（多一格），其余布局计算仍只认真实页。
   useEffect(() => {
-    if (currentPageIndex > pageCount) {
-      setCurrentPageIndex(Math.max(0, pageCount));
+    if (currentPageIndex > pageCount - 1) {
+      setCurrentPageIndex(Math.max(0, pageCount - 1));
     }
   }, [currentPageIndex, pageCount]);
 
-  const boundedCurrentPageIndex = Math.min(currentPageIndex, Math.max(0, pageCount));
-  const isAppLibraryPage = boundedCurrentPageIndex >= pageCount;
-  const currentPageKey = pageKeys[Math.min(boundedCurrentPageIndex, Math.max(0, pageCount - 1))] ?? "page1";
+  const boundedCurrentPageIndex = Math.min(currentPageIndex, Math.max(0, pageCount - 1));
+  const currentPageKey = pageKeys[boundedCurrentPageIndex] ?? "page1";
   const currentIcons = layout[currentPageKey] ?? [];
   const currentPage = getDesktopPageNumber(currentPageKey) || 1;
   const currentPageWidgets = useMemo(
@@ -2546,9 +2536,17 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     return set;
   }, [layout, dock, folders]);
 
-  /** 全部应用页的完整清单：内置 App + 已安装的自定义 App */
+  /** 「添加应用」的可选清单：只收默认桌面上真正摆过的内置 App，
+   *  再加上已安装的自定义 App。
+   *  ICONS 里还有 moments / group_chat / vnplay 这类没有独立界面的占位图表，
+   *  列出来点了只会落到「功能开发中」，所以按默认布局的白名单来取。 */
   const libraryAppIds = useMemo<DesktopIconId[]>(() => {
-    const builtins = (Object.keys(ICONS) as IconId[]).filter(id => !APP_LIBRARY_EXCLUDED.has(id));
+    const builtins = Array.from(new Set<IconId>([
+      ...PAGE_1_DEFAULT,
+      ...PAGE_2_DEFAULT,
+      ...PAGE_3_DEFAULT,
+      ...DOCK_DEFAULT,
+    ]));
     return [...builtins, ...customApps.map(app => toCustomAppIconId(app.id))];
   }, [customApps]);
 
@@ -2558,7 +2556,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     [libraryAppIds, placedIconIds]
   );
 
-  // 一处画图标盒：全部应用页 / 添加应用列表共用（皮肤 > 自定义图标 > 内置字形）
+  // 一处画图标盒：「添加应用」列表用（皮肤 > 自定义图标 > 内置字形）
   const renderIconGlyphBox = useCallback((
     iconId: DesktopIconId,
     meta: { id: DesktopIconId; tone: string; customApp: InstalledCustomApp | null },
@@ -4294,8 +4292,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     const pageWidth = getSwipePageWidth();
     const page = currentPageIndexRef.current;
     let translateX = -page * pageWidth + dx;
-    // pageCount 页 + 「全部应用」页：右滑最多走到索引 pageCount
-    const minTranslateX = -Math.max(0, pageCount) * pageWidth;
+    const minTranslateX = -Math.max(0, pageCount - 1) * pageWidth;
     if (translateX > 0) translateX *= 0.25;
     if (translateX < minTranslateX) translateX = minTranslateX + (translateX - minTranslateX) * 0.25;
 
@@ -4343,10 +4340,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     const page = currentPageIndexRef.current;
     let targetPageIndex = page;
     if (Math.abs(dx) > swipeThreshold) {
-      // 末页再右滑 = 「全部应用」页（索引 pageCount）。
-      // 编辑态不进那一页：拖拽落点全都按"当前页的网格"算，站到只读页上会算错。
-      const lastReachable = editMode ? pageCount - 1 : pageCount;
-      targetPageIndex = Math.min(Math.max(0, lastReachable), Math.max(0, page + (dx < 0 ? 1 : -1)));
+      targetPageIndex = Math.min(Math.max(0, pageCount - 1), Math.max(0, page + (dx < 0 ? 1 : -1)));
     }
 
     // Re-enable the transition, clear the finger offset, and commit the page.
@@ -4973,32 +4967,16 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 {/* Edit mode Done button */}
                 {editMode && !activeApp && (
                   <>
-                    <div className="edit-mode-add" style={{ left: 16 }} onPointerDown={e => e.stopPropagation()}>
-                      {/* 纯文字按钮：文字跟着当前模式走，点了打开对应面板 */}
-                      <button
-                        type="button"
-                        className="edit-mode-add-text"
-                        onClick={() => { setShowWidgetPicker(true); setShowDesktopCustomizer(false); }}
-                      >
-                        {addPickerMode === "widget" ? "添加组件" : "添加应用"}
-                      </button>
-                      {/* 右侧灰色切换图标：只换模式，不打开面板。箭头互指 =
-                          两个方向可互换，图标本身即说明这个按钮能干什么 */}
-                      <button
-                        type="button"
-                        className="edit-mode-add-switch"
-                        aria-label={addPickerMode === "widget" ? "切换为添加应用" : "切换为添加组件"}
-                        title={addPickerMode === "widget" ? "切换为添加应用" : "切换为添加组件"}
-                        onClick={() => setAddPickerMode(mode => (mode === "widget" ? "app" : "widget"))}
-                      >
-                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                          <path d="M4 8.5h13.5" />
-                          <path d="M14 5l3.5 3.5L14 12" />
-                          <path d="M20 15.5H6.5" />
-                          <path d="M10 12l-3.5 3.5L10 19" />
-                        </svg>
-                      </button>
-                    </div>
+                    {/* 纯文字按钮，固定「添加」；组件/应用的切换在弹窗标题上 */}
+                    <button
+                      type="button"
+                      className="edit-mode-edit"
+                      style={{ left: 16 }}
+                      onPointerDown={e => e.stopPropagation()}
+                      onClick={() => { setShowWidgetPicker(true); setShowDesktopCustomizer(false); }}
+                    >
+                      添加
+                    </button>
                     <button type="button" className="edit-mode-edit" style={{ left: "50%", transform: "translateX(-50%)" }} onPointerDown={e => e.stopPropagation()} onClick={() => { setShowDesktopCustomizer(true); setShowWidgetPicker(false); }}>
                       装扮
                     </button>
@@ -5111,8 +5089,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                               if (isFolderIconId(iconId)) {
                                 const folder = folders[iconId];
                                 if (!folder) return null;
-                                // 文件夹成员也可以有一个成员被「×」删掉后剩 0 人，兜一下空值
-                            const folderBadge = (folder.icons ?? []).reduce((sum, memberId) => {
+                                // 文件夹成员被「×」删到 0 人时不会走到这里（空夹会解散），兜一下空值
+                                const folderBadge = (folder.icons ?? []).reduce((sum, memberId) => {
                                   const appId = customAppIdFromIconId(memberId);
                                   return sum + (appId ? customAppBadges[appId] ?? 0 : 0);
                                 }, 0);
@@ -5218,28 +5196,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                         );
                       })}
 
-                      {/* 「全部应用」：末页再右滑出现的整屏页面。只作入口，
-                          不写进 layout，所以不占格、不参与拖拽落点。 */}
-                      <section className="app-library-page" aria-label="全部应用">
-                        <h2 className="app-library-title">全部应用</h2>
-                        <div className="app-library-grid">
-                          {libraryAppIds.map(iconId => {
-                            const meta = getDesktopIconMeta(iconId);
-                            if (!meta) return null;
-                            return (
-                              <button
-                                key={iconId}
-                                type="button"
-                                className="app-library-item"
-                                onClick={() => openApp(iconId)}
-                              >
-                                {renderIconGlyphBox(iconId, meta)}
-                                <span className="icon-label">{meta.label}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </section>
                     </div>
 
                     <div className="page-controls">
@@ -5252,13 +5208,6 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                           onClick={() => setCurrentPageIndex(pageIndex)}
                         />
                       ))}
-                      {/* 全部应用页也有自己的点，位置在最后一页之后，点了能直接过去 */}
-                      <button
-                        type="button"
-                        className={isAppLibraryPage ? "dot active dot-btn" : "dot dot-btn"}
-                        aria-label="全部应用"
-                        onClick={() => setCurrentPageIndex(pageCount)}
-                      />
                     </div>
                   </>
                 ) : (
@@ -5311,8 +5260,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 )}
               </div>
 
-              {/* 「全部应用」页要让黑色毛玻璃铺满整屏，所以那时收起 dock */}
-              {!activeApp && !isAppLibraryPage ? (
+              {!activeApp ? (
                 <footer
                   ref={dockElRef}
                   className={editMode ? "dock edit-mode" : "dock"}
@@ -5507,9 +5455,34 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
               {showWidgetPicker && (
                 <div className="widget-picker-sheet" onClick={e => e.stopPropagation()}>
                   <div className="wm-header" style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="ts-16 font-medium text-[var(--c-text-title)] flex items-center gap-2">
-                      <LayoutGrid size={18} /> {addPickerMode === "widget" ? "添加组件" : "添加应用"}
-                    </span>
+                    {/* 标题即切换入口：点标题在「添加组件 / 添加应用」之间换，
+                        右侧灰色箭头只作提示，不单独是按钮 */}
+                    <button
+                      type="button"
+                      className="wm-title-switch"
+                      onClick={() => setAddPickerMode(mode => (mode === "widget" ? "app" : "widget"))}
+                      aria-label={addPickerMode === "widget" ? "切换为添加应用" : "切换为添加组件"}
+                    >
+                      <LayoutGrid size={18} />
+                      <span>{addPickerMode === "widget" ? "添加组件" : "添加应用"}</span>
+                      <svg
+                        className="wm-title-switch-icon"
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden
+                      >
+                        <path d="M4 8.5h13.5" />
+                        <path d="M14 5l3.5 3.5L14 12" />
+                        <path d="M20 15.5H6.5" />
+                        <path d="M10 12l-3.5 3.5L10 19" />
+                      </svg>
+                    </button>
                     <button className="ui-bare-btn text-[var(--c-icon)]" onClick={() => setShowWidgetPicker(false)}>✕</button>
                   </div>
 

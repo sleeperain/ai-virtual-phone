@@ -732,58 +732,38 @@
 .edit-mode-edit { left: 16px; }
 .edit-mode-done { right: 16px; }
 
-/* 编辑态「添加组件/添加应用」：纯文字按钮 + 右侧灰色切换图标。
-   两者共用一颗胶囊底，中间一条细分割线，视觉上是一个整体控件。 */
-.edit-mode-add {
-  position: absolute;
-  top: 60px;
-  z-index: 400;
-  display: inline-flex;
-  align-items: center;
-  background: rgba(0, 0, 0, 0.45);
-  border-radius: 18px;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  overflow: hidden;
-}
-
-.edit-mode-add-text {
+/* 组件面板标题：标题本身就是「添加组件 / 添加应用」的切换入口，
+   右侧灰色互指箭头只作提示（不单独是按钮）。 */
+.wm-title-switch {
   appearance: none;
   -webkit-appearance: none;
   border: none;
   background: transparent;
-  color: #fff;
-  padding: 7px 6px 7px 16px;
-  font-size: calc(14px*var(--app-text-scale,1));
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  cursor: pointer;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--c-text-title);
   font-family: inherit;
+  font-size: calc(16px*var(--app-text-scale,1));
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 8px;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.edit-mode-add-switch {
-  appearance: none;
-  -webkit-appearance: none;
-  border: none;
-  /* 分割线用 1px 边框造，不额外插元素 */
-  border-left: 1px solid rgba(255, 255, 255, 0.18);
-  background: transparent;
-  color: rgba(255, 255, 255, 0.55);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 12px 7px 10px;
-  cursor: pointer;
+.wm-title-switch:active {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.wm-title-switch-icon {
+  color: color-mix(in srgb, var(--c-text-title, #1a1a1a) 38%, transparent);
   transition: color 0.15s ease;
 }
 
-.edit-mode-add-switch:active {
-  color: rgba(255, 255, 255, 0.9);
-}
-
-.edit-mode-add-text:active,
-.edit-mode-add-switch:active {
-  background: rgba(255, 255, 255, 0.12);
+.wm-title-switch:active .wm-title-switch-icon {
+  color: color-mix(in srgb, var(--c-text-title, #1a1a1a) 62%, transparent);
 }
 
 /* ── 桌面图标删除按钮（与 .widget-delete-btn 同一套视觉） ── */
@@ -821,75 +801,6 @@
   z-index: 6;
   margin-top: 4px;
   margin-right: 4px;
-}
-
-/* ── 全部应用页 ──────────────────────────────────────── */
-/* 整屏黑色毛玻璃：压暗到接近不透明，叠一层模糊壁纸的观感。
-   壁纸仍在身后（.phone-wallpaper），毛玻璃让它只剩一层冷暖变化。 */
-.app-library-page {
-  flex: 0 0 100%;
-  width: 100%;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: 22px 18px calc(var(--safe-area-bottom, 0px) + 28px);
-  background: rgba(0, 0, 0, 0.82);
-  backdrop-filter: blur(28px) saturate(120%);
-  -webkit-backdrop-filter: blur(28px) saturate(120%);
-  box-sizing: border-box;
-}
-
-.app-library-title {
-  margin: 0 0 18px;
-  font-size: calc(22px*var(--app-text-scale,1));
-  font-weight: 600;
-  line-height: 1.2;
-  color: #ffffff;
-  text-align: left;
-  letter-spacing: 0.01em;
-}
-
-/* 一行四个。列宽跟首页格子同一个公式，切页时图标位置不跳。 */
-.app-library-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  row-gap: 18px;
-  column-gap: 8px;
-  justify-items: center;
-}
-
-.app-library-item {
-  appearance: none;
-  -webkit-appearance: none;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.app-library-item:active .icon-glyph-box {
-  transform: scale(0.92);
-  transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-/* 黑底上扁平图标底色几乎不可见，补一层浅色"座位"（同文件夹面板的处理） */
-.app-library-item .icon-glyph-box {
-  background:
-    linear-gradient(0deg, var(--c-desktop-icon-box, transparent), var(--c-desktop-icon-box, transparent)),
-    rgba(255, 255, 255, 0.14);
-}
-
-.app-library-item .icon-label {
-  color: rgba(255, 255, 255, 0.82);
-  text-align: center;
 }
 
 /* 「添加应用」列表：三列，复用应用图标的画法 */
