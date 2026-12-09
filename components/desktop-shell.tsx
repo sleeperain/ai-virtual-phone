@@ -5326,7 +5326,14 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                     const hasImageIcon = Boolean(iconImageUrl);
                     const isDragging = dragItem?.type === "icon" && dragItem.id === iconId;
                     return (
-                      <Fragment key={iconId}>
+                      // 每个 dock 图标包一层格子：× 在里面绝对定位到图标右上角。
+                      // 不能把 × 直接当 grid item 再用 transform 推——dock 是
+                      // overflow:hidden + 带毛玻璃层的容器，位移会被裁剪/压层。
+                      <div
+                        key={iconId}
+                        className="dock-cell"
+                        style={{ gridColumn: dockIndex + 1, gridRow: 1 }}
+                      >
                       <button
                         type="button"
                         data-flip-id={`icon:${iconId}`}
@@ -5368,8 +5375,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       {editMode && (
                         <button
                           type="button"
-                          className="icon-delete-btn dock-icon-delete-btn"
-                          style={{ gridRow: 1, gridColumn: dockIndex + 1 }}
+                          className="icon-delete-btn dock-delete-btn"
                           onPointerDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -5380,7 +5386,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                           ×
                         </button>
                       )}
-                      </Fragment>
+                      </div>
                     );
                   })}
                 </footer>

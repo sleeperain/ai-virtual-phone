@@ -796,19 +796,27 @@
   animation: none;
 }
 
-/* dock 里的「×」：dock 是一行网格、图标在格内垂直居中，所以不能按格子
-   左上角定位（那会跑到图标上方外侧）。先让按钮的**中心**对齐格子中心，
-   再用图标盒半宽/半高把它推到图标右上角 —— 与桌面图标一样压住右上角。
-   --dock-glyph 必须和 .dock .dock-glyph-box 的实际尺寸一致（见下）。 */
-.dock-icon-delete-btn {
-  align-self: center;
-  justify-self: center;
+/* dock 里每个图标外面那层格子：让图标居中，同时给 × 一个定位基准。
+   align-self: stretch 撑满 dock 行高，百分比才好算。 */
+.dock-cell {
+  position: relative;
+  align-self: stretch;
+  height: 100%;
+  width: var(--slot-size);
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* × 压住图标右上角：从格子上边/右边各退到图标边缘，再外移 8px，
+   让按钮中心落在图标右上角附近（和桌面图标的手感一致）。 */
+.dock-delete-btn {
+  position: absolute;
+  top: calc((100% - var(--dock-glyph, 58px)) / 2 - 8px);
+  right: calc((100% - var(--dock-glyph, 58px)) / 2 - 8px);
   margin: 0;
   z-index: 6;
-  transform: translate(
-    calc(var(--dock-glyph, 58px) / 2 - 8px),
-    calc(var(--dock-glyph, 58px) / -2 + 8px)
-  );
 }
 
 /* 「添加应用」列表：固定四列网格，按书写顺序从左到右、从上到下填。
