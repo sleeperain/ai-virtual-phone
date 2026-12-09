@@ -675,8 +675,8 @@ chat_session、story 这类位置系统会自动加作用域，只在那个会�
 但 **global 和 reading 是原样注入的**：
 
 · global：规则会命中整台手机。裸写 p{} / div{} / *{} 会一起改乱所有 App
-  → 一定要限定容器：`.phone-shell .xxx`、`[data-ui="card"]`、或某个 App 的容器类
-· reading：每条规则都要前缀 `.reading-app-surface`，否则会漏到手机其他页面
+  → 一定要限定容器：.phone-shell .xxx、[data-ui="card"]、或某个 App 的容器类
+· reading：每条规则都要前缀 .reading-app-surface，否则会漏到手机其他页面
 
 ===== ⚠️ chat_app vs chat_session 别搞混 =====
 
