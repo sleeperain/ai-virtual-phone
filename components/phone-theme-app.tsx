@@ -7,6 +7,7 @@ import {
   Code2,
   Download,
   LayoutGrid,
+  Menu,
   Moon,
   PaintBucket,
   Plus,
@@ -59,6 +60,12 @@ import {
 } from "@/lib/theme-storage";
 import { BINDING_ACCENTS } from "@/lib/ui-accent-colors";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
+import { Toggle } from "@/components/ui/form";
+import {
+  getWidgetDisplaySettings,
+  saveWidgetDisplaySettings,
+  subscribeWidgetDisplaySettings,
+} from "@/lib/widget-display-settings";
 import type { DIYWidgetTemplate } from "@/lib/widget-types";
 import { DIYWidgetEditor } from "@/components/widgets/diy-widget-editor";
 import {
@@ -73,6 +80,8 @@ type ThemeSection =
   | "wallpaper"
   | "icons"
   | "widgets"
+  /** 桌面组件页右上角菜单进来的独立设置页 */
+  | "widgetSettings"
   | "splash"
   | "splashLockWallpaper"
   | "case"
@@ -183,6 +192,7 @@ const SECTION_TITLES: Record<Exclude<ThemeSection, "menu">, string> = {
   wallpaper: "\u58C1\u7EB8",
   icons: "\u56FE\u6807",
   widgets: "\u684C\u9762\u7EC4\u4EF6",
+  widgetSettings: "\u7EC4\u4EF6\u8BBE\u7F6E",
   splash: "\u5F00\u5C4F\u52A8\u753B",
   splashLockWallpaper: "\u9501\u5C4F\u58C1\u7EB8",
   case: "\u624B\u673A\u58F3",
@@ -193,7 +203,7 @@ const SECTION_TITLES: Record<Exclude<ThemeSection, "menu">, string> = {
   lookSets: "管理搭配",
 };
 
-const THEME_SECTIONS = new Set<string>(["menu", "palette", "wallpaper", "icons", "widgets", "splash", "splashLockWallpaper", "case", "text", "css", "nightSet", "lookSets"]);
+const THEME_SECTIONS = new Set<string>(["menu", "palette", "wallpaper", "icons", "widgets", "widgetSettings", "splash", "splashLockWallpaper", "case", "text", "css", "nightSet", "lookSets"]);
 
 function isThemeSection(value: string): value is ThemeSection {
   return THEME_SECTIONS.has(value);
@@ -329,6 +339,9 @@ export function PhoneThemeApp({
     } else if (section === "splashLockWallpaper") {
       // 从「开屏动画」进来的，返回时回那一页而不是直接回菜单
       setSection("splash");
+    } else if (section === "widgetSettings") {
+      // 从「桌面组件」右上角菜单进来的，返回时回那一页
+      setSection("widgets");
     } else {
       setSection("menu");
     }
@@ -349,7 +362,34 @@ export function PhoneThemeApp({
     <PageShell
       title={title}
       onBack={handleBack}
-      rightAction={editableLookSet ? <button type="button" className="look-set-edit-btn" onClick={() => setEditingLookSet(true)}>编辑</button> : undefined}
+      rightAction={
+        editableLookSet ? (
+          <button type="button" className="look-set-edit-btn" onClick={() => setEditingLookSet(true)}>编辑</button>
+        ) : section === "widgets" ? (
+          // 桌面组件页的右上角菜单：进组件自己的设置页（目前是隐藏组件文字）
+          <button
+            type="button"
+            onClick={() => setSection("widgetSettings")}
+            aria-label="组件设置"
+            title="组件设置"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 32,
+              height: 32,
+              border: 0,
+              borderRadius: 9,
+              background: "transparent",
+              color: "var(--c-icon-active)",
+              cursor: "pointer",
+              WebkitTapHighlightColor: "transparent",
+            }}
+          >
+            <Menu size={20} strokeWidth={1.8} />
+          </button>
+        ) : undefined
+      }
     >
         {activeSet !== DAY_SET_ID && ["palette", "wallpaper", "icons", "css"].includes(section) ? (
           <div className="night-theme-banner">
@@ -545,6 +585,8 @@ export function PhoneThemeApp({
             iconSkins={iconSkins}
             wallpaperStyle={wallpaperStyle}
           />
+        ) : section === "widgetSettings" ? (
+          <WidgetSettingsPage onNotice={onNotice} />
         ) : section === "palette" ? (
           <PalettePresetPage draft={draft} onDraftChange={onDraftChange} onApply={onApply} onNotice={onNotice} />
         ) : section === "css" ? (
@@ -1916,6 +1958,48 @@ function WallpaperPage({
           onCancel={handleDeleteCancel}
         />
       )}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════
+   Widget Settings Page
+   桌面组件页右上角菜单进来的独立设置页。
+   目前只有「隐藏桌面组件文字」：关掉组件下方那行 widgets / 组件名。
+   数据存在 lib/widget-display-settings.ts（独立键，不进主题包，
+   换壁纸、重置主题都不会把用户的这个偏好改回去）。
+   ══════════════════════════════════════════ */
+
+function WidgetSettingsPage({ onNotice }: { onNotice: (text: string) => void }) {
+  const [hideLabel, setHideLabel] = useState(() => getWidgetDisplaySettings().hideLabel);
+
+  // 万一别处也改了这个开关（比如以后的快捷入口），这里跟着同步
+  useEffect(() => subscribeWidgetDisplaySettings(() => {
+    setHideLabel(getWidgetDisplaySettings().hideLabel);
+  }), []);
+
+  const handleToggle = useCallback((next: boolean) => {
+    setHideLabel(next);
+    saveWidgetDisplaySettings({ hideLabel: next });
+    onNotice(next ? "已隐藏桌面组件文字" : "已显示桌面组件文字");
+  }, [onNotice]);
+
+  return (
+    <div className="theme-section-page" data-bottom-reserve style={{ gap: 16 }}>
+      <div className="menu-group">
+        <div className="menu-item">
+          <span className="card-icon card-icon-glass"><GlassIcon name="widgets" /></span>
+          <span className="menu-label appearance-menu-item-label">{"隐藏桌面组件文字"}</span>
+          {/* 靠 ml-auto 推到行尾，跟本页其它开关同一位置 */}
+          <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center" }}>
+            <Toggle checked={hideLabel} onChange={handleToggle} />
+          </span>
+        </div>
+      </div>
+
+      <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>
+        {"打开后，桌面组件下方那行「widgets」文字不再显示，组件本身和图标都不受影响。只改桌面，锁屏上的组件本来就不显示这行字。"}
+      </p>
     </div>
   );
 }

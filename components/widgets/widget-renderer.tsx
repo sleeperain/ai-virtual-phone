@@ -17,6 +17,7 @@ import {
   type CalendarAnniversary,
 } from "@/lib/calendar-anniversary";
 import { loadCharacters } from "@/lib/character-storage";
+import { getWidgetDisplaySettings, subscribeWidgetDisplaySettings } from "@/lib/widget-display-settings";
 import { DIYWidgetRenderer } from "@/components/widgets/diy-widget-renderer";
 import { LargeTimeDisplay } from "@/components/widgets/large-time-display";
 
@@ -31,6 +32,14 @@ type WidgetRendererProps = {
 };
 
 export function WidgetRenderer({ widget, preview, onConfigChange }: WidgetRendererProps) {
+  // 外观 → 桌面组件 → 右上角菜单 →「隐藏桌面组件文字」。
+  // 用 useSyncExternalStore 订阅独立的显示偏好：拨开关时桌面上所有组件一起重渲染，
+  // 不用等主题重新应用。
+  const hideWidgetLabel = useSyncExternalStore(
+    subscribeWidgetDisplaySettings,
+    () => getWidgetDisplaySettings().hideLabel,
+    () => false,
+  );
   const [rows, cols] = WIDGET_SIZE_CELLS[widget.size];
   const sizeClass = `widget-${widget.size}`;
   const isKawaii = ["kawaiiCat", "kawaiiBubble", "kawaiiWeather", "kawaiiDate", "kawaiiBattery", "kawaiiMusicIcon"].includes(widget.type);
@@ -67,7 +76,7 @@ export function WidgetRenderer({ widget, preview, onConfigChange }: WidgetRender
           onConfigChange={onConfigChange}
         />
       </div>
-      {!preview && <span className="widget-label">widgets</span>}
+      {!preview && !hideWidgetLabel && <span className="widget-label">widgets</span>}
     </div>
   );
 }
