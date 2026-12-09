@@ -224,12 +224,6 @@
   animation: jiggle 0.24s ease-in-out infinite;
 }
 
-/* 编辑态：DIY 组件内部的交互一律让位给拖拽/长按
-   （图片槽位被按住会弹文件选择器，代码组件的 iframe 还会把指针事件整个吃掉） */
-.lock-widget-area[data-editing="1"] [data-widget-type^="diy-"] * {
-  pointer-events: none !important;
-}
-
 .lock-widget-area[data-editing="1"] .lock-widget-slot::after {
   content: "";
   position: absolute;

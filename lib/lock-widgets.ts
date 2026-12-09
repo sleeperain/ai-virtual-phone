@@ -6,7 +6,7 @@ import {
   type WidgetType,
 } from "@/lib/widget-types";
 import { isKvHydrated, kvGet, kvSet, registerKvMigration } from "./kv-db";
-import { loadDIYTemplates } from "./widget-storage";
+import { loadDIYTemplates, loadWidgets } from "./widget-storage";
 
 /* ══════════════════════════════════════════
    锁屏组件
@@ -239,6 +239,22 @@ export function saveLockWidgetEntries(entries: LockWidgetEntry[]): void {
   kvSet(LOCK_WIDGETS_KEY, JSON.stringify(entries));
 }
 
+/**
+ * 新建 DIY 实例时先借一份桌面上同款组件的 config。
+ * DIY 组件的内容（图片槽位选了哪张图等）存在实例的 config 里，
+ * 锁屏上的实例是新建的，不借就是一片空槽，看着像没做好。
+ * 只读不写：借的是副本，两边后续各改各的，互不影响。
+ */
+function seedDiyConfig(type: WidgetType): Record<string, unknown> | undefined {
+  if (!type.startsWith("diy-")) return undefined;
+  try {
+    const source = loadWidgets().find((widget) => widget.type === type && widget.config);
+    return source?.config ? { ...source.config } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** 新增一个组件，自动找空位；没地方了返回 null */
 export function addLockWidget(
   entries: LockWidgetEntry[],
@@ -247,7 +263,10 @@ export function addLockWidget(
 ): LockWidgetEntry[] | null {
   const free = findNearestFreeCell(entries, size, 1, 1);
   if (!free) return null;
-  return [...entries, { id: makeId(), type, size, row: free.row, col: free.col }];
+  const entry: LockWidgetEntry = { id: makeId(), type, size, row: free.row, col: free.col };
+  const config = seedDiyConfig(type);
+  if (config) entry.config = config;
+  return [...entries, entry];
 }
 
 /** 移动组件到目标格；放不下就原样返回 */
@@ -270,21 +289,6 @@ export function removeLockWidget(entries: LockWidgetEntry[], id: string): LockWi
 /** 还有没有空位放得下这个尺寸 */
 export function canAddLockWidget(entries: LockWidgetEntry[], size: WidgetSize): boolean {
   return findNearestFreeCell(entries, size, 1, 1) !== null;
-}
-
-/** 改某个组件的实例配置（DIY 组件存图片槽位、代码组件存自定义状态用） */
-export function updateLockWidgetConfig(
-  entries: LockWidgetEntry[],
-  id: string,
-  patch: Record<string, unknown>,
-): LockWidgetEntry[] {
-  let changed = false;
-  const next = entries.map((entry) => {
-    if (entry.id !== id) return entry;
-    changed = true;
-    return { ...entry, config: { ...entry.config, ...patch } };
-  });
-  return changed ? next : entries;
 }
 
 /** 转成 WidgetRenderer 能直接吃的形态（page 固定 1） */

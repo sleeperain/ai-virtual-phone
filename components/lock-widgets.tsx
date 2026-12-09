@@ -16,7 +16,6 @@ import {
   removeLockWidget,
   saveLockWidgetEntries,
   toWidgetInstances,
-  updateLockWidgetConfig,
   type LockDiyCatalogEntry,
   type LockWidgetEntry,
 } from "@/lib/lock-widgets";
@@ -78,14 +77,6 @@ export const LockWidgetArea = forwardRef<
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dragRef = useRef<DragState | null>(null);
   const entriesRef = useRef<LockWidgetEntry[]>([]);
-  /**
-   * 长按刚把组件带进编辑态时置位：那一下松手后浏览器还会补一个 click，
-   * 得吞掉，否则会顺手触发组件内容（DIY 图片槽位会弹出文件选择器）。
-   *
-   * 注意只能用「一次性标记」，不能用时间戳判断——删除按钮自己会
-   * stopPropagation 掉 pointerdown，拿不到按下时间，时间判断会把它一起吞了。
-   */
-  const suppressClickOnce = useRef(false);
 
   useEffect(() => {
     const loaded = loadLockWidgetEntries();
@@ -297,11 +288,7 @@ export const LockWidgetArea = forwardRef<
   const startLongPress = useCallback(() => {
     clearTimeout(longPressTimer.current);
     if (editing) return;
-    longPressTimer.current = setTimeout(() => {
-      // 这一下松手后会补发一个 click，标记住在捕获阶段吞掉
-      suppressClickOnce.current = true;
-      setEditing(true);
-    }, LONG_PRESS_MS);
+    longPressTimer.current = setTimeout(() => setEditing(true), LONG_PRESS_MS);
   }, [editing]);
 
   const cancelLongPress = useCallback(() => {
@@ -312,27 +299,11 @@ export const LockWidgetArea = forwardRef<
     // 指针可能被上层 setPointerCapture 截走，收不到 pointerup；
     // 挂 window 保证"一松手就不算长按"，避免快速上滑后又莫名进编辑态
     const cancel = () => clearTimeout(longPressTimer.current);
-    // 标记只在"长按后那一次 click"有效：click 紧跟在 pointerup 之后派发，
-    // 所以等这一轮事件走完就作废，绝不留给下一次正常点击（否则「移除组件」会点不动）
-    const release = () => {
-      cancel();
-      window.setTimeout(() => {
-        suppressClickOnce.current = false;
-      }, 0);
-    };
-    // 任何一次新的按下都把上一轮的标记作废（捕获阶段，保证先于组件与按钮的处理跑）。
-    // 防的是「长按后浏览器没补发 click」时标记残留，把下一次正常点击吞掉——
-    // 那种情况用户点「移除组件」会一下没反应，很像是坏掉了。
-    const reset = () => {
-      suppressClickOnce.current = false;
-    };
-    window.addEventListener("pointerdown", reset, true);
-    window.addEventListener("pointerup", release);
-    window.addEventListener("pointercancel", release);
+    window.addEventListener("pointerup", cancel);
+    window.addEventListener("pointercancel", cancel);
     return () => {
-      window.removeEventListener("pointerdown", reset, true);
-      window.removeEventListener("pointerup", release);
-      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("pointerup", cancel);
+      window.removeEventListener("pointercancel", cancel);
     };
   }, []);
 
@@ -357,12 +328,6 @@ export const LockWidgetArea = forwardRef<
     openPicker,
     exitEditing,
   }), [openPicker, exitEditing]);
-
-  /** DIY 组件在锁屏上也能改自己的内容（图片槽位换图等），和桌面同一套 config */
-  const handleConfigChange = useCallback((widgetId: string, patch: Record<string, unknown>) => {
-    const next = updateLockWidgetConfig(entriesRef.current, widgetId, patch);
-    if (next !== entriesRef.current) commit(next);
-  }, [commit]);
 
   /** 选择器里的一行：内置组件和用户自定义组件共用同一套外观 */
   const renderPickerItem = (type: string, size: WidgetSize, name: string, key: string) => {
@@ -413,8 +378,6 @@ export const LockWidgetArea = forwardRef<
                 gridColumn: `${widget.col} / span ${cols}`,
               }}
               onPointerDown={(event) => {
-                // 新的手势开始，上一轮残留的标记一律作废
-                suppressClickOnce.current = false;
                 const entry = entries.find((item) => item.id === widget.id);
                 if (!entry) return;
                 if (!editing) {
@@ -426,29 +389,14 @@ export const LockWidgetArea = forwardRef<
               }}
               onPointerMove={cancelLongPress}
               onPointerUp={cancelLongPress}
-              onClickCapture={(event) => {
-                // 只吞「长按进编辑」那一下松手产生的 click。
-                // 注意这里在捕获阶段，stopPropagation 会挡住子元素的 onClick，
-                // 所以必须精确命中一次性标记——不能拿时间窗去猜，
-                // 否则「移除组件」按钮也会被一起吞掉。
-                if (!suppressClickOnce.current) return;
-                suppressClickOnce.current = false;
-                event.stopPropagation();
-                event.preventDefault();
-              }}
             >
-              {/* 自定义组件：unpositioned = 定位交给这层 grid 的格子，内容按正式态渲染
-                  （代码组件要真跑起来，不能走 preview 的懒加载占位；图片槽位也能点着换图）。
-                  内置组件维持原来的 preview 渲染，避免在锁屏上凭空多出点击行为。 */}
-              {widget.type.startsWith("diy-") ? (
-                <WidgetRenderer
-                  widget={widget}
-                  unpositioned
-                  onConfigChange={editing ? undefined : handleConfigChange}
-                />
-              ) : (
-                <WidgetRenderer widget={widget} preview />
-              )}
+              {/* 锁屏上的组件一律走 preview 渲染（内容惰性、不吃指针事件）。
+                  这条很关键：组件内容若是可交互的（图片槽位的换图点击、代码组件的 iframe），
+                  按在组件上的 pointerdown 就到不了这个 slot，长按计时器不会启动，
+                  用户就再也进不了编辑态。iframe 尤其如此——它是独立文档，
+                  内部事件根本不会冒泡到父页面，靠 CSS 或事件委托都救不回来。
+                  要改 DIY 组件的内容，请在桌面那边改（桌面才是正式态）。 */}
+              <WidgetRenderer widget={widget} preview />
               {editing && (
                 <button
                   type="button"
