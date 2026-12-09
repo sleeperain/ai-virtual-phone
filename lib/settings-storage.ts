@@ -201,6 +201,12 @@ export function loadPresets(): PresetConfig[] {
         } else if ((existingBuiltin.builtInVersion ?? 0) < BUILTIN_PRESET_VERSION) {
             const fresh = preserveCustomAppPresetPrompts(createBuiltinPreset(), existingBuiltin);
             fresh.id = existingBuiltin.id;
+            // createBuiltinPreset() 是全新对象，不带 sortIndex / pinned。
+            // 直接替换会让内置预设丢掉排序信息：sortKey() 把缺失的 sortIndex 当成
+            // Number.MAX_SAFE_INTEGER，内置预设于是被挤到列表最末。这两项属于
+            // 「用户把它放哪」而不是预设内容，升版本时必须原样继承。
+            fresh.sortIndex = existingBuiltin.sortIndex;
+            fresh.pinned = existingBuiltin.pinned;
             const idx = presets.indexOf(existingBuiltin);
             presets[idx] = fresh;
             savePresets(presets);
@@ -223,6 +229,9 @@ export function resetBuiltinPreset(): void {
     const fresh = preserveCustomAppPresetPrompts(createBuiltinPreset(), previous);
     if (idx >= 0) {
         fresh.id = presets[idx].id; // preserve ID to avoid binding breakage
+        // 同 loadPresets 里的内置升级：排序/置顶信息跟着原对象走，别让重置把它挪到末尾
+        fresh.sortIndex = presets[idx].sortIndex;
+        fresh.pinned = presets[idx].pinned;
         presets[idx] = fresh;
     } else {
         presets.unshift(fresh);

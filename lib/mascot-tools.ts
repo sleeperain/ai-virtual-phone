@@ -14,7 +14,7 @@ import { activeLookSet, isNightActive, lookSetName, nightSlotKeys, nightTextFor,
 import type { LlmToolDefinition } from "./llm-provider-adapter";
 import type { ToolCall, ToolResult } from "./tool-executor";
 import type { MascotPageContext } from "./mascot-context";
-import type { Prompt } from "./settings-types";
+import type { PresetConfig, Prompt } from "./settings-types";
 import { CHARACTER_CARD_PROMPT, CHARACTER_WORLD_PROMPT, WORLDBOOK_PROMPT, PRESET_PROMPT, GENERAL_PRESET_PROMPT, REGEX_PROMPT, CSS_PROMPT, WIDGET_PROMPT, MIXOLOGY_PROMPT } from "./mascot-prompts";
 import {
     buildCssAssetNineSliceCss,
@@ -2458,6 +2458,38 @@ async function loadPresetStorage() {
     return storage;
 }
 
+function presetSortKey(preset: PresetConfig): number {
+    return typeof preset.sortIndex === "number" && Number.isFinite(preset.sortIndex)
+        ? preset.sortIndex
+        : Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * 保存预设，但**不动列表顺序**。
+ *
+ * 坑在于这两个函数的语义不对称：
+ *   · loadPresets() 返回的是 pinnedFirst() 之后的**显示顺序**（置顶的排最前）
+ *   · savePresets / savePresetsAsync 用 withSortIndex 把「数组下标」写成 sortIndex
+ *
+ * 小卷只改预设内容、从不改顺序，若拿显示顺序直接保存，就会把显示顺序固化成
+ * 存储顺序——每改一次，预设列表就被重排一次（症状：改动过的预设跑到最前、
+ * 内置预设夹在中间、用户自建的挤到最下面）。
+ *
+ * 这里先按既有 sortIndex 还原成存储顺序（缺失的视为排最后、并保持原先后），
+ * 再交给 savePresetsAsync 编号，内容修改就不会影响列表位置。
+ * 新建的预设没有 sortIndex，自然落在末尾，符合「新建的排最后」的预期。
+ */
+async function savePresetsKeepingOrder(
+    savePresetsAsync: (presets: PresetConfig[]) => Promise<void>,
+    displayOrder: PresetConfig[],
+): Promise<void> {
+    const restored = displayOrder
+        .map((preset, index) => ({ preset, index }))
+        .sort((a, b) => presetSortKey(a.preset) - presetSortKey(b.preset) || a.index - b.index)
+        .map((entry) => entry.preset);
+    await savePresetsAsync(restored);
+}
+
 function createPresetPromptIdentifier(name: string, requested: unknown, existingIds: Set<string>): string {
     const requestedId = typeof requested === "string" ? requested.trim() : "";
     const markerId = name.startsWith("◇ ") ? MARKER_NAMES[name] : "";
@@ -2592,7 +2624,7 @@ async function handleCreateStoryPreset(args: Record<string, unknown>): Promise<T
         .map((p) => ({ identifier: p.identifier, enabled: true }));
 
     presets.push(newPreset);
-    await savePresetsAsync(presets);
+    await savePresetsKeepingOrder(savePresetsAsync, presets);
     return { name: "创建剧情预设", success: true, data: `已创建剧情预设 ${newPreset.name} (${newPreset.id})，含 ${newPreset.prompts.length} 条 prompt` };
 }
 
@@ -2613,7 +2645,7 @@ async function handleCloneBuiltinPreset(args: Record<string, unknown>): Promise<
     copy.createdAt = Date.now();
     copy.updatedAt = Date.now();
     presets.push(copy);
-    await savePresetsAsync(presets);
+    await savePresetsKeepingOrder(savePresetsAsync, presets);
     return { name: "克隆内置预设", success: true, data: `已克隆内置预设为「${copy.name}」(${copy.id})，含 ${copy.prompts.length} 条 prompt。后续按需用「更新预设条目」改` };
 }
 
@@ -2633,7 +2665,7 @@ async function handleDuplicatePreset(args: Record<string, unknown>): Promise<Too
     copy.createdAt = Date.now();
     copy.updatedAt = Date.now();
     presets.push(copy);
-    await savePresetsAsync(presets);
+    await savePresetsKeepingOrder(savePresetsAsync, presets);
     return { name: "复制预设", success: true, data: `已基于「${source.name}」创建副本「${copy.name}」(${copy.id})，含 ${copy.prompts.length} 条 prompt` };
 }
 
@@ -2681,7 +2713,7 @@ async function handleAddPresetPrompt(args: Record<string, unknown>): Promise<Too
     preset.prompt_order = rebuildPresetPromptOrder(preset.prompts, preset.prompt_order);
     preset.updatedAt = Date.now();
     presets[idx] = preset;
-    await savePresetsAsync(presets);
+    await savePresetsKeepingOrder(savePresetsAsync, presets);
 
     const promptIndex = preset.prompts.findIndex((item) => item.identifier === prompt.identifier);
     return { name: "添加预设条目", success: true, data: `已添加 prompt[${promptIndex}]「${prompt.name}」(${prompt.identifier})` };
@@ -2706,7 +2738,7 @@ async function handleUpdatePresetPrompt(args: Record<string, unknown>): Promise<
     preset.prompts[promptIdx] = prompt;
     preset.updatedAt = Date.now();
     presets[idx] = preset;
-    await savePresetsAsync(presets);
+    await savePresetsKeepingOrder(savePresetsAsync, presets);
     return { name: "更新预设条目", success: true, data: `已更新 prompt[${promptIdx}] 的 ${field}` };
 }
 
@@ -2720,7 +2752,7 @@ async function handleUpdatePresetInfo(args: Record<string, unknown>): Promise<To
     if (args.description !== undefined) preset.description = args.description as string;
     preset.updatedAt = Date.now();
     presets[idx] = preset;
-    await savePresetsAsync(presets);
+    await savePresetsKeepingOrder(savePresetsAsync, presets);
     return { name: "更新预设信息", success: true, data: `已更新预设 ${preset.name}` };
 }
 
