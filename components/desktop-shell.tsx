@@ -173,6 +173,26 @@ const EMOJI_FONTS = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", 
 
 const ICON_LAYOUT_STORAGE_KEY = "ai_phone_icon_layout_v2";
 const ICON_LAYOUT_STORAGE_KEY_V1 = "ai_phone_icon_layout_v1";
+// 用户被「×」主动从桌面移除的图标。normalizeLayout 里有一段兜底会把不在桌面上的
+// 默认图标摆回去（防止主题导入后图标凭空消失），所以必须单独记一份名单，
+// 才能区分「用户删掉了」和「丢了要救回来」。
+const HIDDEN_ICONS_STORAGE_KEY = "ai_phone_hidden_icons_v1";
+
+function loadHiddenIconIds(): Set<DesktopIconId> {
+  try {
+    const raw = kvGet(HIDDEN_ICONS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    const ids = Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+    return new Set(ids) as Set<DesktopIconId>;
+  } catch {
+    return new Set<DesktopIconId>();
+  }
+}
+
+function writeHiddenIconIds(ids: Set<DesktopIconId>): void {
+  kvSet(HIDDEN_ICONS_STORAGE_KEY, JSON.stringify([...ids]));
+}
 // Sentinel "page" used by the drag engine to mean "the dock". getDesktopPageNumber
 // returns 0 for it and getDesktopPageKeys filters it out, so page iteration never
 // treats the dock as a real page.
@@ -515,7 +535,7 @@ function migratePageV1(raw: unknown, defaults: IconId[], pageWidgets: WidgetInst
   return result;
 }
 
-function normalizeLayout(raw: unknown, widgets: WidgetInstance[], dockIds: Set<DesktopIconId> = new Set(), folders: DesktopFolderMap = {}): DesktopLayout {
+function normalizeLayout(raw: unknown, widgets: WidgetInstance[], dockIds: Set<DesktopIconId> = new Set(), folders: DesktopFolderMap = {}, hiddenIds: Set<DesktopIconId> = new Set()): DesktopLayout {
   if (!raw || typeof raw !== "object") return createDefaultDesktopIconLayout(widgets);
   const candidate = raw as Record<string, unknown>;
   const folderIds = new Set(Object.keys(folders));
@@ -545,6 +565,8 @@ function normalizeLayout(raw: unknown, widgets: WidgetInstance[], dockIds: Set<D
 
   for (const id of allDefaults) {
     if (allPlaced.has(id) || dockIds.has(id)) continue;
+    // 用户主动删掉的图标不再兜底摆回（否则每次重载都会复活）
+    if (hiddenIds.has(id)) continue;
     const primaryPage = PAGE_1_DEFAULT.includes(id) ? 1 : PAGE_2_DEFAULT.includes(id) ? 2 : PAGE_3_DEFAULT.includes(id) ? 3 : 1;
     // placeIconOnAvailablePage 页满会顺延到下一页乃至新开一页——
     // 曾经这里只在现有页里找空格，页面被图标和组件占满时就静默放弃，
@@ -1623,6 +1645,8 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   dockRef.current = dock;
   const foldersRef = useRef(folders);
   foldersRef.current = folders;
+  // 被用户「×」掉的图标（跨重载保持）
+  const hiddenIconIdsRef = useRef<Set<DesktopIconId>>(new Set());
 
   const activeIconSkins = useMemo(() => resolveActiveIconSkins(draftTheme), [draftTheme]);
   const themeAssetKey = useMemo(() => collectThemeAssetIds(draftTheme).sort().join("|"), [draftTheme]);
@@ -1762,10 +1786,13 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
       setDock(hydratedDock);
       const dockIds = new Set<DesktopIconId>(hydratedDock);
       const hydratedFolders = loadDesktopFolders();
+      // 先取「用户删掉的图标」名单，兜底循环才不会把它们又摆回来
+      const hiddenIds = loadHiddenIconIds();
+      hiddenIconIdsRef.current = hiddenIds;
       const rawV2 = kvGet(ICON_LAYOUT_STORAGE_KEY);
       if (rawV2) {
         try {
-          const normalized = normalizeLayout(JSON.parse(rawV2), hydratedWidgets, dockIds, hydratedFolders);
+          const normalized = normalizeLayout(JSON.parse(rawV2), hydratedWidgets, dockIds, hydratedFolders, hiddenIds);
           const sane = sanitizeDesktopFolders(hydratedFolders, normalized, hydratedDock, hydratedWidgets);
           setFolders(sane.folders);
           setLayout(sane.layout);
@@ -1811,7 +1838,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
       }
       const dockIds = new Set<DesktopIconId>(nextDock);
       setLayout(prev => {
-        const normalized = normalizeLayout(prev, widgetsRef.current, dockIds, foldersRef.current);
+        const normalized = normalizeLayout(prev, widgetsRef.current, dockIds, foldersRef.current, hiddenIconIdsRef.current);
         // 成员被卸载的文件夹要摘人/解散（sanitize 内会连带调整布局）
         const sane = sanitizeDesktopFolders(foldersRef.current, normalized, nextDock, widgetsRef.current);
         if (sane.changed) {
@@ -2633,10 +2660,15 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     setFolders(nextFolders);
     setOpenFolderId(current => (current && !nextFolders[current] ? null : current));
     setCurrentPageIndex(index => Math.min(index, Math.max(0, trimmedPageCount)));
+    // 记进「主动删除」名单：normalizeLayout 的兜底会跳过它，重载后不会再复活
+    const nextHidden = new Set(hiddenIconIdsRef.current);
+    nextHidden.add(iconId);
+    hiddenIconIdsRef.current = nextHidden;
+    writeHiddenIconIds(nextHidden);
     kvSet(ICON_LAYOUT_STORAGE_KEY, JSON.stringify(trimmed));
     kvSet(DOCK_LAYOUT_STORAGE_KEY, JSON.stringify(nextDock));
     writeDesktopFolders(nextFolders);
-    setNotice(`「${label}」已从桌面移除，可在「全部应用」重新添加`);
+    setNotice(`「${label}」已从桌面移除，可在「添加应用」里放回来`);
   }
 
   /** 把应用摆回桌面：从第 1 页开始找最近空位 */
@@ -2649,6 +2681,13 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     const trimmed = trimEmptyTrailingPages(next, currentWidgets);
     layoutRef.current = trimmed;
     setLayout(trimmed);
+    // 放回来了就不再算「主动删除」，兜底逻辑恢复正常
+    if (hiddenIconIdsRef.current.has(iconId)) {
+      const nextHidden = new Set(hiddenIconIdsRef.current);
+      nextHidden.delete(iconId);
+      hiddenIconIdsRef.current = nextHidden;
+      writeHiddenIconIds(nextHidden);
+    }
     kvSet(ICON_LAYOUT_STORAGE_KEY, JSON.stringify(trimmed));
     setNotice(`「${label}」已放回桌面`);
   }
@@ -3992,7 +4031,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     // 和收进文件夹的图标从 dock 去重（一个图标只能存在于一处）。
     const placedIds = new Set<DesktopIconId>(getDesktopIconLayoutItems(next.iconLayout).map(ic => ic.id));
     const nextDock = normalizeDock(next.dock ?? dockRef.current).filter(id => !placedIds.has(id) && !folderMemberIds.has(id));
-    const normalizedLayout = normalizeLayout(next.iconLayout, normalizedWidgets, new Set(nextDock), nextFolders);
+    const normalizedLayout = normalizeLayout(next.iconLayout, normalizedWidgets, new Set(nextDock), nextFolders, hiddenIconIdsRef.current);
     // 文件夹一致性收拾（空夹解散、成员与页面/dock 去重、无 tile 的夹补 tile）
     const sane = sanitizeDesktopFolders(nextFolders, normalizedLayout, nextDock, normalizedWidgets);
     // 损失对账：导入前拥有、导入后哪儿都不在的已知图标，就近铺回页面
