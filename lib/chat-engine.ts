@@ -21,6 +21,7 @@ import {
     createResponseBatchId,
     createToolExecutionId,
     isSessionStreamingEnabled,
+    isStickerVisionEnabled,
 } from "./chat-storage";
 import { extractTextToolDirectiveText, stripTextToolDirectives } from "./text-tool-protocol";
 import type { ApiConfig, GenerationParameterKey, PresetConfig, Prompt, PromptOrderEntry, RegexConfig } from "./settings-types";
@@ -276,9 +277,14 @@ async function resolveVisionImageRefForApi(imageRef: string): Promise<VisionImag
     return { url: imageRef };
 }
 
-export async function prepareVisionPromptImageMessage(msg: ChatMessage): Promise<void> {
+/**
+ * 视觉预处理：把消息里的图片引用换成模型能吃的压缩 data URL。
+ * stickerVisionEnabled 为假时，用户发的表情包原样留给后续的文字标签路径
+ * （[表情包:名字]），不下载、不压缩，也不消耗「传入最近图片数」名额。
+ */
+export async function prepareVisionPromptImageMessage(msg: ChatMessage, stickerVisionEnabled = false): Promise<void> {
     if (msg.mediaType === "sticker") {
-        if (msg.role !== "user") return;
+        if (!stickerVisionEnabled || msg.role !== "user") return;
         const stickerUrl = msg.mediaData?.stickerUrl?.trim();
         if (!stickerUrl) return;
         const result = await resolveVisionImageRefForApi(stickerUrl);
@@ -290,7 +296,7 @@ export async function prepareVisionPromptImageMessage(msg: ChatMessage): Promise
         return;
     }
 
-    if (!isVisionPromptImageMessage(msg) || !msg.mediaUrl) return;
+    if (!isVisionPromptImageMessage(msg, stickerVisionEnabled) || !msg.mediaUrl) return;
     const result = await resolveVisionImageRefForApi(msg.mediaUrl);
     if ("url" in result) {
         msg.mediaUrl = result.url;
@@ -299,9 +305,10 @@ export async function prepareVisionPromptImageMessage(msg: ChatMessage): Promise
     }
 }
 
-function isVisionPromptImageMessage(msg: ChatMessage): boolean {
+/** 这条消息算不算「一张图」：决定它是否进视觉上下文，也决定它占不占名额。 */
+function isVisionPromptImageMessage(msg: ChatMessage, stickerVisionEnabled = false): boolean {
     return msg.mediaType === "image"
-        || (msg.role === "user" && msg.mediaType === "sticker" && Boolean(msg.mediaData?.stickerUrl))
+        || (stickerVisionEnabled && msg.role === "user" && msg.mediaType === "sticker" && Boolean(msg.mediaData?.stickerUrl))
         || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image");
 }
 
@@ -324,13 +331,18 @@ function stripVisionPromptImageData(msg: ChatMessage): ChatMessage {
     return { ...msg, mediaUrl: undefined };
 }
 
-export function applyVisionImagePromptLimit(history: ChatMessage[], limitValue: unknown): ChatMessage[] {
+/**
+ * 只保留最近 N 张图片的图片本体，更早的摘掉 mediaUrl（名字/描述照旧留在历史里）。
+ * stickerVisionEnabled 为假时表情包不参与计数：开关关着，表情包本来就不该把
+ * 名额占走，把用户刚发的照片挤出去。
+ */
+export function applyVisionImagePromptLimit(history: ChatMessage[], limitValue: unknown, stickerVisionEnabled = false): ChatMessage[] {
     const limit = normalizeVisionImagePromptLimit(limitValue);
     let remaining = limit;
 
     for (let index = history.length - 1; index >= 0; index -= 1) {
         const msg = history[index];
-        if (!isVisionPromptImageMessage(msg) || !hasVisionPromptImageData(msg)) continue;
+        if (!isVisionPromptImageMessage(msg, stickerVisionEnabled) || !hasVisionPromptImageData(msg)) continue;
         if (remaining > 0) {
             remaining -= 1;
             continue;
@@ -2002,14 +2014,18 @@ export async function buildChatPromptMessages(
         excludeOfflineSessionId: options?.excludeOfflineSessionId,
         promptTimestampOptions,
     });
+    // 表情包是否也当图片发出去，跟着「表情包管理」里的总开关走（默认关）。
+    // 关着的时候表情包既不给图，也不参与 applyVisionImagePromptLimit 的名额计算。
+    const stickerVisionEnabled = isStickerVisionEnabled();
     const promptHistory = applyVisionImagePromptLimit(
         truncatedHistory.map(msg => ({ ...msg })),
         session.visionImagePromptLimit,
+        stickerVisionEnabled,
     );
 
     if (config.enableImageRecognition) {
         for (const msg of promptHistory) {
-            await prepareVisionPromptImageMessage(msg);
+            await prepareVisionPromptImageMessage(msg, stickerVisionEnabled);
         }
     }
 
@@ -2088,6 +2104,7 @@ export async function buildChatPromptMessages(
         timeContext: promptTimeContext,
         promptTimestampOptions,
         enableVision: config.enableImageRecognition,
+        enableStickerVision: stickerVisionEnabled,
         timeAware: loadChatAppSettings().timeAware,
         tools: toolsPrompt,
         customAppRichMediaDirectives,

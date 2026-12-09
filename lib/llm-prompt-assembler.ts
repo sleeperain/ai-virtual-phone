@@ -84,6 +84,8 @@ export interface AssemblerInput {
     promptTimestampOptions?: PromptTimestampOptions; // chat-history timestamp display options
     timeAware?: boolean;                   // when true, inject timestamps into chat history
     enableVision?: boolean;                // when true, image/sticker messages can send actual image data to LLM
+    /** 表情包是否也带图片本体（默认关：只发 [表情包:名字] 文字标签） */
+    enableStickerVision?: boolean;
     vnScenes?: string;                     // comma-separated VN scene names for {{vnScenes}} macro
     vnSprites?: string;                    // comma-separated VN sprite keys for {{vnSprites}} macro
     vnBeats?: string;                      // formatted beats outline for {{vnBeats}} macro
@@ -191,11 +193,13 @@ function formatImageGenerationDirective(msg: ChatMessage, prefix = ""): string {
     return formatPhotoDirective(msg, prefix);
 }
 
-function getPromptVisionImageUrl(msg: ChatMessage): string | undefined {
+function getPromptVisionImageUrl(msg: ChatMessage, stickerVisionEnabled = false): string | undefined {
     if (((msg.mediaType === "image") || (msg.mediaType === "media_file" && msg.mediaData?.fileType === "image")) && msg.mediaUrl) {
         return msg.mediaUrl;
     }
-    if (msg.role === "user" && msg.mediaType === "sticker") {
+    // 表情包默认只留 [表情包:名字] 文字标签。开关关着时连图片本体一起跳过，
+    // 与名额统计侧（applyVisionImagePromptLimit）用的是同一个判断，两边不会打架。
+    if (stickerVisionEnabled && msg.role === "user" && msg.mediaType === "sticker") {
         const stickerUrl = msg.mediaData?.stickerUrl?.trim();
         return stickerUrl || undefined;
     }
@@ -536,6 +540,7 @@ function pushChronologicalShortTermBlocks(params: {
     timeAware: boolean;
     timestampOptions?: PromptTimestampOptions;
     visionEnabled: boolean;
+    stickerVisionEnabled: boolean;
     nativeToolHistory?: boolean;
 }) {
     const {
@@ -547,6 +552,7 @@ function pushChronologicalShortTermBlocks(params: {
         timeAware,
         timestampOptions,
         visionEnabled,
+        stickerVisionEnabled,
     } = params;
 
     const totalItems = items.length;
@@ -614,7 +620,7 @@ function pushChronologicalShortTermBlocks(params: {
         let imageUrl: string | undefined;
 
         if (msg.mediaType) {
-            const visionImageUrl = visionEnabled ? getPromptVisionImageUrl(msg) : undefined;
+            const visionImageUrl = visionEnabled ? getPromptVisionImageUrl(msg, stickerVisionEnabled) : undefined;
             if (visionImageUrl) {
                 body = formatDirectVisionBody(msg, resolvedUserName, characterName);
                 imageUrl = visionImageUrl;
@@ -1025,6 +1031,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             timeAware,
             timestampOptions: promptTimestampOptions,
             visionEnabled: input.enableVision === true,
+            stickerVisionEnabled: input.enableStickerVision === true,
             nativeToolHistory: input.nativeToolHistory === true,
         });
     } else if (preset) {
@@ -1127,7 +1134,9 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
 
             // Format rich-media messages as bracket markers so the AI sees them in context
             if (msg.mediaType) {
-                const visionImageUrl = visionEnabled ? getPromptVisionImageUrl(msg) : undefined;
+                const visionImageUrl = visionEnabled
+                    ? getPromptVisionImageUrl(msg, input.enableStickerVision === true)
+                    : undefined;
                 if (visionImageUrl) {
                     body = formatDirectVisionBody(msg, resolvedUserName, character?.name || "对方");
                     imageUrl = visionImageUrl;
@@ -1772,6 +1781,8 @@ export interface GroupAssemblerInput {
     musicOnlineHint?: string;
     currentSchedule?: string;
     enableVision?: boolean;
+    /** 表情包是否也带图片本体（默认关：只发 [表情包:名字] 文字标签） */
+    enableStickerVision?: boolean;
     timeContext?: CharacterTimeContext;
     memberTimeContexts?: Record<string, CharacterTimeContext>;
     promptTimestampOptions?: PromptTimestampOptions;
@@ -1803,6 +1814,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
     timeAware: boolean;
     timestampOptions?: PromptTimestampOptions;
     visionEnabled: boolean;
+    stickerVisionEnabled: boolean;
     nativeToolHistory: boolean;
 }) {
     const {
@@ -1812,6 +1824,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
         timeAware,
         timestampOptions,
         visionEnabled,
+        stickerVisionEnabled,
         nativeToolHistory,
     } = params;
 
@@ -1877,7 +1890,7 @@ function pushGroupChronologicalShortTermBlocks(params: {
         let body = msg.content;
         let imageUrl: string | undefined;
 
-        const visionImageUrl = visionEnabled ? getPromptVisionImageUrl(msg) : undefined;
+        const visionImageUrl = visionEnabled ? getPromptVisionImageUrl(msg, stickerVisionEnabled) : undefined;
         if (visionImageUrl) {
             body = formatAnnotatedVisionBody(msg, body);
             imageUrl = visionImageUrl;
@@ -2278,6 +2291,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             timeAware,
             timestampOptions: groupPromptTimestampOptions,
             visionEnabled: input.enableVision === true,
+            stickerVisionEnabled: input.enableStickerVision === true,
             nativeToolHistory: input.nativeToolHistory === true,
         });
     } else {
@@ -2374,7 +2388,9 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
             let body = msg.content; // Already annotated with [SenderName]: prefix
             let imageUrl: string | undefined;
 
-            const visionImageUrl = groupVisionEnabled ? getPromptVisionImageUrl(msg) : undefined;
+            const visionImageUrl = groupVisionEnabled
+                ? getPromptVisionImageUrl(msg, input.enableStickerVision === true)
+                : undefined;
             if (visionImageUrl) {
                 body = formatAnnotatedVisionBody(msg, body);
                 imageUrl = visionImageUrl;

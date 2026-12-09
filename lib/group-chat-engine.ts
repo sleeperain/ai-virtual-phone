@@ -1,7 +1,7 @@
 // lib/group-chat-engine.ts
 // Group chat engine: single API call for all characters.
 
-import { ChatSession, ChatMessage, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled } from "./chat-storage";
+import { ChatSession, ChatMessage, loadChatAppSettings, createResponseBatchId, createResponseRoundId, createToolExecutionId, loadChatSessions, getLatestCharacterStateValues, isSessionStreamingEnabled, isStickerVisionEnabled } from "./chat-storage";
 import { extractTextToolDirectiveText, stripTextToolDirectives } from "./text-tool-protocol";
 import type { ApiConfig, PresetConfig, RegexConfig } from "./settings-types";
 import { loadCharacters } from "./character-storage";
@@ -404,13 +404,16 @@ async function buildGroupChatPromptMessages(
         includeNativeToolHistory: usesNativeActions,
         promptTimestampOptions: groupPromptTimestampOptions,
     });
+    // 与单聊同一套规则：表情包是否当图片发、是否占「传入最近图片数」名额，都跟总开关走
+    const stickerVisionEnabled = isStickerVisionEnabled();
     const promptHistory = applyVisionImagePromptLimit(
         truncatedAnnotatedHistory.map(msg => ({ ...msg })),
         session.visionImagePromptLimit,
+        stickerVisionEnabled,
     );
     if (config.enableImageRecognition) {
         for (const msg of promptHistory) {
-            await prepareVisionPromptImageMessage(msg);
+            await prepareVisionPromptImageMessage(msg, stickerVisionEnabled);
         }
     }
 
@@ -485,6 +488,7 @@ async function buildGroupChatPromptMessages(
         memberTimeContexts,
         promptTimestampOptions: groupPromptTimestampOptions,
         enableVision: config.enableImageRecognition,
+        enableStickerVision: stickerVisionEnabled,
         timeAware: loadChatAppSettings().timeAware,
         tools: toolsPrompt,
         groupTools: groupToolsPrompt,

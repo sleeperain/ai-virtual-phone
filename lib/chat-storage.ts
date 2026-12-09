@@ -312,6 +312,12 @@ export type ChatAppSettings = {
     callVibrationEnabled?: boolean; // 语音/视频来电等待接听时循环振动（默认开；iOS 网页不支持振动则无效果）
     maxToolRounds?: number; // 单条消息的工具循环轮数上限（默认 5；每轮=一次模型请求，轮内调用条数不限）
     floatingDockEnabled?: boolean; // 悬浮球贴边半隐藏收拢模式（默认关）
+    /**
+     * 角色是否识别表情包图片：开启时你发的表情包会把图片本体一起发给模型，并占用
+     * 「传入最近图片数」的名额；关闭时只发 [表情包:名字] 文字标签，也不占名额（默认关）。
+     * 只管「用户发的表情包」——角色自己发的表情包本来就不进视觉上下文。
+     */
+    stickerVisionEnabled?: boolean;
 };
 
 /** 单条消息工具循环轮数上限（默认 5，夹在 1–20 之间） */
@@ -319,6 +325,15 @@ export function getMaxToolRounds(): number {
     const raw = loadChatAppSettings().maxToolRounds;
     if (typeof raw !== "number" || !Number.isFinite(raw)) return 5;
     return Math.max(1, Math.min(20, Math.round(raw)));
+}
+
+/**
+ * 角色是否识别表情包图片（默认关）。
+ * 关闭时表情包只作为 [表情包:名字] 文字进上下文，并且不占用「传入最近图片数」的名额
+ * ——否则一个表情包就把名额吃掉，用户刚发的照片反而被挤出视觉上下文。
+ */
+export function isStickerVisionEnabled(): boolean {
+    return loadChatAppSettings().stickerVisionEnabled === true;
 }
 
 /** 会话是否开启线上流式生成（默认关；按会话独立控制，单聊/群聊都生效） */
@@ -595,6 +610,7 @@ const DEFAULT_CHAT_APP_SETTINGS: ChatAppSettings = {
     quickActionEnabled: false,
     enterToSendEnabled: false,
     floatingDockEnabled: false,
+    stickerVisionEnabled: false,
 };
 
 // ── In-Memory Caches (hydrated from IndexedDB on startup) ──────────

@@ -25,9 +25,10 @@ import {
     type StickerItem,
     type StickerPack,
 } from "@/lib/custom-sticker-storage";
-import { loadChatContacts } from "@/lib/chat-storage";
+import { loadChatAppSettings, loadChatContacts, saveChatAppSettings } from "@/lib/chat-storage";
 import { PageShell } from "@/components/ui/page-shell";
 import { ConfirmDialog } from "@/components/ui/modal";
+import { Toggle } from "@/components/ui/form";
 
 export function StickerManager({ onBack }: { onBack: () => void }) {
     const contactIds = new Set(loadChatContacts().map(c => c.characterId));
@@ -36,6 +37,9 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
     const [editingPack, setEditingPack] = useState<StickerPack | null>(null);
     const [showCreateDialog, setShowCreateDialog] = useState(false);
     const [deletingPackId, setDeletingPackId] = useState<string | null>(null);
+    // 角色是否识别表情包图片：全局开关，默认关。关着时表情包只发文字标签，
+    // 也不会占走「传入最近图片数」的名额（用户刚发的照片因此更容易被看到）。
+    const [stickerVisionEnabled, setStickerVisionEnabled] = useState(() => loadChatAppSettings().stickerVisionEnabled === true);
 
     const refresh = () => setPacks(loadStickerPacks());
     useEffect(() => { refresh(); }, []);
@@ -59,6 +63,37 @@ export function StickerManager({ onBack }: { onBack: () => void }) {
     return (
         <PageShell title="表情包管理" onBack={onBack} className="absolute inset-0 z-[100]">
             <div className="px-5 pt-4 pb-8 h-full overflow-y-auto">
+                {/* 顶部总开关：sticky 贴在标题栏下方，图集列表滚动时它不动 */}
+                <div
+                    className="sticky top-0 z-10 -mx-5 px-5 pb-2 mb-1"
+                    style={{
+                        paddingTop: 4,
+                        background: "var(--c-input)",
+                    }}
+                >
+                    <div
+                        className="flex items-center gap-3 px-4 py-3"
+                        style={{
+                            background: "var(--c-card)",
+                            borderRadius: 18,
+                            boxShadow: "0 8px 24px rgba(0,0,0,0.025), inset 0 1px 0 rgba(255,255,255,0.4)",
+                        }}
+                    >
+                        <div className="flex flex-col flex-1 min-w-0 gap-0.5">
+                            <span className="ts-14 font-bold text-[var(--c-text-title)] leading-tight">启用角色识别表情包图片</span>
+                            <span className="ts-11 text-[var(--c-text)] opacity-60 leading-snug">
+                                开启后你发的表情包会把图片一起给角色识别，并计入「传入最近图片数」；关闭则只发文字名称，也不占名额
+                            </span>
+                        </div>
+                        <Toggle
+                            checked={stickerVisionEnabled}
+                            onChange={c => {
+                                setStickerVisionEnabled(c);
+                                saveChatAppSettings({ ...loadChatAppSettings(), stickerVisionEnabled: c });
+                            }}
+                        />
+                    </div>
+                </div>
                 <div className="grid grid-cols-2 gap-4">
                     {packs.map((pack, i) => {
                         const assignedIds = getPackAssignments(pack.id);
