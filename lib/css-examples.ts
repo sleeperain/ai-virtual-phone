@@ -1,6 +1,11 @@
 // lib/css-examples.ts
 // Shared CSS examples — used by CSS editors AND 小卷's CSS skill.
 // Curated top 30-50 most impactful selectors per location, with clear comments.
+//
+// 注意：这份清单是「常见选择器速查」，不是全量。
+// 小卷改样式时若目标选择器不在这里，走 lib/css-dom-introspect.ts 的
+// 「查找选择器」工具从浏览器已加载的 CSSOM 里检索真实类名，
+// 并用「查看页面结构」抓真实 DOM 层级——两份数据都来自运行时，不会随版本漂移。
 
 export const CHAT_SESSION_CSS_EXAMPLE = `/* ═══ 单独聊天室 CSS 示例 ═══ */
 /* 作用范围：只影响当前聊天室，不影响其他页面。 */

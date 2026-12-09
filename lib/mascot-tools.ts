@@ -1,12 +1,12 @@
 // lib/mascot-tools.ts
-// 小卷工具系统：7 个套件 + 36 个细粒度工具，支持文本协议和原生协议双轨。
+// 小卷工具系统：按套件分组的细粒度工具，支持文本协议和原生协议双轨。
 //
 // 套件设计（默认只暴露 loader，按需展开）：
 //   - 角色卡套件 (character_pack)     — 3 个子工具
 //   - 世界书套件 (worldbook_pack)     — 5 个子工具
 //   - 预设套件 (preset_pack)          — 5 个子工具
 //   - 正则套件 (regex_pack)           — 5 个子工具
-//   - CSS套件 (css_pack)              — 3 个子工具
+//   - CSS套件 (css_pack)              — 5 个子工具（含选择器检索 + DOM 结构探针）
 //   - 图像处理套件 (image_pack)       — 10 个子工具
 //   - 导航工具 (navigate)             — 1 个独立工具（直接暴露）
 
@@ -80,6 +80,44 @@ const CLEAR_CSS_SCHEMA = {
         sessionName: { type: "string", description: SESSION_NAME_DESC },
     },
     required: ["location"],
+    additionalProperties: false,
+};
+
+const FIND_SELECTOR_SCHEMA = {
+    type: "object",
+    properties: {
+        keyword: {
+            type: "string",
+            description: "关键词，多个用空格分隔（要求全部命中）。既能搜选择器名（如 气泡、bubble、header、bubble-self），也能搜 CSS 属性或值（如 backdrop-filter、var(--c-text)、linear-gradient）。不传则返回当前页面上命中元素最多的规则——相当于「这个页面都长什么样」。",
+        },
+        scopeSelector: {
+            type: "string",
+            description: "可选：只在这个元素范围内统计命中数（如 .chat-room-wrapper）。默认全页统计。",
+        },
+        onlyMatched: {
+            type: "boolean",
+            description: "可选：只返回当前页面真有元素的规则。默认 false——未命中的也会返回并标「命中 0 个元素」，用于确认某个类名是否存在但没被用到。",
+        },
+        matchIn: {
+            type: "string",
+            enum: ["selector", "both"],
+            description: "可选：关键词匹配范围。selector=只匹配选择器名；both（默认）=选择器名和声明都匹配。",
+        },
+        limit: { type: "number", description: "可选：返回条数，默认 30，最多 80。" },
+    },
+    additionalProperties: false,
+};
+
+const SNAPSHOT_DOM_SCHEMA = {
+    type: "object",
+    properties: {
+        rootSelector: {
+            type: "string",
+            description: "可选：从哪个元素开始抓，默认 .phone-shell（手机屏幕内）。也可以传 .chat-room-wrapper、.chat-scroll-anchored、.music-page 等缩小范围，先抓大范围再逐步细化。",
+        },
+        maxDepth: { type: "number", description: "可选：递归深度，默认 5，最多 10。" },
+        maxNodes: { type: "number", description: "可选：节点预算，默认 220，最多 600。" },
+    },
     additionalProperties: false,
 };
 
@@ -918,10 +956,12 @@ export const MASCOT_TOOL_PACKAGES: MascotToolPackage[] = [
     {
         id: "css_pack",
         label: "CSS样式套件",
-        description: "查看 / 覆写 / 清除 各页面的自定义 CSS。工作流：先 读取CSS 拿到当前内容和可用选择器，再把（要保留的旧内容 + 要修改的部分）拼成完整新内容，最后 覆写CSS 写回。",
+        description: "查看 / 检索选择器 / 看页面结构 / 覆写 / 清除 各页面的自定义 CSS。工作流：读取CSS 拿当前内容 → 查找选择器 + 查看页面结构核准真实类名和层级 → 把（要保留的旧内容 + 要修改的部分）拼成完整新内容 → 覆写CSS 写回（写入后自动自检）。",
         subTools: [
-            { name: "读取CSS", description: "读取指定位置的当前 CSS 内容 + 该位置可用的选择器/变量参考。修改前必读。不传 location 时返回 5 个位置的状态概览。", parameterSchema: READ_CSS_SCHEMA },
-            { name: "覆写CSS", description: "用新内容替换该位置的全部 CSS。需要小卷自己把（保留的旧规则 + 改动）拼成完整内容再写入。", parameterSchema: OVERWRITE_CSS_SCHEMA },
+            { name: "读取CSS", description: "读取指定位置的当前 CSS 内容 + 该位置可用的选择器/变量参考。修改前必读。不传 location 时返回 6 个位置的状态概览。", parameterSchema: READ_CSS_SCHEMA },
+            { name: "查找选择器", description: "在页面已加载的全部样式里检索真实选择器（含 styles/*.css 全量规则，不只是参考示例里的常见几条），返回选择器、命中元素数、来源文件、声明摘要。写选择器前用它核对类名，别凭记忆猜。", parameterSchema: FIND_SELECTOR_SCHEMA },
+            { name: "查看页面结构", description: "抓当前页面的真实 DOM 层级树（类名/data 属性/文本摘要，限深限量）。需要知道某个区域里到底有哪些元素、怎么嵌套时用它。", parameterSchema: SNAPSHOT_DOM_SCHEMA },
+            { name: "覆写CSS", description: "用新内容替换该位置的全部 CSS。需要小卷自己把（保留的旧规则 + 改动）拼成完整内容再写入。写入后会自动自检选择器命中数与变量引用。", parameterSchema: OVERWRITE_CSS_SCHEMA },
             { name: "清除CSS", description: "清空指定位置的所有自定义 CSS。", parameterSchema: CLEAR_CSS_SCHEMA },
         ],
         usageGuide: CSS_PROMPT,
@@ -1160,6 +1200,8 @@ function numberOption(value: unknown, fallback: number): number {
 const MASCOT_NATIVE_TOOL_NAMES: Record<string, string> = {
     "导航": "mascot_navigate",
     "读取CSS": "mascot_read_css",
+    "查找选择器": "mascot_find_css_selector",
+    "查看页面结构": "mascot_snapshot_dom",
     "覆写CSS": "mascot_write_css",
     "清除CSS": "mascot_clear_css",
     "读取线上状态栏": "mascot_read_status_bar",
@@ -1318,6 +1360,8 @@ export async function executeMascotToolCall(call: ToolCall, ctx: MascotToolConte
         switch (call.name) {
             // ─── CSS ───
             case "读取CSS": return await handleReadCss(call.args, ctx);
+            case "查找选择器": return await handleFindCssSelector(call.args);
+            case "查看页面结构": return await handleSnapshotDom(call.args);
             case "覆写CSS": return await handleOverwriteCss(call.args, ctx);
             case "清除CSS": return await handleClearCss(call.args, ctx);
             // ─── 线上聊天状态栏 ───
@@ -1734,7 +1778,10 @@ async function handleReadCss(args: Record<string, unknown>, ctx: MascotToolConte
     if (result.displayName) parts.push(`会话：${result.displayName}`);
     if (result.note) parts.push(`注意：${result.note}`);
     parts.push(`\n=== 当前 CSS ===\n${result.css || "(空)"}`);
-    parts.push(`\n=== 可用选择器和变量参考 ===\n${reference}`);
+    parts.push(`\n=== 可用选择器和变量参考（只是常见示例，不是全量清单）===
+要改的元素不在这里面、或不确定确切类名/变量名时，用「查找选择器」按关键词检索页面已加载的全部真实规则；需要看层级关系时用「查看页面结构」。
+
+${reference}`);
     return { name: "读取CSS", success: true, data: parts.join("\n") };
 }
 
@@ -1900,7 +1947,18 @@ async function handleOverwriteCss(args: Record<string, unknown>, ctx: MascotTool
     const sessionName = args.sessionName as string | undefined;
     if (!location || !CSS_LOCATION_LABELS[location]) return { name: "覆写CSS", success: false, error: `未知位置：${location}` };
     const result = await writeCssAt(location, css, ctx, sessionName);
-    return { name: "覆写CSS", success: true, data: `已覆写 ${location}${result.displayName ? `（${result.displayName}）` : ""} 的${result.lookSet ? `「${result.lookSet}」搭配` : ""} CSS，共 ${css.length} 字符` };
+    const parts = [`已覆写 ${location}${result.displayName ? `（${result.displayName}）` : ""} 的${result.lookSet ? `「${result.lookSet}」搭配` : ""} CSS，共 ${css.length} 字符`];
+    // 写后自检：把这段 CSS 的选择器在当前页面上跑一遍，写错的选择器/变量名当场暴露，不用等用户反馈没生效。
+    try {
+        const { inspectCssText, formatCssSelfCheck } = await import("./css-dom-introspect");
+        const check = inspectCssText(css);
+        const lines = formatCssSelfCheck(check);
+        if (lines.length > 0) {
+            parts.push("", `【写后自检】校验基准＝当前打开的页面（${cssSelfCheckContextLabel(ctx)}），命中数为 0 也可能只是这个页面没有那些元素：`);
+            parts.push(...lines);
+        }
+    } catch { /* 自检失败不影响写入结果 */ }
+    return { name: "覆写CSS", success: true, data: parts.join("\n") };
 }
 
 async function handleClearCss(args: Record<string, unknown>, ctx: MascotToolContext): Promise<ToolResult> {
@@ -1909,6 +1967,58 @@ async function handleClearCss(args: Record<string, unknown>, ctx: MascotToolCont
     if (!location || !CSS_LOCATION_LABELS[location]) return { name: "清除CSS", success: false, error: `未知位置：${location}` };
     const result = await writeCssAt(location, "", ctx, sessionName);
     return { name: "清除CSS", success: true, data: `已清除 ${location}${result.displayName ? `（${result.displayName}）` : ""} 的${result.lookSet ? `「${result.lookSet}」搭配` : ""} CSS${result.lookSet ? "（这套回到跟随日间）" : ""}` };
+}
+
+// ── CSS 探针（全量选择器检索 / DOM 结构） ──────────
+
+function cssSelfCheckContextLabel(ctx: MascotToolContext): string {
+    const label = ctx.pageContext.label?.trim();
+    if (label) return label;
+    const page = ctx.pageContext.page?.trim();
+    return page || "未知页面";
+}
+
+async function handleFindCssSelector(args: Record<string, unknown>): Promise<ToolResult> {
+    const NAME = "查找选择器";
+    const { findStyleSelectors } = await import("./css-dom-introspect");
+    const keyword = typeof args.keyword === "string" ? args.keyword.trim() : "";
+    const scopeSelector = typeof args.scopeSelector === "string" ? args.scopeSelector.trim() : "";
+    const result = findStyleSelectors({
+        keyword,
+        scopeSelector: scopeSelector || undefined,
+        limit: typeof args.limit === "number" ? args.limit : undefined,
+        onlyMatched: args.onlyMatched === true,
+        matchIn: args.matchIn === "selector" ? "selector" : "both",
+    });
+    if (result.totalCandidates === 0) {
+        const hint = keyword
+            ? `没找到包含「${keyword}」的规则。可以换个更短的关键词再搜（比如只搜 bubble、header、playlist），或者不传关键词直接看当前页面命中数最高的规则。`
+            : "当前页面没有读到任何样式规则（可能样式还没加载完）。";
+        return { name: NAME, success: true, data: `${hint}\n（已扫描 ${result.scanned} 条规则）` };
+    }
+    const shown = result.lines.filter((line) => line.startsWith("· ")).length;
+    const scopeNote = scopeSelector ? `，命中数只在 ${scopeSelector} 内统计` : "";
+    const header = `扫描了当前已加载的全部样式（${result.scanned} 条规则），${keyword ? `关键词「${keyword}」` : "未过滤关键词"}匹配 ${result.totalCandidates} 条${scopeNote}，返回前 ${shown} 条（命中元素多的在前）：`;
+    return { name: NAME, success: true, data: [header, ...result.lines].join("\n") };
+}
+
+async function handleSnapshotDom(args: Record<string, unknown>): Promise<ToolResult> {
+    const NAME = "查看页面结构";
+    const { snapshotDom } = await import("./css-dom-introspect");
+    const rootSelector = typeof args.rootSelector === "string" ? args.rootSelector.trim() : "";
+    const result = snapshotDom({
+        rootSelector: rootSelector || undefined,
+        maxDepth: typeof args.maxDepth === "number" ? args.maxDepth : undefined,
+        maxNodes: typeof args.maxNodes === "number" ? args.maxNodes : undefined,
+    });
+    if (result.nodeCount === 0) {
+        return { name: NAME, success: false, error: result.lines.join("\n") || `当前页面找不到元素：${result.rootSelector}` };
+    }
+    const head = [
+        `根元素：${result.rootSelector}｜${result.nodeCount} 个节点${result.truncated ? "（已截断，可传 rootSelector 缩小范围或调大 maxNodes）" : ""}`,
+        "读法：缩进=父子层级，├ └ 表示同级项，`[data-xxx]` 是该元素上的 data 属性名，行尾引号里是文本摘要。写选择器时直接抄这里的类和层级。",
+    ];
+    return { name: NAME, success: true, data: [...head, "", ...result.lines].join("\n") };
 }
 
 // ── Character Handlers ──────────────────────────
