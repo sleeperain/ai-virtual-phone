@@ -7,6 +7,7 @@ import {
     saveRegexes,
     createRegexGroup,
     parseRegexFromJson,
+    ensureSettingsStorageHydrated,
     UNSUPPORTED_IMPORT_FORMAT,
 } from "@/lib/settings-storage";
 import type { RegexConfig, RegexRule } from "@/lib/settings-types";
@@ -246,16 +247,23 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
 
     // Initial load
     useEffect(() => {
-        const loaded = loadRegexes().map(normalizeGroupScope);
-        if (loaded.length > 0) {
-            setGroups(loaded);
-            setActiveGroupId(loaded[0]?.id || "");
-            saveRegexes(loaded);
-        }
-        setCustomApps(loadInstalledCustomApps());
-        setFolders(loadRegexFolders());
-        setRootOrder(loadRegexRootOrder());
-        setIsLoaded(true);
+        let cancelled = false;
+        void (async () => {
+            // 先等设置库水合完成：未水合时缓存是空数组，列表会误显示成「一条正则都没有」
+            await ensureSettingsStorageHydrated();
+            if (cancelled) return;
+            const loaded = loadRegexes().map(normalizeGroupScope);
+            if (loaded.length > 0) {
+                setGroups(loaded);
+                setActiveGroupId(loaded[0]?.id || "");
+                saveRegexes(loaded);
+            }
+            setCustomApps(loadInstalledCustomApps());
+            setFolders(loadRegexFolders());
+            setRootOrder(loadRegexRootOrder());
+            setIsLoaded(true);
+        })();
+        return () => { cancelled = true; };
     }, []);
 
     useEffect(() => {

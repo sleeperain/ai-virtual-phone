@@ -8,6 +8,7 @@ import {
     createPreset,
     parsePresetFromJson,
     resetBuiltinPreset,
+    ensureSettingsStorageHydrated,
     UNSUPPORTED_IMPORT_FORMAT,
 } from "@/lib/settings-storage";
 import type { PresetConfig, Prompt, PromptOrderEntry } from "@/lib/settings-types";
@@ -343,12 +344,21 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
 
     // Initial load
     useEffect(() => {
-        const loaded = loadPresets();
-        if (loaded.length > 0) {
-            setPresets(loaded);
-        }
-        setCustomApps(loadInstalledCustomApps());
-        setIsLoaded(true);
+        let cancelled = false;
+        void (async () => {
+            // 先等设置库水合完成再取预设：早于水合调用 loadPresets() 读到的是空缓存，
+            // 界面只会显示内置预设（用户看到的就是「预设全没了」）。
+            // 配置绑定页一直有这个 await，所以它是唯一能正常显示全量预设的入口。
+            await ensureSettingsStorageHydrated();
+            if (cancelled) return;
+            const loaded = loadPresets();
+            if (loaded.length > 0) {
+                setPresets(loaded);
+            }
+            setCustomApps(loadInstalledCustomApps());
+            setIsLoaded(true);
+        })();
+        return () => { cancelled = true; };
     }, []);
 
     useEffect(() => {

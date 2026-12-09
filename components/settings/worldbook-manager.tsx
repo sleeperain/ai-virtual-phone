@@ -8,6 +8,7 @@ import {
     createWorldBook,
     parseWorldBookFromJson,
     loadBindingConfig,
+    ensureSettingsStorageHydrated,
     UNSUPPORTED_IMPORT_FORMAT,
 } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
@@ -56,14 +57,21 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
 
     // Initial load
     useEffect(() => {
-        const loaded = loadWorldBooks();
-        if (loaded.length > 0) {
-            setBooks(loaded);
-            setActiveBookId(loaded[0]?.id || "");
-        }
-        setFolders(loadWorldBookFolders());
-        setRootOrder(loadWorldBookRootOrder());
-        setIsLoaded(true);
+        let cancelled = false;
+        void (async () => {
+            // 先等设置库水合完成：未水合时缓存是空数组，列表会误显示成「一本世界书都没有」
+            await ensureSettingsStorageHydrated();
+            if (cancelled) return;
+            const loaded = loadWorldBooks();
+            if (loaded.length > 0) {
+                setBooks(loaded);
+                setActiveBookId(loaded[0]?.id || "");
+            }
+            setFolders(loadWorldBookFolders());
+            setRootOrder(loadWorldBookRootOrder());
+            setIsLoaded(true);
+        })();
+        return () => { cancelled = true; };
     }, []);
 
     const persist = useCallback((newBooks: WorldBookConfig[]) => {

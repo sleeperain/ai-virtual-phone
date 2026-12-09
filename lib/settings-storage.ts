@@ -39,6 +39,7 @@ import {
     readWorldBooksCache, writeWorldBooksCache,
     readRegexesCache, writeRegexesCache,
     hydrateSettingsDb,
+    isSettingsHydrated,
 } from "./settings-db";
 import { pinnedFirst, withSortIndex } from "./list-order";
 import { orderLikeFolders } from "./item-folders";
@@ -194,6 +195,18 @@ export function loadPresets(): PresetConfig[] {
         // Ensure built-in preset exists and is up-to-date
         const existingBuiltin = presets.find(p => p.builtIn);
         if (!existingBuiltin) {
+            // 水合（hydrateSettingsDb）还没完成时 readPresetsCache() 必然返回 []。
+            // 若此时仍按「库里没有内置预设」处理，savePresets 会把「只有内置预设」
+            // 这份残缺清单写进内存缓存 —— 设置页、提示词查看器随后看到的就是
+            // 「预设全都没了，只剩默认预设」，而等水合完成缓存被真实数据替换后
+            // 又会自己恢复，表现成「刷新前后反复横跳」。
+            // 所以这里只把内置预设当作兜底值返回，不写缓存、不落库。
+            // createBuiltinPreset() 的 id 固定为 BUILTIN_PRESET_ID，临时实例
+            // 不会产生悬空的绑定 id。
+            if (!isSettingsHydrated()) {
+                console.warn("[SettingsStorage] loadPresets before hydration; returning built-in preset without persisting.");
+                return [createBuiltinPreset()];
+            }
             const builtin = createBuiltinPreset();
             presets.unshift(builtin);
             savePresets(presets);

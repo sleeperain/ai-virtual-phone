@@ -59,6 +59,7 @@ import {
     ensureSettingsStorageHydrated,
 } from "@/lib/settings-storage";
 import { hydrateKvDb } from "@/lib/kv-db";
+import { isSettingsHydrated } from "@/lib/settings-db";
 import { loadWorldBookFolders, loadWorldBookRootOrder, type WorldBookFolder } from "@/lib/worldbook-folders";
 import { loadApiConfigFolders, loadApiConfigRootOrder, type ApiConfigFolder } from "@/lib/api-config-folders";
 import { BindingSheetFolderOptions } from "./folder-picker-options";
@@ -182,6 +183,11 @@ export function BindingManager() {
     // Auto-clean stale binding IDs when resource lists change
     useEffect(() => {
         if (!isLoaded) return;
+        // 设置库没水合成功时，各资源列表可能是空的或只剩兜底值：
+        // 这时按「列表里没有 = 悬空 id」清理，会把用户真实绑定的预设/世界书/API
+        // 当成脏数据抹掉并 saveBindingConfig 落库 —— 表现就是「刷新后又变回默认预设」。
+        // 宁可先不清理，等下一次水合成功后的列表变化再处理。
+        if (!isSettingsHydrated()) return;
         const validSets = {
             api: new Set(apiConfigs.map(c => c.id)),
             voice: new Set(voiceConfigs.map(c => c.id)),
