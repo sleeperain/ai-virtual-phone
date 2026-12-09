@@ -13,8 +13,8 @@ import {
   describeAnniversary,
   loadAnniversaries,
   parseAnniversaryDate,
+  setPinnedAnniversary,
   sortAnniversaries,
-  toggleAnniversaryPin,
   upsertAnniversary,
   type AnniversaryMode,
   type AnniversaryRepeat,
@@ -27,6 +27,7 @@ import {
   type CalendarToolCharacter,
   type CalendarToolNav,
 } from "./calendar-tools";
+import { Toggle } from "@/components/ui/form";
 
 export type AnniversaryToolView =
   | { kind: "anniversaryList" }
@@ -46,16 +47,9 @@ function formatAnniversaryDate(value: string): string {
 
 function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
   // 每次进这一页重新读（编辑页存完回来要能看到新的一条）
-  const [items, setItems] = useState<CalendarAnniversary[]>(() => loadAnniversaries());
+  const [items] = useState<CalendarAnniversary[]>(() => loadAnniversaries());
   const today = new Date();
   const rows = sortAnniversaries(items, today);
-
-  // 图钉是互斥单选：点某条置顶时，原来那条自动摘下（桌面组件只显示一条）
-  const handleTogglePin = (id: string) => {
-    const pinned = toggleAnniversaryPin(id);
-    setItems(loadAnniversaries());
-    nav.notify(pinned ? "已置顶，桌面组件显示这一条" : "已取消置顶");
-  };
 
   return (
     <ToolSheet
@@ -76,8 +70,8 @@ function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => vo
         <div className="caltool-anniv-list">
           {rows.map((item) => {
             const summary = describeAnniversary(item, today);
-            // 条目本身是可点区域（进编辑页）；右上角的图钉是独立按钮，
-            // 所以外层不能再是 <button>（按钮不能嵌套按钮）
+            // 点整条进编辑页；右上角那颗图钉只是「已置顶」的标记，
+            // 真正开关置顶在编辑弹窗底部的「置顶」里
             return (
               <div
                 key={item.id}
@@ -93,40 +87,27 @@ function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => vo
                   }
                 }}
               >
-                <button
-                  type="button"
-                  className="caltool-anniv-pin"
-                  data-active={item.pinned ? "true" : undefined}
-                  title={item.pinned ? "取消置顶" : "置顶到桌面组件"}
-                  aria-label={item.pinned ? "取消置顶" : "置顶到桌面组件"}
-                  aria-pressed={item.pinned ? true : false}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleTogglePin(item.id);
-                  }}
-                >
-                  {/* 图钉：置顶那条填充实心，其余是灰色描边 */}
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="13"
-                    height="13"
-                    fill={item.pinned ? "currentColor" : "none"}
-                    stroke="currentColor"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    {item.pinned ? (
-                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-                    ) : (
-                      <>
-                        <path d="M12 17v5" />
-                        <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
-                      </>
-                    )}
-                  </svg>
-                </button>
+                {/* 只有被置顶的那条显示图钉标记；置顶开关在编辑弹窗里 */}
+                {item.pinned ? (
+                  <span className="caltool-anniv-pin" aria-label="已置顶">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="12"
+                      height="12"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      {/* 垂直图钉：顶部横帽 + 左右对称的钉身 + 竖直向下的针 */}
+                      <path d="M9 3h6" />
+                      <path d="M10.2 3v6.4L8.5 12h7l-1.7-2.6V3" />
+                      <path d="M12 12v9" />
+                    </svg>
+                  </span>
+                ) : null}
                 <span className="caltool-anniv-copy">
                   {/* 第一行：名称 + 还有/已经；第二行：灰色小字日期 */}
                   <span className="caltool-anniv-line">
@@ -170,6 +151,8 @@ function AnniversaryEditor({
   // 默认每年重复会让正数模式只算最近一次周年，天数被截断
   const [repeat, setRepeat] = useState<AnniversaryRepeat>(source?.repeat ?? "none");
   const [note, setNote] = useState(source?.note ?? "");
+  // 置顶：全局只能有一条，桌面「纪念日 · 双人头像」组件显示的就是它
+  const [pinned, setPinned] = useState(source?.pinned ?? false);
 
   const back = () => nav.go({ kind: "anniversaryList" });
 
@@ -183,7 +166,7 @@ function AnniversaryEditor({
       nav.notify("请选择时间");
       return;
     }
-    upsertAnniversary({
+    const saved = upsertAnniversary({
       id: source?.id,
       name: trimmed,
       mode,
@@ -192,7 +175,10 @@ function AnniversaryEditor({
       repeat,
       note: note.trim(),
     });
-    nav.notify("纪念日已保存");
+    // 置顶互斥单选：走 setPinnedAnniversary 才会把原来那条一起摘掉
+    if (pinned) setPinnedAnniversary(saved.id);
+    else if (source?.pinned) setPinnedAnniversary(null);
+    nav.notify(pinned ? "纪念日已保存并置顶" : "纪念日已保存");
     back();
   };
 
@@ -279,6 +265,15 @@ function AnniversaryEditor({
           placeholder="想记的细节……"
           onChange={(event) => setNote(event.target.value)}
         />
+      </Field>
+
+      <Field label="置顶">
+        <div className="caltool-anniv-pinrow">
+          <span className="caltool-anniv-pinhint">
+            置顶后显示在桌面的「纪念日 · 双人头像」组件里；同时只能置顶一条。
+          </span>
+          <Toggle checked={pinned} onChange={setPinned} />
+        </div>
       </Field>
 
       {source ? (

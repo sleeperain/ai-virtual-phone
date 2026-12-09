@@ -3346,39 +3346,40 @@
   opacity: 0.7;
 }
 
-/* 图钉在右上角，右边那串「N天」要给它让出位置，所以右侧内边距比左侧大 */
+/* 图钉标记在右上角，只有置顶那条有，所以只给它让出右侧空间 */
 .calendar-app-shell .caltool-anniv-item {
   position: relative;
-  padding-right: 28px;
 }
 
+.calendar-app-shell .caltool-anniv-item[data-pinned="true"] {
+  padding-right: 26px;
+}
+
+/* 图钉只作标记：只有被置顶的那条才显示，不再点它切换（置顶在编辑弹窗里开关） */
 .calendar-app-shell .caltool-anniv-pin {
   position: absolute;
-  top: 1px;
-  right: 3px;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
+  top: 5px;
+  right: 7px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--c-calendar-anniv-sub, var(--c-calendar-sub));
-  opacity: 0.4;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* 已置顶那条：图钉实心、跟天数同色，一眼能看出是哪一条上了桌面 */
-.calendar-app-shell .caltool-anniv-pin[data-active="true"] {
-  opacity: 1;
   color: var(--c-calendar-anniv-num, var(--c-calendar-today));
+  pointer-events: none;
 }
 
-.calendar-app-shell .caltool-anniv-pin:active {
-  transform: scale(0.9);
+/* 编辑弹窗里的「置顶」开关：说明文字在左，开关在右 */
+.calendar-app-shell .caltool-anniv-pinrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.calendar-app-shell .caltool-anniv-pinhint {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  color: var(--c-calendar-sub);
 }
 
 .calendar-app-shell .caltool-anniv-copy {
