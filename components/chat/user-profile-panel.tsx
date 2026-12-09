@@ -92,6 +92,12 @@ import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
 type UserProfilePanelProps = {
     onClose: () => void;
     className?: string;
+    /**
+     * 进来就直接打开某个子页（悬浮球的「扩展插件」「后台记录」走这里）。
+     * 只认一次：打开后立刻通知外层清掉，返回主页时不会再被拉回去。
+     */
+    initialOpen?: "plugins" | "api-log" | null;
+    onInitialOpenConsumed?: () => void;
 };
 
 const profileSettingsIconStyle = (color: string): CSSProperties => ({
@@ -172,11 +178,23 @@ function isBrowserNotificationGranted(): boolean {
 /* ══════════════════════════════════════════
    Main export
    ══════════════════════════════════════════ */
-export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) {
+export function UserProfilePanel({ onClose, className, initialOpen, onInitialOpenConsumed }: UserProfilePanelProps) {
     const [showFollowUpEditor, setShowFollowUpEditor] = useState(false);
     const [showApiLog, setShowApiLog] = useState(false);
     const [showStickerManager, setShowStickerManager] = useState(false);
     const [showPluginManager, setShowPluginManager] = useState(false);
+    // 外部要求直接打开的子页（悬浮球的「扩展插件」「后台记录」）：
+    // 用初始 state 一次性落位，避免先渲染主页再翻页闪一下。
+    // 同时把底栏收起——子页都是整页替换，底栏留着会挡住内容。
+    useEffect(() => {
+        if (!initialOpen) return;
+        if (initialOpen === "plugins") setShowPluginManager(true);
+        else if (initialOpen === "api-log") setShowApiLog(true);
+        window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: true }));
+        onInitialOpenConsumed?.();
+        // 只在挂载时认领一次：之后用户在子页之间自己切换不应该被重新拉回来
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [showCSSEditor, setShowCSSEditor] = useState(false);
     const [showMomentsSettings, setShowMomentsSettings] = useState(false);
     const [showWalletPanel, setShowWalletPanel] = useState(false);

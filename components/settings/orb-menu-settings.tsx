@@ -11,7 +11,7 @@
 // 宫格里不再有 APP 位：打开 APP 的入口是宫格上方那一行「最近打开」。
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, AudioLines, Brain, ChevronDown, CloudUpload, Code2, Download, FileText, Home, KeyRound, LayoutGrid, MessageCircle, Plus, Search, Settings, SlidersHorizontal, Trash2, Wrench } from "lucide-react";
+import { ArrowDown, ArrowUp, AudioLines, Brain, Braces, ChevronDown, CloudUpload, Code2, Download, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, Trash2, UserCircle, Wrench } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { Toggle } from "@/components/ui/form";
@@ -29,6 +29,7 @@ import {
     type OrbFixedKind,
     type OrbMenuItem,
 } from "@/lib/orb-menu-store";
+import { APP_PAGE_GROUPS, getAppPageEntry } from "@/lib/app-page-entries";
 
 type OrbMenuSettingsProps = {
     onNotice?: (message: string) => void;
@@ -159,33 +160,49 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
 
                 {pickerOpen ? (
                     <div className="orb-app-picker">
-                        <div className="orb-picker-grid">
-                            {ORB_FUNCTION_ITEMS.map(item => {
-                                const already = addedKinds.has(item.kind);
-                                return (
-                                    <button
-                                        key={item.id}
-                                        type="button"
-                                        disabled={already || full}
-                                        onClick={() => handleAddFunction(item.kind as OrbFixedKind)}
-                                    >
-                                        <OrbSettingsGlyph item={item} />
-                                        <span>{orbItemLabel(item)}</span>
-                                    </button>
-                                );
-                            })}
-                        </div>
+                        {/* 按「功能原本住在哪」分组：设置里的归「设置」，聊天里的归「聊天」……
+                            每组先一行灰色小字（左对齐），下面跟 4 个一行的按钮网格。
+                            分组表与入口表都来自 lib/app-page-entries.ts，两边不会各说各话。 */}
+                        {APP_PAGE_GROUPS.map(group => {
+                            const entries = ORB_FUNCTION_ITEMS.filter(item => getAppPageEntry(item.kind)?.group === group.id);
+                            if (entries.length === 0) return null;
+                            return (
+                                <div className="orb-picker-group" key={group.id}>
+                                    <p className="orb-picker-label">{group.label}</p>
+                                    <div className="orb-picker-grid">
+                                        {entries.map(item => {
+                                            const already = addedKinds.has(item.kind);
+                                            return (
+                                                <button
+                                                    key={item.id}
+                                                    type="button"
+                                                    disabled={already || full}
+                                                    onClick={() => handleAddFunction(item.kind as OrbFixedKind)}
+                                                >
+                                                    <OrbSettingsGlyph item={item} />
+                                                    <span>{orbItemLabel(item)}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </div>
                 ) : null}
             </div>
 
             <p className="orb-settings-hint">
-                九宫格一共 {ORB_MAX_TOTAL} 格，只放功能，都能加、都能删、都能上下调序。
-                功能位有：提示词、快捷操作、主桌面、API 设置、记忆库、数据管理、云服务、工具箱、
-                全局 CSS、搜索音乐、桌面歌词、最近交流、悬浮球设置，每种只能放一个（入口比格子多，
-                先挑常用的放）；删掉「主桌面」之后宫格里就没有一键回桌面的格子了，留意留一个。
+                九宫格一共 {ORB_MAX_TOTAL} 格，只放功能，都能加、都能删、都能上下调序，每种只能放一个
+                （入口比格子多，先挑常用的放）。「添加功能」里按功能原本所在的位置分了组：
+                「设置」下有 API 设置、预设、世界书、配置绑定、正则规则、用户身份、数据管理、云服务、
+                工具箱、悬浮球设置；「聊天」下有扩展插件、后台记录、最近交流；
+                「资源」下有记忆库；「浮层面板」下还有提示词、快捷操作、主桌面、全局 CSS、
+                搜索音乐、桌面歌词。删掉「主桌面」之后宫格里就没有一键回桌面的格子了，留意留一个。
                 「最近交流」会跳到你自己最近发过消息的聊天室（群聊也算），
                 宫格里那行灰字就是它现在指向的人。
+                记忆库那一格会自动提示状态：总结失败时文字会变成红色的「出错了」，
+                点进去看过一次就恢复成「记忆库」。
                 APP 不占宫格——宫格上方那一行「最近打开」会自动记最近 9 个打开过的应用，横滑三页；
                 内置应用和自定义应用都会记上，自定义应用显示它自己的图标，卸载后记录自动清掉。
             </p>
@@ -211,6 +228,27 @@ function OrbSettingsGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "api-settings") {
         return <KeyRound size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "presets") {
+        return <Fingerprint size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "worldbook") {
+        return <Globe size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "binding") {
+        return <Link2 size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "regex") {
+        return <Braces size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "identity") {
+        return <UserCircle size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "chat-plugins") {
+        return <Puzzle size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "chat-api-log") {
+        return <History size={20} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "memory") {
         return <Brain size={20} strokeWidth={2} aria-hidden />;

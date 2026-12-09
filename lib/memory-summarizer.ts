@@ -19,6 +19,7 @@ import { loadNativeTimeline, formatTimelineForSummarization, filterTimelineByAll
 import { generateEmbeddingsBatch, resolveEmbeddingModel, cosineSimilarity, tokenJaccardRatio } from "./memory-embedding";
 import { simpleLLMCall } from "./api-helpers";
 import { maybeRunCoreMemoryPipeline } from "./core-memory-builder";
+import { beginMemorySummarize, endMemorySummarize } from "./memory-busy-store";
 import {
     buildSupersededMetadata,
     computeSupersededSpans,
@@ -341,11 +342,25 @@ export async function maybeRunSummarization(
 
     if (summarizingSet.has(characterId)) return;
     summarizingSet.add(characterId);
+    // 悬浮球上的「记忆库」那一格要能看到这次总结的结果：
+    // 跑的时候显示灰字，失败就把格子文字换成红字「出错了」。
+    beginMemorySummarize(characterId);
     try {
         const res = await runSummarizationPipeline(characterId, characterName);
         if (!res.success) {
             console.warn(`[MemorySummarizer] Auto-summarization failed for ${characterName}: ${res.error}`);
+            // 「事件不足 4 条」「没有可总结的事件」不是故障：这是自动触发的常态，
+            // 报了只会让用户白紧张。只有真的在跑却失败（没配 API、模型报错）才提示。
+            const benign = !res.error
+                || res.error.includes("不足")
+                || res.error.includes("没有可总结的事件");
+            endMemorySummarize(characterId, benign, benign ? undefined : res.error);
+        } else {
+            endMemorySummarize(characterId, true);
         }
+    } catch (error) {
+        endMemorySummarize(characterId, false, error instanceof Error ? error.message : String(error));
+        throw error;
     } finally {
         summarizingSet.delete(characterId);
     }

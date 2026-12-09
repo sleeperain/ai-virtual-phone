@@ -22,15 +22,30 @@ import { registerBackLayer } from "@/lib/back-navigation";
 
 type TabKey = "messages" | "contacts" | "feeds" | "me";
 
+/**
+ * 从悬浮球等外部入口直接落到「主页」下的某个子页。
+ * 由 desktop-shell 通过 props 传进来（ChatSubPage，见 lib/app-page-entries.ts），
+ * 落到「主页」tab 后由 UserProfilePanel 自己认领并打开对应子页。
+ */
+export type ChatSubPageTarget = "plugins" | "api-log";
+
 export type PhoneChatAppProps = {
     onClose: () => void;
     initialSessionId?: string | null;
     onSessionChange?: (session: ChatSession | null) => void;
     sharePayload?: ChatSharePayload | null;
     onShareDone?: () => void;
+    /**
+     * 进来就落在「主页」下的某个子页（扩展插件 / 后台记录）。
+     * 挂在 props 上而不是走事件：聊天 App 是懒挂载的，第一次点宫格那一刻才创建，
+     * 事件那条路会赶在组件存在的同一帧派发，容易错过；props 一定读得到。
+     */
+    initialSubPage?: ChatSubPageTarget | null;
+    /** 子页被消费掉（比如用户点了返回）后通知外层清掉，避免下次进来又自动打开 */
+    onSubPageConsumed?: () => void;
 };
 
-export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSessionId, onSessionChange, sharePayload, onShareDone }: PhoneChatAppProps) {
+export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSessionId, onSessionChange, sharePayload, onShareDone, initialSubPage, onSubPageConsumed }: PhoneChatAppProps) {
     const [activeTab, setActiveTab] = useState<TabKey>("messages");
     const [activeSession, setActiveSession] = useState<ChatSession | null>(null);
     const [activeMascot, setActiveMascot] = useState(false);
@@ -78,6 +93,16 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
             setActiveTab("contacts");
         }
     }, [sharePayload]);
+
+    // 外部要求落到「主页」下的某个子页（扩展插件 / 后台记录）：
+    // 先切到「主页」tab，具体开哪个子页交给 UserProfilePanel 的 initialOpen 认领。
+    // 这里不清会话：用户可能正停在某个聊天室里，切完 tab 后聊天室仍保持挂载（只是不可见），
+    // 返回时不会被踢回列表。
+    useEffect(() => {
+        if (!initialSubPage) return;
+        setActiveMascot(false);
+        setActiveTab("me");
+    }, [initialSubPage]);
 
     useEffect(() => {
         const handler = (e: Event) => {
@@ -292,7 +317,13 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
                     />
                 )}
                 {activeTab === "feeds" && <MomentsFeed onCloseApp={onClose} />}
-                {activeTab === "me" && <UserProfilePanel onClose={() => setActiveTab("messages")} />}
+                {activeTab === "me" && (
+                    <UserProfilePanel
+                        onClose={() => setActiveTab("messages")}
+                        initialOpen={initialSubPage ?? null}
+                        onInitialOpenConsumed={onSubPageConsumed}
+                    />
+                )}
             </div>
 
             {/* Bottom Navigation Bar — hide when inside a chat room */}

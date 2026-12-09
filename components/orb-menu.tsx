@@ -35,7 +35,7 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { AudioLines, Brain, CloudUpload, Code2, Download, FileText, Home, KeyRound, LayoutGrid, MessageCircle, Plus, Search, Settings, SlidersHorizontal, Wrench } from "lucide-react";
+import { AudioLines, Brain, Braces, CloudUpload, Code2, Download, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, UserCircle, Wrench } from "lucide-react";
 
 import { CustomAppGlyph, IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type DesktopIconId, type IconId } from "@/lib/desktop-config";
@@ -56,6 +56,12 @@ import {
     getStoryBusySnapshot,
     subscribeStoryBusy,
 } from "@/lib/story-busy-store";
+import {
+    ackMemorySummarizeError,
+    getMemoryBusyServerSnapshot,
+    getMemoryBusySnapshot,
+    subscribeMemoryBusy,
+} from "@/lib/memory-busy-store";
 import {
     ORB_BUTTON_SIZE,
     ORB_EDGE_MARGIN,
@@ -472,6 +478,19 @@ export function OrbMenu({
     ).app;
 
     /**
+     * 记忆库那一格的提示字：「出错了」/「正在总结」。
+     * 自动总结在聊天引擎里后台跑，失败时用户可能正停在桌面上，
+     * 记忆库页根本没挂载、也没人告诉他——所以把结果挂到这一格上：
+     * 出错就换成红字「出错了」，正在总结时给一句灰字，点进去都能看明细。
+     * 快照只在状态翻转时换对象，不跟着每个字重画。
+     */
+    const memoryStatus = useSyncExternalStore(
+        subscribeMemoryBusy,
+        getMemoryBusySnapshot,
+        getMemoryBusyServerSnapshot,
+    );
+
+    /**
      * 音乐是不是正在放。
      * useMusicControlsOptional 给的是「除了 currentTime 之外」的那份 state，
      * 进度条每秒变一次也不会把悬浮球带着重画；只有换歌 / 播放暂停才重渲染。
@@ -579,6 +598,9 @@ export function OrbMenu({
             onOpenApp(item.appId);
             return;
         }
+        // 点进记忆库 = 用户已经看到那格的红字了：把「出错了」收掉。
+        // 不点进去就一直是红的，提醒一直挂着（这是刻意的，别改成自动超时消失）。
+        if (item.kind === "memory") ackMemorySummarizeError();
         const entry = getAppPageEntry(item.kind);
         if (!entry) return;
         setOpen(false);
@@ -733,9 +755,18 @@ export function OrbMenu({
                     {items.map(item => {
                         const isCurrent = item.kind === "app" && item.appId && item.appId === currentIconId;
                         // 「最近交流」多一行灰字：标出这一格现在会跳到谁
-                        const subLabel = item.kind === "recent-chat"
+                        const recentSub = item.kind === "recent-chat"
                             ? latestChatName ?? "暂无记录"
                             : null;
+                        /**
+                         * 记忆库这一格的状态字：
+                         *   总结失败 → 「出错了」（红色，字本身也换成这个）；
+                         *   正在总结 → 底下补一行灰字「正在总结」。
+                         * 出错优先：失败会一直挂着，直到用户点进记忆库看过一次。
+                         */
+                        const memoryError = item.kind === "memory" && memoryStatus.state === "error";
+                        const memoryRunning = item.kind === "memory" && memoryStatus.state === "running";
+                        const subLabel = recentSub ?? (memoryRunning ? "正在总结" : null);
                         return (
                             <button
                                 key={item.id}
@@ -743,13 +774,22 @@ export function OrbMenu({
                                 role="menuitem"
                                 className="orb-menu-cell"
                                 data-current={isCurrent ? "1" : undefined}
-                                data-has-sub={subLabel ? "1" : undefined}
+                                data-has-sub={subLabel || memoryError ? "1" : undefined}
+                                data-error={memoryError ? "1" : undefined}
+                                title={memoryError ? (memoryStatus.error || "记忆总结失败，点进去看看") : undefined}
                                 onClick={() => handleItemClick(item)}
                             >
                                 <span className="orb-menu-cell-glyph">
                                     <OrbItemGlyph item={item} />
                                 </span>
-                                <span className="orb-menu-cell-label">{orbItemLabel(item)}</span>
+                                {/* 失败时这一格的主文字直接换成「出错了」（红字），
+                                    否则还是「记忆库」三个字，用户根本不知道出事了 */}
+                                <span
+                                    className="orb-menu-cell-label"
+                                    data-tone={memoryError ? "error" : undefined}
+                                >
+                                    {memoryError ? "出错了" : orbItemLabel(item)}
+                                </span>
                                 {subLabel ? <span className="orb-menu-cell-sub">{subLabel}</span> : null}
                             </button>
                         );
@@ -797,6 +837,28 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "api-settings") {
         return <KeyRound size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "presets") {
+        return <Fingerprint size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "worldbook") {
+        return <Globe size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "binding") {
+        return <Link2 size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "regex") {
+        // 正则规则：用「文本替换」那套语义的图标（Code2 同时被全局 CSS 用着，那边不动）
+        return <Braces size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "identity") {
+        return <UserCircle size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "chat-plugins") {
+        return <Puzzle size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "chat-api-log") {
+        return <History size={22} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "memory") {
         return <Brain size={22} strokeWidth={2} aria-hidden />;

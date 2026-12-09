@@ -34,6 +34,13 @@
  */
 export type PromptPanelId = "prompt-viewer" | "quick-action" | "desktop-lyrics";
 
+/**
+ * 聊天 App 里可以直接落到的子页（都在「主页」tab 下面）：
+ *   plugins = 扩展插件（插件安装 / 启停 / 错误日志）
+ *   api-log = 后台记录（底层调用大模型日志）
+ */
+export type ChatSubPage = "plugins" | "api-log";
+
 /** 一个可跳转目标的描述。调用方只认这个结构，不关心底层怎么实现 */
 export type AppPageTarget =
     /** 回桌面 */
@@ -49,11 +56,27 @@ export type AppPageTarget =
     /** 音乐 App 的某个标签页（tab 见 components/music/music-app.tsx 的 TabId） */
     | { type: "music"; tab: string }
     /**
-     * 聊天 App 里「用户最近一次发消息」的那个会话（单聊或群聊）。
-     * 这是唯一一个动态目标：具体是谁要到点击那一刻才知道，所以 target 里不带 id，
-     * 由 desktop-shell 分发时用 lib/recent-chat.ts 现算。
+     * 聊天 App。
+     *   - 带 page：直接落到聊天里的某个子页（扩展插件 / 后台记录）；
+     *   - 不带 page：「用户最近一次发消息」的那个会话（单聊或群聊）。
+     *     这是唯一一个动态目标：具体是谁要到点击那一刻才知道，所以 target 里不带 id，
+     *     由 desktop-shell 分发时用 lib/recent-chat.ts 现算。
      */
-    | { type: "chat" };
+    | { type: "chat"; page?: ChatSubPage };
+
+/**
+ * 入口的来源分组：「添加功能」面板按它分段列出，同来源的排在一起，
+ * 用户在设置里见过的东西就不用去外面找。
+ */
+export type AppPageGroup = "panel" | "settings" | "chat" | "resource";
+
+/** 分组顺序与标题（标题就是面板里那行灰色小字） */
+export const APP_PAGE_GROUPS: readonly { id: AppPageGroup; label: string }[] = [
+    { id: "panel", label: "浮层面板" },
+    { id: "settings", label: "设置" },
+    { id: "chat", label: "聊天" },
+    { id: "resource", label: "资源" },
+];
 
 /** 宫格里一格 = 一条入口 */
 export type AppPageEntry = {
@@ -61,6 +84,8 @@ export type AppPageEntry = {
     kind: string;
     /** 宫格里显示的文字，同时也是「添加功能」面板里的选项名 */
     label: string;
+    /** 功能原本所在的位置：决定它在「添加功能」面板里归到哪一组 */
+    group: AppPageGroup;
     target: AppPageTarget;
 };
 
@@ -76,24 +101,36 @@ export type AppPageEntry = {
  *   - 宫格只有 9 格，放之前先想清楚它是常驻还是偶尔。
  */
 export const APP_PAGE_ENTRIES = [
-    { kind: "prompt-viewer", label: "提示词", target: { type: "panel", panel: "prompt-viewer" } },
-    { kind: "quick-action", label: "快捷操作", target: { type: "panel", panel: "quick-action" } },
-    { kind: "home", label: "主桌面", target: { type: "home" } },
-    { kind: "api-settings", label: "API 设置", target: { type: "settings", page: "api" } },
-    { kind: "memory", label: "记忆库", target: { type: "resource", page: "memory" } },
-    { kind: "data-export", label: "数据管理", target: { type: "settings", page: "data" } },
-    { kind: "cloud-services", label: "云服务", target: { type: "settings", page: "cloud" } },
-    { kind: "toolbox", label: "工具箱", target: { type: "settings", page: "toolbox" } },
-    { kind: "orb-settings", label: "悬浮球设置", target: { type: "settings", page: "orbMenu" } },
-    { kind: "theme-css", label: "全局 CSS", target: { type: "theme", section: "css" } },
-    { kind: "music-search", label: "搜索音乐", target: { type: "music", tab: "search" } },
+    // ── 浮层面板：不跳 App，就地弹浮层 / 回桌面 ──
+    { kind: "prompt-viewer", label: "提示词", group: "panel", target: { type: "panel", panel: "prompt-viewer" } },
+    { kind: "quick-action", label: "快捷操作", group: "panel", target: { type: "panel", panel: "quick-action" } },
     // 开关型入口：点一下显示桌面歌词、再点一下收起。
     // 没有在放歌时点了不会有可见变化（歌词浮窗本身要跟着曲目才出现）。
-    { kind: "desktop-lyrics", label: "桌面歌词", target: { type: "panel", panel: "desktop-lyrics" } },
+    { kind: "desktop-lyrics", label: "桌面歌词", group: "panel", target: { type: "panel", panel: "desktop-lyrics" } },
+    { kind: "home", label: "主桌面", group: "panel", target: { type: "home" } },
+    { kind: "theme-css", label: "全局 CSS", group: "panel", target: { type: "theme", section: "css" } },
+    { kind: "music-search", label: "搜索音乐", group: "panel", target: { type: "music", tab: "search" } },
+    // ── 设置：设置 App 里的各个子页（page 见 phone-settings-app 的 SubPage）──
+    { kind: "api-settings", label: "API 设置", group: "settings", target: { type: "settings", page: "api" } },
+    { kind: "presets", label: "预设", group: "settings", target: { type: "settings", page: "presets" } },
+    { kind: "worldbook", label: "世界书", group: "settings", target: { type: "settings", page: "worldbook" } },
+    { kind: "binding", label: "配置绑定", group: "settings", target: { type: "settings", page: "binding" } },
+    { kind: "regex", label: "正则规则", group: "settings", target: { type: "settings", page: "regex" } },
+    { kind: "identity", label: "用户身份", group: "settings", target: { type: "settings", page: "identity" } },
+    { kind: "data-export", label: "数据管理", group: "settings", target: { type: "settings", page: "data" } },
+    { kind: "cloud-services", label: "云服务", group: "settings", target: { type: "settings", page: "cloud" } },
+    { kind: "toolbox", label: "工具箱", group: "settings", target: { type: "settings", page: "toolbox" } },
+    { kind: "orb-settings", label: "悬浮球设置", group: "settings", target: { type: "settings", page: "orbMenu" } },
+    // ── 聊天：聊天 App 里的子页，以及「最近交流」这个动态会话目标 ──
+    // 扩展插件 / 后台记录 落在「聊天 → 主页」下的两个子页，见 ChatSubPage。
+    { kind: "chat-plugins", label: "扩展插件", group: "chat", target: { type: "chat", page: "plugins" } },
+    { kind: "chat-api-log", label: "后台记录", group: "chat", target: { type: "chat", page: "api-log" } },
     // 动态目标：点的时候才知道是谁，宫格里会在这行下面用灰字标出具体名称。
     // 默认不放进宫格（默认排布见 orb-menu-store 的 DEFAULT_FUNCTION_KINDS），
     // 需要的人在「添加功能」里自己勾。
-    { kind: "recent-chat", label: "最近交流", target: { type: "chat" } },
+    { kind: "recent-chat", label: "最近交流", group: "chat", target: { type: "chat" } },
+    // ── 资源：资源 App 里的子页 ──
+    { kind: "memory", label: "记忆库", group: "resource", target: { type: "resource", page: "memory" } },
 ] as const satisfies readonly AppPageEntry[];
 
 /** 所有入口的 kind 联合类型（宫格配置里的 kind 就是这些之一） */
@@ -107,6 +144,14 @@ export function getAppPageEntry(kind: string): AppPageEntry | undefined {
 /** 按 kind 取显示文字，取不到就原样返回 kind */
 export function appPageEntryLabel(kind: string): string {
     return getAppPageEntry(kind)?.label ?? kind;
+}
+
+/**
+ * 取某一组入口：分组内顺序 = 入口表里的声明顺序。
+ * 「添加功能」面板按 APP_PAGE_GROUPS 的顺序逐段渲染，段内再用这个取。
+ */
+export function appPageEntriesByGroup(group: AppPageGroup): AppPageEntry[] {
+    return APP_PAGE_ENTRIES.filter(entry => entry.group === group) as AppPageEntry[];
 }
 
 // ── 跨组件交接：待落地标记 + 事件 ──

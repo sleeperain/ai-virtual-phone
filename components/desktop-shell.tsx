@@ -1266,6 +1266,10 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   const backgroundRunSeqRef = useRef(0);
   const pendingCustomAppBackgroundToolsRef = useRef<Map<string, PendingCustomAppBackgroundTool>>(new Map());
   const [resourcesInitialPage, setResourcesInitialPage] = useState<ResourceSubPage>("main");
+  // 悬浮球宫格的「扩展插件 / 后台记录」：进来就落到聊天「主页」下的那个子页。
+  // 和 chatInitSessionId 同一套思路——App 是懒挂载的，props 比事件更可靠；
+  // 聊天 App 挂载后认领一次，用户从子页返回时回调清空，不会每次切 tab 都被拉回去。
+  const [chatInitialSubPage, setChatInitialSubPage] = useState<"plugins" | "api-log" | null>(null);
   const [dwellingMounted, setDwellingMounted] = useState(false);
   const [xiaohongshuMounted, setXiaohongshuMounted] = useState(false);
   const [xiaohongshuBusy, setXiaohongshuBusy] = useState(false);
@@ -4323,9 +4327,13 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
             setActiveApp(null);
             setActiveChatSession(null);
             setChatInitSessionId(null);
+            setChatInitialSubPage(null);
           }}
           initialSessionId={chatInitSessionId}
           onSessionChange={setActiveChatSession}
+          // 悬浮球（或别的入口）要求直接落到「主页」下的扩展插件 / 后台记录
+          initialSubPage={chatInitialSubPage}
+          onSubPageConsumed={() => setChatInitialSubPage(null)}
         />
       );
     }
@@ -5213,7 +5221,17 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       openApp("music");
                       window.setTimeout(() => dispatchAppPage(target), 0);
                       return;
-                    case "chat": {
+                      case "chat": {
+                      // 带 page：落到聊天里的某个子页（扩展插件 / 后台记录）。
+                      // 先把目标挂进 state，聊天 App 挂载时按 props 直接翻到那一页；
+                      // 已经开着的话，改这个 state 会通过 effect 立刻生效。
+                      if (target.page) {
+                        setChatInitialSubPage(target.page);
+                        openApp("chat");
+                        return;
+                      }
+                      // 走「最近交流」那条时把子页目标清掉，免得上次没消费完的目标又来抢
+                      setChatInitialSubPage(null);
                       // 动态目标：点这一刻才算「最近一次用户发消息的聊天室」是谁。
                       // 群聊也算（群里的发言同样是一次交流）。
                       const latest = getLatestUserChat();

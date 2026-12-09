@@ -430,6 +430,32 @@
     background: rgba(255, 255, 255, 0.14);
 }
 
+/* 记忆总结失败：格子里的字换成红字「出错了」。
+   颜色与剧情那格的报错红保持同一个色值（见上面 [data-tone="error"]），
+   两处状态字看起来才是一套。 */
+.orb-menu-cell-label[data-tone="error"] {
+    color: #ff6b6b;
+    opacity: 1;
+    font-weight: 600;
+}
+
+/* 出错那一格给一层很淡的红底，扫一眼就能从九宫格里挑出来 */
+.orb-menu-cell[data-error="1"] {
+    background: rgba(255, 107, 107, 0.14);
+}
+
+.orb-menu-cell[data-error="1"] .orb-menu-cell-glyph {
+    color: #ff6b6b;
+}
+
+.orb-menu-cell[data-error="1"] .orb-menu-cell-glyph svg[fill="none"] path,
+.orb-menu-cell[data-error="1"] .orb-menu-cell-glyph svg[fill="none"] circle,
+.orb-menu-cell[data-error="1"] .orb-menu-cell-glyph svg[fill="none"] line,
+.orb-menu-cell[data-error="1"] .orb-menu-cell-glyph svg[fill="none"] rect,
+.orb-menu-cell[data-error="1"] .orb-menu-cell-glyph svg[fill="none"] polyline {
+    stroke: #ff6b6b;
+}
+
 /* 空位上的「+」 */
 .orb-menu-cell[data-add="1"] {
     color: rgba(255, 255, 255, 0.66);
@@ -613,18 +639,29 @@
 .orb-app-picker {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 10px;
     padding: 10px 4px 4px;
     /* 与上面条目的图标列对齐：让出 .card-icon 的宽度 */
     margin-left: 44px;
 }
 
+/* 一组功能（设置 / 聊天 / 资源 / 浮层面板）：
+   上面一行灰色小字（左对齐）当组名，下面是自己那份 4 列网格。 */
+.orb-picker-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+/* 组名：灰色小字，左对齐 */
 .orb-picker-label {
     margin: 2px 0 0;
     font-size: 11px;
     line-height: 1.2;
     letter-spacing: 0.02em;
-    opacity: 0.55;
+    text-align: left;
+    color: var(--c-text, inherit);
+    opacity: 0.45;
 }
 
 .orb-picker-grid {
