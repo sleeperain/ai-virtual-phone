@@ -11,7 +11,7 @@
 // 宫格里不再有 APP 位：打开 APP 的入口是宫格上方那一行「最近打开」。
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, AudioLines, Brain, Braces, ChevronDown, CloudUpload, Code2, Download, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, Trash2, UserCircle, Wrench } from "lucide-react";
+import { ArrowDown, ArrowUp, AudioLines, Bot, Brain, Braces, ChevronDown, CloudUpload, Code2, Download, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, Trash2, UserCircle, Wrench } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { Toggle } from "@/components/ui/form";
@@ -195,10 +195,12 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
             <p className="orb-settings-hint">
                 九宫格一共 {ORB_MAX_TOTAL} 格，只放功能，都能加、都能删、都能上下调序，每种只能放一个
                 （入口比格子多，先挑常用的放）。「添加功能」里按功能原本所在的位置分了组：
-                「常用」有提示词、快捷操作、主桌面；「设置」有 API 设置、预设、世界书、配置绑定、
+                「常用」有提示词、快捷操作、小卷助手、主桌面；「设置」有 API 设置、预设、世界书、配置绑定、
                 正则规则、用户身份、数据管理、云服务、工具箱、悬浮球设置；
                 「聊天」有扩展插件、后台记录、最近交流；「资源」有记忆库；
                 「音乐」有搜索音乐、桌面歌词；「主题」有全局 CSS。
+                「小卷助手」点一下直接召唤桌面上的 AI 助手小卷并展开对话面板，
+                桌面上没放「AI助手」组件时也能用。
                 删掉「主桌面」之后宫格里就没有一键回桌面的格子了，留意留一个。
                 「最近交流」会跳到你自己最近发过消息的聊天室（群聊也算），
                 宫格里那行灰字就是它现在指向的人。
@@ -271,6 +273,9 @@ function OrbSettingsGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "desktop-lyrics") {
         return <AudioLines size={20} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "mascot-assistant") {
+        return <Bot size={20} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "recent-chat") {
         return <MessageCircle size={20} strokeWidth={2} aria-hidden />;

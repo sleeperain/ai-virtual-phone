@@ -11,7 +11,10 @@ import {
   toggleMascotPanel,
   closeMascotPanel,
   deactivateMascot,
+  activateMascot,
+  openMascotPanel,
 } from "@/lib/mascot-state";
+import { ORB_OPEN_MASCOT_EVENT } from "@/lib/orb-menu-store";
 import { getMascotContext, subscribeMascotContext } from "@/lib/mascot-context";
 import { mascotNavigate, DIY_WIDGET_PREVIEW_EVENT, type DiyWidgetPreviewEventDetail, type DiyWidgetPreviewRequest } from "@/lib/mascot-events";
 import { DIY_WIDGET_GUARD_STYLE } from "@/components/widgets/diy-widget-renderer";
@@ -762,6 +765,46 @@ export function MascotFloat() {
     window.addEventListener(DIY_WIDGET_PREVIEW_EVENT, handler);
     return () => window.removeEventListener(DIY_WIDGET_PREVIEW_EVENT, handler);
   }, []);
+
+  /** 外部召唤时先现身、等球挂上 DOM 再开面板的交接标记 */
+  const pendingExternalPanelRef = useRef(false);
+
+  /**
+   * 外部召唤：悬浮球九宫格里的「小卷助手」。
+   *
+   * 小卷平时只能靠桌面上的「AI助手」组件点一下才现身（那个组件把自身矩形交给
+   * activateMascot，桌宠从这个矩形飞出来）；桌面没放组件时就永远叫不出来。
+   * 这条通道不带来源矩形，所以直接落到现身态、不播飞入动画，然后展开对话面板。
+   *
+   * 这个组件即使收成 widget 态（渲染 null）也一直挂在 desktop-shell 里，
+   * 监听是常驻的，不用担心"没组件就收不到事件"。
+   */
+  useEffect(() => {
+    const handleOrbOpenMascot = () => {
+      const current = getMascotState();
+      // 已经站着（悬浮态）：球一直在页面上，直接开面板就行
+      if (current === "floating") {
+        openMascotPanel();
+        return;
+      }
+      // 还收着 / 正在飞回去：先让它现身（没有来源组件，不播飞入动画）。
+      // 面板不在这里开：面板定位要读悬浮球自身的矩形，和"现身"挤在同一批更新里
+      // 打开时球还没挂载，读到的会是 0，面板被算到屏幕外去。
+      if (current === "widget" || current === "animating_out") {
+        activateMascot(null);
+      }
+      pendingExternalPanelRef.current = true;
+    };
+    window.addEventListener(ORB_OPEN_MASCOT_EVENT, handleOrbOpenMascot);
+    return () => window.removeEventListener(ORB_OPEN_MASCOT_EVENT, handleOrbOpenMascot);
+  }, []);
+
+  // 现身完成（floating）之后，把攒着的那次"展开面板"补上
+  useEffect(() => {
+    if (state !== "floating" || !pendingExternalPanelRef.current) return;
+    pendingExternalPanelRef.current = false;
+    openMascotPanel();
+  }, [state]);
 
   const chatScrollRef = useRef<HTMLDivElement>(null);
 

@@ -27,12 +27,14 @@
 // 所以它的 target 不带 id。宫格里会给它多渲染一行灰字标出当前指向谁。
 
 /**
- * 浮层面板（不是跳 App）：提示词、快捷操作，以及开关型的「桌面歌词」。
+ * 浮层面板（不是跳 App）：提示词、快捷操作、小卷助手，以及开关型的「桌面歌词」。
  * 「桌面歌词」在宫格里的语义是开关（点一下显示、再点一下收起），
  * 具体由 components/music/music-float.tsx 领事件后 toggle，
  * 见 lib/orb-menu-store.ts 里 ORB_TOGGLE_DESKTOP_LYRICS_EVENT 的说明。
+ * 「小卷助手」是把桌宠小卷叫出来（桌面没装「AI助手」组件时也要能弹），
+ * 由 components/mascot/mascot-float.tsx 认领，见 ORB_OPEN_MASCOT_EVENT。
  */
-export type PromptPanelId = "prompt-viewer" | "quick-action" | "desktop-lyrics";
+export type PromptPanelId = "prompt-viewer" | "quick-action" | "mascot" | "desktop-lyrics";
 
 /**
  * 聊天 App 里可以直接落到的子页（都在「主页」tab 下面）：
@@ -45,7 +47,7 @@ export type ChatSubPage = "plugins" | "api-log";
 export type AppPageTarget =
     /** 回桌面 */
     | { type: "home" }
-    /** 打开提示词 / 快捷操作浮层面板 */
+    /** 打开提示词 / 快捷操作浮层面板，或召唤小卷助手 */
     | { type: "panel"; panel: PromptPanelId }
     /** 设置 App 的某个子页（page 见 components/phone-settings-app.tsx 的 SubPage） */
     | { type: "settings"; page: string; addPicker?: boolean }
@@ -107,6 +109,9 @@ export const APP_PAGE_ENTRIES = [
     // ── 常用：天天要按的几格（浮层 / 回桌面）──
     { kind: "prompt-viewer", label: "提示词", group: "common", target: { type: "panel", panel: "prompt-viewer" } },
     { kind: "quick-action", label: "快捷操作", group: "common", target: { type: "panel", panel: "quick-action" } },
+    // 小卷（桌面 AI 助手）：不依赖桌面上的「AI助手」组件，点了就现身并弹面板。
+    // 面板本体在 components/mascot/mascot-float.tsx，由 OrbMenu 就地派事件唤起。
+    { kind: "mascot-assistant", label: "小卷助手", group: "common", target: { type: "panel", panel: "mascot" } },
     { kind: "home", label: "主桌面", group: "common", target: { type: "home" } },
     // ── 设置：设置 App 里的各个子页（page 见 phone-settings-app 的 SubPage）──
     { kind: "api-settings", label: "API 设置", group: "settings", target: { type: "settings", page: "api" } },

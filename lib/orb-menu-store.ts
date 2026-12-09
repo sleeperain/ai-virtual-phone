@@ -31,6 +31,15 @@ export const ORB_OPEN_PROMPT_VIEWER_EVENT = "orb-open-prompt-viewer";
 export const ORB_OPEN_QUICK_ACTION_EVENT = "orb-open-quick-action";
 
 /**
+ * 九宫格里的「小卷助手」→ 直接把桌宠小卷叫出来。
+ * 它不是普通浮层面板：小卷平时要靠桌面上的「AI助手」组件点击才现身，
+ * 没装那个组件就永远叫不出来，所以这里单独开一条外部唤醒的通道，
+ * 由 components/mascot/mascot-float.tsx 认领——组件常挂在 desktop-shell 里，
+ * 收成 widget 态（渲染 null）时也照样在监听，收到事件就现身并展开面板。
+ */
+export const ORB_OPEN_MASCOT_EVENT = "orb-open-mascot";
+
+/**
  * 九宫格里的「桌面歌词」是开关型入口：点一下显示歌词浮窗，再点一下收起。
  * 开关状态在 MusicProvider（floatDismissed）里，本体是 components/music/music-float.tsx。
  * 这里只发一个事件，由歌词浮窗自己认领——orb-menu 不直接依赖音乐上下文。

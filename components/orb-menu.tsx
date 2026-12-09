@@ -35,7 +35,7 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { AudioLines, Brain, Braces, CloudUpload, Code2, Download, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, UserCircle, Wrench } from "lucide-react";
+import { AudioLines, Bot, Brain, Braces, CloudUpload, Code2, Download, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, UserCircle, Wrench } from "lucide-react";
 
 import { CustomAppGlyph, IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type DesktopIconId, type IconId } from "@/lib/desktop-config";
@@ -66,6 +66,7 @@ import {
     ORB_BUTTON_SIZE,
     ORB_EDGE_MARGIN,
     ORB_MAX_TOTAL,
+    ORB_OPEN_MASCOT_EVENT,
     ORB_OPEN_PROMPT_VIEWER_EVENT,
     ORB_OPEN_QUICK_ACTION_EVENT,
     ORB_TOGGLE_DESKTOP_LYRICS_EVENT,
@@ -589,7 +590,8 @@ export function OrbMenu({
     /**
      * 点宫格里的一格。
      * 跳转到哪儿不再写在这里——查入口表拿到 target，统一交给 onNavigate。
-     * 只有「提示词 / 快捷操作」例外：它们要贴着主球坐标弹浮层，只有这里知道球的坐标。
+     * 只有「提示词 / 快捷操作 / 小卷助手 / 桌面歌词」例外：它们不是 App 跳转，
+     * 而是浮层或开关，各自靠一个 window 事件认领（前两个还要用主球坐标贴边弹出）。
      */
     const handleItemClick = useCallback((item: OrbMenuItem) => {
         if (item.kind === "app") {
@@ -610,6 +612,12 @@ export function OrbMenu({
             // 状态归 MusicProvider 管（floatDismissed），这里不碰音乐上下文。
             if (target.panel === "desktop-lyrics") {
                 window.dispatchEvent(new CustomEvent(ORB_TOGGLE_DESKTOP_LYRICS_EVENT));
+                return;
+            }
+            // 「小卷助手」也不吃坐标：小卷的位置由它自己的浮动/停靠逻辑决定，
+            // 由 MascotFloat 认领事件后现身并展开面板。
+            if (target.panel === "mascot") {
+                window.dispatchEvent(new CustomEvent(ORB_OPEN_MASCOT_EVENT));
                 return;
             }
             // 面板本体在 DebugPromptPanel / QuickActionFloat 里，发事件让它自己展开；
@@ -880,6 +888,9 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "desktop-lyrics") {
         return <AudioLines size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "mascot-assistant") {
+        return <Bot size={22} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "recent-chat") {
         return <MessageCircle size={22} strokeWidth={2} aria-hidden />;
