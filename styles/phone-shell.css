@@ -796,11 +796,19 @@
   animation: none;
 }
 
-/* dock 里的角标要抬到 dock 之上（dock z-index:2，图标本身 z-index:2） */
+/* dock 里的「×」：dock 是一行网格、图标在格内垂直居中，所以不能按格子
+   左上角定位（那会跑到图标上方外侧）。先让按钮的**中心**对齐格子中心，
+   再用图标盒半宽/半高把它推到图标右上角 —— 与桌面图标一样压住右上角。
+   --dock-glyph 必须和 .dock .dock-glyph-box 的实际尺寸一致（见下）。 */
 .dock-icon-delete-btn {
+  align-self: center;
+  justify-self: center;
+  margin: 0;
   z-index: 6;
-  margin-top: 4px;
-  margin-right: 4px;
+  transform: translate(
+    calc(var(--dock-glyph, 58px) / 2 - 8px),
+    calc(var(--dock-glyph, 58px) / -2 + 8px)
+  );
 }
 
 /* 「添加应用」列表：固定四列网格，按书写顺序从左到右、从上到下填。
@@ -916,6 +924,9 @@
   --dock-count: 4;
   --slot-size: clamp(56px, calc((100vw - 108px) / 4), 66px);
   --slot-gap-x: 20px;
+  /* dock 图标盒的实际边长：.dock .dock-glyph-box 用它，删除角标的偏移也用
+     它算。改尺寸时两处一起改，角标才不会偏移。 */
+  --dock-glyph: 58px;
   margin-top: 8px;
   margin-bottom: var(--home-dock-lift);
   margin-inline: auto;
@@ -1051,8 +1062,9 @@
 }
 
 .dock .dock-glyph-box {
-  width: 58px;
-  height: 58px;
+  /* 尺寸走 --dock-glyph：删除角标靠同一个变量算偏移，两者永不失联 */
+  width: var(--dock-glyph, 58px);
+  height: var(--dock-glyph, 58px);
   border-radius: 14px;
 }
 
@@ -1159,9 +1171,9 @@
     /* 同样按数量自适应；count=4 时等于原 90.77vw。 */
     width: min(calc((var(--dock-count) * var(--slot-size)) + ((var(--dock-count) - 1) * var(--slot-gap-x)) + 30px), calc(100% - 8px));
   }
-  .dock .dock-glyph-box {
-    width: 14.87vw;
-    height: 14.87vw;
+  /* 窄屏 dock 图标盒缩到 14.87vw；角标偏移跟着同一变量走 */
+  .dock {
+    --dock-glyph: 14.87vw;
   }
 }
 
