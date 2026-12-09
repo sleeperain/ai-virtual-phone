@@ -395,6 +395,13 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
     // （设置 App 可能是这次才挂载的，所以标记存一份在 sessionStorage）
     useEffect(() => {
         const openAddPicker = () => {
+            // 和下面「导航到子页」同一个坑：事件通道走通时，挂载时那份标记没人读、
+            // 也就没人清，留着会让下次从桌面点设置进来又自动展开一次「添加功能」。
+            try {
+                sessionStorage.removeItem(ORB_ADD_PICKER_STORAGE_KEY);
+            } catch {
+                // 同上，不影响本次展开
+            }
             setCurrentPage("orbMenu");
             window.dispatchEvent(new CustomEvent("orb-open-add-picker"));
         };
@@ -425,7 +432,17 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         };
         const onNavigate = (e: Event) => {
             const { page } = (e as CustomEvent).detail ?? {};
-            if (page) goToPage(page);
+            if (!page) return;
+            // 事件能送到这儿，说明设置 App 这次是「已经挂着」的那一路——
+            // 上面挂载时那份标记本次没被读到，也就没人清。
+            // 不清就会一直躺着，等用户回主页（本 App 卸载）、下次从桌面点设置进来，
+            // 挂载 effect 读到这个旧值，直接又被拽回上次那个子页。
+            try {
+                sessionStorage.removeItem(ORB_SETTINGS_PAGE_STORAGE_KEY);
+            } catch {
+                // 隐私模式下不可写，也不影响这次翻页
+            }
+            goToPage(page);
         };
         let pendingPage: string | null = null;
         try {

@@ -4380,6 +4380,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
           onClose={() => setActiveApp(null)}
           onNotice={setNotice}
           initialPage={resourcesInitialPage}
+          // 认领完就复位：否则「上次从悬浮球点了记忆库」会一直生效，
+          // 下次从桌面点资源图标进来也落在记忆库，而不是资源库首页
+          onInitialPageConsumed={() => setResourcesInitialPage("main")}
         />
       );
     }

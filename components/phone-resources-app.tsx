@@ -31,7 +31,17 @@ const RESOURCE_MENU: Omit<FeaturedCardItem, "onClick">[] = [
     },
 ];
 
-export function PhoneResourcesApp({ onClose, onNotice, initialPage }: { onClose: () => void; onNotice?: (msg: string) => void; initialPage?: ResourceSubPage }) {
+export function PhoneResourcesApp({ onClose, onNotice, initialPage, onInitialPageConsumed }: {
+    onClose: () => void;
+    onNotice?: (msg: string) => void;
+    initialPage?: ResourceSubPage;
+    /**
+     * 「进来落在哪一页」被认领后回调，外层据此复位。
+     * 不复位这份值就会一直留着：用户从悬浮球点过「记忆库」之后，
+     * 哪怕下次是从桌面点资源图标进来，也还是会落在记忆库而不是资源库首页。
+     */
+    onInitialPageConsumed?: () => void;
+}) {
     const [currentPage, setCurrentPage] = useState<ResourceSubPage>(initialPage ?? "main");
     const [memoryView, setMemoryView] = useState<MemoryView>("list");
     const [prevMemoryView, setPrevMemoryView] = useState<MemoryView>("list");
@@ -39,8 +49,13 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage }: { onClose:
     const [memoryCharName, setMemoryCharName] = useState<string>("");
 
     useEffect(() => {
-        if (initialPage) setCurrentPage(initialPage);
-    }, [initialPage]);
+        // 「main」是资源库自己的首页，不需要被当成一次外部跳转来认领
+        if (!initialPage || initialPage === "main") return;
+        setCurrentPage(initialPage);
+        // 认领后立刻让外层复位成 main：这份值只对「这次进来」有效，
+        // 留着的话下次从桌面打开资源 App 还会被它拽到记忆库去
+        onInitialPageConsumed?.();
+    }, [initialPage, onInitialPageConsumed]);
 
     const handleBack = () => {
         if (currentPage === "memory") {
