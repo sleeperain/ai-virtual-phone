@@ -29,6 +29,12 @@ import {
     uploadCssAssetToImageHost,
     type CssAssetUserImageHistoryMessage,
 } from "./css-asset-tools";
+// 注意：这里必须是**静态**导入，不能用 await import()。
+// 本模块只被小卷的工具执行器动态引用，若再对它做动态导入，webpack 会把它单独切一个
+// chunk，首次调用时才去下载——一旦该 chunk 取不到（部署更新、PWA 缓存、CDN 未同步），
+// 工具就报 "Loading chunk failed"。它本身很小、无副作用、顶层不碰 window，
+// 跟主包一起走最稳，也少一次网络往返。
+import { findStyleSelectors, formatCssSelfCheck, inspectCssText, snapshotDom } from "./css-dom-introspect";
 
 // ── 通用类型 ────────────────────────────────────────────
 
@@ -1950,7 +1956,6 @@ async function handleOverwriteCss(args: Record<string, unknown>, ctx: MascotTool
     const parts = [`已覆写 ${location}${result.displayName ? `（${result.displayName}）` : ""} 的${result.lookSet ? `「${result.lookSet}」搭配` : ""} CSS，共 ${css.length} 字符`];
     // 写后自检：把这段 CSS 的选择器在当前页面上跑一遍，写错的选择器/变量名当场暴露，不用等用户反馈没生效。
     try {
-        const { inspectCssText, formatCssSelfCheck } = await import("./css-dom-introspect");
         const check = inspectCssText(css);
         const lines = formatCssSelfCheck(check);
         if (lines.length > 0) {
@@ -1980,7 +1985,6 @@ function cssSelfCheckContextLabel(ctx: MascotToolContext): string {
 
 async function handleFindCssSelector(args: Record<string, unknown>): Promise<ToolResult> {
     const NAME = "查找选择器";
-    const { findStyleSelectors } = await import("./css-dom-introspect");
     const keyword = typeof args.keyword === "string" ? args.keyword.trim() : "";
     const scopeSelector = typeof args.scopeSelector === "string" ? args.scopeSelector.trim() : "";
     const result = findStyleSelectors({
@@ -2004,7 +2008,6 @@ async function handleFindCssSelector(args: Record<string, unknown>): Promise<Too
 
 async function handleSnapshotDom(args: Record<string, unknown>): Promise<ToolResult> {
     const NAME = "查看页面结构";
-    const { snapshotDom } = await import("./css-dom-introspect");
     const rootSelector = typeof args.rootSelector === "string" ? args.rootSelector.trim() : "";
     const result = snapshotDom({
         rootSelector: rootSelector || undefined,
