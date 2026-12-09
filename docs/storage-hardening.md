@@ -138,7 +138,12 @@ Dexie 版的「按库里真实版本打开」，抽出来给所有 store 复用�
 
 ## 五、CI（`.github/workflows/ci.yml`）
 
-push 与 pull_request 触发，顺序是：安装依赖 → 类型检查 → eslint → `npm test` → `npm run build`。
+**只由 PR 与手动触发**（`pull_request` + `workflow_dispatch`），不监听 push。
+直接推 main 时的部署安全性由 Vercel 负责——它每次推送都会构建一遍，CI 再跑一遍属
+重复劳动；而测试只要有一处没过，就会每推一次发一封失败邮件，噪声会淹掉真信号。
+想跑回归：Actions → 左侧「CI」→ Run workflow。
+
+顺序是：安装依赖 → 类型检查 → eslint → `npm test` → `npm run build`。
 
 **只有 `test` 和 `build` 是门槛**（失败即红）；`typecheck` 与 `lint` 设了
 `continue-on-error`，只作提示。原因：`next.config.mjs` 里已经关掉了构建期的类型检查与

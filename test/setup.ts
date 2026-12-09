@@ -7,6 +7,18 @@
 //    测试就测不到东西；
 // 3) localStorage：kv-db 对登记过的键会做 localStorage 镜像/迁移，补一个内存实现。
 import "fake-indexeddb/auto";
+import { beforeEach } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
+
+// 每个用例换一个全新的 IndexedDB 实例。
+//
+// 为什么不用 deleteDatabase：被测模块（Dexie）在用例结束后不会 close 连接，
+// deleteDatabase 会被这些连接挡住（onblocked），库其实没被删掉。于是下一个用例
+// 拿到的还是上一条留下的库——版本号、内容全不对，断言随机失败。
+// 换整个工厂等于给每个用例一块干净的磁盘，没有连接残留。
+beforeEach(() => {
+  (globalThis as unknown as { indexedDB: IDBFactory }).indexedDB = new IDBFactory();
+});
 
 // 被测代码用 window 判断运行环境；这里让它指向 node 的全局对象。
 // （Dexie 在 window 存在时会从 window 上取 indexedDB，fake-indexeddb/auto

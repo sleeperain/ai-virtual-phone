@@ -11,7 +11,11 @@ import { createHangingOpenRequest, deleteDb, dumpStore, seedDb } from "./indexed
 
 const SETTINGS_DB_NAME = "AiPhoneSettingsDB";
 const MIGRATED_FLAG = "ai_phone_settings_idb_migrated_v1";
-const realOpen = indexedDB.open.bind(indexedDB);
+// 同 kv-db.test.ts：每个用例的 IDBFactory 都是新的，open 必须现取。
+const realOpen = ((name: string, version?: number) => {
+  const factory = indexedDB as IDBFactory;
+  return version === undefined ? factory.open(name) : factory.open(name, version);
+}) as typeof indexedDB.open;
 
 function preset(id: string, name: string) {
   return { id, name } as unknown as { id: string; name: string };

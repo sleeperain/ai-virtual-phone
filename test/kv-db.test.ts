@@ -14,7 +14,13 @@ import {
   seedDb,
 } from "./indexeddb-helpers";
 
-const realOpen = indexedDB.open.bind(indexedDB);
+// 不要在模块加载时把 open 绑死在某个工厂上：setup.ts 每个用例会换一个新的
+// IDBFactory，绑死的引用会指向「上一条用例那块磁盘」，afterEach 恢复后反而读不到
+// 当次的数据。这里每次都从全局现取。
+const realOpen = ((name: string, version?: number) => {
+  const factory = indexedDB as IDBFactory;
+  return version === undefined ? factory.open(name) : factory.open(name, version);
+}) as typeof indexedDB.open;
 
 beforeEach(() => {
   vi.resetModules();

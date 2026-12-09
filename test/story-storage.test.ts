@@ -16,7 +16,11 @@ vi.mock("@/lib/llm-prompt-assembler", () => ({
 }));
 
 const STORY_DB_NAME = "AiPhoneStoryDB";
-const realOpen = indexedDB.open.bind(indexedDB);
+// 同 kv-db.test.ts：每个用例的 IDBFactory 都是新的，open 必须现取。
+const realOpen = ((name: string, version?: number) => {
+  const factory = indexedDB as IDBFactory;
+  return version === undefined ? factory.open(name) : factory.open(name, version);
+}) as typeof indexedDB.open;
 
 function sessionRow(id: string) {
   return {
