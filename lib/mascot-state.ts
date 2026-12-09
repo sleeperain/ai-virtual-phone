@@ -58,13 +58,6 @@ export function toggleMascotPanel() {
   notify();
 }
 
-/** 无条件展开面板（已经开着就什么都不做）。外部召唤用：点一下总该看到对话面板 */
-export function openMascotPanel() {
-  if (_panelOpen) return;
-  _panelOpen = true;
-  notify();
-}
-
 export function closeMascotPanel() {
   _panelOpen = false;
   notify();

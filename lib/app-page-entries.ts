@@ -31,8 +31,9 @@
  * 「桌面歌词」在宫格里的语义是开关（点一下显示、再点一下收起），
  * 具体由 components/music/music-float.tsx 领事件后 toggle，
  * 见 lib/orb-menu-store.ts 里 ORB_TOGGLE_DESKTOP_LYRICS_EVENT 的说明。
- * 「小卷助手」是把桌宠小卷叫出来（桌面没装「AI助手」组件时也要能弹），
- * 由 components/mascot/mascot-float.tsx 认领，见 ORB_OPEN_MASCOT_EVENT。
+ * 「小卷助手」是把桌宠小卷叫出来（桌面没装「AI助手」组件时也要能弹，
+ * 只现身不展开面板），由 components/mascot/mascot-float.tsx 认领，
+ * 见 ORB_OPEN_MASCOT_EVENT。
  */
 export type PromptPanelId = "prompt-viewer" | "quick-action" | "mascot" | "desktop-lyrics";
 

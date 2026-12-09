@@ -614,8 +614,8 @@ export function OrbMenu({
                 window.dispatchEvent(new CustomEvent(ORB_TOGGLE_DESKTOP_LYRICS_EVENT));
                 return;
             }
-            // 「小卷助手」也不吃坐标：小卷的位置由它自己的浮动/停靠逻辑决定，
-            // 由 MascotFloat 认领事件后现身并展开面板。
+            // 「小卷助手」也不吃坐标：小卷的位置由它自己的浮动逻辑决定。
+            // 只叫它现身，不替它开面板——面板开不开留给用户点小卷自己决定。
             if (target.panel === "mascot") {
                 window.dispatchEvent(new CustomEvent(ORB_OPEN_MASCOT_EVENT));
                 return;
