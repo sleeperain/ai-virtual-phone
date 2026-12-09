@@ -1454,6 +1454,12 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
     return registerBackLayer(() => setEditMode(false));
   }, [editMode]);
 
+  // pageKeys / pageCount 必须在这里就算出来：下面「全部应用」页的返回手势要用到 pageCount，
+  // 原来声明在更靠后的位置，会命中 const 的暂时性死区——桌面首次渲染直接抛
+  // "Cannot access 'pageCount' before initialization"（压缩后变量名成了 to），整台手机白屏。
+  const pageKeys = useMemo(() => getDesktopPageKeysForState(layout, widgets), [layout, widgets]);
+  const pageCount = pageKeys.length;
+
   // 停在「全部应用」页时，系统返回手势回上一页桌面而不是直接关 App
   const onAppLibraryPage = currentPageIndex >= pageCount;
   useEffect(() => {
@@ -1474,8 +1480,6 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
 
   const [widgetPickerTab, setWidgetPickerTab] = useState<"standard" | "freestyle">("standard");
   const [showDesktopCustomizer, setShowDesktopCustomizer] = useState(false);
-  const pageKeys = useMemo(() => getDesktopPageKeysForState(layout, widgets), [layout, widgets]);
-  const pageCount = pageKeys.length;
   const [dragItem, setDragItem] = useState<{
     type: "icon" | "widget";
     id: string;
