@@ -366,7 +366,8 @@ export function PhoneThemeApp({
         editableLookSet ? (
           <button type="button" className="look-set-edit-btn" onClick={() => setEditingLookSet(true)}>编辑</button>
         ) : section === "widgets" ? (
-          // 桌面组件页的右上角菜单（横向三点）：进组件自己的设置页
+          // 桌面组件页的右上角菜单（横向三点）：进组件自己的设置页。
+          // 只留图标本身，不加底色/边框/阴影，和标题栏其它按钮一致。
           <button
             type="button"
             onClick={() => setSection("widgetSettings")}
@@ -380,15 +381,13 @@ export function PhoneThemeApp({
               height: 30,
               padding: 0,
               border: 0,
-              borderRadius: 999,
-              // 给一层浅底，避免和白色标题栏贴在一起看不出来
-              background: "color-mix(in srgb, var(--c-text-title) 7%, transparent)",
+              background: "transparent",
               color: "var(--c-text-title)",
               cursor: "pointer",
               WebkitTapHighlightColor: "transparent",
             }}
           >
-            <MoreHorizontal size={18} strokeWidth={2.2} />
+            <MoreHorizontal size={22} strokeWidth={1.8} />
           </button>
         ) : undefined
       }
