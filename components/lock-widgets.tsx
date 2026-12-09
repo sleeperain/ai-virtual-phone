@@ -9,12 +9,15 @@ import {
   addLockWidget,
   canAddLockWidget,
   canPlaceAt,
+  getLockDiyCatalog,
   getLockWidgetCatalog,
   loadLockWidgetEntries,
   moveLockWidget,
   removeLockWidget,
   saveLockWidgetEntries,
   toWidgetInstances,
+  updateLockWidgetConfig,
+  type LockDiyCatalogEntry,
   type LockWidgetEntry,
 } from "@/lib/lock-widgets";
 
@@ -66,6 +69,7 @@ export const LockWidgetArea = forwardRef<
   const [entries, setEntries] = useState<LockWidgetEntry[]>([]);
   const [editing, setEditing] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [diyCatalog, setDiyCatalog] = useState<LockDiyCatalogEntry[]>([]);
   const [dropTarget, setDropTarget] = useState<{ row: number; col: number; rows: number; cols: number } | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
 
@@ -74,6 +78,8 @@ export const LockWidgetArea = forwardRef<
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dragRef = useRef<DragState | null>(null);
   const entriesRef = useRef<LockWidgetEntry[]>([]);
+  /** 本次按下开始的时间，用来判掉「长按进编辑后松手」那次假点击 */
+  const slotPressAt = useRef(0);
 
   useEffect(() => {
     const loaded = loadLockWidgetEntries();
@@ -315,10 +321,42 @@ export const LockWidgetArea = forwardRef<
     setPickerOpen(false);
   }, []);
 
+  /** DIY 模板是用户随时在桌面那边增删的，每次打开选择器都重读一遍，别用启动时的快照 */
+  const openPicker = useCallback(() => {
+    setDiyCatalog(getLockDiyCatalog());
+    setPickerOpen(true);
+  }, []);
+
   useImperativeHandle(ref, () => ({
-    openPicker: () => setPickerOpen(true),
+    openPicker,
     exitEditing,
-  }), [exitEditing]);
+  }), [openPicker, exitEditing]);
+
+  /** DIY 组件在锁屏上也能改自己的内容（图片槽位换图等），和桌面同一套 config */
+  const handleConfigChange = useCallback((widgetId: string, patch: Record<string, unknown>) => {
+    const next = updateLockWidgetConfig(entriesRef.current, widgetId, patch);
+    if (next !== entriesRef.current) commit(next);
+  }, [commit]);
+
+  /** 选择器里的一行：内置组件和用户自定义组件共用同一套外观 */
+  const renderPickerItem = (type: string, size: WidgetSize, name: string, key: string) => {
+    const disabled = !canAddLockWidget(entriesRef.current, size);
+    return (
+      <button
+        key={key}
+        type="button"
+        className="lock-widget-picker-item"
+        disabled={disabled}
+        onClick={() => handleAdd(type, size)}
+      >
+        <span className="lock-widget-picker-item-name">{name}</span>
+        <span className="lock-widget-picker-item-meta">
+          {disabled ? "放不下了" : size}
+        </span>
+        {!disabled && <Plus size={14} strokeWidth={2} aria-hidden />}
+      </button>
+    );
+  };
 
   return (
     <div
@@ -349,6 +387,7 @@ export const LockWidgetArea = forwardRef<
                 gridColumn: `${widget.col} / span ${cols}`,
               }}
               onPointerDown={(event) => {
+                slotPressAt.current = Date.now();
                 const entry = entries.find((item) => item.id === widget.id);
                 if (!entry) return;
                 if (!editing) {
@@ -360,8 +399,27 @@ export const LockWidgetArea = forwardRef<
               }}
               onPointerMove={cancelLongPress}
               onPointerUp={cancelLongPress}
+              onClickCapture={(event) => {
+                // 已经按住够久（长按进编辑的那一次）：松手后的 click 不该再派发给组件内容，
+                // 否则 DIY 图片组件会顺手弹出文件选择器
+                if (Date.now() - slotPressAt.current > LONG_PRESS_MS - 60) {
+                  event.stopPropagation();
+                  event.preventDefault();
+                }
+              }}
             >
-              <WidgetRenderer widget={widget} preview />
+              {/* 自定义组件：unpositioned = 定位交给这层 grid 的格子，内容按正式态渲染
+                  （代码组件要真跑起来，不能走 preview 的懒加载占位；图片槽位也能点着换图）。
+                  内置组件维持原来的 preview 渲染，避免在锁屏上凭空多出点击行为。 */}
+              {widget.type.startsWith("diy-") ? (
+                <WidgetRenderer
+                  widget={widget}
+                  unpositioned
+                  onConfigChange={editing ? undefined : handleConfigChange}
+                />
+              ) : (
+                <WidgetRenderer widget={widget} preview />
+              )}
               {editing && (
                 <button
                   type="button"
@@ -417,24 +475,19 @@ export const LockWidgetArea = forwardRef<
               </button>
             </div>
             <div className="lock-widget-picker-list">
-              {lockedCatalog().map((entry) => {
-                const disabled = !canAddLockWidget(entriesRef.current, entry.size);
-                return (
-                  <button
-                    key={`${entry.type}-${entry.size}`}
-                    type="button"
-                    className="lock-widget-picker-item"
-                    disabled={disabled}
-                    onClick={() => handleAdd(entry.type, entry.size)}
-                  >
-                    <span className="lock-widget-picker-item-name">{entry.name}</span>
-                    <span className="lock-widget-picker-item-meta">
-                      {disabled ? "放不下了" : entry.size}
-                    </span>
-                    {!disabled && <Plus size={14} strokeWidth={2} aria-hidden />}
-                  </button>
-                );
-              })}
+              {/* 用户自己 DIY 的组件排在前面：锁屏上能直接用自己做的，才是这次加的初衷 */}
+              {diyCatalog.length > 0 && (
+                <>
+                  <div className="lock-widget-picker-group">我的自定义组件</div>
+                  {diyCatalog.map((entry) =>
+                    renderPickerItem(entry.type, entry.size, entry.name, `diy-${entry.type}`)
+                  )}
+                </>
+              )}
+              <div className="lock-widget-picker-group">内置组件</div>
+              {lockedCatalog().map((entry) =>
+                renderPickerItem(entry.type, entry.size, entry.name, `${entry.type}-${entry.size}`)
+              )}
             </div>
           </div>
         </div>

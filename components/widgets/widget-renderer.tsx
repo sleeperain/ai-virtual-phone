@@ -27,12 +27,19 @@ type WidgetRendererProps = {
   widget: WidgetInstance;
   /** If true, renders a compact version for the manager preview */
   preview?: boolean;
+  /**
+   * 由外部容器自己负责定位（锁屏 4×4 网格就是这样）。
+   * 内容和交互都按正式态渲染，只是不套桌面的 grid 行列、也不画下面那个 "widgets" 标签。
+   */
+  unpositioned?: boolean;
   onConfigChange?: (widgetId: string, config: Record<string, unknown>) => void;
 };
 
-export function WidgetRenderer({ widget, preview, onConfigChange }: WidgetRendererProps) {
+export function WidgetRenderer({ widget, preview, unpositioned, onConfigChange }: WidgetRendererProps) {
   const [rows, cols] = WIDGET_SIZE_CELLS[widget.size];
   const sizeClass = `widget-${widget.size}`;
+  /** 需要按桌面网格定位时才为 true（预览态、外部容器接管定位时都不需要） */
+  const placed = !preview && !unpositioned;
   const isKawaii = ["kawaiiCat", "kawaiiBubble", "kawaiiWeather", "kawaiiDate", "kawaiiBattery", "kawaiiMusicIcon"].includes(widget.type);
   const isFullBleed = ["kawaiiMusicPlayer", "iosMenu", "mySpace", "socialPost", "photoViewer", "largeTime", "moodPill", "anniversaryPair"].includes(widget.type);
 
@@ -44,14 +51,14 @@ export function WidgetRenderer({ widget, preview, onConfigChange }: WidgetRender
   return (
     <div
       className={`widget-wrap ${sizeClass}-wrap`}
-      data-flip-id={preview ? undefined : `widget:${widget.id}`}
+      data-flip-id={placed ? `widget:${widget.id}` : undefined}
       style={
-        preview
-          ? undefined
-          : {
+        placed
+          ? {
               gridRow: `${widget.row} / span ${rows}`,
               gridColumn: `${widget.col} / span ${cols}`,
             }
+          : undefined
       }
     >
       <div
@@ -67,7 +74,7 @@ export function WidgetRenderer({ widget, preview, onConfigChange }: WidgetRender
           onConfigChange={onConfigChange}
         />
       </div>
-      {!preview && <span className="widget-label">widgets</span>}
+      {placed && <span className="widget-label">widgets</span>}
     </div>
   );
 }

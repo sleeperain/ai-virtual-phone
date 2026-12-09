@@ -5,7 +5,8 @@ import {
   type WidgetSize,
   type WidgetType,
 } from "@/lib/widget-types";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { isKvHydrated, kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { loadDIYTemplates } from "./widget-storage";
 
 /* ══════════════════════════════════════════
    锁屏组件
@@ -16,6 +17,9 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 
    位置是真的存坐标（row/col），和桌面一样可以拖着换位置；
    读盘时若发现重叠/越界（旧数据、改过网格尺寸），自动就近挪到空位，不让组件消失。
+
+   组件来源有两类：内置的（静态 WIDGET_CATALOG，见 getLockWidgetCatalog）
+   和用户自己 DIY 的（模板存在 IndexedDB，type 直接就是 diy-* 模板 id，见 getLockDiyCatalog）。
    ══════════════════════════════════════════ */
 
 const LOCK_WIDGETS_KEY = "ai_phone_lock_widgets_v1";
@@ -33,6 +37,12 @@ export type LockWidgetEntry = {
   row: number;
   /** 1-based */
   col: number;
+  /**
+   * 组件实例配置。内置组件在锁屏上只做展示、用不到它；
+   * DIY 组件（type 是 diy-* 模板 id）必须靠它保存图片槽位/代码组件的自定义状态，
+   * 形态与桌面 WidgetInstance.config 完全一致。
+   */
+  config?: Record<string, unknown>;
 };
 
 /**
@@ -62,6 +72,45 @@ export function getLockWidgetCatalog() {
     seen.add(key);
     return true;
   });
+}
+
+export type LockDiyCatalogEntry = {
+  type: WidgetType;
+  name: string;
+  desc: string;
+  size: WidgetSize;
+};
+
+/**
+ * 锁屏可选的 DIY（用户自定义）组件。
+ * DIY 模板不在静态 WIDGET_CATALOG 里（那是用户数据，存在 IndexedDB），
+ * 所以这里现读一遍模板表，同样按「装不装得进 4×4」过滤。
+ */
+export function getLockDiyCatalog(): LockDiyCatalogEntry[] {
+  const seen = new Set<string>();
+  const out: LockDiyCatalogEntry[] = [];
+  for (const template of loadDIYTemplates()) {
+    if (!template || typeof template.id !== "string" || !template.id) continue;
+    if (seen.has(template.id)) continue;
+    if (!cellsOf(template.size)) continue;
+    seen.add(template.id);
+    out.push({
+      type: template.id,
+      name: template.name || "自定义组件",
+      desc: template.mode === "code" ? "自定义 · 代码" : "自定义 · 图片",
+      size: template.size,
+    });
+  }
+  return out;
+}
+
+/** 当前还存在的 DIY 模板 id 集合，用来清掉已被删除模板的残影 */
+function diyTemplateIds(): Set<string> {
+  const ids = new Set<string>();
+  for (const template of loadDIYTemplates()) {
+    if (template && typeof template.id === "string" && template.id) ids.add(template.id);
+  }
+  return ids;
 }
 
 function makeId(): string {
@@ -154,7 +203,12 @@ function normalizeOne(raw: unknown): LockWidgetEntry | null {
   const id = typeof source.id === "string" && source.id.trim() ? source.id.trim() : makeId();
   const row = typeof source.row === "number" && Number.isFinite(source.row) ? Math.round(source.row) : 1;
   const col = typeof source.col === "number" && Number.isFinite(source.col) ? Math.round(source.col) : 1;
-  return { id, type, size, row, col };
+  const entry: LockWidgetEntry = { id, type, size, row, col };
+  const config = source.config;
+  if (config && typeof config === "object" && !Array.isArray(config)) {
+    entry.config = config as Record<string, unknown>;
+  }
+  return entry;
 }
 
 export function loadLockWidgetEntries(): LockWidgetEntry[] {
@@ -164,8 +218,17 @@ export function loadLockWidgetEntries(): LockWidgetEntry[] {
     if (raw === null) return DEFAULT_ENTRIES.map((entry) => ({ ...entry }));
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
+    const entries = parsed
+      .map(normalizeOne)
+      .filter((entry): entry is LockWidgetEntry => Boolean(entry));
+    // kv 还没水合时 DIY 模板表读出来是空的（kvGet 此时一律返回 null），
+    // 拿它当「模板都不存在」会把用户锁屏上的 DIY 组件全判死，所以这层清理只在水合后做
+    if (!isKvHydrated()) return normalizeEntries(entries);
+    // DIY 组件是「模板 + 实例」：模板在桌面那边被删掉后，锁屏这条也一起带走，
+    // 免得锁屏上留一块「找不到此 DIY 组件」的占位
+    const aliveDiyIds = diyTemplateIds();
     return normalizeEntries(
-      parsed.map(normalizeOne).filter((entry): entry is LockWidgetEntry => Boolean(entry))
+      entries.filter((entry) => !entry.type.startsWith("diy-") || aliveDiyIds.has(entry.type))
     );
   } catch {
     return [];
@@ -209,6 +272,21 @@ export function canAddLockWidget(entries: LockWidgetEntry[], size: WidgetSize): 
   return findNearestFreeCell(entries, size, 1, 1) !== null;
 }
 
+/** 改某个组件的实例配置（DIY 组件存图片槽位、代码组件存自定义状态用） */
+export function updateLockWidgetConfig(
+  entries: LockWidgetEntry[],
+  id: string,
+  patch: Record<string, unknown>,
+): LockWidgetEntry[] {
+  let changed = false;
+  const next = entries.map((entry) => {
+    if (entry.id !== id) return entry;
+    changed = true;
+    return { ...entry, config: { ...entry.config, ...patch } };
+  });
+  return changed ? next : entries;
+}
+
 /** 转成 WidgetRenderer 能直接吃的形态（page 固定 1） */
 export function toWidgetInstances(entries: LockWidgetEntry[]): WidgetInstance[] {
   return entries.map((entry) => ({
@@ -218,5 +296,6 @@ export function toWidgetInstances(entries: LockWidgetEntry[]): WidgetInstance[] 
     page: 1,
     row: entry.row,
     col: entry.col,
+    ...(entry.config ? { config: entry.config } : {}),
   }));
 }
