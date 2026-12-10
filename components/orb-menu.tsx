@@ -463,6 +463,14 @@ export function OrbMenu({
     const canAdd = items.length < ORB_MAX_TOTAL;
 
     /**
+     * 主球要不要挂进度环。
+     * 只有「本地导出」在跑的时候才有意义：宫格展开时球本身是隐藏的，
+     * 这一圈是给「收起宫格、继续干别的」那段时间看的，所以不依赖 open。
+     * 没配这一格时导出不会启动，这里也就恒为 false。
+     */
+    const orbExportRunning = localExport.status === "running" && items.some(item => item.kind === "local-export");
+
+    /**
      * 「最近交流」是个动态目标，宫格里需要标出具体是谁（灰字副标题）。
      * 只在宫格开着、且真的配了这一格时才算——别为了它每次渲染都去扫聊天记录。
      * 每次展开重新算一遍：刚聊完切回来点一下，名字就是最新的。
@@ -673,6 +681,11 @@ export function OrbMenu({
                 onClick={handleButtonClick}
             >
                 <OrbDefaultGlyph />
+                {/* 「本地导出」进行中：球外面绕一圈进度环。
+                    宫格展开时球是隐藏的（此时宫格里那格自己有环和百分比），
+                    所以这一圈真正的作用是——收起宫格、该干嘛干嘛的时候，
+                    球上还看得见备份跑到哪儿了。 */}
+                {orbExportRunning ? <OrbProgressRing percent={localExport.percent} /> : null}
             </button>
 
             {open ? (
@@ -807,7 +820,7 @@ export function OrbMenu({
                         const exportSub = exportError
                             ? "导出失败"
                             : isLocalExport && localExport.pending
-                                ? "点一下保存"
+                                ? "点击保存"
                                 : null;
                         const subLabel = recentSub ?? exportSub ?? (memoryRunning ? "正在总结" : null);
                         return (
@@ -832,7 +845,12 @@ export function OrbMenu({
                                     且不能把下面那行文字也圈进去（文字在 flex 流里，环是绝对定位） */}
                                 <span className="orb-menu-cell-glyph-wrap">
                                     <span className="orb-menu-cell-glyph">
-                                        <OrbItemGlyph item={item} />
+                                        {/* 导出中：SVG 图标让位给百分比数字。
+                                            环围着图标转，中间空着反而更清楚——
+                                            而且"环 + 数字"这一眼就看得出是进度，不用猜。 */}
+                                        {exportRunning
+                                            ? <span className="orb-menu-cell-export-percent">{localExport.percent}%</span>
+                                            : <OrbItemGlyph item={item} />}
                                     </span>
                                     {exportRunning ? <LocalExportRing percent={localExport.percent} /> : null}
                                 </span>
@@ -880,7 +898,7 @@ function OrbDefaultGlyph() {
 }
 
 /**
- * 「本地导出」进行中：图标外面绕一圈顺时针进度环。
+ * 「本地导出」进行中：宫格那一格里，图标外面绕一圈顺时针进度环（中间显示百分比）。
  *
  * 尺寸口径：viewBox 40 里画半径 15 的圆，实际显示 34px——22px 的图标槽外面正好留出
  * 一条细环的位置，不会顶到相邻格子，也不会圈住下面那行文字（文字在 flex 流里，
@@ -888,20 +906,45 @@ function OrbDefaultGlyph() {
  * 起点从 12 点方向开始（rotate(-90)），strokeDashoffset 随百分比递减 → 顺时针填满。
  */
 function LocalExportRing({ percent }: { percent: number }) {
-    const radius = 15;
+    return <ProgressRing percent={percent} className="orb-menu-cell-ring" viewBoxSize={40} radius={15} center={20} />;
+}
+
+/**
+ * 主球外面的那一圈进度环（收起宫格后也看得见导出在跑）。
+ * 球直径 44px（ORB_BUTTON_SIZE），环做 48px 见方、半径 22.5 —— 正好压在球的边缘上，
+ * 看起来是套在球外面，而不是压在球面上。球贴边收起时环跟着被裁掉一截，那是对的。
+ */
+function OrbProgressRing({ percent }: { percent: number }) {
+    return <ProgressRing percent={percent} className="orb-menu-button-ring" viewBoxSize={48} radius={22.5} center={24} />;
+}
+
+/** 两个进度环共用一套画法，只有尺寸口径不同 */
+function ProgressRing({
+    percent,
+    className,
+    viewBoxSize,
+    radius,
+    center,
+}: {
+    percent: number;
+    className: string;
+    viewBoxSize: number;
+    radius: number;
+    center: number;
+}) {
     const circumference = 2 * Math.PI * radius;
     const clamped = Math.max(0, Math.min(100, percent));
     return (
-        <svg className="orb-menu-cell-ring" viewBox="0 0 40 40" aria-hidden>
-            <circle className="orb-menu-cell-ring-track" cx="20" cy="20" r={radius} />
+        <svg className={className} viewBox={`0 0 ${viewBoxSize} ${viewBoxSize}`} aria-hidden>
+            <circle className={`${className}-track`} cx={center} cy={center} r={radius} />
             <circle
-                className="orb-menu-cell-ring-bar"
-                cx="20"
-                cy="20"
+                className={`${className}-bar`}
+                cx={center}
+                cy={center}
                 r={radius}
                 strokeDasharray={`${circumference} ${circumference}`}
                 strokeDashoffset={circumference * (1 - clamped / 100)}
-                transform="rotate(-90 20 20)"
+                transform={`rotate(-90 ${center} ${center})`}
             />
         </svg>
     );

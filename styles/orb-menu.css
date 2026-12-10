@@ -389,7 +389,7 @@
     flex: none;
 }
 
-/* ── 「本地导出」进度环 ──
+/* ── 「本地导出」进度环（宫格那一格）──
    环绕的是图标，不是文字：绝对定位在 .orb-menu-cell-glyph-wrap 的中心，
    34px 见方（比 22px 图标外扩一圈），不参与 flex 布局，也不吃点击。
    描边 2.5px：格子只有 60px，再粗就会贴到相邻格子。 */
@@ -423,6 +423,59 @@
 
 @media (prefers-reduced-motion: reduce) {
     .orb-menu-cell-ring-bar {
+        transition: none;
+    }
+}
+
+/* 导出中，环中间显示百分比：SVG 图标这时让位给数字。
+   字号必须小于环内径 —— 环 34px、描边 2.5px，内圈实际可用约 26px，
+   9px 的「100%」大约 19px 宽，正好落在环里面，不会压到环线。
+   数字用等宽（tabular-nums），从 9% 跳到 100% 时宽度变化不会让文字左右抖。 */
+.orb-menu-cell-export-percent {
+    font-size: 9px;
+    line-height: 1;
+    font-weight: 600;
+    color: #4ade80;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    display: block;
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* ── 主球外面的进度环 ──
+   收起宫格、继续干别的时，导出进度就靠这一圈看。
+   48px 见方套在 44px 的球上（半径 22.5 正好压在球边），不参与布局、不吃点击，
+   拖动和点球都照旧；球贴边收起时环跟着被外壳裁掉一截，那是对的。 */
+.orb-menu-button-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    overflow: visible;
+}
+
+.orb-menu-button-ring-track {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.16);
+    stroke-width: 2.5;
+}
+
+.orb-menu-button-ring-bar {
+    fill: none;
+    stroke: #4ade80;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.22s ease;
+}
+
+/* 球收起态（贴边、半透明）时环也按同样比例压暗，两处观感一致；
+   拖动时球放大 1.08，环跟着一起放大——它就在球里面，不缩才对。 */
+@media (prefers-reduced-motion: reduce) {
+    .orb-menu-button-ring-bar {
         transition: none;
     }
 }
