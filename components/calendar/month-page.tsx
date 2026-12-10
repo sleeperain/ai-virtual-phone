@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronLeft, Palette, Settings2, Users } from "lucide-react";
+import { ChevronLeft, Palette, Settings2 } from "lucide-react";
 import type { CalendarScheduleItem } from "@/lib/calendar-types";
 import type { MenstrualDayState } from "@/lib/menstrual-storage";
 import { formatIsoDate } from "@/lib/calendar-utils";
@@ -74,11 +74,13 @@ export function CalendarMonthPage({
   onClose,
   onOpenTheme,
   onOpenSettings,
-  onOpenAccess,
-  onOpenViewPicker,
+  onOpenRoutine,
+  isCharacter,
   weekStartDay,
 }: {
   weekStartDay: "monday" | "sunday";
+  /** 当前看的是角色日历：顶栏才出「生活节律」那颗键 */
+  isCharacter: boolean;
   todayIso: string;
   itemsByDate: Map<string, CalendarScheduleItem[]>;
   cycleMap: Map<string, MenstrualDayState> | null;
@@ -90,7 +92,8 @@ export function CalendarMonthPage({
   onOpenTheme: () => void;
   /** 日历设置（经期、读取范围、节假日、视图） */
   onOpenSettings: () => void;
-  onOpenAccess: () => void;
+  /** 进入「生活节律」：只有看角色日历时顶栏才有这颗键 */
+  onOpenRoutine: () => void;
 }) {
   const mondayFirst = weekStartDay === "monday";
   const months = useMemo(() => buildMonths(todayIso, mondayFirst), [todayIso, mondayFirst]);
@@ -209,9 +212,43 @@ export function CalendarMonthPage({
             {titleYear}年
           </button>
           <span className="calendar-topbar-space" />
-          <button type="button" className="calendar-icon-btn caltool-access-button" onClick={onOpenAccess} aria-label="选择日历知情角色">
-            <Users size={17} />
-          </button>
+          {/* 原来这颗是「日历知情角色」入口，现在换成「生活节律」：只在看角色日历时出现。
+              知情角色的入口没丢，设置页里那一条还在（设置 → 日历设置 → 日历知情角色）。 */}
+          {isCharacter ? (
+            <button
+              type="button"
+              className="calendar-icon-btn"
+              onClick={onOpenRoutine}
+              aria-label="生活节律"
+              title="生活节律"
+            >
+              {/* 生活节律＝一天的作息循环：太阳管白天（工作日），月牙管夜里（休息）。
+                  两团形状差得开，缩到 17px 也分得清；右下那根太阳射线省掉，给月牙让位。 */}
+              <svg
+                viewBox="0 0 24 24"
+                width="17"
+                height="17"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="8.2" cy="8.2" r="3" />
+                <path d="M8.2 4.5V3" />
+                <path d="M8.2 11.9v1.5" />
+                <path d="M4.5 8.2H3" />
+                <path d="M11.9 8.2H13.4" />
+                <path d="M5.6 5.6 4.5 4.5" />
+                <path d="M10.8 5.6 11.9 4.5" />
+                <path d="M5.6 10.8 4.5 11.9" />
+                <g transform="translate(9.4 9.2) scale(0.46)">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" strokeWidth="3.7" />
+                </g>
+              </svg>
+            </button>
+          ) : null}
           <button type="button" className="calendar-icon-btn" onClick={onOpenTheme} aria-label="主题与自定义">
             <Palette size={17} />
           </button>

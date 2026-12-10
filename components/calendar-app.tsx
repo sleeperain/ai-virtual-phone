@@ -827,7 +827,9 @@ export function PhoneCalendarApp({
             onClose={onClose}
             onOpenTheme={() => setShowThemePanel(true)}
             onOpenSettings={() => openSettings(null)}
-            onOpenAccess={() => setToolView({ kind: "access" })}
+            // 生活节律只有一个入口：角色日历顶栏那颗键（原来这儿是「日历知情角色」）
+            isCharacter={selectedOwner?.ownerType === "character"}
+            onOpenRoutine={() => setCharacterViewMode("routine")}
           />
         ) : (
           <CalendarDetailPage
