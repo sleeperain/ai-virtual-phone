@@ -121,20 +121,30 @@ export const ORB_FUNCTION_ITEMS: readonly OrbMenuItem[] = APP_PAGE_ENTRIES.map(e
 }));
 
 /**
- * 首次启用时的排布：正好 9 个功能位铺满 3×3。
- * 入口表里的功能位比格子多，默认只挑最常用的九个；预设、世界书、正则规则、
- * 配置绑定、用户身份、扩展插件、后台记录这些需要时在「添加功能」里一勾就有。
+ * 首次启用时的排布：8 个功能位 + 第 9 格的「添加」，正好铺满 3×3。
+ *
+ *   [提示词] [快捷操作] [小卷助手]
+ *   [云服务] [主桌面]   [API 设置]
+ *   [用户身份] [数据管理] [添加]
+ *
+ * 为什么是 8 个而不是 9 个：宫格没满时最后一格会自己长出「+ 添加」
+ * （见 components/orb-menu.tsx 的 canAdd）。留这一格在默认排布里，
+ * 新用户第一次点开宫格就知道功能可以自己加，不用先去翻设置页找入口。
+ * 反过来把 9 格塞满，宫格里既没有「添加」也看不出还能加东西。
+ *
+ * 入口表里的功能位远多于 9 格：预设、世界书、正则规则、配置绑定、云服务、
+ * 工具箱、扩展插件、后台记录、最近交流、记忆库、搜索音乐、桌面歌词、
+ * 全局 CSS、本地导出这些需要时在「设置 → 悬浮球设置 → 添加功能」里一勾就有。
  */
 const DEFAULT_FUNCTION_KINDS: readonly OrbFixedKind[] = [
     "prompt-viewer",
     "quick-action",
+    "mascot-assistant",
+    "cloud-services",
     "home",
     "api-settings",
-    "memory",
+    "identity",
     "data-export",
-    "cloud-services",
-    "music-search",
-    "orb-settings",
 ];
 
 const DEFAULT_ITEMS: readonly OrbMenuItem[] = DEFAULT_FUNCTION_KINDS
