@@ -114,6 +114,8 @@ export function ToolSheet({
     actionVariant = "wide",
     headerAlign = "center",
     page,
+    headerActions,
+    hideTitle = false,
     onBack,
     onAction,
     onDismiss,
@@ -126,6 +128,10 @@ export function ToolSheet({
     action?: ReactNode;
     actionVariant?: ToolSheetActionVariant;
     headerAlign?: ToolSheetHeaderAlign;
+    /** 右上角换成一整组按钮（备忘录列表的「搜索 / ＋」），给了它就不再画默认那颗标题键 */
+    headerActions?: ReactNode;
+    /** 标题不进顶栏（备忘录列表：大字标题放到内容第一行） */
+    hideTitle?: boolean;
     /** 给 CSS 认这一页用的标记（memoList / memoView / memoEdit …） */
     page?: string;
     onBack: () => void;
@@ -148,17 +154,22 @@ export function ToolSheet({
                     <button type="button" className="modal-header-btn modal-header-btn-muted caltool-back-btn" aria-label="返回" onClick={onBack}>
                         <ChevronLeft className="caltool-back-icon" size={20} strokeWidth={2.4} aria-hidden="true" />
                     </button>
-                    <span className="modal-header-title">{title}</span>
-                    <button
-                        type="button"
-                        className={actionClass}
-                        aria-label={actionLabel}
-                        style={hideAction ? { visibility: "hidden" } : undefined}
-                        onClick={onAction}
-                    >
-                        {/* 文字键走 HeaderTextAction 的字号；图标键原样 */}
-                        {action ?? (actionVariant === "wide" ? <HeaderTextAction>{actionText}</HeaderTextAction> : actionText)}
-                    </button>
+                    {/* 备忘录列表页不要顶栏标题：直接不渲染，顶栏只剩「返回 / 搜索 ＋」 */}
+                    {hideTitle ? null : <span className="modal-header-title">{title}</span>}
+                    {headerActions ? (
+                        <div className="caltool-header-actions">{headerActions}</div>
+                    ) : (
+                        <button
+                            type="button"
+                            className={actionClass}
+                            aria-label={actionLabel}
+                            style={hideAction ? { visibility: "hidden" } : undefined}
+                            onClick={onAction}
+                        >
+                            {/* 文字键走 HeaderTextAction 的字号；图标键原样 */}
+                            {action ?? (actionVariant === "wide" ? <HeaderTextAction>{actionText}</HeaderTextAction> : actionText)}
+                        </button>
+                    )}
                 </div>
                 <div className="modal-body hide-scrollbar caltool-modal-body">{children}</div>
             </div>
@@ -354,24 +365,109 @@ function MemoCard({ memo, nav }: { memo: CalendarMemoPage; nav: CalendarToolNav 
 
 function MemoList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
     const all = [...loadCalendarExtras().memos].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-    const memos = all.filter((memo) => !memo.archived);
-    const archived = all.filter((memo) => memo.archived);
+    // 搜索：点放大镜收起「备忘录」大字，换成一整行搜索框；
+    // 输入后右侧按钮由「取消」变「搜索」，空着点它就是退出搜索。
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [draft, setDraft] = useState("");
+    const [keyword, setKeyword] = useState("");
+    const searchRef = useRef<HTMLInputElement>(null);
+    useEffect(() => {
+        if (searchOpen) searchRef.current?.focus();
+    }, [searchOpen]);
+    const closeSearch = () => {
+        setSearchOpen(false);
+        setDraft("");
+        setKeyword("");
+    };
+    const applySearch = () => setKeyword(draft.trim());
+    const typed = draft.trim().length > 0;
+    // 关键词范围：标题 / 正文 / 清单文字
+    const matched = keyword
+        ? all.filter((memo) => `${memo.title}\n${memo.body}\n${memo.checklist.map((item) => item.text).join("\n")}`
+            .toLowerCase().includes(keyword.toLowerCase()))
+        : all;
+    const memos = matched.filter((memo) => !memo.archived);
+    const archived = matched.filter((memo) => memo.archived);
     // 归档的收在最下面，默认折着
     const [archivedOpen, setArchivedOpen] = useState(false);
     return (
         <ToolSheet
             title="备忘录"
             page="memoList"
-            actionText="添加"
-            actionLabel="添加备忘录"
-            onBack={close}
+            hideTitle
+            headerActions={(
+                <>
+                    <button
+                        type="button"
+                        className="caltool-header-icon-btn"
+                        aria-label={searchOpen ? "退出搜索" : "搜索备忘录"}
+                        onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+                    >
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                            <circle cx="10.5" cy="10.5" r="6.5" />
+                            <path d="M15.4 15.4 20 20" />
+                        </svg>
+                    </button>
+                    <button
+                        type="button"
+                        className="caltool-header-icon-btn"
+                        aria-label="新建备忘录"
+                        onClick={() => nav.go({ kind: "memoEdit", memoId: null })}
+                    >
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                            <path d="M12 5v14" />
+                            <path d="M5 12h14" />
+                        </svg>
+                    </button>
+                </>
+            )}
+            onBack={searchOpen ? closeSearch : close}
             onDismiss={close}
-            onAction={() => nav.go({ kind: "memoEdit", memoId: null })}
         >
+            {searchOpen ? (
+                <div className="caltool-memo-searchbar">
+                    <span className="caltool-memo-search-glyph" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                            <circle cx="10.5" cy="10.5" r="6.5" />
+                            <path d="M15.4 15.4 20 20" />
+                        </svg>
+                    </span>
+                    <input
+                        ref={searchRef}
+                        type="text"
+                        className="caltool-memo-search-input"
+                        aria-label="搜索笔记"
+                        placeholder="搜索笔记"
+                        value={draft}
+                        enterKeyHint="search"
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                            if (event.key !== "Enter") return;
+                            event.preventDefault();
+                            if (typed) applySearch();
+                            else closeSearch();
+                        }}
+                    />
+                    <button
+                        type="button"
+                        className="caltool-memo-search-action"
+                        onClick={() => (typed ? applySearch() : closeSearch())}
+                    >
+                        {typed ? "搜索" : "取消"}
+                    </button>
+                </div>
+            ) : (
+                <h2 className="caltool-memo-list-title">备忘录</h2>
+            )}
             {all.length === 0 ? (
                 <div className="caltool-empty">
                     <b>还没有备忘录</b>
-                    <span>点右上角“添加”新建一页，可以写文字或清单。</span>
+                    <span>点右上角 ＋ 新建一页，可以写文字或清单。</span>
+                </div>
+            ) : keyword && matched.length === 0 ? (
+                <div className="caltool-empty">
+                    <b>没有找到相关备忘录</b>
+                    <span>换个关键词再搜一次，或者点右侧「取消」退出搜索。</span>
                 </div>
             ) : memos.length ? (
                 <div className="caltool-memo-list">

@@ -3493,3 +3493,223 @@
   color: var(--c-calendar-ink);
   white-space: nowrap;
 }
+
+/* ═══════════════════════════════════════════════════════════
+   备忘录三页（列表 / 查看 / 编辑）· iOS 备忘录风格改版
+   ───────────────────────────────────────────────────────────
+   · 列表：浅灰弹窗底；内容第一行是「备忘录」大字（顶栏不放标题）；
+           所有条目共用一个近纯白的圆角 12 容器，条目之间一条细分割线
+   · 顶栏：左返回，右侧「搜索」「＋」两颗纯图标键——
+           无底色、无描边、无阴影；可点的图标 / 文字统一 iOS 系统黄
+   · 查看 / 编辑：整页近纯白；顶栏可点键为系统黄，
+           纯装饰图标（查看页的撤销 / 重做 / 分享）统一系统灰
+   · 这里的「白」一律不取 #FFF，走 --caltool-near-white（近纯白）
+   ═══════════════════════════════════════════════════════════ */
+.calendar-app-shell .caltool-modal[data-page^="memo"] {
+  --caltool-near-white: #FCFCFA;
+  /* 近纯白：条目组 / 搜索框 / 查看页与编辑页整页底 */
+  --caltool-grouped-bg: #F2F1EE;
+  /* 分组列表底色（浅灰，只在列表页当弹窗底） */
+  --caltool-sep: rgba(60, 60, 67, 0.14);
+  /* 条目之间的细分割线 */
+  --caltool-ios-yellow: #F0B400;
+  /* iOS 系统黄（可点图标 / 文字） */
+  --caltool-ios-gray: #C4C2BE;
+  /* 系统灰（装饰图标） */
+}
+
+/* 深色主题下别把整块刷成刺眼的白 */
+.calendar-app-shell[data-calendar-theme="dark"] .caltool-modal[data-page^="memo"],
+[data-calendar-theme="dark"] .calendar-app-shell .caltool-modal[data-page^="memo"] {
+  --caltool-near-white: #242422;
+  --caltool-grouped-bg: #161615;
+  --caltool-sep: rgba(255, 255, 255, 0.12);
+  --caltool-ios-gray: #59575A;
+}
+
+/* ── 顶栏：透明、无下边线 ── */
+.calendar-app-shell .caltool-modal[data-page="memoList"] .modal-header,
+.calendar-app-shell .caltool-modal[data-page="memoView"] .modal-header,
+.calendar-app-shell .caltool-modal[data-page="memoEdit"] .modal-header {
+  background: transparent;
+  border-bottom: 0;
+}
+
+.calendar-app-shell .caltool-modal[data-page="memoList"] .modal-header {
+  padding: 10px 12px 2px;
+}
+
+/* 三页里所有可点的顶栏图标（返回 / 搜索 / ＋ / 圈形三点）都是系统黄 */
+.calendar-app-shell .caltool-modal[data-page^="memo"] .modal-header-btn {
+  color: var(--caltool-ios-yellow);
+}
+
+/* 列表页右上角那组：搜索 + 新建，纯图标，无底色无描边无阴影 */
+.calendar-app-shell .caltool-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.calendar-app-shell .caltool-header-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--caltool-ios-yellow);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.15s ease;
+}
+
+.calendar-app-shell .caltool-header-icon-btn:active {
+  opacity: 0.45;
+}
+
+/* ── 列表页：浅灰底 + 大字标题 ── */
+.calendar-app-shell .caltool-modal[data-page="memoList"] {
+  background: var(--caltool-grouped-bg);
+}
+
+.calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-modal-body {
+  gap: 12px;
+  padding: 2px 16px 22px;
+}
+
+.calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-memo-list-title {
+  margin: 0;
+  font-size: calc(28px * var(--app-text-scale, 1));
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.2px;
+  color: var(--c-calendar-ink);
+}
+
+/* 条目组：一条近纯白的圆角 12 卡片，条目之间用细线分开，不各自成卡 */
+.calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-memo-list {
+  gap: 0;
+  border-radius: 12px;
+  background: var(--caltool-near-white);
+  overflow: hidden;
+}
+
+.calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-memo-card {
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 0;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-memo-card + .caltool-memo-card {
+  border-top: 1px solid var(--caltool-sep);
+}
+
+.calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-memo-card:active {
+  background: color-mix(in srgb, var(--c-calendar-ink) 5%, transparent);
+}
+
+.calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-memo-card b {
+  font-size: calc(15px * var(--app-text-scale, 1));
+  font-weight: 600;
+}
+
+/* 归档折叠栏贴在条目组下面，不再自带一条顶线 */
+.calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-memo-archive-fold {
+  margin-top: 2px;
+  border-top: 0;
+  padding: 10px 4px;
+}
+
+.calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-memo-list-archived {
+  margin-top: 2px;
+}
+
+/* ── 搜索行：收起大字标题后顶上来的一行 ── */
+.calendar-app-shell .caltool-memo-searchbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--caltool-near-white);
+}
+
+.calendar-app-shell .caltool-memo-search-glyph {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: #A6A39D;
+}
+
+.calendar-app-shell .caltool-memo-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  font: inherit;
+  font-size: calc(15px * var(--app-text-scale, 1));
+  color: var(--c-calendar-ink);
+}
+
+.calendar-app-shell .caltool-memo-search-input::placeholder {
+  color: #B6B3AD;
+  opacity: 1;
+}
+
+/* 框内右侧那颗纯文字键：空着是「取消」，有字变「搜索」，都是系统黄 */
+.calendar-app-shell .caltool-memo-search-action {
+  flex: none;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  font-size: calc(15px * var(--app-text-scale, 1));
+  font-weight: 500;
+  color: var(--caltool-ios-yellow);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.calendar-app-shell .caltool-memo-search-action:active {
+  opacity: 0.45;
+}
+
+/* ── 查看 / 编辑页：整页近纯白 ── */
+.calendar-app-shell .caltool-modal[data-page="memoView"],
+.calendar-app-shell .caltool-modal[data-page="memoEdit"] {
+  background: var(--caltool-near-white);
+}
+
+/* 右上角「DONE」也跟着顶栏统一成系统黄 */
+.calendar-app-shell .caltool-modal[data-page="memoEdit"] .caltool-header-text-action[data-variant="caps"] {
+  color: var(--caltool-ios-yellow);
+}
+
+/* 查看页右上角那三个纯装饰图标（撤销 / 重做 / 分享）：系统灰，不抢眼 */
+.calendar-app-shell .caltool-memo-view-tool {
+  color: var(--caltool-ios-gray);
+}
+
+/* 查看 / 编辑页标题栏里的页名压回正文色，在近纯白底上够清楚 */
+.calendar-app-shell .caltool-modal[data-page="memoView"] .modal-header[data-align=leading] .modal-header-title,
+.calendar-app-shell .caltool-modal[data-page="memoEdit"] .modal-header[data-align=leading] .modal-header-title {
+  color: var(--c-calendar-ink);
+}
