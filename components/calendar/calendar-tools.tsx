@@ -403,7 +403,7 @@ function MemoList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
                         aria-label={searchOpen ? "退出搜索" : "搜索备忘录"}
                         onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
                     >
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                             <circle cx="10.5" cy="10.5" r="6.5" />
                             <path d="M15.4 15.4 20 20" />
                         </svg>
@@ -414,7 +414,7 @@ function MemoList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
                         aria-label="新建备忘录"
                         onClick={() => nav.go({ kind: "memoEdit", memoId: null })}
                     >
-                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                             <path d="M12 5v14" />
                             <path d="M5 12h14" />
                         </svg>

@@ -3536,7 +3536,8 @@
 }
 
 .calendar-app-shell .caltool-modal[data-page="memoList"] .modal-header {
-  padding: 10px 12px 2px;
+  /* 右边留白跟详情页那组图标（right: 8px）对齐，最后那颗 ＋ 不再往里缩一截 */
+  padding: 10px 8px 4px;
 }
 
 /* 三页里所有可点的顶栏图标（返回 / 搜索 / ＋ / 圈形三点）都是系统黄 */
@@ -3544,11 +3545,13 @@
   color: var(--caltool-ios-yellow);
 }
 
-/* 列表页右上角那组：搜索 + 新建，纯图标，无底色无描边无阴影 */
+/* 列表页右上角那组：搜索 + 新建，纯图标，无底色无描边无阴影。
+   尺寸与间距照详情页那组装饰图标换算：详情页是 19px 图标 + 16px 间隙（中心距 35px），
+   这里图标放到 22px（看着不显小），间隙收到 10px，中心距 36px，两处手感一致。 */
 .calendar-app-shell .caltool-header-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
 }
 
 .calendar-app-shell .caltool-header-icon-btn {
@@ -3579,7 +3582,8 @@
 
 .calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-modal-body {
   gap: 12px;
-  padding: 2px 16px 22px;
+  /* 顶部多留一截：「备忘录」大字和顶栏那段图标之间要透气，别贴着 */
+  padding: 14px 16px 22px;
 }
 
 .calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-memo-list-title {
@@ -3708,8 +3712,9 @@
   color: var(--caltool-ios-gray);
 }
 
-/* 查看 / 编辑页标题栏里的页名压回正文色，在近纯白底上够清楚 */
+/* 查看 / 编辑页标题栏里的页名（备忘录 / 编辑备忘录 / 新增备忘录）：
+   跟返回键同色，三页顶栏一套色，不再一半黄一半黑 */
 .calendar-app-shell .caltool-modal[data-page="memoView"] .modal-header[data-align=leading] .modal-header-title,
 .calendar-app-shell .caltool-modal[data-page="memoEdit"] .modal-header[data-align=leading] .modal-header-title {
-  color: var(--c-calendar-ink);
+  color: var(--caltool-ios-yellow);
 }
