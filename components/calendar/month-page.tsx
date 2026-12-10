@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronLeft, Palette, Settings2, SunMoon } from "lucide-react";
+import { ChevronLeft, Palette, Settings2 } from "lucide-react";
+import { mdiCalendarClockOutline } from "@mdi/js";
 import type { CalendarScheduleItem } from "@/lib/calendar-types";
 import type { MenstrualDayState } from "@/lib/menstrual-storage";
 import { formatIsoDate } from "@/lib/calendar-utils";
@@ -222,10 +223,12 @@ export function CalendarMonthPage({
               aria-label="生活节律"
               title="生活节律"
             >
-              {/* 生活节律＝一天的作息循环（白天做事 / 夜里休息）。
-                  用 lucide 官方的 SunMoon，和旁边 Palette / Settings2 同一套线条、同一个 17px 尺寸，
-                  粗细、圆头、视觉重量都由图标库统一，不再手搓路径。 */}
-              <SunMoon size={17} aria-hidden="true" />
+              {/* 生活节律＝一张按时辰走的作息表。
+                  取 Material Design Icons 的 calendar-clock（日历叠时钟），线条版描边观感，
+                  与纪念日那颗 mdiCalendarMonth 同一来源，图标本身不用手搓。 */}
+              <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+                <path d={mdiCalendarClockOutline} fill="currentColor" />
+              </svg>
             </button>
           ) : null}
           <button type="button" className="calendar-icon-btn" onClick={onOpenTheme} aria-label="主题与自定义">
