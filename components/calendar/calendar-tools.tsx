@@ -425,13 +425,8 @@ function MemoList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
             onDismiss={close}
         >
             {searchOpen ? (
+                {/* 搜索行只是「一行输入框 + 右侧纯文字键」，框内不再放放大镜图标 */}
                 <div className="caltool-memo-searchbar">
-                    <span className="caltool-memo-search-glyph" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                            <circle cx="10.5" cy="10.5" r="6.5" />
-                            <path d="M15.4 15.4 20 20" />
-                        </svg>
-                    </span>
                     <input
                         ref={searchRef}
                         type="text"

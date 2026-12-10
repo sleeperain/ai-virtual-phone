@@ -3637,21 +3637,16 @@
 }
 
 /* ── 搜索行：收起大字标题后顶上来的一行 ── */
+/* 搜索行：框内只有输入文字和右侧那颗纯文字键，不放图标。
+   左右内边距 14px 与下面条目卡片的文字缩进对齐 */
 .calendar-app-shell .caltool-memo-searchbar {
   display: flex;
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 12px;
+  padding: 0 14px;
   border-radius: 12px;
   background: var(--caltool-near-white);
-}
-
-.calendar-app-shell .caltool-memo-search-glyph {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  color: #A6A39D;
 }
 
 .calendar-app-shell .caltool-memo-search-input {
