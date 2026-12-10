@@ -13,6 +13,7 @@
 // 只有「送出」才发卡片；「放入到…」（角色背包之间转移）不发卡片。
 
 import { addChatContact, createOrGetSession, loadChatSessions, pushChatMessage } from "./chat-storage";
+import type { ChatMessage } from "./chat-storage";
 import { formatBackpackTime, moveBackpackItem, resolveCharacterName } from "./backpack-storage";
 import type { BackpackItem } from "./backpack-types";
 
@@ -39,6 +40,13 @@ export type DeliverBackpackItemInput = {
 export type DeliverBackpackItemResult = {
     ok: boolean;
     messageId?: string;
+    /**
+     * 已落库的卡片消息本体，调用方直接追加到渲染窗口就行。
+     * 不要为了「看到这张卡片」再去 loadChatMessages(会话) 做全量并表：
+     * 那个写法既对全量消息逐条比对，又会把整个会话历史塞回 messages
+     * 让 React 同步渲染，会话一长点击就假死（见 chat-room deliverBackpackItem）。
+     */
+    message?: ChatMessage;
     /** 卡片落在哪个私聊会话 */
     sessionId?: string;
     /** 该角色原本没有聊天室，这次顺带建了一个 */
@@ -119,7 +127,7 @@ export function deliverBackpackItemToCharacter(input: DeliverBackpackItemInput):
                 ...(postToSession ? { recipientName: targetName } : {}),
             },
         });
-        return { ok: true, messageId: message.id, sessionId, sessionCreated };
+        return { ok: true, messageId: message.id, message, sessionId, sessionCreated };
     } catch (e) {
         console.warn("[backpack] 送出礼物卡片失败", e);
         // 物品已经转过去了，卡片失败不回收——否则会变成「既没送出去也没留下」

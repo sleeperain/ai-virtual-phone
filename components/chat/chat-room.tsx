@@ -1139,16 +1139,25 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             if (!result.ok) return { ok: false, error: result.error || "送出失败，请重试" };
 
             if (result.sessionId === session.id) {
-                // 卡片正好落在当前会话：立刻并进本地消息列表，不用等下一次整表同步
-                setMessages(prev => {
-                    const latest = loadChatMessages(session.id);
-                    const added = latest.filter(m => !prev.some(p => p.id === m.id));
-                    return added.length > 0 ? [...prev, ...added] : prev;
-                });
+                // 卡片正好落在当前会话：只把 pushChatMessage 刚返回的这一条追加到窗口末尾。
+                // 老写法是「loadChatMessages 读全量 → 逐条跟 prev 比对 → 整表并回来」：
+                // 会话越长，O(n²) 比对不说，added 非空时还会把几千条历史一次性塞进
+                // messages，React 同步渲染满屏气泡直接把主线程占死 —— 点收礼人名字的
+                // 瞬间就假死、弹窗关不掉，只能刷新。会话短的角色看着「正常」就是这个原因。
+                const card = result.message;
+                if (card) {
+                    const cardId = card.id;
+                    setMessages(prev => (prev.some(m => m.id === cardId) ? prev : [...prev, card]));
+                }
             } else if (typeof window !== "undefined") {
                 // 卡片落在别的角色聊天室：只让消息列表刷新预览/未读，
-                // 绝不动当前会话的 messages（否则别人的卡片会画到这个会话里）
-                window.dispatchEvent(new CustomEvent("chat-messages-updated"));
+                // 绝不动当前会话的 messages（否则别人的卡片会画到这个会话里）。
+                // 必须带上 sessionId：监听方靠它判断「哪个会话该刷新」，
+                // 空 detail 谁都不认（chat-room 收到还会先判 detail?.sessionId === session.id），
+                // 等于这次广播白发了。和 phone-chat-app 分享卡片处的写法保持一致。
+                window.dispatchEvent(new CustomEvent("chat-messages-updated", {
+                    detail: { sessionId: result.sessionId },
+                }));
             }
             return { ok: true, error: result.error, sessionCreated: result.sessionCreated };
         } catch (e) {
