@@ -3536,8 +3536,9 @@
 }
 
 .calendar-app-shell .caltool-modal[data-page="memoList"] .modal-header {
-  /* 右边留白跟详情页那组图标（right: 8px）对齐，最后那颗 ＋ 不再往里缩一截 */
-  padding: 10px 8px 4px;
+  /* 左右各收 16px：跟通用 .modal-header 的内缩一致，返回键和 ＋ 都不贴着弹窗边，
+     也正好和下面对齐大字「备忘录」的内容内边距（同为 16px）成一条竖线 */
+  padding: 10px 16px 4px;
 }
 
 /* 三页里所有可点的顶栏图标（返回 / 搜索 / ＋ / 圈形三点）都是系统黄 */
