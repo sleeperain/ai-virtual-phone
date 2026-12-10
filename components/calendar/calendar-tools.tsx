@@ -424,8 +424,8 @@ function MemoList({ nav, close }: { nav: CalendarToolNav; close: () => void }) {
             onBack={searchOpen ? closeSearch : close}
             onDismiss={close}
         >
+            {/* 搜索行只是「一行输入框 + 右侧纯文字键」，框内不再放放大镜图标 */}
             {searchOpen ? (
-                {/* 搜索行只是「一行输入框 + 右侧纯文字键」，框内不再放放大镜图标 */}
                 <div className="caltool-memo-searchbar">
                     <input
                         ref={searchRef}
