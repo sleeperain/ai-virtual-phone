@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronLeft, Palette, Settings2 } from "lucide-react";
+import { ChevronLeft, Palette, Settings2, SunMoon } from "lucide-react";
 import type { CalendarScheduleItem } from "@/lib/calendar-types";
 import type { MenstrualDayState } from "@/lib/menstrual-storage";
 import { formatIsoDate } from "@/lib/calendar-utils";
@@ -222,31 +222,10 @@ export function CalendarMonthPage({
               aria-label="生活节律"
               title="生活节律"
             >
-              {/* 生活节律＝一天的作息循环：太阳管白天（工作日），月牙管夜里（休息）。
-                  两团形状差得开，缩到 17px 也分得清；右下那根太阳射线省掉，给月牙让位。 */}
-              <svg
-                viewBox="0 0 24 24"
-                width="17"
-                height="17"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="8.2" cy="8.2" r="3" />
-                <path d="M8.2 4.5V3" />
-                <path d="M8.2 11.9v1.5" />
-                <path d="M4.5 8.2H3" />
-                <path d="M11.9 8.2H13.4" />
-                <path d="M5.6 5.6 4.5 4.5" />
-                <path d="M10.8 5.6 11.9 4.5" />
-                <path d="M5.6 10.8 4.5 11.9" />
-                <g transform="translate(9.4 9.2) scale(0.46)">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" strokeWidth="3.7" />
-                </g>
-              </svg>
+              {/* 生活节律＝一天的作息循环（白天做事 / 夜里休息）。
+                  用 lucide 官方的 SunMoon，和旁边 Palette / Settings2 同一套线条、同一个 17px 尺寸，
+                  粗细、圆头、视觉重量都由图标库统一，不再手搓路径。 */}
+              <SunMoon size={17} aria-hidden="true" />
             </button>
           ) : null}
           <button type="button" className="calendar-icon-btn" onClick={onOpenTheme} aria-label="主题与自定义">
