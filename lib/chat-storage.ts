@@ -983,10 +983,30 @@ function normalizeLegacyTextToolHistory(messages: ChatMessage[]): {
     };
 }
 
+/**
+ * 一次遍历建「会话 → 最后一条可见消息」索引。
+ *
+ * 以前这里是对每个会话调 getLastVisibleSessionMessage()，而它是
+ * 「过滤全库消息 + 全量排序」再取最后一条：会话一多，refreshSessionPreviewMetadata
+ * 就退化成 O(会话数 × 全库消息数 × log)，而这个函数挂在整个 loadChatSessions() 里，
+ * 聊天里几乎每个动作都会走到——消息量大的用户会表现为整页假死。
+ * 改成扫一遍 _messagesCache、按 compareChatMessages 取最大的一条，语义完全一致。
+ */
+function buildLastVisibleMessageIndex(): Map<string, ChatMessage> {
+    const index = new Map<string, ChatMessage>();
+    for (const msg of _messagesCache) {
+        if (!isSessionPreviewCandidate(msg)) continue;
+        const current = index.get(msg.sessionId);
+        if (!current || compareChatMessages(current, msg) < 0) index.set(msg.sessionId, msg);
+    }
+    return index;
+}
+
 function refreshSessionPreviewMetadata(sessions: ChatSession[]): NormalizedList<ChatSession> {
     let changed = false;
+    const lastVisibleIndex = buildLastVisibleMessageIndex();
     const items = sessions.map(session => {
-        const lastMsg = getLastVisibleSessionMessage(session.id);
+        const lastMsg = lastVisibleIndex.get(session.id) ?? null;
         const nextLastMessageId = lastMsg?.id;
         const nextPreview = lastMsg ? getChatMessagePreview(lastMsg) : "";
         const nextUpdatedAt = lastMsg?.createdAt || session.updatedAt;
@@ -1189,6 +1209,20 @@ export function loadChatMessages(sessionId: string, limit?: number): ChatMessage
     const all = getSortedSessionMessages(sessionId);
     if (limit && limit < all.length) return all.slice(-limit);
     return all;
+}
+
+/**
+ * 全库消息只读快照（**未排序、不复制**，勿修改返回的数组或其元素）。
+ *
+ * 用途：需要跨会话扫一遍消息的场景（例如统计「哪些礼物已送出」）。
+ * 那些地方原先的写法是「先列出所有会话，再对每个会话 loadChatMessages()」——
+ * 而 loadChatMessages 每次都会把整个 _messagesCache 过滤 + 排序一遍，
+ * 于是成本是 O(会话数 × 全库消息数 × log)。消息上万条、会话几十个时
+ * 单次调用就是几十秒的主线程长任务，界面直接假死。
+ * 这里直接给出缓存数组，调用方自己遍历一次即可，成本 O(全库消息数)。
+ */
+export function loadAllChatMessagesSnapshot(): readonly ChatMessage[] {
+    return _messagesCache;
 }
 
 function createMessageId(): string {

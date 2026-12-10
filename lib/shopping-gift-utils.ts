@@ -1,4 +1,4 @@
-import { loadChatMessages, loadChatSessions } from "./chat-storage";
+import { loadAllChatMessagesSnapshot } from "./chat-storage";
 import { kvGet } from "./kv-db";
 import { loadConsumedUnits } from "./backpack-consumed";
 import { loadShoppingState } from "./shopping-storage";
@@ -120,14 +120,14 @@ function readBackpackItemsForSentCheck(): BackpackSentEntry[] {
  */
 export function loadSentShoppingGiftIds(): Set<string> {
   const sentIds = new Set<string>();
-  for (const session of loadChatSessions()) {
-    for (const message of loadChatMessages(session.id)) {
-      if (message.mediaType !== "gift") continue;
-      // 角色把礼物退回来的那几条不算「已送出」：礼物重新回到赠礼列表
-      if (message.mediaData?.giftReturnedAt) continue;
-      const giftId = message.mediaData?.shoppingGiftId;
-      if (giftId) sentIds.add(giftId);
-    }
+  // 扫一遍全库消息即可：以前是「按会话套一层 loadChatMessages」，而后者每次都
+  // 会把整个消息缓存过滤 + 排序一遍，会话多、消息多时直接把主线程占死。
+  for (const message of loadAllChatMessagesSnapshot()) {
+    if (message.mediaType !== "gift") continue;
+    // 角色把礼物退回来的那几条不算「已送出」：礼物重新回到赠礼列表
+    if (message.mediaData?.giftReturnedAt) continue;
+    const giftId = message.mediaData?.shoppingGiftId;
+    if (giftId) sentIds.add(giftId);
   }
   for (const entry of readBackpackItemsForSentCheck()) {
     if (entry.recipient === "user") continue;
@@ -152,13 +152,12 @@ export function loadSentShoppingGiftIds(): Set<string> {
  */
 export function countSentGiftsForOrder(orderId: string): number {
   let legacyCount = 0;
-  for (const session of loadChatSessions()) {
-    for (const message of loadChatMessages(session.id)) {
-      if (message.mediaType !== "gift") continue;
-      if (message.mediaData?.giftOrderId !== orderId) continue;
-      if (message.mediaData?.giftReturnedAt) continue;
-      legacyCount += 1;
-    }
+  // 同上：一次遍历全库消息，不再按会话反复排序
+  for (const message of loadAllChatMessagesSnapshot()) {
+    if (message.mediaType !== "gift") continue;
+    if (message.mediaData?.giftOrderId !== orderId) continue;
+    if (message.mediaData?.giftReturnedAt) continue;
+    legacyCount += 1;
   }
 
   // 背包现状与台账都按「商品单位」记账，合并去重避免同一件被数两次
