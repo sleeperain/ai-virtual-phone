@@ -22,6 +22,7 @@
 // 注意：target 的 type 是「交给谁处理」，不是「哪个 App」——
 //   settings / resource / theme / music / chat 各对应一个 App；home / panel 不是 App 跳转
 //   （回桌面、开面板），但走同一条分发，调用方就不用关心区别。
+//   action 更特别：它不跳也不开面板，由宫格自己就地执行（目前只有「本地导出」）。
 //
 // chat 是唯一的动态目标：具体跳到哪个会话要到点击那一刻才知道（见 lib/recent-chat.ts），
 // 所以它的 target 不带 id。宫格里会给它多渲染一行灰字标出当前指向谁。
@@ -65,7 +66,14 @@ export type AppPageTarget =
      *     这是唯一一个动态目标：具体是谁要到点击那一刻才知道，所以 target 里不带 id，
      *     由 desktop-shell 分发时用 lib/recent-chat.ts 现算。
      */
-    | { type: "chat"; page?: ChatSubPage };
+    | { type: "chat"; page?: ChatSubPage }
+    /**
+     * 就地执行一个动作（不跳 App，也不开浮层）。
+     * 目前只有 local-export：在悬浮球宫格里直接跑一次完整备份，
+     * 等同「设置 → 数据管理 → 导出备份」，进度和结果由 lib/local-export-store.ts 管，
+     * 宫格那一格自己订阅着画进度环。desktop-shell 的 onNavigate 落到 default 分支即可。
+     */
+    | { type: "action"; action: "local-export" };
 
 /**
  * 入口的来源分组：「添加功能」面板按它分段列出，同来源的排在一起，
@@ -122,6 +130,9 @@ export const APP_PAGE_ENTRIES = [
     { kind: "regex", label: "正则规则", group: "settings", target: { type: "settings", page: "regex" } },
     { kind: "identity", label: "用户身份", group: "settings", target: { type: "settings", page: "identity" } },
     { kind: "data-export", label: "数据管理", group: "settings", target: { type: "settings", page: "data" } },
+    // 「本地导出」不是跳转：点一下就在原地跑一次完整备份（等同数据管理页的「导出备份」），
+    // 进度环和「导出成功」都画在宫格这一格上，见 lib/local-export-store.ts。
+    { kind: "local-export", label: "本地导出", group: "settings", target: { type: "action", action: "local-export" } },
     { kind: "cloud-services", label: "云服务", group: "settings", target: { type: "settings", page: "cloud" } },
     { kind: "toolbox", label: "工具箱", group: "settings", target: { type: "settings", page: "toolbox" } },
     { kind: "orb-settings", label: "悬浮球设置", group: "settings", target: { type: "settings", page: "orbMenu" } },

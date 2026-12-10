@@ -35,7 +35,7 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { AudioLines, Bot, Brain, Braces, CloudUpload, Code2, Download, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, UserCircle, Wrench } from "lucide-react";
+import { AudioLines, Bot, Brain, Braces, CloudUpload, Code2, Download, FileDown, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, UserCircle, Wrench } from "lucide-react";
 
 import { CustomAppGlyph, IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type DesktopIconId, type IconId } from "@/lib/desktop-config";
@@ -51,6 +51,14 @@ import {
     getQaGeneratingSnapshot,
     subscribeQaGenerating,
 } from "@/lib/qa-busy-store";
+// 「本地导出」那一格的状态（进度 / 结果）：导出是长任务，状态放模块级，
+// 宫格收起再打开、甚至面板卸载重挂都还读得到，见 lib/local-export-store.ts
+import {
+    getLocalExportServerSnapshot,
+    getLocalExportSnapshot,
+    startLocalExport,
+    subscribeLocalExport,
+} from "@/lib/local-export-store";
 import {
     getStoryBusyServerSnapshot,
     getStoryBusySnapshot,
@@ -147,6 +155,8 @@ export function OrbMenu({
 }: OrbMenuProps) {
     const config = useSyncExternalStore(subscribeOrbMenu, getOrbMenuConfig, getOrbMenuServerConfig);
     const recentApps = useSyncExternalStore(subscribeRecentApps, getRecentApps, getRecentAppsServerSnapshot);
+    // 「本地导出」这一格的进度与结果（idle / running / done / error）
+    const localExport = useSyncExternalStore(subscribeLocalExport, getLocalExportSnapshot, getLocalExportServerSnapshot);
     const [open, setOpen] = useState(false);
     /**
      * 是否已经从「贴边收起态」弹出来了。
@@ -603,6 +613,13 @@ export function OrbMenu({
         // 点进记忆库 = 用户已经看到那格的红字了：把「出错了」收掉。
         // 不点进去就一直是红的，提醒一直挂着（这是刻意的，别改成自动超时消失）。
         if (item.kind === "memory") ackMemorySummarizeError();
+        // 「本地导出」既不是跳转也不是浮层：就地跑一次完整备份（等同「设置 → 数据管理 →
+        // 导出备份」的全选导出）。这里刻意不收起宫格——用户要看着图标外面那圈进度走完。
+        // 移动端上一份还没存成文件时，这一下是「保存」，分辨逻辑在 store 里。
+        if (item.kind === "local-export") {
+            startLocalExport();
+            return;
+        }
         const entry = getAppPageEntry(item.kind);
         if (!entry) return;
         setOpen(false);
@@ -774,7 +791,24 @@ export function OrbMenu({
                          */
                         const memoryError = item.kind === "memory" && memoryStatus.state === "error";
                         const memoryRunning = item.kind === "memory" && memoryStatus.state === "running";
-                        const subLabel = recentSub ?? (memoryRunning ? "正在总结" : null);
+                        /**
+                         * 「本地导出」这一格的三态：
+                         *   running → 图标外面绕一圈顺时针进度环（只围图标，不围下面的文字）；
+                         *   done    → 文字换成绿色的「导出成功」，字号不变；
+                         *   pending（移动端文件已生成但还没存）→ 底下补一行「点一下保存」。
+                         * 状态来自 lib/local-export-store.ts：导出是长任务，宫格收起再打开、
+                         * 面板重挂都还读得到，不会白跑一遍也看不到进度。
+                         */
+                        const isLocalExport = item.kind === "local-export";
+                        const exportRunning = isLocalExport && localExport.status === "running";
+                        const exportDone = isLocalExport && localExport.status === "done";
+                        const exportError = isLocalExport && localExport.status === "error";
+                        const exportSub = exportError
+                            ? "导出失败"
+                            : isLocalExport && localExport.pending
+                                ? "点一下保存"
+                                : null;
+                        const subLabel = recentSub ?? exportSub ?? (memoryRunning ? "正在总结" : null);
                         return (
                             <button
                                 key={item.id}
@@ -784,19 +818,31 @@ export function OrbMenu({
                                 data-current={isCurrent ? "1" : undefined}
                                 data-has-sub={subLabel || memoryError ? "1" : undefined}
                                 data-error={memoryError ? "1" : undefined}
-                                title={memoryError ? (memoryStatus.error || "记忆总结失败，点进去看看") : undefined}
+                                title={
+                                    memoryError
+                                        ? (memoryStatus.error || "记忆总结失败，点进去看看")
+                                        : isLocalExport && localExport.message
+                                            ? localExport.message
+                                            : undefined
+                                }
                                 onClick={() => handleItemClick(item)}
                             >
-                                <span className="orb-menu-cell-glyph">
-                                    <OrbItemGlyph item={item} />
+                                {/* 图标槽外面再包一层：进度环要以图标为圆心转，
+                                    且不能把下面那行文字也圈进去（文字在 flex 流里，环是绝对定位） */}
+                                <span className="orb-menu-cell-glyph-wrap">
+                                    <span className="orb-menu-cell-glyph">
+                                        <OrbItemGlyph item={item} />
+                                    </span>
+                                    {exportRunning ? <LocalExportRing percent={localExport.percent} /> : null}
                                 </span>
                                 {/* 失败时这一格的主文字直接换成「出错了」（红字），
-                                    否则还是「记忆库」三个字，用户根本不知道出事了 */}
+                                    否则还是「记忆库」三个字，用户根本不知道出事了；
+                                    本地导出成功后同样换字，但用绿字（data-tone="done"），字号不变 */}
                                 <span
                                     className="orb-menu-cell-label"
-                                    data-tone={memoryError ? "error" : undefined}
+                                    data-tone={memoryError ? "error" : exportDone ? "done" : undefined}
                                 >
-                                    {memoryError ? "出错了" : orbItemLabel(item)}
+                                    {memoryError ? "出错了" : exportDone ? "导出成功" : orbItemLabel(item)}
                                 </span>
                                 {subLabel ? <span className="orb-menu-cell-sub">{subLabel}</span> : null}
                             </button>
@@ -830,6 +876,34 @@ export function OrbMenu({
 /** 主球图标：用 lucide 的标准宫格图标，和系统里的图标口径一致 */
 function OrbDefaultGlyph() {
     return <LayoutGrid className="orb-menu-button-icon" size={20} strokeWidth={2} aria-hidden />;
+}
+
+/**
+ * 「本地导出」进行中：图标外面绕一圈顺时针进度环。
+ *
+ * 尺寸口径：viewBox 40 里画半径 15 的圆，实际显示 34px——22px 的图标槽外面正好留出
+ * 一条细环的位置，不会顶到相邻格子，也不会圈住下面那行文字（文字在 flex 流里，
+ * 环是绝对定位在图标槽上的，见 styles/orb-menu.css 的 .orb-menu-cell-ring）。
+ * 起点从 12 点方向开始（rotate(-90)），strokeDashoffset 随百分比递减 → 顺时针填满。
+ */
+function LocalExportRing({ percent }: { percent: number }) {
+    const radius = 15;
+    const circumference = 2 * Math.PI * radius;
+    const clamped = Math.max(0, Math.min(100, percent));
+    return (
+        <svg className="orb-menu-cell-ring" viewBox="0 0 40 40" aria-hidden>
+            <circle className="orb-menu-cell-ring-track" cx="20" cy="20" r={radius} />
+            <circle
+                className="orb-menu-cell-ring-bar"
+                cx="20"
+                cy="20"
+                r={radius}
+                strokeDasharray={`${circumference} ${circumference}`}
+                strokeDashoffset={circumference * (1 - clamped / 100)}
+                transform="rotate(-90 20 20)"
+            />
+        </svg>
+    );
 }
 
 /** 宫格格子里的图标：固定位用 lucide 标准图标，APP 位复用桌面的 mdi 字形 */
@@ -873,6 +947,10 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
     }
     if (item.kind === "data-export") {
         return <Download size={22} strokeWidth={2} aria-hidden />;
+    }
+    if (item.kind === "local-export") {
+        // 「本地导出」：落成本地文件的语义，和上面「数据管理」那张卡片区分开
+        return <FileDown size={22} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "cloud-services") {
         return <CloudUpload size={22} strokeWidth={2} aria-hidden />;

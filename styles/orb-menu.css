@@ -378,6 +378,55 @@
     display: block;
 }
 
+/* 图标槽外包的一层：给「本地导出」的进度环当定位基准。
+   宽高由里面那 22px 的图标槽撑开，本身不占额外空间，
+   所以格子的排版和没有这层时完全一样。 */
+.orb-menu-cell-glyph-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+}
+
+/* ── 「本地导出」进度环 ──
+   环绕的是图标，不是文字：绝对定位在 .orb-menu-cell-glyph-wrap 的中心，
+   34px 见方（比 22px 图标外扩一圈），不参与 flex 布局，也不吃点击。
+   描边 2.5px：格子只有 60px，再粗就会贴到相邻格子。 */
+.orb-menu-cell-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 34px;
+    height: 34px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    overflow: visible;
+}
+
+/* 底环：一圈很淡的白，让人看出这是进度条，而不是图标自带的描边 */
+.orb-menu-cell-ring-track {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.18);
+    stroke-width: 2.5;
+}
+
+/* 进度段：绿色（与「导出成功」的绿字同一色值），随 percent 顺时针长出来。
+   transition 让「读完一个数据源跳一格」看起来是连续推进的。 */
+.orb-menu-cell-ring-bar {
+    fill: none;
+    stroke: #4ade80;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.22s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .orb-menu-cell-ring-bar {
+        transition: none;
+    }
+}
+
 /* 桌面图标字形（mdi 实心）原本是白色，这里统一保持白色，去掉投影。
    必须排除描边图标：lucide 的 svg 带 fill="none"，被这里填白就变成一坨实心块了。 */
 .orb-menu-cell-glyph svg:not([fill="none"]) path {
@@ -437,6 +486,13 @@
     color: #ff6b6b;
     opacity: 1;
     font-weight: 600;
+}
+
+/* 「本地导出」导出成功：灰字换成绿字，字号、字重、位置一律不动。
+   色值与「最近打开」里剧情完成的绿字一致（.orb-recent-cell-label[data-tone="done"]）。 */
+.orb-menu-cell-label[data-tone="done"] {
+    color: #4ade80;
+    opacity: 1;
 }
 
 /* 出错那一格给一层很淡的红底，扫一眼就能从九宫格里挑出来 */

@@ -149,6 +149,14 @@ export async function inspectData(): Promise<DataSnapshot> {
   };
 }
 
+/** createBackupBlob 的粗粒度进度（悬浮球的「本地导出」拿它画进度环） */
+export type BackupProgress = {
+  /** 0~100，已完成百分比 */
+  percent: number;
+  /** modules = 正在逐个读模块数据；zip = 数据读完，已经在压缩打包 */
+  phase: "modules" | "zip";
+};
+
 export type BackupOptions = {
   /** Strip embedded images/audio/video (keeps text/config/structure + avatars). */
   excludeMedia?: boolean;
@@ -158,6 +166,11 @@ export type BackupOptions = {
    * 云端备份不传这个（连接云的凭据不该躺在那个云里）。
    */
   includeCloudCredentials?: boolean;
+  /**
+   * 进度回调。只上报「读到第几个数据源 / 开始打包 zip」这种粗粒度节点，
+   * 不传就完全不影响原有调用方（设置页的数据管理不需要它）。
+   */
+  onProgress?: (info: BackupProgress) => void;
 };
 
 /** 云服务连接信息的附加数据源：挂在「设置与规则」模块下，导入时按普通键值写回 */
@@ -335,6 +348,20 @@ export async function createBackupBlob(moduleIds?: DataModuleId[], options: Back
   let totalRecords = 0;
   let totalBytes = 0;
 
+  // 进度上报：读完的数据源个数据推进到 90%，剩下 10% 留给最后的压缩打包。
+  // 只给传了 onProgress 的调用方（悬浮球「本地导出」）用，其余路径零开销。
+  const totalSources = Math.max(1, selectedModules.reduce((sum, dataModule) => sum + Math.max(1, dataModule.sources.length), 0));
+  let doneSources = 0;
+  const reportProgress = (percent: number, phase: BackupProgress["phase"]) => {
+    if (!options.onProgress) return;
+    try {
+      options.onProgress({ percent: Math.max(0, Math.min(100, Math.round(percent))), phase });
+    } catch {
+      // 进度 UI 自己出错不该把一次备份打断
+    }
+  };
+  reportProgress(1, "modules");
+
   for (const dataModule of selectedModules) {
     let moduleRecords = 0;
     let moduleBytes = 0;
@@ -362,6 +389,8 @@ export async function createBackupBlob(moduleIds?: DataModuleId[], options: Back
       }
       collector.media.clear();
       moduleBytes += jsonBytes + mediaBytes;
+      doneSources += 1;
+      reportProgress((doneSources / totalSources) * 90, "modules");
     }
 
     if (dataModule.critical && moduleRecords === 0) {
@@ -406,7 +435,9 @@ export async function createBackupBlob(moduleIds?: DataModuleId[], options: Back
   };
   zip.file("manifest.json", JSON.stringify(manifest, null, 2));
 
+  reportProgress(93, "zip");
   const blob = await generateZipBlob(zip);
+  reportProgress(100, "zip");
   return { blob, manifest, warnings };
 }
 
