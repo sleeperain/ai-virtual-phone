@@ -108,6 +108,42 @@ export class ChatEngineError extends Error {
 const LLM_IMAGE_MAX_SIDE = 512;
 const LLM_IMAGE_JPEG_QUALITY = 0.72;
 
+/** 流式请求的闲置超时：连续这么久收不到任何数据，才判定连接已经废了（中转卡死、网络断了、
+ *  SSE 被缓冲到整段生成完才发）。只要流上还在持续出字就一直等——剧情一次写上万字，
+ *  正常跑几百秒是常态，用「总时长」掐会误杀完全健康的请求。 */
+const LLM_STREAM_IDLE_TIMEOUT_MS = 180_000;
+/** 流式请求的总时长兜底：防中转用极慢的滴流一直吊着永远不结束。 */
+const LLM_STREAM_HARD_TIMEOUT_MS = 3_600_000;
+/** 非流式请求的总时长：中途没有任何数据可判断进度，只能给一个足够长的上限。 */
+const LLM_REQUEST_TIMEOUT_MS = 1_800_000;
+
+/** 流式请求的看门狗：每收到一块数据就重置闲置计时，外加一个总时长兜底。
+ *  abort() 时通过 idleTimedOut 区分是「长时间没数据」还是「总时长到顶」，
+ *  两种情况的报错文案不一样（前者该查网络/中转，后者才是真的生成不完）。 */
+function createStreamWatchdog(abort: () => void) {
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    let hardTimer: ReturnType<typeof setTimeout> | undefined;
+    let idleTimedOut = false;
+    const armIdle = () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+            idleTimedOut = true;
+            abort();
+        }, LLM_STREAM_IDLE_TIMEOUT_MS);
+    };
+    armIdle();
+    hardTimer = setTimeout(abort, LLM_STREAM_HARD_TIMEOUT_MS);
+    return {
+        /** 收到数据（只要有字节进来，就算连接还活着） */
+        touch: armIdle,
+        isIdleTimeout: () => idleTimedOut,
+        dispose: () => {
+            if (idleTimer) clearTimeout(idleTimer);
+            if (hardTimer) clearTimeout(hardTimer);
+        },
+    };
+}
+
 function blobToDataUrl(blob: Blob): Promise<string> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -802,6 +838,8 @@ async function readSseStream(
     providerKind: ChatCompletionStreamResult["providerKind"],
     callbacks?: ChatCompletionStreamCallbacks,
     stripTimestamps = true,
+    /** 每读到一块数据就调一次：调用方据此重置闲置超时计时 */
+    onActivity?: () => void,
 ): Promise<{ content: string; rawResponse: string }> {
     if (!response.body) throw new ChatEngineError("流式响应没有 body。");
     const reader = response.body.getReader();
@@ -842,6 +880,7 @@ async function readSseStream(
     while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        onActivity?.();
         buffer += decoder.decode(value, { stream: true });
         const parsed = parseSseEvents(buffer);
         buffer = parsed.rest;
@@ -903,7 +942,10 @@ export async function sendLLMStreamRequest(
     });
     publishDebugPromptSnapshot({ request, config, preset: effectivePreset, meta, options, requestKind: "completion" });
     const llmAbort = new AbortController();
-    const llmTimeout = setTimeout(() => llmAbort.abort(), 500_000);
+    // 流式请求用「闲置超时 + 总时长兜底」，不再用固定总时长：
+    // 剧情一次写上万字，正常出字也要几百秒，旧的 500 秒上限会把完全健康的请求硬掐断
+    // （症状：报「AI 流式回复超时（500秒）」，内容全丢）。真正该断的是长时间一个字节都收不到。
+    const watchdog = createStreamWatchdog(() => llmAbort.abort());
     const detachExternalAbort = attachExternalAbort(llmAbort, options?.signal);
 
     try {
@@ -923,7 +965,13 @@ export async function sendLLMStreamRequest(
                 await (pluginCallbacks ?? callbacks)?.onReasoningDelta?.(text);
             },
         };
-        const { content: streamedContent, rawResponse } = await readSseStream(response, request.providerKind, streamLogCallbacks, !options?.skipTimestampStrip);
+        const { content: streamedContent, rawResponse } = await readSseStream(
+            response,
+            request.providerKind,
+            streamLogCallbacks,
+            !options?.skipTimestampStrip,
+            watchdog.touch,
+        );
         if (!streamedContent.trim()) {
             // 打上错误码：这是「流正常结束但一个正文字都没有」，调用方可以安全地退回整段请求重试
             throw new ChatEngineError("流式响应没有解析到文本增量。", "stream_no_text_delta");
@@ -962,13 +1010,17 @@ export async function sendLLMStreamRequest(
     } catch (error: unknown) {
         if (error instanceof DOMException && (error as DOMException).name === "AbortError") {
             if (options?.signal?.aborted) throw error;
-            throw new ChatEngineError("AI 流式回复超时（500秒），请重试。");
+            throw new ChatEngineError(
+                watchdog.isIdleTimeout()
+                    ? `AI 流式回复超时：连续 ${LLM_STREAM_IDLE_TIMEOUT_MS / 1000} 秒没有收到任何数据，请检查网络或中转站。`
+                    : `AI 流式回复超时（已超过 ${LLM_STREAM_HARD_TIMEOUT_MS / 60_000} 分钟总时长上限），请重试。`,
+            );
         }
         if (error instanceof ChatEngineError) throw error;
         const detail = error instanceof Error ? error.message : String(error);
         throw new ChatEngineError(`Stream Network Error connecting to AI Provider: ${detail}`);
     } finally {
-        clearTimeout(llmTimeout);
+        watchdog.dispose();
         detachExternalAbort();
     }
 }
@@ -1083,7 +1135,8 @@ export async function sendLLMRequest(
     console.log("[ChatEngine] Request:", requestDebugInfo);
 
     const llmAbort = new AbortController();
-    const llmTimeout = setTimeout(() => llmAbort.abort(), 500_000);
+    // 非流式拿不到中途进度，只能给总时长；放宽到 30 分钟，长文剧情退回这条路时不至于先被掐断
+    const llmTimeout = setTimeout(() => llmAbort.abort(), LLM_REQUEST_TIMEOUT_MS);
     const detachExternalAbort = attachExternalAbort(llmAbort, options?.signal);
 
     try {
@@ -1153,7 +1206,7 @@ export async function sendLLMRequest(
         return applyOutputRegex(rawOutput, regexes, { macroEngine, activeTags });
     } catch (error: unknown) {
         if (error instanceof DOMException && (error as DOMException).name === "AbortError") {
-            throw new ChatEngineError("AI 回复超时（500秒），请重试。");
+            throw new ChatEngineError(`AI 回复超时（已超过 ${LLM_REQUEST_TIMEOUT_MS / 60_000} 分钟），请重试。`);
         }
         if (error instanceof ChatEngineError) throw error;
         const detail = error instanceof Error ? error.message : String(error);
@@ -1260,7 +1313,8 @@ export async function sendLLMToolStreamRequest(
     });
     publishDebugPromptSnapshot({ request, config, preset: effectivePreset, meta, options, requestKind: "native-tools-stream", tools });
     const llmAbort = new AbortController();
-    const llmTimeout = setTimeout(() => llmAbort.abort(), 500_000);
+    // 原生动作流式同样用「闲置超时 + 总时长兜底」：写大段动作参数时生成时间会很长
+    const watchdog = createStreamWatchdog(() => llmAbort.abort());
     const detachExternalAbort = attachExternalAbort(llmAbort, options?.signal);
     let rawResponse = "";
     let content = "";
@@ -1322,6 +1376,7 @@ export async function sendLLMToolStreamRequest(
         while (true) {
             const { value, done } = await reader.read();
             if (done) break;
+            watchdog.touch();
             buffer += decoder.decode(value, { stream: true });
             const parsed = parseSseEvents(buffer);
             buffer = parsed.rest;
@@ -1380,13 +1435,17 @@ export async function sendLLMToolStreamRequest(
     } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") {
             if (options?.signal?.aborted) throw error;
-            throw new ChatEngineError("AI 原生动作流式回复超时（500秒），请重试。");
+            throw new ChatEngineError(
+                watchdog.isIdleTimeout()
+                    ? `AI 原生动作流式回复超时：连续 ${LLM_STREAM_IDLE_TIMEOUT_MS / 1000} 秒没有收到任何数据，请检查网络或中转站。`
+                    : `AI 原生动作流式回复超时（已超过 ${LLM_STREAM_HARD_TIMEOUT_MS / 60_000} 分钟总时长上限），请重试。`,
+            );
         }
         if (error instanceof ChatEngineError) throw error;
         const detail = error instanceof Error ? error.message : String(error);
         throw new ChatEngineError(`Tool Stream Network Error connecting to AI Provider: ${detail}`);
     } finally {
-        clearTimeout(llmTimeout);
+        watchdog.dispose();
         detachExternalAbort();
     }
 }

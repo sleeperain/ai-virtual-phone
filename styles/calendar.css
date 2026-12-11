@@ -3516,6 +3516,8 @@
   /* iOS 系统黄（可点图标 / 文字） */
   --caltool-ios-gray: #C4C2BE;
   /* 系统灰（装饰图标） */
+  --caltool-header-ink: #252525;
+  /* 列表页右上角「搜索 / ＋」的图标色：近黑，压过底色不抢眼 */
 }
 
 /* 深色主题下别把整块刷成刺眼的白 */
@@ -3525,6 +3527,8 @@
   --caltool-grouped-bg: #161615;
   --caltool-sep: rgba(255, 255, 255, 0.12);
   --caltool-ios-gray: #59575A;
+  /* 深色底下 #252525 会糊进背景，反相提亮，保持同样的「近黑压底、不抢眼」观感 */
+  --caltool-header-ink: #E8E5E0;
 }
 
 /* ── 顶栏：透明、无下边线 ── */
@@ -3544,6 +3548,12 @@
 /* 三页里所有可点的顶栏图标（返回 / 搜索 / ＋ / 圈形三点）都是系统黄 */
 .calendar-app-shell .caltool-modal[data-page^="memo"] .modal-header-btn {
   color: var(--caltool-ios-yellow);
+}
+
+/* 列表页的返回键：箭头不画出来，但按钮还在、点击区域不变（整颗 28px 照样可点，
+   等于一颗看不见的返回键）。只隐藏图标，不动 button 的尺寸与响应。 */
+.calendar-app-shell .caltool-modal[data-page="memoList"] .caltool-back-btn .caltool-back-icon {
+  visibility: hidden;
 }
 
 /* 列表页右上角那组：搜索 + 新建，纯图标，无底色无描边无阴影。
@@ -3566,7 +3576,8 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
-  color: var(--caltool-ios-yellow);
+  /* 「搜索 / ＋」用近黑 #252525（深色主题另有覆盖），不再跟返回键同色 */
+  color: var(--caltool-header-ink);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: opacity 0.15s ease;
