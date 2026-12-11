@@ -911,11 +911,13 @@ function LocalExportRing({ percent }: { percent: number }) {
 
 /**
  * 主球外面的那一圈进度环（收起宫格后也看得见导出在跑）。
- * 球直径 44px（ORB_BUTTON_SIZE），环做 48px 见方、半径 22.5 —— 正好压在球的边缘上，
- * 看起来是套在球外面，而不是压在球面上。球贴边收起时环跟着被裁掉一截，那是对的。
+ * 球直径 44px（ORB_BUTTON_SIZE），环做 56px 见方、半径 26.5 ——
+ * 中心线距球心 26.5px、球半径 22px，环和球边之间留出约 3px 空隙，
+ * 是真的"套在球外面"的一圈。（48px 时环几乎压在球边上，看着像球的描边，已改掉。）
+ * 球贴边收起时环跟着被裁掉一截，那是对的。
  */
 function OrbProgressRing({ percent }: { percent: number }) {
-    return <ProgressRing percent={percent} className="orb-menu-button-ring" viewBoxSize={48} radius={22.5} center={24} />;
+    return <ProgressRing percent={percent} className="orb-menu-button-ring" viewBoxSize={56} radius={26.5} center={28} />;
 }
 
 /** 两个进度环共用一套画法，只有尺寸口径不同 */
