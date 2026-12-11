@@ -136,13 +136,16 @@
     /* 左右 10px 与九宫格的内边距对齐，让上下两块的格子左边线在同一条竖线上；
        上下 8px 稍紧一点。页码指示点在卡片内部底部，与格子隔 4px（见 gap）。 */
     padding: 8px 10px;
-    /* 比九宫格再深一档，两块卡片才分得清是两块 */
-    background: rgba(22, 22, 22, 0.88);
-    backdrop-filter: blur(20px) saturate(160%);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    /* 底色 / 模糊口径与 .orb-menu-grid 完全一致：同一块面板里的两张卡片，
+       材质得是同一个玻璃，否则上面那块泛黑、下面那块泛灰，看着像没对齐。
+       两块仍然分得清——它们之间有面板的 8px gap，形状各自独立。
+       （改这里记得同步 .orb-menu-grid 与夜间模式那两段。） */
+    background: rgba(37, 37, 37, 0.86);
+    backdrop-filter: blur(28px) saturate(170%);
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
     box-shadow:
-        0 1px 0 rgba(255, 255, 255, 0.1) inset,
-        0 0 0 0.5px rgba(255, 255, 255, 0.08),
+        0 1px 0 rgba(255, 255, 255, 0.12) inset,
+        0 0 0 0.5px rgba(255, 255, 255, 0.1),
         0 10px 26px rgba(0, 0, 0, 0.34);
     overflow: hidden;
 }
@@ -305,7 +308,7 @@
     gap: 6px;
     padding: 10px;
     border-radius: 22px;
-    /* 比最近打开那张卡片浅一点，两块卡片视觉上是分开的两块 */
+    /* 与「最近打开」那张卡片同一套材质（底色 + 模糊一起对齐），改动要两边同步 */
     background: rgba(37, 37, 37, 0.86);
     backdrop-filter: blur(28px) saturate(170%);
     -webkit-backdrop-filter: blur(28px) saturate(170%);
@@ -592,8 +595,9 @@
     background: rgba(33, 33, 33, 0.9);
 }
 
+/* 夜间模式同理：两张卡片用同一个底色，别再一深一浅 */
 :root[data-night-mode="true"] .orb-recent-card {
-    background: rgba(18, 18, 18, 0.9);
+    background: rgba(33, 33, 33, 0.9);
 }
 
 /* ── 九宫格模式：把原来那两颗常驻小球藏掉，统一由这颗球调用 ──
