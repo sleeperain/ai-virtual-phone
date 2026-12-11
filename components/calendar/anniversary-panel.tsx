@@ -71,7 +71,7 @@ function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => vo
         <div className="caltool-anniv-list">
           {rows.map((item) => {
             const summary = describeAnniversary(item, today);
-            // 点整条进编辑页；右上角那颗图钉只是「已置顶」的标记，
+            // 点整条进编辑页；条目顶部那行「图钉 + 置顶」只是「已置顶」的标记，
             // 真正开关置顶在编辑弹窗底部的「置顶」里
             return (
               <div
@@ -88,24 +88,29 @@ function AnniversaryList({ nav, close }: { nav: CalendarToolNav; close: () => vo
                   }
                 }}
               >
-                {/* 只有被置顶的那条显示图钉标记；置顶开关在编辑弹窗里 */}
+                {/* 置顶标记单独占一行（小高度），不再挤到右侧天数那一列；
+                    只有被置顶的那条才有，置顶开关仍在编辑弹窗里 */}
                 {item.pinned ? (
                   <span className="caltool-anniv-pin" aria-label="已置顶">
                     {/* 用图标库里的标准 Pin（垂直图钉），和日历其它图标同一套线条 */}
-                    <Pin size={13} strokeWidth={2} aria-hidden="true" />
+                    <Pin size={11} strokeWidth={2.2} aria-hidden="true" />
+                    <em>置顶</em>
                   </span>
                 ) : null}
-                <span className="caltool-anniv-copy">
-                  {/* 第一行：名称 + 还有/已经；第二行：灰色小字日期 */}
-                  <span className="caltool-anniv-line">
-                    <span className="caltool-anniv-name">{item.name || "纪念日"}</span>
-                    <span className="caltool-anniv-word">{summary ? summary.word : "还有"}</span>
+                {/* 主行：左边名称 / 日期，右边天数 */}
+                <span className="caltool-anniv-main">
+                  <span className="caltool-anniv-copy">
+                    {/* 第一行：名称 + 还有/已经；第二行：灰色小字日期 */}
+                    <span className="caltool-anniv-line">
+                      <span className="caltool-anniv-name">{item.name || "纪念日"}</span>
+                      <span className="caltool-anniv-word">{summary ? summary.word : "还有"}</span>
+                    </span>
+                    <span className="caltool-anniv-date">{formatAnniversaryDate(item.date)}</span>
                   </span>
-                  <span className="caltool-anniv-date">{formatAnniversaryDate(item.date)}</span>
-                </span>
-                <span className="caltool-anniv-days">
-                  <i>{summary ? summary.days : "—"}</i>
-                  <em>天</em>
+                  <span className="caltool-anniv-days">
+                    <i>{summary ? summary.days : "—"}</i>
+                    <em>天</em>
+                  </span>
                 </span>
               </div>
             );
