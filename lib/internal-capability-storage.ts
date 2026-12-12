@@ -2,6 +2,7 @@ import type { InternalCapabilityConfig } from "./settings-types";
 import { isAgentComputerConfigured, isContainerComputer } from "./agent-computer";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { loadBridgeDataItems, loadBridgeShortcutActions, parseBridgeActionParameterSchema } from "./reality-bridge/storage";
+import { isAppUsageAvailable } from "./app-usage-tool";
 
 const INTERNAL_CAPABILITIES_KEY = "ai_phone_internal_capabilities_v1";
 registerKvMigration(INTERNAL_CAPABILITIES_KEY);
@@ -17,6 +18,8 @@ export const LOCAL_DATA_LIBRARY_CAPABILITY_ID = "local_data_library";
 export const TOOLBOX_MANAGEMENT_CAPABILITY_ID = "toolbox_management";
 export const TIMED_WAKE_CAPABILITY_ID = "timed_wake";
 export const REALITY_BRIDGE_CAPABILITY_ID = "reality_bridge_send";
+/** 查看用户手机使用时长：只在安卓壳里可用，默认关闭（涉及真实隐私数据）。 */
+export const APP_USAGE_CAPABILITY_ID = "app_usage";
 
 export type InternalToolDefinition = {
     name: string;
@@ -273,6 +276,34 @@ const NOTE_WALL_USAGE_GUIDE = [
     '[执行动作:发送便签评论({"noteId":"便签noteId","authorName":"落款名","body":"看到这里时突然很想接一句：这张便签我会记得。","isAnonymous":false})]',
     "",
     "查看类动作会返回结果，你可以基于结果继续决定是否发送便签或便签评论。发送类动作会直接执行，执行时只输出执行动作指令，不要附加闲聊内容。",
+].join("\n");
+
+const APP_USAGE_PARAMETER_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        days: {
+            type: "number",
+            description: "统计最近多少天，1-30，默认 1（仅今天）。用户问「今天」用 1，「这几天/最近」用 3 或 7。",
+        },
+    },
+    additionalProperties: false,
+});
+
+const APP_USAGE_USAGE_GUIDE = [
+    "以下是你获取指令的返回结果：",
+    "动作：查看手机使用时长",
+    "描述：读取{{user}}真实手机上各应用的前台使用时长和总时长。数据来自 TA 自己的手机，是真实数据。",
+    "",
+    "参数：",
+    "  - days (number): 统计最近多少天，1-30，默认 1。用户问「今天」传 1，问「这几天」传 3 或 7。",
+    "示例：",
+    '[执行动作:查看手机使用时长({"days":1})]',
+    "",
+    "使用原则：",
+    "- 只在{{user}}主动聊到「在用手机干什么」「我睡了没」「今天忙什么」这类话题时自然地用一次，不要每条都查。",
+    "- 拿到数据后用自己的语气说出一两个具体细节即可，不要把列表整段念出来。",
+    "- 不要编造返回结果里没有的数据。返回「没有权限」或「没有记录」时，如实说，并提醒 TA 去开权限。",
+    "- 不要用它做说教、审问或跟踪。TA 愿意让你看到这些，是信任，不是监控许可。",
 ].join("\n");
 
 const MUSIC_CONTROL_USAGE_GUIDE = [
@@ -1381,6 +1412,18 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         createdAt: 0,
         updatedAt: 0,
     },
+    {
+        // 默认关闭：这是真实隐私数据（用户手机里装了哪些 App、用了多久），
+        // 必须由用户主动打开。也不注入到群聊——群聊里多个角色共用一个上下文，
+        // 不该让别的角色顺带看到这些数据。
+        id: APP_USAGE_CAPABILITY_ID,
+        name: "查看手机使用时长",
+        description: "查看{{user}}真实手机上各应用的使用时长和总时长（需要 floatOS 安卓客户端 + 使用情况访问权限）。用于关心 TA 的作息和状态，不要拿来做说教或监视。",
+        enabled: false,
+        mode: "auto",
+        createdAt: 0,
+        updatedAt: 0,
+    },
 ];
 
 export function loadInternalCapabilities(): InternalCapabilityConfig[] {
@@ -1412,6 +1455,13 @@ export function getEnabledInternalCapabilities(appId?: string): InternalCapabili
         // 记忆管理只对私聊开放：群聊里多角色共用一个记忆库，互相改写会串档。
         // 这里直接不注入，模型连这个工具都看不见，不会反复尝试再失败。
         if (item.id === MEMORY_MANAGE_CAPABILITY_ID && appId !== "chat") return false;
+        // 手机使用时长是真实隐私数据：只给私聊，群聊里不注入（避免多个角色
+        // 顺带看到、也避免上下文里留下别人的数据）。另外只在安卓壳里可用——
+        // 浏览器拿不到任何系统数据，注入了角色也只会一路失败。
+        if (item.id === APP_USAGE_CAPABILITY_ID) {
+            if (appId !== "chat") return false;
+            if (!isAppUsageAvailable()) return false;
+        }
         return true;
     });
 }
@@ -1503,6 +1553,14 @@ export function getInternalCapabilityToolDefinition(capability: InternalCapabili
             description: capability.description,
             parameterSchema: "{}",
             usageGuide: buildRealityBridgeUsageGuide(),
+        };
+    }
+    if (capability.id === APP_USAGE_CAPABILITY_ID) {
+        return {
+            name: capability.name,
+            description: capability.description,
+            parameterSchema: APP_USAGE_PARAMETER_SCHEMA,
+            usageGuide: APP_USAGE_USAGE_GUIDE,
         };
     }
     return null;

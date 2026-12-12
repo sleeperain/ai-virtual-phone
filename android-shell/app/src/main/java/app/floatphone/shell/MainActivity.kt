@@ -26,6 +26,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import org.json.JSONObject
 
 /**
  * Float 小手机安卓壳：全屏 WebView 直接加载线上站点。
@@ -35,8 +36,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         val SITE_URL: String = BuildConfig.SITE_URL
-        /** 1.1.0 起支持把 Blob 存成文件（备份导出）；网页侧按 UA / 桥方法双重判断。 */
-        const val VERSION = "1.1.0"
+        /** 1.2.0：覆盖更新、应用使用时长桥、通知权限不再拦推送服务。 */
+        const val VERSION = "1.2.0"
         /** 来电接听等场景的站内深链（必须以 SITE_URL 开头，否则忽略） */
         const val EXTRA_OPEN_URL = "open_url"
     }
@@ -45,6 +46,12 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     /** 网页的下载落盘通道（blob 在 WebView 里存不下来，见 ShellDownloads.kt）。 */
     private lateinit var downloads: ShellDownloads
+    /** APK 覆盖更新（见 UpdateChecker.kt）。 */
+    private lateinit var updater: UpdateChecker
+    /** 应用使用时长（见 AppUsageReader.kt）。 */
+    private lateinit var usageReader: AppUsageReader
+    /** 通知权限本次进程内是否已经申请过：避免每一次 onResume 都弹一次 */
+    private var pendingNotifAsk = false
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -57,8 +64,13 @@ class MainActivity : AppCompatActivity() {
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) PushService.start(this)
+    ) { _ ->
+        // 不再以「授权结果」决定是否启动推送服务：前台服务本身不需要通知权限
+        // 也能跑，只是通知显示不出来。以前授权失败就什么都不做，导致用户在
+        // 系统里后来把权限打开也毫无作用（这条路径只会走一次，且拒绝两次后
+        // 系统不再弹窗，launcher 会直接返回 false）。启动逻辑统一由
+        // ensurePushService() 负责，它会在 onResume 里反复核对。
+        ensurePushService()
     }
 
     // Android 8/9 写公共「下载」目录需要存储权限（10+ 走 MediaStore，不需要）。
@@ -96,6 +108,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, true)
         downloads = ShellDownloads(this)
+        updater = UpdateChecker(this)
+        usageReader = AppUsageReader(this)
         // 音量键默认调媒体流：WebView 里的语音条/TTS 都走媒体流播放，
         // 不设的话短音频没在播时按键调的是铃声，用户感觉"音量键无效、声音巨大"
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -221,15 +235,34 @@ class MainActivity : AppCompatActivity() {
         return target.takeIf { it.startsWith(SITE_URL) }
     }
 
+    /**
+     * 启动推送前台服务，并在需要时补一次通知权限申请。
+     *
+     * 两件事必须分开：**服务要不要跑**和**通知能不能显示**。
+     * 旧实现把两者绑在一起（没权限就不启动服务），结果是用户拒绝一次
+     * ——或系统在拒绝两次后不再弹窗——推送就永久性死掉，而界面上没有任何
+     * 提示，用户去系统设置里打开权限也救不回来（只走 onCreate 一次）。
+     *
+     * 现在：服务无条件启动；权限只决定通知是否可见，缺失就申请一次，
+     * 申请用 pendingNotifAsk 保证每个进程生命周期只问一次，不会反复骚扰。
+     */
     private fun ensurePushService() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
+        PushService.start(this)
+        if (Build.VERSION.SDK_INT < 33) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            == PackageManager.PERMISSION_GRANTED
         ) {
-            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            PushService.start(this)
+            return
         }
+        if (pendingNotifAsk) return
+        pendingNotifAsk = true
+        runCatching { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 用户可能刚在系统设置里开了通知权限/关掉了电池限制，回到前台就同步一次状态
+        ensurePushService()
     }
 
     override fun onDestroy() {
@@ -303,5 +336,85 @@ class MainActivity : AppCompatActivity() {
         /** 给设置界面显示的落点，如「Download/float」。 */
         @JavascriptInterface
         fun describeDownloadDir(): String = downloads.describeDir()
+
+        // ── 通知权限状态（网页侧据此显示「去开通知」引导） ──────────────
+
+        @JavascriptInterface
+        fun hasNotificationPermission(): Boolean =
+            Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+
+        /** 跳本应用的系统通知设置页（不是应用详情页，少点两下）。 */
+        @JavascriptInterface
+        fun openNotificationSettings() {
+            runCatching {
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                }
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+
+        // ── 覆盖更新（见 UpdateChecker.kt） ────────────────────────────
+
+        /** 检查更新。返回 JSON 字符串，见 UpdateChecker.check()。 */
+        @JavascriptInterface
+        fun checkForUpdate(): String = updater.check()
+
+        /** 是否已允许安装未知应用。 */
+        @JavascriptInterface
+        fun canInstallApk(): Boolean = updater.canInstallPackages()
+
+        /** 跳「安装未知应用」授权页。 */
+        @JavascriptInterface
+        fun openInstallPermission(): Boolean = updater.openInstallPermissionSettings()
+
+        /**
+         * 下载并拉起安装器（异步，立即返回 JSON）。
+         * 完成/失败的结果通过 window 事件 shell-update-result 派发回网页。
+         */
+        @JavascriptInterface
+        fun downloadAndInstallUpdate(): String {
+            val payload = updater.startDownload { success, message ->
+                val detail = JSONObject().apply {
+                    put("success", success)
+                    put("message", message)
+                }.toString()
+                // 在 UI 线程回抛给网页；调用点已经保证在 main looper
+                runCatching {
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('shell-update-result',{detail:$detail}))",
+                        null,
+                    )
+                }
+            }
+            return payload
+        }
+
+        /** 清掉缓存里下载过的安装包。 */
+        @JavascriptInterface
+        fun clearUpdateCache() {
+            updater.clearCache()
+        }
+
+        // ── 应用使用时长（见 AppUsageReader.kt） ────────────────────────
+
+        /** 是否已获得「使用情况访问权限」。 */
+        @JavascriptInterface
+        fun hasUsageAccess(): Boolean = usageReader.hasUsageAccess()
+
+        /** 跳「使用情况访问权限」设置页。 */
+        @JavascriptInterface
+        fun openUsageAccessSettings(): Boolean = usageReader.openUsageAccessSettings()
+
+        /** 查最近 days 天各应用用时，返回 JSON 字符串（见 AppUsageReader.query）。 */
+        @JavascriptInterface
+        fun queryAppUsage(days: Int): String = usageReader.query(days)
     }
 }

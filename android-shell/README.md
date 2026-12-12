@@ -13,6 +13,42 @@
 | 网页更新 | 自动 | ✅ 同样自动（壳只是浏览器，部署即生效） |
 | 导出备份文件 | ✅ 落到浏览器下载目录 | ✅ 落到 `Download/float/`（1.1.0 起，目录可改） |
 
+## 1.2.0 新增
+
+| 功能 | 说明 |
+|---|---|
+| 应用名 | 桌面显示为 **floatOS**（包名仍是 `app.floatphone.shell`，不影响覆盖升级） |
+| 覆盖更新 | 应用内检查更新 → 下载 → 拉起系统安装器，**用户点一次确认**（Android 不允许静默自装） |
+| 推送修复 | 通知权限不再阻止前台服务启动；`onResume` 复检；常驻通知频道提到 LOW 且有新频道 ID |
+| 手机使用时长 | 新增角色工具「查看手机使用时长」，默认关闭，需要 `PACKAGE_USAGE_STATS` 特殊权限 |
+
+### 覆盖更新的发布通道
+
+工作流在配好签名密钥后会把构建产物发到固定的 GitHub Release：
+
+- tag：`shell-latest`
+- 资产：`floatOS.apk`（已签名）+ `version.json`
+
+`version.json` 形如 `{"versionCode":123,"versionName":"1.2.0","notes":"..."}`。
+应用内 `UpdateChecker` 读它并与本机 `BuildConfig.VERSION_CODE` 比对。
+
+⚠️ **两个硬前提，缺一不可**：
+1. **签名必须固定**。CI 每次新的 debug 签名都不一样，覆盖安装必然报签名冲突，
+   只能卸载重装（会清掉 WebView 数据）。所以要走这条路必须先配
+   `SHELL_KEYSTORE_BASE64` 等四个 Secret，用 release 包。
+2. **versionCode 必须递增**。工作流用 `github.run_number` 自动填，不要手改回固定值。
+
+没配签名密钥时，发布步骤会跳过（未签名包装不上，发出去只会让人下到坏文件）。
+
+### 手机使用时长的权限
+
+`PACKAGE_USAGE_STATS` 是**特殊权限**，不在普通弹窗里。路径：
+系统设置 → 应用 → 特殊应用权限（或「使用情况访问权限」）→ floatOS → 允许。
+
+进入 设置 → 工具箱 → 内置能力，打开「查看手机使用时长」后，
+下方会出现权限状态与「去开启权限」按钮。工具默认关闭，且只在私聊里注入
+（群聊不注入，避免别的角色顺带看到这些数据）；浏览器和 iOS 上不注入。
+
 ## 备份导出（1.1.0 起）
 
 WebView 不支持 `blob:` 下载：网页的导出是 `URL.createObjectURL(blob)` + `a[download]`，

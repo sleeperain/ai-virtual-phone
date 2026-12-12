@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 覆盖更新：下载新 APK 后拉起系统安装器。必须由用户点一次确认，
+         Android 不允许应用静默自装。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 「查看用户手机使用时长」工具：读取各应用用时。这是特殊权限，
+         用户要在「设置 → 使用情况访问权限」里手动开，代码里用
+         AppOpsManager 自查（不需要普通运行时权限弹窗）。 -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
     <!-- 备份导出写公共「下载」目录：Android 8/9（API 26-28）必须要有这条权限；
          10+ 走 MediaStore.Downloads，不需要任何存储权限，所以用 maxSdkVersion 掐掉，
          避免在 10+ 上多要一个用户看不懂的权限。 -->
@@ -66,5 +76,17 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- 覆盖更新：把下载到 cacheDir 的 APK 以 content:// 交给系统安装器。
+             直接传 file:// 在 Android 7+ 会抛 FileUriExposedException。 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

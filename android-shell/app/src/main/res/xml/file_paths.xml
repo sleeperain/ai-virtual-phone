@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider 的可见路径白名单：只暴露 cacheDir/shell-updates 一个子目录，
+     新 APK 下载到这里再交给系统安装器，其余应用私有目录一律不对外。 -->
+<paths>
+    <cache-path name="shell_updates" path="shell-updates/" />
+</paths>

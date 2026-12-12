@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">小手机</string>
+    <!-- 桌面显示的应用名。壳的包名仍是 app.floatphone.shell，
+         改 label 不影响已装用户的覆盖升级（签名 + applicationId 才是身份）。 -->
+    <string name="app_name">floatOS</string>
 </resources>

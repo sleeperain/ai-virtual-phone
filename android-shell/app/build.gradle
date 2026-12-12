@@ -16,8 +16,11 @@ android {
         applicationId "app.floatphone.shell"
         minSdk 26
         targetSdk 34
-        versionCode 2
-        versionName "1.1.0"
+        // 覆盖更新靠 versionCode 比大小：CI 传 SHELL_VERSION_CODE（取 GitHub run_number），
+        // 本地构建时退回 2。versionName 仅用于展示。
+        versionCode (System.getenv("SHELL_VERSION_CODE") ?: "2").toInteger()
+        // 与 MainActivity.VERSION 保持一致，文案/日志/更新检查都读它
+        versionName "1.2.0"
         buildConfigField "String", "SITE_URL", "\"${siteUrl}\""
     }
 

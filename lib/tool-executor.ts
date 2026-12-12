@@ -23,7 +23,8 @@ import {
 } from "./tool-storage";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
-import { AGENT_COMPUTER_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_MANAGE_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { AGENT_COMPUTER_CAPABILITY_ID, APP_USAGE_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_MANAGE_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { APP_USAGE_MAX_DAYS, formatAppUsageForTool, isAppUsageAvailable, readAppUsage } from "./app-usage-tool";
 import {
     listMemoriesForCharacter,
     readMemoryDetail,
@@ -809,6 +810,7 @@ async function executeInternalTool(call: ToolCall, context?: ToolExecutionContex
     if (call.name === "角色电脑") return executeAgentComputerTool(call, context);
     if (isRealityBridgeToolName(call.name)) return executeRealityBridgeTool(call, context);
     if (call.name === "稍后主动联系" || call.name === "设置定时醒来") return executeTimedWakeTool(call, context);
+    if (call.name === "查看手机使用时长") return executeAppUsageTool(call);
     if (isMemoryManageToolName(call.name)) return executeMemoryManageTool(call, context);
 
     if (call.name !== "写入记忆") return null;
@@ -3210,6 +3212,69 @@ async function executeMemoryManageTool(call: ToolCall, context?: ToolExecutionCo
             error: err instanceof Error ? err.message : String(err),
         };
     }
+}
+
+/**
+ * 查看手机使用时长。
+ *
+ * 数据全部来自安卓壳原生层（AppUsageReader.kt），网页侧不采集任何东西。
+ * 三种失败要分开报，否则用户完全不知道下一步该做什么：
+ *   1) 能力没开 → 让他去工具箱 → 内置能力里打开；
+ *   2) 环境不支持（浏览器 / 老 APK）→ 说明需要 floatOS 客户端；
+ *   3) 没给「使用情况访问权限」→ 让他去系统设置里开（这是最常见的一种）。
+ * 无论哪种都不要返回空数据让模型自己编。
+ */
+async function executeAppUsageTool(call: ToolCall): Promise<ToolResult> {
+    const capability = getInternalCapability(APP_USAGE_CAPABILITY_ID);
+    if (!capability || !capability.enabled || capability.mode === "off") {
+        return {
+            name: call.name,
+            success: false,
+            error: "查看手机使用时长能力未启用",
+            continueConversation: false,
+            persistToHistory: false,
+            userNotice: "查看手机使用时长能力未启用",
+        };
+    }
+
+    if (!isAppUsageAvailable()) {
+        return {
+            name: call.name,
+            success: false,
+            error: "当前环境不支持读取手机使用数据（需要在 floatOS 安卓客户端里使用）",
+            continueConversation: false,
+            persistToHistory: false,
+            userNotice: "当前环境读不到手机使用数据",
+        };
+    }
+
+    const rawDays = Number(call.args.days ?? call.args.day ?? 1);
+    const days = Number.isFinite(rawDays) ? Math.min(APP_USAGE_MAX_DAYS, Math.max(1, Math.round(rawDays))) : 1;
+
+    const summary = readAppUsage(days);
+    if (!summary.ok) {
+        return {
+            name: call.name,
+            success: false,
+            error: summary.hasAccess
+                ? (summary.error || "读取使用数据失败")
+                : "用户还没有开启「使用情况访问权限」",
+            // 没权限时继续对话：让角色能把「你去开一下权限」这句话说出来
+            continueConversation: !summary.hasAccess,
+            persistToHistory: true,
+            data: summary.hasAccess ? undefined : formatAppUsageForTool(summary),
+            userNotice: summary.hasAccess ? "读取使用数据失败" : "需要先开启「使用情况访问权限」",
+        };
+    }
+
+    return {
+        name: call.name,
+        success: true,
+        data: formatAppUsageForTool(summary),
+        continueConversation: true,
+        persistToHistory: true,
+        userNotice: `查看了最近 ${summary.days} 天的手机使用情况`,
+    };
 }
 
 async function executeTimedWakeTool(call: ToolCall, context?: ToolExecutionContext): Promise<ToolResult> {

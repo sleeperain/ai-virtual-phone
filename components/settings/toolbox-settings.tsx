@@ -32,12 +32,14 @@ import {
     MUSIC_CONTROL_CAPABILITY_ID,
     NOTE_WALL_CAPABILITY_ID,
     TOOLBOX_MANAGEMENT_CAPABILITY_ID,
+    APP_USAGE_CAPABILITY_ID,
 } from "@/lib/internal-capability-storage";
 import { discoverMcpTools, startMcpOAuth } from "@/lib/tool-executor";
 import { getMaxToolRounds, loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
 import { SettingsContext } from "@/components/phone-settings-app";
 import { Toggle, Input, Textarea, Select } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
+import { hasUsageAccess, isAppUsageAvailable, openUsageAccessSettings } from "@/lib/app-usage-tool";
 
 type ToolExportEntry = {
     key: string;
@@ -138,6 +140,8 @@ export function ToolboxSettings() {
     const [expandedCompositePackageIds, setExpandedCompositePackageIds] = useState<Set<string>>(() => new Set());
     const [expandedCustomAppGroupIds, setExpandedCustomAppGroupIds] = useState<Set<string>>(() => new Set());
     const [maxToolRounds, setMaxToolRounds] = useState(() => getMaxToolRounds());
+    // 「使用情况访问权限」当前状态。特殊权限没有回调，只能进页面前查、回来后重查。
+    const [hasUsageAccessFlag, setHasUsageAccessFlag] = useState(false);
 
     const handleMaxToolRoundsChange = (value: number) => {
         const settings = loadChatAppSettings();
@@ -157,6 +161,13 @@ export function ToolboxSettings() {
         setMcpServers(loadMcpServers());
         setInternalCapabilities(loadInternalCapabilities());
         refreshCustomAppTools();
+        setHasUsageAccessFlag(hasUsageAccess());
+        // 从系统设置授权页切回来时重查：特殊权限拿不到回调，只能靠可见性变化补
+        const onVisible = () => {
+            if (document.visibilityState === "visible") setHasUsageAccessFlag(hasUsageAccess());
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => document.removeEventListener("visibilitychange", onVisible);
     }, []);
 
     useEffect(() => {
@@ -1104,6 +1115,36 @@ export function ToolboxSettings() {
                         </div>
                     );
                 })}
+
+                {/* 「查看手机使用时长」的权限引导。
+                    这个能力光开开关不够：Android 的 PACKAGE_USAGE_STATS 是特殊权限，
+                    用户必须自己去「使用情况访问权限」页面手动给本应用开。
+                    不给入口的话，用户开完开关会以为好了，角色那边却一直报没权限。 */}
+                {internalCapabilities.some(item => item.id === APP_USAGE_CAPABILITY_ID && item.enabled && item.mode !== "off") && (
+                    <div className="ui-group-card">
+                        <span className="menu-label">手机使用数据权限</span>
+                        <span className="menu-desc !mt-0">
+                            {!isAppUsageAvailable()
+                                ? "当前环境读不到系统数据：需要在 floatOS 安卓客户端里使用（浏览器与 iOS 不支持）。"
+                                : hasUsageAccessFlag
+                                    ? "已获得「使用情况访问权限」，角色调用工具时能读到各应用用时。"
+                                    : "还没获得「使用情况访问权限」。这是 Android 的特殊权限，必须在系统设置里手动开启，角色才能读到用时数据。"}
+                        </span>
+                        {isAppUsageAvailable() && !hasUsageAccessFlag && (
+                            <button
+                                type="button"
+                                className="ui-btn ui-btn-primary self-start mt-2"
+                                onClick={() => {
+                                    if (!openUsageAccessSettings()) return;
+                                    // 用户可能已经开着权限面板切回来，回来时重查一次
+                                    setTimeout(() => setHasUsageAccessFlag(hasUsageAccess()), 800);
+                                }}
+                            >
+                                去开启权限
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* Custom APP Tools */}

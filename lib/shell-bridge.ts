@@ -29,6 +29,22 @@ export type AndroidShellBridge = {
   getDownloadSubdir?: () => string;
   setDownloadSubdir?: (subdir: string) => string;
   describeDownloadDir?: () => string;
+
+  /** 1.2.0+：通知权限状态与跳转（推送救不回来的主要原因是「以为权限开了」） */
+  hasNotificationPermission?: () => boolean;
+  openNotificationSettings?: () => void;
+
+  /** 1.2.0+：覆盖更新。checkForUpdate 返回 JSON 字符串 */
+  checkForUpdate?: () => string;
+  canInstallApk?: () => boolean;
+  openInstallPermission?: () => boolean;
+  downloadAndInstallUpdate?: () => string;
+  clearUpdateCache?: () => void;
+
+  /** 1.2.0+：应用使用时长（PACKAGE_USAGE_STATS 特殊权限） */
+  hasUsageAccess?: () => boolean;
+  openUsageAccessSettings?: () => boolean;
+  queryAppUsage?: (days: number) => string;
 };
 
 declare global {

@@ -34,7 +34,10 @@ import kotlin.concurrent.thread
 class PushService : Service() {
 
     companion object {
-        private const val CH_KEEPALIVE = "shell_keepalive"
+        // 频道 ID 带 _v2：Android 的通知频道一旦创建，重要性等设置就不可修改，
+        // 改了代码对已装用户无效。换新 ID 才能让 IMPORTANCE_LOW 真正生效，
+        // 否则老用户那条常驻通知仍停在原来的 MIN（被折叠/不显示）。
+        private const val CH_KEEPALIVE = "shell_keepalive_v2"
         private const val CH_MESSAGES = "shell_messages"
         private const val CH_CALLS = "shell_calls"
         private const val NOTIF_FG_ID = 1
@@ -248,9 +251,13 @@ class PushService : Service() {
     private fun createChannels() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CH_KEEPALIVE, "后台连接", NotificationManager.IMPORTANCE_MIN).apply {
+            // IMPORTANCE_MIN 在多数 ROM 上会被折叠甚至完全不显示，用户看不到这条
+            // 常驻通知就会以为「推送没开」。提到 LOW：仍然不响不震不打扰，但看得见。
+            NotificationChannel(CH_KEEPALIVE, "后台连接", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "维持角色消息接收通道（可在此关闭常驻通知的显示）"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
             },
         )
         manager.createNotificationChannel(
