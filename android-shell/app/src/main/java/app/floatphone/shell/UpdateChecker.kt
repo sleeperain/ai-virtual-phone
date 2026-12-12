@@ -72,29 +72,34 @@ class UpdateChecker(private val context: Context) {
         result.put("ok", false)
         result.put("current", current)
         result.put("hasUpdate", false)
-        // 注意：这里不能写成 `return try { ... }`——try 分支的值是 Unit，
-        // 与 String 返回类型不符会直接编译不过；末尾的 result.toString() 才是返回值。
+        // 写法规避两件事：
+        //   1) 不用 `return try { ... }`：try 的最后一个表达式不是 String，类型对不上；
+        //   2) 不在 use{} 里写非局部 return：虽然 use 是 inline 所以合法，
+        //      但和 catch 混在一起读起来容易出错，改成只填 result。
         try {
             val request = Request.Builder().url(MANIFEST_URL).build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    result.put("error", "版本清单获取失败（HTTP ${response.code}）")
-                    // use 是 inline，这里的 return 从 check() 直接返回
-                    return result.toString()
+            val response = client.newCall(request).execute()
+            response.use { res ->
+                if (!res.isSuccessful) {
+                    result.put("error", "版本清单获取失败（HTTP ${res.code}）")
+                } else {
+                    val body = res.body?.string().orEmpty()
+                    val manifest = JSONObject(body)
+                    val latest = manifest.optInt("versionCode", 0)
+                    result.put("ok", true)
+                    result.put("latest", latest)
+                    result.put("versionName", manifest.optString("versionName"))
+                    result.put("notes", manifest.optString("notes"))
+                    result.put("hasUpdate", latest > current)
                 }
-                val body = response.body?.string().orEmpty()
-                val manifest = JSONObject(body)
-                val latest = manifest.optInt("versionCode", 0)
-                result.put("ok", true)
-                result.put("latest", latest)
-                result.put("versionName", manifest.optString("versionName"))
-                result.put("notes", manifest.optString("notes"))
-                result.put("hasUpdate", latest > current)
             }
         } catch (error: Throwable) {
             result.put("error", error.message ?: error.javaClass.simpleName)
         }
-        result.toString()
+        // Kotlin 的块体函数（fun x(): String { ... }）不会把最后一行表达式当返回值，
+        // 必须显式 return。漏了就是 "A 'return' expression required in a function
+        // with a block body"（CI 实报，UpdateChecker.kt:98）。
+        return result.toString()
     }
 
     /** 是否已允许「安装未知应用」。没允许时拉起安装器会静默失败。 */
