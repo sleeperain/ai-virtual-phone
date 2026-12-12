@@ -6,7 +6,47 @@ plugins {
 // 签名：CI 里通过环境变量注入 keystore（见 android-shell/README.md）；
 // 没有配置时 release 构建产出未签名 APK，debug 构建始终可直接安装测试。
 def ksFile = System.getenv("SHELL_KEYSTORE_FILE")
-def siteUrl = (System.getenv("SHELL_SITE_URL") ?: "https://example.invalid").replaceAll('/+$', '')
+
+/**
+ * 站点地址：空字符串也要当成「没填」。
+ * 空地址打出来的包一打开就是白屏，比 example.invalid 更难排查。
+ */
+def resolveSiteUrl() {
+    def raw = System.getenv("SHELL_SITE_URL")
+    if (raw == null) {
+        return "https://example.invalid"
+    }
+    def trimmed = raw.trim()
+    while (trimmed.endsWith("/")) {
+        trimmed = trimmed.substring(0, trimmed.length() - 1)
+    }
+    return trimmed.isEmpty() ? "https://example.invalid" : trimmed
+}
+
+/**
+ * versionCode：CI 用 github.run_number（单调递增，正好当版本号）。
+ * 三种情况都要能活下来：变量不存在、变量存在但为空、变量不是整数。
+ *
+ * 为什么不能图省事写 `System.getenv(...) ?: "2"`：
+ * Groovy 的 `?:` 只挡 null，不挡空字符串。GitHub Actions 里变量「存在但值为空」
+ * 是很常见的状态，空字符串会一路传到 toInteger() 并抛「值为空」，
+ * 整个构建在配置阶段就死（CI 实报，2026-12-12）。
+ */
+def resolveVersionCode() {
+    def raw = System.getenv("SHELL_VERSION_CODE")
+    if (raw == null || raw.trim().isEmpty()) {
+        logger.lifecycle("[floatOS] SHELL_VERSION_CODE 未设置，versionCode 使用默认值 2")
+        return 2
+    }
+    try {
+        return Integer.parseInt(raw.trim())
+    } catch (NumberFormatException ignored) {
+        logger.warn("[floatOS] SHELL_VERSION_CODE 不是合法整数（" + raw + "），versionCode 使用默认值 2")
+        return 2
+    }
+}
+
+def siteUrl = resolveSiteUrl()
 
 android {
     namespace 'app.floatphone.shell'
@@ -16,9 +56,8 @@ android {
         applicationId "app.floatphone.shell"
         minSdk 26
         targetSdk 34
-        // 覆盖更新靠 versionCode 比大小：CI 传 SHELL_VERSION_CODE（取 GitHub run_number），
-        // 本地构建时退回 2。versionName 仅用于展示。
-        versionCode (System.getenv("SHELL_VERSION_CODE") ?: "2").toInteger()
+        // 覆盖更新靠 versionCode 比大小，所以这里必须真正拿到递增的值。
+        versionCode resolveVersionCode()
         // 与 MainActivity.VERSION 保持一致，文案/日志/更新检查都读它
         versionName "1.2.0"
         buildConfigField "String", "SITE_URL", "\"${siteUrl}\""

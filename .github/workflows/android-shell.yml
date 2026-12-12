@@ -46,6 +46,15 @@ jobs:
           echo "$SHELL_KEYSTORE_BASE64" | base64 -d > /tmp/shell.keystore
           echo "SHELL_KEYSTORE_FILE=/tmp/shell.keystore" >> "$GITHUB_ENV"
 
+      # 排查用：gradle 报「值为空」时，先看这里是不是真的拿到了值。
+      # 之前 build.gradle 用 `?:` 兜底，只挡 null 不挡空字符串，
+      # 变量存在但为空会一路传到 toInteger() 把配置阶段打死。
+      - name: Show build inputs
+        run: |
+          echo "SHELL_VERSION_CODE=[${SHELL_VERSION_CODE:-}]"
+          echo "SHELL_SITE_URL=[${SHELL_SITE_URL:-}]"
+          if [ -n "${SHELL_KEYSTORE_BASE64:-}" ]; then echo "keystore: 已配置"; else echo "keystore: 未配置（release 包将未签名）"; fi
+
       - name: Build APKs
         run: gradle -p android-shell assembleDebug assembleRelease
 
