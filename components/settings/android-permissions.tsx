@@ -79,9 +79,9 @@ export function AndroidPermissionSettings({ onNotice }: { onNotice?: (message: s
                     const canGrant = entry.permission === "denied" && Boolean(entry.openSettings);
                     const toggleDisabled = entry.requiresPermission && !ok;
 
+                    // data-readonly-item 与数据管理页里带开关的行同一写法：
+                    // 它让整行不被当成可点的按钮，只有右侧 Toggle 响应点击。
                     return (
-                        {/* data-readonly-item 与数据管理页里带开关的行同一写法：
-                            它让整行不被当成可点的按钮，只有右侧 Toggle 响应点击。 */}
                         <div key={entry.id} className="menu-item data-readonly-item android-perm-row">
                             <div className="menu-label-group">
                                 <span className="menu-label">{entry.label}</span>
