@@ -114,76 +114,107 @@ export function AppUpdateCard() {
   // 浏览器里没有「应用版本」这个概念（页面永远是最新的），整块不渲染
   if (!installed) return null;
 
-  const busy = phase === "checking" || phase === "downloading";
+  // 状态文案：右上标题下方那行小字，跟卡片其它行同一个 menu-desc 口径
+  const statusText = (() => {
+    switch (phase) {
+      case "idle":
+        return "网页内容随部署自动更新，只有壳本身（原生功能）需要重新安装。";
+      case "checking":
+        return "正在检查…";
+      case "checkFailed":
+        return `检查失败：${message}`;
+      case "upToDate":
+        return `已是最新版本（${info?.versionName ?? ""}，构建 ${info?.current ?? "?"}）。`;
+      case "hasUpdate":
+        return `发现新版本 ${info?.versionName}（构建 ${info?.latest}，当前 ${info?.current}）。${info?.notes ? ` ${info.notes}` : ""}`;
+      case "needPermission":
+        return message || "需要先允许本应用安装未知应用，授权后回来再点一次。";
+      case "downloading":
+        return message || "正在下载更新…";
+      case "done":
+        return message || "已下载完成，请在系统弹窗里确认安装";
+      case "error":
+        return `更新失败：${message}`;
+      default:
+        return "";
+    }
+  })();
+
+  // 右侧动作区：按阶段换内容，宽度随内容收缩，永远贴最右
+  const action = (() => {
+    switch (phase) {
+      case "checking":
+        return (
+          <span className="menu-desc ts-12 !mt-0 flex items-center gap-1 whitespace-nowrap">
+            <RefreshCw size={13} className="animate-spin" /> 检查中…
+          </span>
+        );
+      case "downloading":
+        return (
+          <span className="menu-desc ts-12 !mt-0 flex items-center gap-1 whitespace-nowrap">
+            <RefreshCw size={13} className="animate-spin" /> 下载中…
+          </span>
+        );
+      case "done":
+        return (
+          <span className="menu-desc ts-12 !mt-0 flex items-center gap-1 whitespace-nowrap text-[var(--c-icon-green)]">
+            <CheckCircle2 size={13} /> 已完成
+          </span>
+        );
+      case "hasUpdate":
+        return (
+          <button type="button" className="ui-btn ui-btn-primary py-1 px-3 ts-12 whitespace-nowrap" onClick={startDownload}>
+            <Download size={14} /> 下载并安装
+          </button>
+        );
+      case "needPermission":
+        return (
+          <button
+            type="button"
+            className="ui-btn ui-btn-primary py-1 px-3 ts-12 whitespace-nowrap"
+            onClick={() => {
+              getAndroidShell()?.openInstallPermission?.();
+            }}
+          >
+            <ArrowRight size={14} /> 去授权
+          </button>
+        );
+      default:
+        return (
+          <button
+            type="button"
+            className="ui-btn ui-btn-outline py-1 px-3 ts-12 whitespace-nowrap"
+            onClick={() => void runCheck()}
+          >
+            <RefreshCw size={14} /> {phase === "idle" ? "检查更新" : "重新检查"}
+          </button>
+        );
+    }
+  })();
 
   return (
     <div className="g-card">
-      <div className="flex items-start gap-3">
+      {/* 图标 + 文案在左，动作贴最右：与设置页其它 menu-item 的排布一致，
+          不再把按钮塞在说明文字下面（那会把一行撑成三段，看着很挤）。 */}
+      <div className="flex items-center gap-3">
         <RefreshCw
           size={20}
-          className={`shrink-0 mt-0.5 text-[var(--c-icon-active)] ${phase === "checking" ? "animate-spin" : ""}`}
+          className={`shrink-0 text-[var(--c-icon-active)] ${phase === "checking" ? "animate-spin" : ""}`}
         />
-        <div className="flex flex-col gap-2 flex-1 min-w-0">
+        <div className="flex flex-col gap-1 flex-1 min-w-0">
           <span className="menu-label font-semibold">应用更新</span>
-          <span className="menu-desc ts-13 leading-relaxed !mt-0">
-            {phase === "idle" && "检查 floatOS 是否有新版本。网页内容会随部署自动更新，只有壳本身（原生功能）需要重新安装。"}
-            {phase === "checking" && "正在检查…"}
-            {phase === "checkFailed" && `检查失败：${message}`}
-            {phase === "upToDate" && `已是最新版本（${info?.versionName ?? ""}，构建 ${info?.current ?? "?"}）。`}
-            {phase === "hasUpdate" && (
-              <>
-                发现新版本 {info?.versionName}（构建 {info?.latest}，当前 {info?.current}）。
-                {info?.notes ? ` ${info.notes}` : ""}
-              </>
-            )}
-            {phase === "needPermission" && (message || "需要先允许本应用安装未知应用，授权后回来再点一次。")}
-            {phase === "downloading" && (message || "正在下载更新…")}
-            {phase === "done" && (message || "已下载完成，请在系统弹窗里确认安装")}
-            {phase === "error" && `更新失败：${message}`}
-          </span>
-
-          <div className="flex flex-wrap items-center gap-2 mt-1">
-            {(phase === "idle" || phase === "checkFailed" || phase === "upToDate" || phase === "error" || phase === "done") && (
-              <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => void runCheck()} disabled={busy}>
-                <RefreshCw size={14} /> 检查更新
-              </button>
-            )}
-            {phase === "hasUpdate" && (
-              <button type="button" className="ui-btn ui-btn-primary py-1 px-3 ts-12" onClick={startDownload} disabled={busy}>
-                <Download size={14} /> 下载并安装
-              </button>
-            )}
-            {phase === "needPermission" && (
-              <button
-                type="button"
-                className="ui-btn ui-btn-primary py-1 px-3 ts-12"
-                onClick={() => {
-                  getAndroidShell()?.openInstallPermission?.();
-                }}
-              >
-                <ArrowRight size={14} /> 去授权
-              </button>
-            )}
-            {phase === "downloading" && (
-              <span className="menu-desc ts-12 !mt-0 flex items-center gap-1">
-                <RefreshCw size={13} className="animate-spin" /> 下载中，请勿退出…
-              </span>
-            )}
-            {phase === "done" && (
-              <span className="menu-desc ts-12 !mt-0 flex items-center gap-1 text-[var(--c-icon-green)]">
-                <CheckCircle2 size={13} /> 已完成
-              </span>
-            )}
-          </div>
-
-          {(phase === "hasUpdate" || phase === "needPermission") && (
-            <span className="menu-desc ts-12 !mt-0 flex items-start gap-1">
-              <ShieldAlert size={13} className="shrink-0 mt-0.5" />
-              安装时系统会弹一次确认，需要你点「安装」。签名一致时可以直接覆盖，数据不会丢。
-            </span>
-          )}
+          <span className="menu-desc ts-13 leading-relaxed !mt-0">{statusText}</span>
         </div>
+        <div className="shrink-0">{action}</div>
       </div>
+
+      {/* 安装提示单独占一行：内容较长，塞在右侧会把动作按钮挤变形 */}
+      {(phase === "hasUpdate" || phase === "needPermission") && (
+        <span className="menu-desc ts-12 !mt-0 flex items-start gap-1 mt-2">
+          <ShieldAlert size={13} className="shrink-0 mt-0.5" />
+          安装时系统会弹一次确认，需要你点「安装」。签名一致时可以直接覆盖，数据不会丢。
+        </span>
+      )}
     </div>
   );
 }

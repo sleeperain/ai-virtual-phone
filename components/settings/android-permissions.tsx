@@ -12,10 +12,9 @@
 //   系统权限在这儿只做「状态 + 去设置」入口，开关只表示角色可用性；
 //   没拿到系统权限时开关直接禁用——否则用户以为开了、角色那边却一直调不通。
 
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 
-import { SettingsContext } from "@/components/phone-settings-app";
 import { Toggle } from "@/components/ui/form";
 import { isAndroidShell } from "@/lib/shell-bridge";
 import {
@@ -25,16 +24,16 @@ import {
 } from "@/lib/android-permissions";
 
 export function AndroidPermissionSettings({ onNotice }: { onNotice?: (message: string) => void }) {
-    const { setSubpageRightAction } = useContext(SettingsContext);
+    // 这个组件只在设置 App 被打开时才挂载（用户交互后），不存在服务端渲染，
+    // 所以直接用惰性初值判断环境——写成 false + useEffect 会先闪一帧「当前环境不支持」。
+    const [installed] = useState(() => isAndroidShell());
     const [entries, setEntries] = useState<AndroidPermissionEntry[]>([]);
-    const [installed, setInstalled] = useState(false);
 
     const refresh = useCallback(() => {
         setEntries(readAndroidPermissions());
     }, []);
 
     useEffect(() => {
-        setInstalled(isAndroidShell());
         refresh();
     }, [refresh]);
 
@@ -52,11 +51,6 @@ export function AndroidPermissionSettings({ onNotice }: { onNotice?: (message: s
             window.removeEventListener("pageshow", refresh);
         };
     }, [installed, refresh]);
-
-    // 本页没有右上角按钮；显式清掉上一个子页可能留下的那一个
-    useEffect(() => {
-        setSubpageRightAction("androidPermissions", null);
-    }, [setSubpageRightAction]);
 
     if (!installed) {
         return (
@@ -86,7 +80,9 @@ export function AndroidPermissionSettings({ onNotice }: { onNotice?: (message: s
                     const toggleDisabled = entry.requiresPermission && !ok;
 
                     return (
-                        <div key={entry.id} className="menu-item android-perm-row">
+                        {/* data-readonly-item 与数据管理页里带开关的行同一写法：
+                            它让整行不被当成可点的按钮，只有右侧 Toggle 响应点击。 */}
+                        <div key={entry.id} className="menu-item data-readonly-item android-perm-row">
                             <div className="menu-label-group">
                                 <span className="menu-label">{entry.label}</span>
                                 <span
