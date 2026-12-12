@@ -139,8 +139,8 @@ Dexie 版的「按库里真实版本打开」，抽出来给所有 store 复用�
 ## 五、CI（`.github/workflows/ci.yml`）
 
 **只由 PR 与手动触发**（`pull_request` + `workflow_dispatch`），不监听 push。
-直接推 main 时的部署安全性由 Vercel 负责——它每次推送都会构建一遍，CI 再跑一遍属
-重复劳动；而测试只要有一处没过，就会每推一次发一封失败邮件，噪声会淹掉真信号。
+直接推 main 时的部署安全性由部署平台（当前是 Netlify，见 `netlify.toml`）负责——它每次
+推送都会构建一遍，CI 再跑一遍属重复劳动；而测试只要有一处没过，就会每推一次发一封失败邮件，噪声会淹掉真信号。
 想跑回归：Actions → 左侧「CI」→ Run workflow。
 
 顺序是：安装依赖 → 类型检查 → eslint → `npm test` → `npm run build`。
@@ -151,8 +151,8 @@ eslint（`ignoreBuildErrors` / `ignoreDuringBuilds`），其注释列明项目�
 错误（chat-message-list 缺模块、weixin 路由 socket 字段、world-builder prop 不匹配等）。
 把这个当门槛的结果是「Vercel 部署成功、CI 每次推送都失败发邮件」，那种红没有信息量。
 
-> 记住：**CI 红不等于线上坏了**。Vercel 不跑这份 workflow，判断站点是否正常看 Vercel
-> 的部署结果；CI 红要当作「要么测试回归，要么构建挂了」来看。
+> 记住：**CI 红不等于线上坏了**。部署平台（当前是 Netlify）不跑这份 workflow，判断站点
+> 是否正常看部署平台的构建结果；CI 红要当作「要么测试回归，要么构建挂了」来看。
 
 Node 版本**固定为 `24`**，与 `package.json` 的 `engines` 写同一个大版本（`24.x`）。
 这里刻意不用范围值：曾写成 `">=20"`，结果 Vercel 按范围解析成当时最新的 26.x，

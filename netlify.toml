@@ -2,6 +2,14 @@
   command = "npm run build"
   publish = ".next"
 
+# 构建用 Node 版本显式钉死，不吃平台默认值。
+# package.json 的 engines 写的是 "24.x"，但托管平台不一定按 engines 解析：Vercel
+# 曾把范围值解析成当时最新的 26.x，部署面板出现「实际 26.x / 项目设置 24.x」的
+# 覆盖警告（见 docs/storage-hardening.md 第五节）。Netlify 的构建镜像版本同样会
+# 随平台升级漂移，这里写 24 与 engines 对齐；仓库没有 .nvmrc，这是唯一的锚点。
+[build.environment]
+  NODE_VERSION = "24"
+
 [[plugins]]
   package = "@netlify/plugin-nextjs"
 
