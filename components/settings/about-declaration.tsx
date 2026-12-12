@@ -1,6 +1,7 @@
 "use client";
 
 import { Info, ShieldAlert, Heart } from "lucide-react";
+import { AppUpdateCard } from "./app-update-card";
 
 export function AboutDeclaration() {
     return (
@@ -28,6 +29,11 @@ export function AboutDeclaration() {
                     </div>
                 </div>
             </div>
+
+            {/* 只在 floatOS 安卓壳里渲染（浏览器里 isAndroidShell() 返回 false）。
+                网页版更新由部署负责，不需要用户手动检查。 */}
+            <p className="card-section-label m-0 mx-2">应用信息</p>
+            <AppUpdateCard />
 
             <p className="card-section-label m-0 mx-2">相关信息</p>
 
