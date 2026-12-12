@@ -7,6 +7,7 @@ import {
   Code2,
   Download,
   LayoutGrid,
+  Maximize,
   MoreHorizontal,
   Moon,
   PaintBucket,
@@ -33,7 +34,7 @@ import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom
 import { subscribeAppPage, takePendingAppPage } from "@/lib/app-page-entries";
 import { toCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-types";
 import { PageShell } from "@/components/ui/page-shell";
-import { readPwaDisplayPreference, writePwaDisplayPreference } from "@/lib/pwa-display-mode";
+import { readPwaDisplayPreference, shouldRequestPwaFullscreen, writePwaDisplayPreference } from "@/lib/pwa-display-mode";
 import {
   GRID_COLS,
   GRID_ROWS,
@@ -249,6 +250,12 @@ export function PhoneThemeApp({
 
   const [showStatusBarAdjust, setShowStatusBarAdjust] = useState(false);
   const [systemBarShown, setSystemBarShown] = useState(() => typeof document !== "undefined" && readPwaDisplayPreference(document.cookie) === "standalone");
+  // 「全屏模式」的显示值单独算：默认开（没有 cookie 时 shouldRequestPwaFullscreen 就是 true）。
+  // 不复用 systemBarShown 是因为后者只认「用户显式选了 standalone」——
+  // 移动版 Edge 之类默认就不请求全屏的浏览器，两者需要各说各的。
+  const [fullscreenMode, setFullscreenMode] = useState(() => typeof document === "undefined"
+    ? true
+    : shouldRequestPwaFullscreen());
   const [showTextAdjust, setShowTextAdjust] = useState(false);
   const [showThemeTransfer, setShowThemeTransfer] = useState(false);
   const [themeTransferBusy, setThemeTransferBusy] = useState(false);
@@ -256,6 +263,23 @@ export function PhoneThemeApp({
   const importFileRef = useRef<HTMLInputElement>(null);
   const statusBarTop = Number(draft.cssOverrides["--status-bar-top"]?.replace("px", "") || "12");
   const islandHidden = draft.cssOverrides["--status-island-visibility"] === "hidden";
+
+  // 「全屏模式」与「显示系统状态栏」是同一枚 cookie（pwa_display_mode）的两面：
+  //   全屏模式开 → fullscreen（沉浸全屏，桌面每次点击前都会重读并 requestFullscreen）
+  //   全屏模式关 → standalone（不请求全屏，安卓侧滑就不会再弹「退出全屏」）
+  // 桌面在 main-app 里逐次点击读 cookie，所以这里写完立刻生效；
+  // 但 manifest 的 display 是装到桌面那一刻固化的，已安装的 PWA 要重新添加。
+  const applyFullscreenMode = useCallback((enabled: boolean) => {
+    setFullscreenMode(enabled);
+    setSystemBarShown(!enabled);
+    writePwaDisplayPreference(enabled ? "fullscreen" : "standalone");
+    if (!enabled && typeof document !== "undefined" && document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
+    }
+    onNotice(enabled
+      ? "已开启全屏模式，重新添加到桌面后完全生效"
+      : "已关闭全屏模式，改用系统状态栏，侧滑不再弹退出全屏提示");
+  }, [onNotice]);
 
   const handleExportTheme = useCallback(async () => {
     setThemeTransferBusy(true);
@@ -446,6 +470,39 @@ export function PhoneThemeApp({
             <div>
               <h3 className="appearance-menu-section-title">System Settings</h3>
               <div className="menu-group mt-2.5">
+                {/* 全屏模式：状态栏上方的一行开关。关掉就用不请求全屏的 standalone，
+                    安卓侧滑 / 下拉手势不会再触发浏览器那个「退出全屏」提示条。 */}
+                <div
+                  className="menu-item cursor-pointer"
+                  onClick={() => applyFullscreenMode(!fullscreenMode)}
+                >
+                  <span className="card-icon" style={menuIconStyle(BINDING_ACCENTS.api)}>
+                    <Maximize size={20} strokeWidth={1.75} />
+                  </span>
+                  <span className="menu-label appearance-menu-item-label">{"全屏模式"}</span>
+                  <label
+                    className="block w-10 h-[22px] cursor-pointer relative shrink-0 ml-auto"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={fullscreenMode}
+                      onChange={(e) => applyFullscreenMode(e.target.checked)}
+                      className="w-full h-full rounded-[11px] m-0 outline-none"
+                      style={{
+                        appearance: "none",
+                        backgroundColor: fullscreenMode ? "var(--c-success)" : "var(--c-page-body-bg)",
+                        border: fullscreenMode ? "none" : "1px solid var(--c-input-border)",
+                        transition: "0.2s",
+                      }}
+                    />
+                    <div className="absolute w-[18px] h-[18px] bg-white rounded-full top-[2px] pointer-events-none" style={{
+                      left: fullscreenMode ? 20 : 2,
+                      transition: "0.2s",
+                      boxShadow: "0 2px 4px rgba(0,0,0,0.15)",
+                    }} />
+                  </label>
+                </div>
                 {/* 状态栏开关 + 位置调节 */}
                 {(() => {
                   const caseItem = MENU_ITEMS.find(i => i.section === "case")!;
@@ -685,13 +742,7 @@ export function PhoneThemeApp({
                 <input
                   type="checkbox"
                   checked={systemBarShown}
-                  onChange={(e) => {
-                    const shown = e.target.checked;
-                    setSystemBarShown(shown);
-                    writePwaDisplayPreference(shown ? "standalone" : "fullscreen");
-                    if (shown && document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
-                    onNotice(shown ? "已开启系统状态栏，重新添加到桌面后完全生效" : "已恢复沉浸全屏，重新添加到桌面后完全生效");
-                  }}
+                  onChange={(e) => applyFullscreenMode(!e.target.checked)}
                   className="w-full h-full rounded-[11px] m-0 outline-none"
                   style={{ appearance: "none", backgroundColor: systemBarShown ? "var(--c-success)" : "var(--c-page-body-bg)", border: systemBarShown ? "none" : "1px solid var(--c-input-border)", transition: "0.2s" }}
                 />
@@ -699,7 +750,7 @@ export function PhoneThemeApp({
               </label>
             </div>
             <p style={{ fontSize: "calc(11px*var(--app-text-scale,1))", color: "var(--c-icon)", lineHeight: 1.4 }}>
-              {"显示手机系统自己的状态栏（时间/电量/通知），退出沉浸全屏，安卓不再反复弹全屏提示。开启后本页的虚拟状态栏不再显示；已装到桌面的需删除后重新「添加到主屏幕」才完全生效。"}
+              {"显示手机系统自己的状态栏（时间/电量/通知），退出沉浸全屏，安卓不再反复弹全屏提示。它和外观首页的「全屏模式」是同一个开关的正反两面，改哪边都一样。开启后本页的虚拟状态栏不再显示；已装到桌面的需删除后重新「添加到主屏幕」才完全生效。"}
             </p>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span style={{ fontSize: "calc(13px*var(--app-text-scale,1))", color: "var(--c-text)" }}>{"顶部偏移"}</span>
