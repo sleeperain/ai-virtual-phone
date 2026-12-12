@@ -1,9 +1,12 @@
 package app.floatphone.shell
 
+import android.Manifest
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.AlarmClock
+import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.util.Calendar
 
@@ -36,17 +39,42 @@ class AlarmScheduler(private val context: Context) {
     }
 
     /**
+     * 是否持有 SET_ALARM 权限。
+     *
+     * 标准 Android 里 SET_ALARM 是 normal 权限，manifest 声明后安装时就自动授予，
+     * 正常情况下永远返回 true。但**部分国内 ROM 会把它改造成需要手动授予**，
+     * 于是 startActivity 时抛 Permission Denial。有了这个自检，至少能把
+     * 「权限没给」和「时钟 App 不存在」两种情况分开，而不是只丢一个异常字符串。
+     */
+    fun hasSetAlarmPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.SET_ALARM) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /**
      * 新建闹钟。返回 JSON：
-     *   { ok, hour, minute, label, dayRolled, skipUiRequested, error }
+     *   { ok, hour, minute, label, dayRolled, skipUiRequested, error, reason }
      *
      * `dayRolled=true` 表示「你给的时分今天已经过了，已设到明天」——
      * 调用方必须把这件事告诉用户/角色，否则角色会说「6 点叫你」而实际是明早 6 点。
+     *
+     * `reason` 在失败时给出可判定的原因：`permission`（缺 SET_ALARM）/
+     * `no_alarm_app`（系统没有接管该 Intent 的时钟 App）/ `unknown`。
      */
     fun setAlarm(hour: Int, minute: Int, label: String, days: IntArray? = null): String {
         val result = JSONObject()
         result.put("ok", false)
         if (hour !in 0..23 || minute !in 0..59) {
             result.put("error", "时间不合法：时 0-23、分 0-59")
+            result.put("reason", "invalid_time")
+            return result.toString()
+        }
+
+        // 先自检权限，别等 startActivity 抛 SecurityException 再去解析异常文本。
+        // 报错原文是「Permission Denial: ... requires com.android.alarm.permission.SET_ALARM」，
+        // 对用户毫无意义，也分不清是权限问题还是时钟 App 不存在。
+        if (!hasSetAlarmPermission()) {
+            result.put("error", "应用没有「设置闹钟」权限。正常安装会自动获得；若被系统收回，请到 系统设置 → 应用 → 小手机 → 权限 里手动开启。")
+            result.put("reason", "permission")
             return result.toString()
         }
 
@@ -87,6 +115,13 @@ class AlarmScheduler(private val context: Context) {
         }
 
         return try {
+            // 先确认系统里真的有人接管这个 Intent：没有时钟 App 时 startActivity 抛
+            // ActivityNotFoundException，跟权限问题混在一起很难分辨。
+            if (intent.resolveActivity(context.packageManager) == null) {
+                result.put("error", "这台设备上没有可用的时钟应用")
+                result.put("reason", "no_alarm_app")
+                return result.toString()
+            }
             context.startActivity(intent)
             result.put("ok", true)
             result.put("hour", hour)
@@ -97,8 +132,20 @@ class AlarmScheduler(private val context: Context) {
             result.put("skipUiRequested", true)
             result.toString()
         } catch (error: Throwable) {
-            // 没有时钟 App、或被 ROM 拦掉，都会走到这里
-            result.put("error", "无法打开系统闹钟：${error.message ?: error.javaClass.simpleName}")
+            // 走到这里说明权限自检过了、Intent 也有人接管，但系统仍然拒绝。
+            // 常见于国内 ROM 对 SET_ALARM 的额外限制，或后台启动 Activity 被拦。
+            val raw = error.message ?: error.javaClass.simpleName
+            val denied = raw.contains("Permission Denial", ignoreCase = true) ||
+                error is SecurityException
+            result.put("reason", if (denied) "permission" else "unknown")
+            result.put(
+                "error",
+                if (denied) {
+                    "系统拒绝了启动闹钟的请求（SET_ALARM 被拦截）。请到 系统设置 → 应用 → 小手机 → 权限 检查「设置闹钟」，或先手动打开一次系统时钟 App 再试。"
+                } else {
+                    "无法打开系统闹钟：$raw"
+                },
+            )
             result.toString()
         }
     }
