@@ -1,0 +1,60 @@
+/* 设置 → Android 权限设置
+ *
+ * 只补三样东西：状态文字的颜色、蓝色「去设置」链接、以及紧跟链接的 chevron。
+ * 行的骨架（menu-item / menu-label-group / menu-right）全部复用设置页既有类，
+ * 这样换主题、夜间模式、字号缩放都自动跟着走。
+ */
+
+.android-perm-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* 已授权：绿色。用 --c-success，夜间模式由 tokens 自动换值 */
+.android-perm-status[data-state="granted"] {
+  color: var(--c-success);
+}
+
+/* 未授权 / 不支持：沿用 menu-desc 的灰，这里只显式声明一次便于阅读 */
+.android-perm-status[data-state="denied"],
+.android-perm-status[data-state="unsupported"] {
+  color: var(--c-text);
+}
+
+/* 「未获得系统权限」与「去设置」之间的逗号，颜色跟小字走 */
+.android-perm-sep {
+  color: inherit;
+}
+
+/* 蓝色纯文字按钮：不能有底色/边框，点击热区靠上下 padding 撑开 */
+.android-perm-link {
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  margin: 0;
+  font: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: #1a73e8;
+  cursor: pointer;
+}
+
+.android-perm-link:active {
+  opacity: 0.6;
+}
+
+/* chevron 与链接同色、垂直居中，别把行高顶开 */
+.android-perm-chevron {
+  color: #1a73e8;
+  flex-shrink: 0;
+  margin-left: 1px;
+}
+
+/* 夜间模式：深底上 #1a73e8 对比度不够，提亮一档 */
+:root[data-night-mode="true"] .android-perm-link,
+:root[data-night-mode="true"] .android-perm-chevron {
+  color: #6aa9ff;
+}

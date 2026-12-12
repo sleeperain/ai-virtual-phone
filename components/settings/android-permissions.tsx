@@ -1,0 +1,137 @@
+"use client";
+
+// 设置 → Android 权限设置
+//
+// 每行两件事摆在一起：上面是能力名（menu-label），下面是系统权限状态（menu-desc），
+// 最右一个开关控制「角色能不能调这个工具」。风格全部复用设置页既有类
+// （menu-item / menu-label / menu-desc / menu-right），只有状态文字与蓝色链接
+// 用了本页专属的两个 class（见 styles/android-permissions.css）。
+//
+// 为什么状态要在小字里、而不是另开一行开关：
+//   「系统给了权限」和「允许角色使用」是两件事，做成两个开关用户会分不清谁管谁。
+//   系统权限在这儿只做「状态 + 去设置」入口，开关只表示角色可用性；
+//   没拿到系统权限时开关直接禁用——否则用户以为开了、角色那边却一直调不通。
+
+import { useCallback, useContext, useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
+
+import { SettingsContext } from "@/components/phone-settings-app";
+import { Toggle } from "@/components/ui/form";
+import { isAndroidShell } from "@/lib/shell-bridge";
+import {
+  readAndroidPermissions,
+  setAndroidPermissionEnabled,
+  type AndroidPermissionEntry,
+} from "@/lib/android-permissions";
+
+export function AndroidPermissionSettings({ onNotice }: { onNotice?: (message: string) => void }) {
+    const { setSubpageRightAction } = useContext(SettingsContext);
+    const [entries, setEntries] = useState<AndroidPermissionEntry[]>([]);
+    const [installed, setInstalled] = useState(false);
+
+    const refresh = useCallback(() => {
+        setEntries(readAndroidPermissions());
+    }, []);
+
+    useEffect(() => {
+        setInstalled(isAndroidShell());
+        refresh();
+    }, [refresh]);
+
+    // 用户很可能刚从系统设置页回来（点了「去设置」），回前台就重查一遍。
+    // 不重查的话页面还显示「未获得」，用户会以为授权没生效。
+    useEffect(() => {
+        if (!installed) return;
+        const onVisible = () => {
+            if (document.visibilityState === "visible") refresh();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        window.addEventListener("pageshow", refresh);
+        return () => {
+            document.removeEventListener("visibilitychange", onVisible);
+            window.removeEventListener("pageshow", refresh);
+        };
+    }, [installed, refresh]);
+
+    // 本页没有右上角按钮；显式清掉上一个子页可能留下的那一个
+    useEffect(() => {
+        setSubpageRightAction("androidPermissions", null);
+    }, [setSubpageRightAction]);
+
+    if (!installed) {
+        return (
+            <div className="page-menu">
+                <div className="ui-group-card">
+                    <span className="menu-label">当前环境不支持</span>
+                    <span className="menu-desc !mt-0">
+                        这些能力需要 floatOS 安卓客户端才能使用。浏览器没有读取系统数据的通路，与是否授权无关。
+                    </span>
+                </div>
+            </div>
+        );
+    }
+
+    const statusText = (entry: AndroidPermissionEntry) => {
+        if (entry.permission === "unsupported") return "当前客户端版本暂不支持";
+        if (entry.permission === "auto") return "安装时已自动授权";
+        return entry.permission === "granted" ? "已授权" : "未获得系统权限";
+    };
+
+    return (
+        <div className="page-menu">
+            <div className="menu-group">
+                {entries.map(entry => {
+                    const ok = entry.permission === "granted" || entry.permission === "auto";
+                    const canGrant = entry.permission === "denied" && Boolean(entry.openSettings);
+                    const toggleDisabled = entry.requiresPermission && !ok;
+
+                    return (
+                        <div key={entry.id} className="menu-item android-perm-row">
+                            <div className="menu-label-group">
+                                <span className="menu-label">{entry.label}</span>
+                                <span
+                                    className="menu-desc android-perm-status"
+                                    data-state={ok ? "granted" : entry.permission === "denied" ? "denied" : "unsupported"}
+                                >
+                                    {ok ? `• ${statusText(entry)}` : statusText(entry)}
+                                    {canGrant && (
+                                        <>
+                                            <span className="android-perm-sep">，</span>
+                                            <button
+                                                type="button"
+                                                className="android-perm-link"
+                                                onClick={() => {
+                                                    const opened = entry.openSettings?.() ?? false;
+                                                    if (!opened) {
+                                                        onNotice?.("系统设置页打不开，请到手机设置里手动授权");
+                                                        return;
+                                                    }
+                                                    // 用户切出去再回来会走 visibilitychange 那条重查，
+                                                    // 这里只是兜底（个别 ROM 切回来不触发）
+                                                    window.setTimeout(refresh, 1200);
+                                                }}
+                                            >
+                                                去设置
+                                            </button>
+                                            <ChevronRight size={13} className="android-perm-chevron" />
+                                        </>
+                                    )}
+                                </span>
+                            </div>
+                            <span className="menu-right">
+                                <Toggle
+                                    checked={entry.enabled}
+                                    disabled={toggleDisabled}
+                                    onChange={next => {
+                                        setAndroidPermissionEnabled(entry.id, next);
+                                        refresh();
+                                    }}
+                                />
+                            </span>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}

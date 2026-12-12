@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, createContext, type CSSProperties, type ReactNode } from "react";
-import { Activity, Check, ChevronRight, Clock, Database, FileText, Fingerprint, Globe, HardDrive, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MessageSquare, Mic, SlidersHorizontal, UserCircle, Wrench, X, CloudUpload } from "lucide-react";
+import { Activity, Check, ChevronRight, Clock, Database, FileText, Fingerprint, Globe, HardDrive, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MessageSquare, Mic, ShieldCheck, SlidersHorizontal, UserCircle, Wrench, X, CloudUpload } from "lucide-react";
 import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
+import { isAndroidShell } from "@/lib/shell-bridge";
 import { changeAccountPassword } from "@/lib/account-client";
 import { ApiSettings } from "./settings/api-settings";
 import { VoiceSettings } from "./settings/voice-settings";
@@ -19,6 +20,7 @@ import { BindingManager } from "./settings/binding-manager";
 import { WeixinSettings } from "./settings/weixin-settings";
 import { CloudServicesPage } from "./settings/cloud-services-setup";
 import { ToolboxSettings } from "./settings/toolbox-settings";
+import { AndroidPermissionSettings } from "./settings/android-permissions";
 import { ModerationCenter } from "./settings/moderation-center";
 import { AgentComputerSettings } from "./settings/agent-computer-settings";
 import { OrbMenuSettings } from "./settings/orb-menu-settings";
@@ -65,6 +67,7 @@ type SubPage =
     | "agentComputer"
     | "moderation"
     | "orbMenu"
+    | "androidPermissions"
     | "about";
 
 const SETTINGS_MENU = [
@@ -81,6 +84,9 @@ const SETTINGS_MENU = [
     { id: "toolbox", icon: Wrench, label: "聊天工具箱", desc: "外部工具调用", iconColor: BINDING_ACCENTS.voice , glass: "toolbox" },
     { id: "agentComputer", icon: Laptop, label: "角色电脑", desc: "云端小电脑（自部署）", iconColor: BINDING_ACCENTS.memory , glass: "agent-computer" },
     { id: "identity", icon: UserCircle, label: "用户身份", desc: "个人信息", iconColor: BINDING_ACCENTS.identity , glass: "identity" },
+    // 只从「Runtime」区块那一行卡片进入，不进主页卡片网格（下面各处的 filter 都不含它）。
+    // 放在这里是为了让 defaultTitle 自动取到 label，不用再写一份标题映射。
+    { id: "androidPermissions", icon: ShieldCheck, label: "Android 权限设置", desc: "系统权限与角色可用性", iconColor: BINDING_ACCENTS.identity, glass: "" },
     { id: "about", icon: Info, label: "关于与声明", desc: "版本与协议", iconColor: BINDING_ACCENTS.memory , glass: "about" },
 ] as const;
 
@@ -104,6 +110,10 @@ const accountIconStyle = {
     "--icon-color": BINDING_ACCENTS.identity,
 } as CSSProperties;
 
+const androidPermissionIconStyle = {
+    "--icon-color": CONTENT_APP_ACCENTS.chat,
+} as CSSProperties;
+
 const passwordIconStyle = {
     "--icon-color": BINDING_ACCENTS.api,
 } as CSSProperties;
@@ -123,6 +133,9 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
     const [floatingDockEnabled, setFloatingDockEnabled] = useState(false);
     const [floatingDockSheetOpen, setFloatingDockSheetOpen] = useState(false);
     const [keepAlive, setKeepAlive] = useState(false);
+    // 「Android 权限设置」入口只在安卓壳里出现：浏览器拿不到任何系统数据，
+    // 摆一个全是「不支持」的入口只会误导用户。
+    const [androidShellInstalled, setAndroidShellInstalled] = useState(false);
     // 角色电脑：施工中弹窗（返回 / 仍要看看）
     const pageBodyRef = useRef<HTMLDivElement | null>(null);
 
@@ -338,6 +351,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 return <UserIdentitySettings />;
             case "orbMenu":
                 return <OrbMenuSettings onNotice={onNotice} />;
+            case "androidPermissions":
+                return <AndroidPermissionSettings onNotice={onNotice} />;
             case "about":
                 return <AboutDeclaration />;
             default:
@@ -367,6 +382,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         setQuickActionEnabled(settings.quickActionEnabled === true);
         setFloatingDockEnabled(settings.floatingDockEnabled === true);
         setKeepAlive(loadKeepAlive());
+        setAndroidShellInstalled(isAndroidShell());
     }, []);
 
     // Listen for mascot navigation mode (e.g. jump to worldbook/regex tab)
@@ -527,6 +543,33 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 </div>
                                 <Toggle checked={keepAlive} onChange={handleKeepAliveChange} className="settings-toggle-control" />
                             </div>
+                            {/* 紧跟在「后台保活」下面：这两件事属于同一类——都是
+                                「App 能不能在系统层面持续工作」，放一起最容易被想到。
+                                只在壳里出现（见 androidShellInstalled 的说明）。 */}
+                            {androidShellInstalled && (
+                                <div
+                                    className="app-card card-featured settings-toggle-card"
+                                    role="button"
+                                    tabIndex={0}
+                                    style={{ cursor: "pointer" }}
+                                    onClick={() => setCurrentPage("androidPermissions")}
+                                    onKeyDown={event => {
+                                        if (event.key === "Enter" || event.key === " ") {
+                                            event.preventDefault();
+                                            setCurrentPage("androidPermissions");
+                                        }
+                                    }}
+                                >
+                                    <span className="card-icon" style={androidPermissionIconStyle}>
+                                        <ShieldCheck size={22} strokeWidth={1.75} />
+                                    </span>
+                                    <div className="card-featured-body">
+                                        <div className="card-featured-label">Android 权限设置</div>
+                                        <div className="card-featured-desc">系统权限与角色可用性</div>
+                                    </div>
+                                    <ChevronRight size={18} className="settings-account-chevron" />
+                                </div>
+                            )}
                         </div>
                         {isAdmin ? (
                             <div className="settings-moderation-section">
