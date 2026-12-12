@@ -339,20 +339,24 @@ export function DataManagement({ onNotice }: DataManagementProps) {
   const [spaceClearRange, setSpaceClearRange] = useState<number>(30);
   // 安卓壳专属：备份文件落到系统「下载」目录下的哪个子目录。
   // 浏览器里没有这个概念（落点由浏览器/系统的下载设置决定），所以整块 UI 只在壳里出现。
-  const [shellDownloadSubdir, setShellDownloadSubdir] = useState("");
+  //
+  // 注意命名：state 叫 shellSubdirInput，别和 import 进来的 setShellDownloadSubdir
+  // 撞名——撞了之后组件内那个名字指向的是 state setter，原生桥根本调不到，
+  // 表现为「改了目录但导出还落回默认位置」。
+  const [shellSubdirInput, setShellSubdirInput] = useState("");
   const [shellInstalled, setShellInstalled] = useState(false);
 
   useEffect(() => {
     if (!isAndroidShell()) return;
     setShellInstalled(true);
-    setShellDownloadSubdir(getShellDownloadSubdir());
+    setShellSubdirInput(getShellDownloadSubdir());
   }, []);
 
   const applyShellDownloadSubdir = (raw: string) => {
     // 原生侧会清洗（去掉 ..、反斜杠、超长段），返回值才是真正生效的值，
     // 得写回输入框，否则用户以为自己的写法被原样接受了。
     const applied = setShellDownloadSubdir(raw);
-    setShellDownloadSubdir(applied);
+    setShellSubdirInput(applied);
     onNotice?.(applied ? `下载位置已改为 ${describeShellDownloadDir()}` : "下载位置已恢复默认");
   };
 
@@ -822,10 +826,10 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               </div>
               <div className="menu-right data-inline-actions">
                 <Input
-                  value={shellDownloadSubdir}
+                  value={shellSubdirInput}
                   placeholder="float"
                   style={{ width: 120 }}
-                  onChange={(event) => setShellDownloadSubdir(event.target.value)}
+                  onChange={(event) => setShellSubdirInput(event.target.value)}
                   onBlur={(event) => applyShellDownloadSubdir(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") applyShellDownloadSubdir((event.target as HTMLInputElement).value);

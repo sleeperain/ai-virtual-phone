@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import androidx.annotation.RequiresApi
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -129,6 +130,10 @@ class ShellDownloads(private val context: Context) {
         }
     }
 
+    // MediaStore.Downloads / IS_PENDING / RELATIVE_PATH 都是 API 29 才有的符号。
+    // 调用点已经用 Build.VERSION.SDK_INT >= Q 守住，这里补注解是为了让 Lint 的
+    // NewApi 检查闭嘴（不加的话 assembleRelease 的 lintVital 可能直接报错中断）。
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun beginMediaStore(filename: String, mime: String, subdir: String): String {
         val relative = if (subdir.isBlank()) "${Environment.DIRECTORY_DOWNLOADS}/"
         else "${Environment.DIRECTORY_DOWNLOADS}/$subdir/"
@@ -209,11 +214,9 @@ class ShellDownloads(private val context: Context) {
         return try {
             session.output.flush()
             session.output.close()
-            session.uri?.let { uri ->
-                // IS_PENDING 清零，文件此刻才在「文件管理/相册」里出现
-                val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-                context.contentResolver.update(uri, values, null, null)
-            }
+            // IS_PENDING 是 API 29 的字段，抽成独立方法加注解，
+            // 否则 finish() 里直接写会让 Lint 的 NewApi 检查在这里报错。
+            session.uri?.let { publish(it) }
             sessions.remove(token)
             session.display
         } catch (error: Throwable) {
@@ -221,6 +224,13 @@ class ShellDownloads(private val context: Context) {
             cleanup(token, deleteFile = true)
             ""
         }
+    }
+
+    /** 把 MediaStore 记录的 IS_PENDING 清零：此刻文件才在「文件管理」里出现。 */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun publish(uri: Uri) {
+        val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+        context.contentResolver.update(uri, values, null, null)
     }
 
     fun abort(token: String) {

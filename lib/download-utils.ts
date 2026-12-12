@@ -26,14 +26,10 @@ export async function downloadFile(blob: Blob, filename: string, options: Downlo
     // 壳优先：blob URL 在 WebView 里没有落点，必须先交给原生。
     // 老版本壳没有 beginSave，isAndroidShell() 会返回 false，自动降级回
     // 下面的原路径（行为与改动前一致，只是仍然存不下文件）。
+    // 不 catch 后降级到 blob 路径：那条路在 WebView 里必然无声失败，
+    // 让原生侧的真实原因（「存储空间不足」「无法创建目录」等）直接抛给调用方。
     if (isAndroidShell()) {
-        try {
-            return await saveBlobViaShell(blob, filename);
-        } catch (error) {
-            // 不静默降级到 blob 路径：那条路在 WebView 里必然无声失败，
-            // 把原生侧的真实原因抛出去（「存储空间不足」「无法创建目录」等）。
-            throw error;
-        }
+        return saveBlobViaShell(blob, filename);
     }
 
     const url = URL.createObjectURL(blob);
