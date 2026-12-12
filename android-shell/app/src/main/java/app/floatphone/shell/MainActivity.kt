@@ -46,6 +46,9 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     /** 网页的下载落盘通道（blob 在 WebView 里存不下来，见 ShellDownloads.kt）。 */
     private lateinit var downloads: ShellDownloads
+
+    /** 点通知进来时要打开的会话；等 onPageFinished 再注入，冷启动时不能早于 JS 就绪 */
+    private var pendingOpenSessionId: String? = null
     /** APK 覆盖更新（见 UpdateChecker.kt）。 */
     private lateinit var updater: UpdateChecker
     /** 应用使用时长（见 AppUsageReader.kt）。 */
@@ -145,6 +148,15 @@ class MainActivity : AppCompatActivity() {
                     startActivity(Intent(Intent.ACTION_VIEW, url)); true
                 }.getOrDefault(true)
             }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                super.onPageFinished(view, url)
+                // 页面就绪后才注入：冷启动时事件早于 JS 引擎准备好会被丢掉
+                pendingOpenSessionId?.let { sessionId ->
+                    pendingOpenSessionId = null
+                    injectOpenSession(view, sessionId)
+                }
+            }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -205,10 +217,32 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        // 点「角色消息」通知冷启动：记下要打开的会话，等页面加载完再注入
+        pendingOpenSessionId = intent?.getStringExtra(PushService.EXTRA_OPEN_SESSION_ID)
+        intent?.removeExtra(PushService.EXTRA_OPEN_SESSION_ID)
+
         // 冷启动带深链（如来电接听）直接加载目标；否则加载首页
         webView.loadUrl(consumeOpenUrl(intent) ?: SITE_URL)
         ensurePushService()
         ensureLegacyStoragePermission()
+    }
+
+    /**
+     * 把「要打开哪个会话」交给网页：写 window.__shellOpenSessionId 并派发事件。
+     *
+     * 为什么用注入而不是改 URL：站内是 SPA，loadUrl 带 query 会触发整页重载，
+     * 用户刚点通知就得看一次全屏加载。注入变量 + 自定义事件是零重载的。
+     * 网页侧的消费方见 lib/shell-bridge.ts 的 consumePendingOpenSession()。
+     */
+    private fun injectOpenSession(view: WebView, sessionId: String) {
+        val quoted = org.json.JSONObject.quote(sessionId)
+        view.evaluateJavascript(
+            "(function(){try{" +
+                "window.__shellOpenSessionId=$quoted;" +
+                "window.dispatchEvent(new CustomEvent('shell-open-session',{detail:{sessionId:$quoted}}));" +
+                "}catch(e){}})();",
+            null,
+        )
     }
 
     /** Android 8/9 写公共「下载」目录要存储权限；10+ 走 MediaStore 不需要。 */
@@ -261,8 +295,21 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 恢复 WebView 的运行状态并通知页面「可见了」。
+        // 配合下面的 onPause：网页靠 document.visibilityState 判断要不要弹系统通知
+        //（前台已经在弹横幅了，再弹一条系统通知是骚扰）。不调这两个方法时 WebView
+        // 永远认为自己可见，切到后台也不会有任何 visibilitychange。
+        runCatching { webView.onResume() }
         // 用户可能刚在系统设置里开了通知权限/关掉了电池限制，回到前台就同步一次状态
         ensurePushService()
+    }
+
+    override fun onPause() {
+        // 让 WebView 进入后台态：页面的 visibilitychange 才会触发 hidden。
+        // 注意不要用 pauseTimers()——那会连网页的定时器一起停掉，
+        // 后台消息生成（follow-up 等）就断了。
+        runCatching { webView.onPause() }
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -402,6 +449,26 @@ class MainActivity : AppCompatActivity() {
         fun clearUpdateCache() {
             updater.clearCache()
         }
+
+        // ── 本地通知（不依赖 Supabase，见 PushService.showLocalMessage） ──────
+        // 网页在 App 内检测到新角色消息时调用。点通知会回到本 App 并
+        // 通过 shell-open-session 事件让网页切到那个会话（见 injectOpenSession）。
+
+        /**
+         * 弹一条本地通知。sessionId 用于点击跳转：为空则只打开 App。
+         * 返回 true 表示已经交给系统（不代表用户允许通知——权限状态用
+         * hasNotificationPermission() 单独查）。
+         */
+        @JavascriptInterface
+        fun showLocalNotification(title: String, body: String, sessionId: String): Boolean = runCatching {
+            PushService.showLocalMessage(
+                this@MainActivity,
+                title.ifEmpty { "小手机" },
+                body.ifEmpty { "有新消息" },
+                sessionId,
+            )
+            true
+        }.getOrDefault(false)
 
         // ── 应用使用时长（见 AppUsageReader.kt） ────────────────────────
 

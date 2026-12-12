@@ -33,6 +33,8 @@ export type AndroidShellBridge = {
   /** 1.2.0+：通知权限状态与跳转（推送救不回来的主要原因是「以为权限开了」） */
   hasNotificationPermission?: () => boolean;
   openNotificationSettings?: () => void;
+  /** 本地通知：不依赖 Supabase，App 在后台时由页面触发 */
+  showLocalNotification?: (title: string, body: string, sessionId: string) => boolean;
 
   /** 1.2.0+：覆盖更新。checkForUpdate 返回 JSON 字符串 */
   checkForUpdate?: () => string;
@@ -168,4 +170,73 @@ export function describeShellDownloadDir(): string {
   } catch {
     return "";
   }
+}
+
+/* ── 本地通知 ─────────────────────────────────────────────────────────
+ * WebView 里没有可用的通知能力：`new Notification()` 在 Android WebView 上抛
+ * Illegal constructor，也没有可用的 Service Worker 推送。所以「App 在后台时收到
+ * 角色消息」这件事必须交给原生：
+ *   页面检测到新消息 → 经 AndroidShell.showLocalNotification 弹系统通知
+ *   → 用户点击 → 回到 App → 原生命令页面切到对应会话。
+ *
+ * 注意边界：这条链路只在**页面还活着**时有效。App 进程被系统杀掉后，没有进程去
+ * 生成消息，也就不会有通知——那不是这里能解决的（需要服务端定时任务）。
+ */
+
+/** 点通知时原生会派发的事件名（见 MainActivity.injectOpenSession） */
+export const SHELL_OPEN_SESSION_EVENT = "shell-open-session";
+
+/** 通知要跳转的目标会话；原生冷启动时写在 window 上，热启动时走事件。 */
+export type ShellOpenSessionDetail = { sessionId: string };
+
+declare global {
+  interface Window {
+    /** 点通知进入时，原生注入的待打开会话 id */
+    __shellOpenSessionId?: string;
+  }
+}
+
+/** 是否支持本地通知（老壳没有这个方法）。 */
+export function canUseShellNotification(): boolean {
+  return Boolean(getAndroidShell()?.showLocalNotification);
+}
+
+/**
+ * 弹一条本地通知。sessionId 传会话 id，用户点通知就会回到那个聊天室。
+ * 返回 false 表示当前环境不支持（浏览器里永远 false，浏览器有自己的通知通道）。
+ */
+export function showShellNotification(title: string, body: string, sessionId: string): boolean {
+  const bridge = getAndroidShell();
+  if (!bridge?.showLocalNotification) return false;
+  try {
+    return bridge.showLocalNotification(title, body, sessionId) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 取出原生注入的待打开会话并清掉。
+ *
+ * 冷启动时要靠这个：用户点通知 → App 起来 → 页面才开始加载，原生派发的
+ * `shell-open-session` 事件早于任何组件挂载，会被丢掉。所以原生同时把 id 写在
+ * `window.__shellOpenSessionId` 上，由消费方在挂载时主动来取。
+ */
+export function consumePendingOpenSession(): string | null {
+  if (typeof window === "undefined") return null;
+  const sessionId = window.__shellOpenSessionId;
+  if (!sessionId) return null;
+  delete window.__shellOpenSessionId;
+  return sessionId;
+}
+
+/** 订阅「点通知要打开某会话」。返回取消函数。 */
+export function subscribeShellOpenSession(handler: (sessionId: string) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const listener = (event: Event) => {
+    const sessionId = (event as CustomEvent<ShellOpenSessionDetail>).detail?.sessionId;
+    if (typeof sessionId === "string" && sessionId) handler(sessionId);
+  };
+  window.addEventListener(SHELL_OPEN_SESSION_EVENT, listener);
+  return () => window.removeEventListener(SHELL_OPEN_SESSION_EVENT, listener);
 }

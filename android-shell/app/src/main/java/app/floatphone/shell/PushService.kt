@@ -43,11 +43,78 @@ class PushService : Service() {
         private const val NOTIF_FG_ID = 1
         private var running = false
 
+        /** 点本地通知时要打开哪个会话（网页侧读 window.__shellOpenSessionId） */
+        const val EXTRA_OPEN_SESSION_ID = "open_session_id"
+
+        private var localNotifId = 500
+
         fun start(context: Context) {
             if (running) return
             val intent = Intent(context, PushService::class.java)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
             else context.startService(intent)
+        }
+
+        /**
+         * 创建通知渠道。放在 companion 里是因为「本地通知」由 ShellBridge 直接调用，
+         * 那一刻服务可能还没起来（未配 Supabase 的本地模式）。重复调用幂等。
+         */
+        fun ensureChannels(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            manager.createNotificationChannel(
+                NotificationChannel(CH_KEEPALIVE, "后台连接", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "维持角色消息接收通道（可在此关闭常驻通知的显示）"
+                    setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                },
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(CH_MESSAGES, "角色消息", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "角色发来的消息"
+                },
+            )
+            manager.createNotificationChannel(
+                NotificationChannel(CH_CALLS, "角色来电", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "角色打来的语音电话（只振动，不响铃）"
+                    setSound(null, null)
+                    enableVibration(false)
+                },
+            )
+        }
+
+        /**
+         * 弹一条「角色消息」本地通知。**不依赖 Supabase / 长连接**：
+         * 网页检测到新消息时经 AndroidShell 桥调用。
+         *
+         * 为什么需要它：WebView 里没有 Notification API（`new Notification()` 抛
+         * Illegal constructor），也没有可用的 Service Worker 推送，
+         * lib/browser-notification.ts 那两条路在壳里都是死的。
+         */
+        fun showLocalMessage(context: Context, title: String, body: String, sessionId: String) {
+            ensureChannels(context)
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val intent = Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                if (sessionId.isNotEmpty()) putExtra(EXTRA_OPEN_SESSION_ID, sessionId)
+            }
+            // 同一会话复用同一个 requestCode：连续来消息时覆盖上一条，不堆一屏
+            val requestCode = if (sessionId.isEmpty()) 0 else sessionId.hashCode()
+            val pending = PendingIntent.getActivity(
+                context, requestCode, intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val notification = NotificationCompat.Builder(context, CH_MESSAGES)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .build()
+            manager.notify(localNotifId++, notification)
+            if (localNotifId > 700) localNotifId = 500
         }
     }
 
@@ -82,13 +149,17 @@ class PushService : Service() {
     }
 
     // ── 连接循环：拿配置 → 连 WS → 断线退避重连 ──
+    // 拿不到配置时不要一直喊「未登录或站点不可达」：绝大多数自部署是纯单机模式
+    // （没配 Supabase），云推送本来就不可用，真正在干活的是网页经 AndroidShell
+    // 触发的本地通知。这里说清楚状态，用户才不会以为是自己配错了。
     private fun connectionLoop() {
         var backoffSec = 5L
         while (!stopped) {
             val config = fetchConfig()
             if (config == null) {
-                updateKeepAlive("未登录或站点不可达，稍后重试")
-                sleepSec(60); continue
+                updateKeepAlive("本地通知模式（未启用云推送），角色消息在 App 内即时提醒")
+                sleepSec(60)
+                continue
             }
             updateKeepAlive("已连接，等待角色消息")
             val closedNormally = runSocket(config)
@@ -248,31 +319,9 @@ class PushService : Service() {
     }
 
     // ── 通知 ──
-    private fun createChannels() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            // IMPORTANCE_MIN 在多数 ROM 上会被折叠甚至完全不显示，用户看不到这条
-            // 常驻通知就会以为「推送没开」。提到 LOW：仍然不响不震不打扰，但看得见。
-            NotificationChannel(CH_KEEPALIVE, "后台连接", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "维持角色消息接收通道（可在此关闭常驻通知的显示）"
-                setShowBadge(false)
-                setSound(null, null)
-                enableVibration(false)
-            },
-        )
-        manager.createNotificationChannel(
-            NotificationChannel(CH_MESSAGES, "角色消息", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "角色发来的离线消息"
-            },
-        )
-        manager.createNotificationChannel(
-            NotificationChannel(CH_CALLS, "角色来电", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "角色打来的语音电话（只振动，不响铃）"
-                setSound(null, null)
-                enableVibration(false) // 振动由 CallAlert 循环控制，渠道自带的一次性振动关掉
-            },
-        )
-    }
+    // 渠道定义在 companion 的 ensureChannels()：本地通知（ShellBridge 直接调用）
+    // 也要用同一批渠道，而那时本服务可能还没起来。
+    private fun createChannels() = ensureChannels(this)
 
     private fun contentIntent(): PendingIntent = PendingIntent.getActivity(
         this, 0,

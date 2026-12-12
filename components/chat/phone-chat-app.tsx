@@ -16,6 +16,7 @@ import { nightSlotKeys } from "@/lib/night-mode";
 import { kvGet } from "@/lib/kv-db";
 import { formatXiaohongshuShareForPrompt, type ChatSharePayload } from "@/lib/chat-share";
 import { CHAT_OPEN_SESSION_EVENT, CHAT_OPEN_ADD_CONTACT_EVENT } from "@/lib/chat-notification-events";
+import { subscribeShellOpenSession } from "@/lib/shell-bridge";
 import { CHAT_SESSIONS_MERGED_EVENT, type ChatSessionsMergedDetail } from "@/lib/chat-session-merge";
 import { getMascotSettingsSnapshot } from "@/lib/mascot-settings";
 import { registerBackLayer } from "@/lib/back-navigation";
@@ -69,6 +70,30 @@ export const PhoneChatApp = memo(function PhoneChatApp({ onClose, initialSession
             }
         });
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // 安卓壳：点「角色消息」通知进来时，直接落到那个聊天室（对标微信/QQ 的通知跳转）。
+    //
+    // 两条路都要走，因为冷启动和热启动的时序完全不同：
+    //   - 冷启动：App 被通知拉起，原生在页面「就绪之前」就写好了 window.__shellOpenSessionId
+    //     并派发了事件——那时本组件还没挂载，事件必然丢失，只能靠挂载时主动取全局变量；
+    //   - 热启动：页面一直活着，事件能正常收到。
+    // dbReady 之前不读：那时 loadChatSessions() 还是空的（详见上面的水合顺序）。
+    // 待打开会话由 desktop-shell 消费（它负责先打开聊天 App 并把 id 经
+    // chatInitSessionId 传进来，见那边的 subscribeShellOpenSession）。这里只订阅
+    // 运行中到达的事件，覆盖「聊天 App 已经开着、用户又在通知栏点了一条」的情况。
+    // 不要在这里再调 consumePendingOpenSession：两处抢同一个全局变量，
+    // 谁先跑到谁清掉，另一个就永远拿不到。
+    useEffect(() => {
+        if (!dbReady) return;
+        const openSession = (sessionId: string) => {
+            const session = loadChatSessions().find(s => s.id === sessionId);
+            if (!session) return;
+            setActiveMascot(false);
+            setActiveSession(session);
+            setActiveTab("messages");
+        };
+        return subscribeShellOpenSession(openSession);
+    }, [dbReady]);
 
     // React to external session navigation (e.g., incoming call acceptance)
     // Only fires when initialSessionId CHANGES after mount (mount case handled by hydration above)

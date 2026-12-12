@@ -158,6 +158,7 @@ import { generateChatCompletion, flattenCompletionResult } from "@/lib/chat-engi
 import { parseAIResponse } from "@/lib/rich-message-parser";
 import { requestBackgroundChatReply, scheduleFollowUp } from "@/lib/follow-up-service";
 import { CHAT_MESSAGE_NOTICE_EVENT, CHAT_OPEN_SESSION_EVENT, type ChatMessageNoticeDetail } from "@/lib/chat-notification-events";
+import { consumePendingOpenSession, subscribeShellOpenSession } from "@/lib/shell-bridge";
 import { startIncomingCallVibration } from "@/lib/call-vibration";
 import { setMascotContext } from "@/lib/mascot-context";
 import { DESKTOP_WIDGETS_CHANGED_EVENT } from "@/lib/mascot-events";
@@ -4473,6 +4474,30 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     } else {
       pending.reject(new Error(result.error || result.reason));
     }
+  }, []);
+
+  /**
+   * 安卓壳：点系统通知进来 → 直接落到对应聊天室（对标微信 / QQ 的通知跳转）。
+   *
+   * 必须在桌面这一层消费，不能只靠 PhoneChatApp 内部：
+   * 冷启动时 App 落在桌面，聊天 App 还没挂载，只让聊天 App 自己消费的话用户
+   * 看到的是桌面，跳转等于没发生。
+   *
+   * 两条路都要（与原生侧的注入方式对应）：
+   *   - consumePendingOpenSession()：冷启动，原生在页面就绪前就把 id 写在了
+   *     window 上，事件早于本组件挂载，只能主动取；
+   *   - subscribeShellOpenSession()：热启动（App 在后台被点回来），页面一直活着，
+   *     事件能正常收到。
+   */
+  useEffect(() => {
+    const openFromShell = (sessionId: string) => {
+      setChatInitSessionId(sessionId);
+      setChatInitialSubPage(null);
+      setActiveApp("chat");
+    };
+    const pending = consumePendingOpenSession();
+    if (pending) openFromShell(pending);
+    return subscribeShellOpenSession(openFromShell);
   }, []);
 
   function renderAppBody() {
