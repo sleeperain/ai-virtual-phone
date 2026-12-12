@@ -36,8 +36,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         val SITE_URL: String = BuildConfig.SITE_URL
-        /** 1.2.0：覆盖更新、应用使用时长桥、通知权限不再拦推送服务。 */
-        const val VERSION = "1.2.0"
+        /** 1.3.0：新增系统闹钟与真实日历桥。 */
+        const val VERSION = "1.3.0"
         /** 来电接听等场景的站内深链（必须以 SITE_URL 开头，否则忽略） */
         const val EXTRA_OPEN_URL = "open_url"
     }
@@ -46,6 +46,18 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     /** 网页的下载落盘通道（blob 在 WebView 里存不下来，见 ShellDownloads.kt）。 */
     private lateinit var downloads: ShellDownloads
+    /** 系统闹钟（只能新建，见 AlarmScheduler.kt）。 */
+    private lateinit var alarms: AlarmScheduler
+    /** 真实日历读写（只碰 floatOS 专用日历，见 CalendarBridge.kt）。 */
+    private lateinit var calendar: CalendarBridge
+
+    /**
+     * 日历运行时权限申请。回调里不做事：系统弹窗是异步的，
+     * 网页侧应该回到前台后用 hasCalendarReadPermission() 再查一次真实状态。
+     */
+    private val calendarPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { /* 结果由网页回来时自查 */ }
 
     /** 点通知进来时要打开的会话；等 onPageFinished 再注入，冷启动时不能早于 JS 就绪 */
     private var pendingOpenSessionId: String? = null
@@ -111,6 +123,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, true)
         downloads = ShellDownloads(this)
+        alarms = AlarmScheduler(this)
+        calendar = CalendarBridge(this)
         updater = UpdateChecker(this)
         usageReader = AppUsageReader(this)
         // 音量键默认调媒体流：WebView 里的语音条/TTS 都走媒体流播放，
@@ -469,6 +483,65 @@ class MainActivity : AppCompatActivity() {
             )
             true
         }.getOrDefault(false)
+
+        // ── 系统闹钟（见 AlarmScheduler.kt） ────────────────────────────
+        // 只能新建，不能读取/修改/删除已有闹钟——系统没开这个口子。
+        // 返回 JSON 字符串；dayRolled=true 表示「今天这个点已过，已设到明天」。
+
+        @JavascriptInterface
+        fun setAlarm(hour: Int, minute: Int, label: String): String =
+            alarms.setAlarm(hour, minute, label, null)
+
+        /** 带重复日（1=周一 … 7=周日）的闹钟。部分 ROM 会忽略重复日。 */
+        @JavascriptInterface
+        fun setRepeatingAlarm(hour: Int, minute: Int, label: String, daysCsv: String): String {
+            val days = daysCsv.split(',')
+                .mapNotNull { it.trim().toIntOrNull() }
+                .filter { it in 1..7 }
+                .distinct()
+                .toIntArray()
+            return alarms.setAlarm(hour, minute, label, days.takeIf { it.isNotEmpty() })
+        }
+
+        /** 最近一个已设闹钟的触发时间（毫秒）；读不到返回 -1。 */
+        @JavascriptInterface
+        fun nextAlarmAt(): Long = alarms.nextAlarmAt()
+
+        // ── 真实日历（见 CalendarBridge.kt） ────────────────────────────
+        // 读写都只针对 floatOS 专用日历，不碰用户原有日历。
+
+        @JavascriptInterface
+        fun hasCalendarReadPermission(): Boolean = calendar.hasRead()
+
+        @JavascriptInterface
+        fun hasCalendarWritePermission(): Boolean = calendar.hasWrite()
+
+        /** 申请日历读写权限。返回 true 表示当前已授权（可能之前就给了）。 */
+        @JavascriptInterface
+        fun requestCalendarPermission(): Boolean {
+            if (calendar.hasBoth()) return true
+            pendingCalendarPermission = false
+            runCatching {
+                calendarPermissionLauncher.launch(
+                    arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
+                )
+            }
+            // 系统弹窗是异步的，这里只能回答「刚才是否已授权」；
+            // 网页侧应在回到前台后用 has*Permission() 再查一次。
+            return calendar.hasBoth()
+        }
+
+        /** 探测：能读吗、能写吗、能不能建专用日历、有哪些日历。返回 JSON。 */
+        @JavascriptInterface
+        fun probeCalendar(): String = calendar.probe()
+
+        /** 写一条日程到专用日历。参数与返回见 CalendarBridge.insertEvent。 */
+        @JavascriptInterface
+        fun insertCalendarEvent(payloadJson: String): String = calendar.insertEvent(payloadJson)
+
+        /** 查未来 days 天的日程（只读专用日历）。 */
+        @JavascriptInterface
+        fun queryCalendarEvents(days: Int): String = calendar.queryEvents(days)
 
         // ── 应用使用时长（见 AppUsageReader.kt） ────────────────────────
 

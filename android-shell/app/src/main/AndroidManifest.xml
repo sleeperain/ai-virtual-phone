@@ -19,6 +19,12 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
+    <!-- 设置闹钟：SET_ALARM 是普通权限，安装时自动授予，用户不需要点授权弹窗。
+         只能「新建」，Android 不开放读取/修改/删除已有闹钟的接口。 -->
+    <uses-permission android:name="android.permission.SET_ALARM" />
+    <!-- 真实日历：运行时权限，用户点一次即可；比悬浮窗、使用情况访问这些特殊权限宽松得多。 -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
