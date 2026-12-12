@@ -163,10 +163,18 @@ async function savePendingFile(): Promise<void> {
 
     emit({ status: "running", percent: 100, pending: true });
     try {
-        await downloadBackupBlob(blob, manifest, isIOSBrowser() ? { nativeShareOnly: true } : { disableNativeShare: true });
+        // 安卓壳里返回值是原生落盘的真实路径；顺手显示出来，用户不用去文件管理器翻
+        const savedPath = await downloadBackupBlob(blob, manifest, isIOSBrowser() ? { nativeShareOnly: true } : { disableNativeShare: true });
         pendingBlob = null;
         pendingManifest = null;
-        emit({ status: "done", percent: 100, pending: false, message: `已保存备份：${formatBytes(manifest.totalBytes)}` });
+        emit({
+            status: "done",
+            percent: 100,
+            pending: false,
+            message: savedPath
+                ? `已保存到 ${savedPath}`
+                : `已保存备份：${formatBytes(manifest.totalBytes)}`,
+        });
         scheduleIdle(SUCCESS_HOLD_MS);
     } catch (error) {
         // 没存成（比如分享面板被系统拒绝）：文件还在，继续挂着让用户再点

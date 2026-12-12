@@ -35,13 +35,16 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         val SITE_URL: String = BuildConfig.SITE_URL
-        const val VERSION = "1.0.0"
+        /** 1.1.0 起支持把 Blob 存成文件（备份导出）；网页侧按 UA / 桥方法双重判断。 */
+        const val VERSION = "1.1.0"
         /** 来电接听等场景的站内深链（必须以 SITE_URL 开头，否则忽略） */
         const val EXTRA_OPEN_URL = "open_url"
     }
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    /** 网页的下载落盘通道（blob 在 WebView 里存不下来，见 ShellDownloads.kt）。 */
+    private lateinit var downloads: ShellDownloads
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -57,6 +60,12 @@ class MainActivity : AppCompatActivity() {
     ) { granted ->
         if (granted) PushService.start(this)
     }
+
+    // Android 8/9 写公共「下载」目录需要存储权限（10+ 走 MediaStore，不需要）。
+    // 拒绝也不拦启动：真到导出那一步才会失败，错误由 ShellDownloads 给出可读说明。
+    private val storagePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* 结果由 ShellDownloads 在写入时再判一次 */ }
 
     // 网页侧 getUserMedia（通话按住说话、语音条录音、视频通话摄像头）触发的
     // WebView 权限请求：先要系统运行时权限，拿到后再转授给页面。
@@ -86,6 +95,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, true)
+        downloads = ShellDownloads(this)
         // 音量键默认调媒体流：WebView 里的语音条/TTS 都走媒体流播放，
         // 不设的话短音频没在播时按键调的是铃声，用户感觉"音量键无效、声音巨大"
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -155,8 +165,10 @@ class MainActivity : AppCompatActivity() {
         webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             runCatching {
                 if (url.startsWith("blob:") || url.startsWith("data:")) {
-                    // blob/data 由页面内 JS 触发的 a[download] 处理；提示用户等待
-                    Toast.makeText(this, "正在导出…", Toast.LENGTH_SHORT).show()
+                    // blob/data 现在由页面经 AndroidShell 桥分段写盘（ShellDownloads.kt），
+                    // 正常情况下根本走不到这里。真走到这里说明页面没认出壳环境，
+                    // 以前那句「正在导出…」只会让用户干等，改成明确说明。
+                    Toast.makeText(this, "此文件需要应用内保存，请重试或更新应用", Toast.LENGTH_SHORT).show()
                     return@DownloadListener
                 }
                 val request = DownloadManager.Request(Uri.parse(url)).apply {
@@ -182,6 +194,16 @@ class MainActivity : AppCompatActivity() {
         // 冷启动带深链（如来电接听）直接加载目标；否则加载首页
         webView.loadUrl(consumeOpenUrl(intent) ?: SITE_URL)
         ensurePushService()
+        ensureLegacyStoragePermission()
+    }
+
+    /** Android 8/9 写公共「下载」目录要存储权限；10+ 走 MediaStore 不需要。 */
+    private fun ensureLegacyStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return
+        @Suppress("DEPRECATION")
+        val permission = Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return
+        runCatching { storagePermissionLauncher.launch(permission) }
     }
 
     /** singleTask：App 已在运行时（如全屏来电页接听）通过 onNewIntent 送达深链 */
@@ -243,5 +265,43 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+
+        // ── 下载落盘 ────────────────────────────────────────────────
+        // 网页侧封装在 lib/shell-bridge.ts，调用方是 lib/download-utils.ts。
+        // 分三段（begin / append / finish）而不是一把梭，是为了不把整份备份的
+        // base64 字符串一次性塞过 JS 桥（几十 MB 会两边各留一份，手机上必 OOM）。
+
+        /** 开始保存，返回 token；空串表示失败，原因用 getLastError() 取。 */
+        @JavascriptInterface
+        fun beginSave(filename: String, mimeType: String, subdir: String): String =
+            downloads.begin(filename, mimeType, subdir)
+
+        /** 追加一段 base64。返回 false 表示写失败，会话已作废。 */
+        @JavascriptInterface
+        fun appendChunk(token: String, base64: String): Boolean = downloads.append(token, base64)
+
+        /** 收尾，返回给用户看的落点（如 Download/float/xxx.zip）；空串表示失败。 */
+        @JavascriptInterface
+        fun finishSave(token: String): String = downloads.finish(token)
+
+        @JavascriptInterface
+        fun abortSave(token: String) {
+            downloads.abort(token)
+        }
+
+        @JavascriptInterface
+        fun getLastError(): String = downloads.getLastError() ?: ""
+
+        /** 当前下载子目录（相对系统「下载」目录）。 */
+        @JavascriptInterface
+        fun getDownloadSubdir(): String = downloads.getSubdir()
+
+        /** 设置下载子目录，返回清洗后真正生效的值。 */
+        @JavascriptInterface
+        fun setDownloadSubdir(subdir: String): String = downloads.setSubdir(subdir)
+
+        /** 给设置界面显示的落点，如「Download/float」。 */
+        @JavascriptInterface
+        fun describeDownloadDir(): String = downloads.describeDir()
     }
 }

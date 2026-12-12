@@ -11,6 +11,27 @@
 | 页面功能 | ✅ | ✅ 完全一致（加载同一网页） |
 | 离线推送 | 依赖 FCM（需 GMS + 能连 Google） | ✅ 自建 Supabase Realtime 长连接，无 GMS 也能收 |
 | 网页更新 | 自动 | ✅ 同样自动（壳只是浏览器，部署即生效） |
+| 导出备份文件 | ✅ 落到浏览器下载目录 | ✅ 落到 `Download/float/`（1.1.0 起，目录可改） |
+
+## 备份导出（1.1.0 起）
+
+WebView 不支持 `blob:` 下载：网页的导出是 `URL.createObjectURL(blob)` + `a[download]`，
+在浏览器里能存文件，在壳里原本只会弹一句「正在导出…」然后什么都没有。
+
+现在改由原生落盘（`ShellDownloads.kt`）：
+
+- 网页经 `AndroidShell` 桥分成三段调用：`beginSave` → 多次 `appendChunk` → `finishSave`，
+  每片 512KB 的 base64，避免整份备份一次过桥把内存吃爆；
+- Android 10+ 走 `MediaStore.Downloads`，**不需要任何存储权限**，写完前 `IS_PENDING`
+  保证文件管理里看不到半成品；Android 8/9 写公共下载目录，安装时申请存储权限
+  （`maxSdkVersion=28`，10+ 上不会出现这个权限）；
+- 落点默认 `Download/float/`，可在 **设置 → 数据管理 → 下载位置** 改成别的子目录。
+  只能改「下载」目录下的子目录：原生侧会过滤 `..`、反斜杠、非法字符，最多 3 层。
+- 保存成功会直接提示真实路径（如 `Download/float/ai-phone-backup-2026-12-12T10-00-00.zip`）。
+
+网页侧的实现是 `lib/shell-bridge.ts`，调用点在 `lib/download-utils.ts` 的
+`downloadFile()`。老版本 APK（没有 `beginSave`）会自动降级回原来的路径，
+不会因为桥方法缺失而报错——想用这个功能必须重新构建并安装 1.1.0 以上的包。
 
 推送链路：`push-generate` 边缘函数生成完离线消息后，除了发 Web Push，
 还会向 Supabase Realtime 的个人频道 `shellpush:<userId>` 广播一份；

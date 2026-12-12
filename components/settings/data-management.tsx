@@ -26,7 +26,13 @@ import {
 } from "lucide-react";
 import { DATA_MODULES, getLightModuleIds } from "@/lib/data-management/modules";
 import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
-import { Select, Toggle } from "@/components/ui/form";
+import { Input, Select, Toggle } from "@/components/ui/form";
+import {
+  describeShellDownloadDir,
+  getShellDownloadSubdir,
+  isAndroidShell,
+  setShellDownloadSubdir,
+} from "@/lib/shell-bridge";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { CloudUpload } from "lucide-react";
 import {
@@ -331,6 +337,24 @@ export function DataManagement({ onNotice }: DataManagementProps) {
   const [spaceScanDetail, setSpaceScanDetail] = useState<string | null>(null);
   const [spaceClearPending, setSpaceClearPending] = useState<StorageCategoryStat | null>(null);
   const [spaceClearRange, setSpaceClearRange] = useState<number>(30);
+  // 安卓壳专属：备份文件落到系统「下载」目录下的哪个子目录。
+  // 浏览器里没有这个概念（落点由浏览器/系统的下载设置决定），所以整块 UI 只在壳里出现。
+  const [shellDownloadSubdir, setShellDownloadSubdir] = useState("");
+  const [shellInstalled, setShellInstalled] = useState(false);
+
+  useEffect(() => {
+    if (!isAndroidShell()) return;
+    setShellInstalled(true);
+    setShellDownloadSubdir(getShellDownloadSubdir());
+  }, []);
+
+  const applyShellDownloadSubdir = (raw: string) => {
+    // 原生侧会清洗（去掉 ..、反斜杠、超长段），返回值才是真正生效的值，
+    // 得写回输入框，否则用户以为自己的写法被原样接受了。
+    const applied = setShellDownloadSubdir(raw);
+    setShellDownloadSubdir(applied);
+    onNotice?.(applied ? `下载位置已改为 ${describeShellDownloadDir()}` : "下载位置已恢复默认");
+  };
 
   useEffect(() => {
     setCloudConfig(loadCloudBackupConfig());
@@ -486,8 +510,9 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       setPendingExport({ blob, manifest });
       return `备份文件已生成：${manifest.modules.length} 个模块，${formatBytes(manifest.totalBytes)}${note}。请点“保存备份文件”。${warnNote}`;
     }
-    await downloadBackupBlob(blob, manifest, { disableNativeShare: true });
-    return `已导出 ${manifest.modules.length} 个模块，${formatBytes(manifest.totalBytes)}${note}。${warnNote}`;
+    const savedPath = await downloadBackupBlob(blob, manifest, { disableNativeShare: true });
+    const where = savedPath ? `已保存到 ${savedPath}` : "已开始下载";
+    return `${where}：${manifest.modules.length} 个模块，${formatBytes(manifest.totalBytes)}${note}。${warnNote}`;
   });
 
   const savePendingExport = async () => {
@@ -495,9 +520,15 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     setExportSaving(true);
     try {
       const useNativeShare = isIOSBrowser();
-      await downloadBackupBlob(pendingExport.blob, pendingExport.manifest, useNativeShare ? { nativeShareOnly: true } : { disableNativeShare: true });
+      // 安卓壳里返回的是原生落盘的真实路径（Download/float/xxx.zip），
+      // 浏览器里是 undefined —— 据此给不同的提示，别对着壳说「已开始下载」。
+      const savedPath = await downloadBackupBlob(pendingExport.blob, pendingExport.manifest, useNativeShare ? { nativeShareOnly: true } : { disableNativeShare: true });
       setPendingExport(null);
-      onNotice?.(useNativeShare ? "已打开系统分享，请选择“存储到文件”。" : "已开始下载备份文件。");
+      if (savedPath) {
+        onNotice?.(`已保存到 ${savedPath}`);
+      } else {
+        onNotice?.(useNativeShare ? "已打开系统分享，请选择“存储到文件”。" : "已开始下载备份文件。");
+      }
     } catch (error) {
       onNotice?.(error instanceof Error ? error.message : "无法打开系统分享，请稍后再试。");
     } finally {
@@ -778,6 +809,31 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               <Toggle checked={cloudConfig.excludeMedia} onChange={(checked) => updateCloud({ excludeMedia: checked })} />
             </span>
           </div>
+          {/* 只在安卓壳里出现：浏览器下载的落点由浏览器/系统的下载设置决定，
+              网页没有能力、也没有权限指定目录。 */}
+          {shellInstalled && (
+            <div className="menu-item data-readonly-item">
+              <div className="menu-label-group">
+                <span className="menu-label">下载位置</span>
+                <span className="menu-desc">
+                  备份会存到 {describeShellDownloadDir() || "Download/float"}。
+                  只影响应用内导出的文件；留空则用默认目录，不能写到「下载」目录以外。
+                </span>
+              </div>
+              <div className="menu-right data-inline-actions">
+                <Input
+                  value={shellDownloadSubdir}
+                  placeholder="float"
+                  style={{ width: 120 }}
+                  onChange={(event) => setShellDownloadSubdir(event.target.value)}
+                  onBlur={(event) => applyShellDownloadSubdir(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") applyShellDownloadSubdir((event.target as HTMLInputElement).value);
+                  }}
+                />
+              </div>
+            </div>
+          )}
           <div className="menu-item data-readonly-item">
             <div className="menu-label-group">
               <span className="menu-label">导出模块</span>
@@ -1075,7 +1131,9 @@ export function DataManagement({ onNotice }: DataManagementProps) {
               <p className="menu-desc">
                 {isIOSBrowser()
                   ? "iOS 需要从系统分享面板保存备份文件。请点击下方按钮，然后选择“存储到文件”。"
-                  : "备份文件已准备好。请点击下方按钮下载文件。"}
+                  : shellInstalled
+                    ? `将保存到 ${describeShellDownloadDir() || "Download/float"}。如需改目录，取消后到「下载位置」修改。`
+                    : "备份文件已准备好。请点击下方按钮下载文件。"}
               </p>
             </div>
             <div className="modal-footer" data-ui="modal-footer" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
