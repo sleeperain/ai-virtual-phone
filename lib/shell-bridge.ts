@@ -47,6 +47,19 @@ export type AndroidShellBridge = {
   hasUsageAccess?: () => boolean;
   openUsageAccessSettings?: () => boolean;
   queryAppUsage?: (days: number) => string;
+
+  /** 1.3.0+：系统闹钟（SET_ALARM 普通权限，只能新建） */
+  setAlarm?: (hour: number, minute: number, label: string) => string;
+  setRepeatingAlarm?: (hour: number, minute: number, label: string, daysCsv: string) => string;
+  nextAlarmAt?: () => number;
+
+  /** 1.3.0+：真实日历（只碰 floatOS 专用日历） */
+  hasCalendarReadPermission?: () => boolean;
+  hasCalendarWritePermission?: () => boolean;
+  requestCalendarPermission?: () => boolean;
+  probeCalendar?: () => string;
+  insertCalendarEvent?: (payloadJson: string) => string;
+  queryCalendarEvents?: (days: number) => string;
 };
 
 declare global {

@@ -16,9 +16,18 @@ import { getAndroidShell, isAndroidShell } from "./shell-bridge";
 import { hasUsageAccess, isAppUsageAvailable, openUsageAccessSettings } from "./app-usage-tool";
 import {
   APP_USAGE_CAPABILITY_ID,
+  REAL_ALARM_CAPABILITY_ID,
+  REAL_CALENDAR_CAPABILITY_ID,
   loadInternalCapabilities,
   saveInternalCapabilities,
 } from "./internal-capability-storage";
+import { isRealAlarmAvailable } from "./real-alarm-tool";
+import {
+  hasCalendarReadPermission,
+  hasCalendarWritePermission,
+  isRealCalendarAvailable,
+  requestCalendarPermission,
+} from "./real-calendar-tool";
 import type { InternalCapabilityConfig } from "./settings-types";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 
@@ -119,6 +128,17 @@ function readUsagePermission(): AndroidPermissionState {
     return hasUsageAccess() ? "granted" : "denied";
 }
 
+/**
+ * 日历权限要读写**都**给才算「已授权」——写入需要 WRITE，读取需要 READ，
+ * 只给一半时页面显示「已授权」会误导：角色点 add 会直接失败。
+ */
+function readCalendarPermission(): AndroidPermissionState {
+    if (!isRealCalendarAvailable()) return "unsupported";
+    const read = hasCalendarReadPermission();
+    const write = hasCalendarWritePermission();
+    return read && write ? "granted" : "denied";
+}
+
 function readNotificationPermission(): AndroidPermissionState {
     const bridge = getAndroidShell();
     if (typeof bridge?.hasNotificationPermission !== "function") return "unsupported";
@@ -148,20 +168,20 @@ export function readAndroidPermissions(): AndroidPermissionEntry[] {
             requiresPermission: true,
         },
         {
-            // 原生侧还没有日历实现（需要先探测 OPPO 上能否建本地日历），
-            // 这里如实显示「暂不支持」，不要给一个按了没反应的开关。
             id: "calendar",
             label: ANDROID_PERMISSION_LABELS.calendar,
-            permission: "unsupported",
-            enabled: false,
+            permission: readCalendarPermission(),
+            openSettings: () => requestCalendarPermission(),
+            enabled: readInternalCapabilityEnabled(REAL_CALENDAR_CAPABILITY_ID),
             requiresPermission: true,
         },
         {
-            // 同上。SET_ALARM 只需安装时权限，所以一旦原生实现，这条会直接是 auto。
+            // SET_ALARM 是普通权限，安装时自动授予，用户不用点任何授权。
+            // 所以原生能力一旦存在，这条永远是 granted（"auto" 语义）。
             id: "alarm",
             label: ANDROID_PERMISSION_LABELS.alarm,
-            permission: "unsupported",
-            enabled: false,
+            permission: isRealAlarmAvailable() ? "auto" : "unsupported",
+            enabled: readInternalCapabilityEnabled(REAL_ALARM_CAPABILITY_ID),
             requiresPermission: true,
         },
         {
@@ -193,6 +213,13 @@ export function setAndroidPermissionEnabled(id: AndroidPermissionId, enabled: bo
         writeInternalCapabilityEnabled(APP_USAGE_CAPABILITY_ID, enabled);
         return true;
     }
-    // calendar / alarm 还没有原生实现，不给写
+    if (id === "alarm") {
+        writeInternalCapabilityEnabled(REAL_ALARM_CAPABILITY_ID, enabled);
+        return true;
+    }
+    if (id === "calendar") {
+        writeInternalCapabilityEnabled(REAL_CALENDAR_CAPABILITY_ID, enabled);
+        return true;
+    }
     return false;
 }

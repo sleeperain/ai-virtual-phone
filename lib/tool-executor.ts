@@ -23,8 +23,18 @@ import {
 } from "./tool-storage";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
-import { AGENT_COMPUTER_CAPABILITY_ID, APP_USAGE_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_MANAGE_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { AGENT_COMPUTER_CAPABILITY_ID, APP_USAGE_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_MANAGE_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, REAL_ALARM_CAPABILITY_ID, REAL_CALENDAR_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
 import { APP_USAGE_MAX_DAYS, formatAppUsageForTool, isAppUsageAvailable, readAppUsage } from "./app-usage-tool";
+import { formatAlarmTime, isRealAlarmAvailable, setRealAlarm } from "./real-alarm-tool";
+import {
+    formatCalendarQueryForPrompt,
+    formatEventTime,
+    hasCalendarReadPermission,
+    hasCalendarWritePermission,
+    insertRealCalendarEvent,
+    isRealCalendarAvailable,
+    queryRealCalendar,
+} from "./real-calendar-tool";
 import {
     listMemoriesForCharacter,
     readMemoryDetail,
@@ -811,6 +821,8 @@ async function executeInternalTool(call: ToolCall, context?: ToolExecutionContex
     if (isRealityBridgeToolName(call.name)) return executeRealityBridgeTool(call, context);
     if (call.name === "稍后主动联系" || call.name === "设置定时醒来") return executeTimedWakeTool(call, context);
     if (call.name === "查看手机使用时长") return executeAppUsageTool(call);
+    if (isRealAlarmToolName(call.name)) return executeRealAlarmTool(call);
+    if (isRealCalendarToolName(call.name)) return executeRealCalendarTool(call);
     if (isMemoryManageToolName(call.name)) return executeMemoryManageTool(call, context);
 
     if (call.name !== "写入记忆") return null;
@@ -1093,6 +1105,176 @@ function stringifyLocalDataResult(value: unknown): string {
 function optionalStringArg(args: Record<string, unknown>, key: string): string | undefined {
     const value = args[key];
     return typeof value === "string" ? value : undefined;
+}
+
+/* ── 真实闹钟 / 真实日历（只在安卓壳里可用） ──────────────────────── */
+
+function isRealAlarmToolName(name: string): boolean {
+    return name === "设置手机闹钟";
+}
+
+function isRealCalendarToolName(name: string): boolean {
+    return name === "读写真实手机日程";
+}
+
+/**
+ * 「设置手机闹钟」。
+ *
+ * 两个必须做对的点：
+ *   1) dayRolled —— 目标时间今天已过时原生会顺延到明天，必须把这个事实写进
+ *      返回给模型的话里。否则角色会说「6 点叫你」，而实际是明早 6 点。
+ *   2) 弹了确认界面不算失败 —— EXTRA_SKIP_UI 在 ColorOS 等 ROM 上常被忽略，
+ *      系统时钟会弹出来让用户确认，这在预期内。
+ */
+function executeRealAlarmTool(call: ToolCall): ToolResult {
+    const capability = getInternalCapability(REAL_ALARM_CAPABILITY_ID);
+    if (!capability || !capability.enabled || capability.mode === "off") {
+        return {
+            name: call.name,
+            success: false,
+            error: "设置手机闹钟能力未启用",
+            userNotice: "设置手机闹钟能力未启用",
+            continueConversation: false,
+            persistToHistory: false,
+        };
+    }
+    if (!isRealAlarmAvailable()) {
+        return {
+            name: call.name,
+            success: false,
+            error: "当前环境不支持设置系统闹钟（需要 floatOS 安卓客户端）",
+            userNotice: "这台设备上设不了闹钟",
+        };
+    }
+
+    const hour = Number(call.args.hour);
+    const minute = Number(call.args.minute);
+    const label = optionalStringArg(call.args, "label")?.trim() ?? "";
+    const result = setRealAlarm(hour, minute, label);
+    if (!result.ok) {
+        return {
+            name: call.name,
+            success: false,
+            error: result.error || "设置闹钟失败",
+            userNotice: `闹钟没设上：${result.error || "未知原因"}`,
+        };
+    }
+
+    const when = formatAlarmTime(hour, minute, result.dayRolled === true);
+    const rolledNote = result.dayRolled
+        ? `（你给的这个时间今天已经过了，系统已顺延，实际是 ${when}）`
+        : "";
+    const labelNote = label ? `，标签「${label}」` : "";
+    return {
+        name: call.name,
+        success: true,
+        data: [
+            `已在用户真机上新建闹钟：${when}${labelNote}。${rolledNote}`,
+            "注意：只能新建，你看不到也改不了用户已有的其他闹钟。",
+            "如果系统时钟弹出了确认界面，那是正常的，需要用户自己点一下保存。",
+        ].join("\n"),
+        userNotice: `闹钟已设：${when}`,
+    };
+}
+
+/**
+ * 「读写真实手机日程」。
+ *
+ * 读写都只针对原生侧的 floatOS 专用日历，网页这里传不了 calendarId，
+ * 所以不存在写错日历的可能。list 看不到别人的日程，回答里也不要替用户断言满/闲。
+ */
+function executeRealCalendarTool(call: ToolCall): ToolResult {
+    const capability = getInternalCapability(REAL_CALENDAR_CAPABILITY_ID);
+    if (!capability || !capability.enabled || capability.mode === "off") {
+        return {
+            name: call.name,
+            success: false,
+            error: "读写真实手机日程能力未启用",
+            userNotice: "读写真实手机日程能力未启用",
+            continueConversation: false,
+            persistToHistory: false,
+        };
+    }
+    if (!isRealCalendarAvailable()) {
+        return {
+            name: call.name,
+            success: false,
+            error: "当前环境不支持读写真实日历（需要 floatOS 安卓客户端）",
+            userNotice: "这台设备上读写不了日历",
+        };
+    }
+
+    const action = optionalStringArg(call.args, "action")?.trim() || "list";
+
+    if (action === "list") {
+        if (!hasCalendarReadPermission()) {
+            return {
+                name: call.name,
+                success: false,
+                error: "没有日历读取权限，需要在「设置 → Android 权限设置」里授权",
+                userNotice: "日历还没授权，我读不到",
+            };
+        }
+        const days = Number(call.args.days) > 0 ? Number(call.args.days) : 7;
+        const result = queryRealCalendar(days);
+        return {
+            name: call.name,
+            success: result.ok,
+            data: formatCalendarQueryForPrompt(result),
+            error: result.ok ? undefined : result.error,
+            userNotice: result.ok ? "已读取真实日程" : `读日程失败：${result.error ?? "未知原因"}`,
+        };
+    }
+
+    if (action === "add") {
+        if (!hasCalendarWritePermission()) {
+            return {
+                name: call.name,
+                success: false,
+                error: "没有日历写入权限，需要在「设置 → Android 权限设置」里授权",
+                userNotice: "日历还没授权，我写不进去",
+            };
+        }
+        const title = optionalStringArg(call.args, "title")?.trim();
+        const beginMs = Number(call.args.beginMs);
+        const endMs = Number(call.args.endMs);
+        if (!title) {
+            return { name: call.name, success: false, error: "缺少参数：title", userNotice: "日程标题是空的" };
+        }
+        if (!Number.isFinite(beginMs) || beginMs <= 0) {
+            return { name: call.name, success: false, error: "beginMs 不是有效的时间戳", userNotice: "开始时间没给对" };
+        }
+        const result = insertRealCalendarEvent({
+            title,
+            beginMs,
+            endMs: Number.isFinite(endMs) && endMs > beginMs ? endMs : beginMs + 60 * 60 * 1000,
+            allDay: call.args.allDay === true,
+            location: optionalStringArg(call.args, "location"),
+            description: optionalStringArg(call.args, "description"),
+        });
+        if (!result.ok) {
+            return {
+                name: call.name,
+                success: false,
+                error: result.error || "写入日程失败",
+                userNotice: `日程没写进去：${result.error ?? "未知原因"}`,
+            };
+        }
+        const when = formatEventTime(result.beginMs ?? beginMs, result.endMs ?? endMs, result.allDay === true);
+        return {
+            name: call.name,
+            success: true,
+            data: `已写入真实日历（小手机专用日历）：${when} ${result.title ?? title}`,
+            userNotice: `日程已记到真机日历：${when}`,
+        };
+    }
+
+    return {
+        name: call.name,
+        success: false,
+        error: `不支持的 action：${action}（只支持 list / add）`,
+        userNotice: "日程操作参数不对",
+    };
 }
 
 function requiredStringArg(args: Record<string, unknown>, key: string): string {

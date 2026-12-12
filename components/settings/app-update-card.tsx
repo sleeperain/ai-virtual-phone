@@ -15,7 +15,7 @@
 // 承诺「自动安装」，否则用户会以为卡住了。
 
 import { useCallback, useEffect, useState } from "react";
-import { Download, RefreshCw, ShieldAlert, CheckCircle2, ArrowRight } from "lucide-react";
+import { RefreshCw, ShieldAlert } from "lucide-react";
 
 import { getAndroidShell, isAndroidShell } from "@/lib/shell-bridge";
 
@@ -143,28 +143,35 @@ export function AppUpdateCard() {
   // 右侧动作区：按阶段换内容，宽度随内容收缩，永远贴最右
   const action = (() => {
     switch (phase) {
+      // 进行中/已完成都保持按钮外观，但不可点击：
+      // 换成纯文字会让右侧宽度跳一下，看起来像按钮消失了。
       case "checking":
         return (
-          <span className="menu-desc ts-12 !mt-0 flex items-center gap-1 whitespace-nowrap">
-            <RefreshCw size={13} className="animate-spin" /> 检查中…
-          </span>
+          <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12 whitespace-nowrap" disabled>
+            检查中…
+          </button>
         );
       case "downloading":
         return (
-          <span className="menu-desc ts-12 !mt-0 flex items-center gap-1 whitespace-nowrap">
-            <RefreshCw size={13} className="animate-spin" /> 下载中…
-          </span>
+          <button type="button" className="ui-btn ui-btn-outline py-1 px-3 ts-12 whitespace-nowrap" disabled>
+            下载中…
+          </button>
         );
       case "done":
         return (
-          <span className="menu-desc ts-12 !mt-0 flex items-center gap-1 whitespace-nowrap text-[var(--c-icon-green)]">
-            <CheckCircle2 size={13} /> 已完成
-          </span>
+          <button
+            type="button"
+            className="ui-btn ui-btn-outline py-1 px-3 ts-12 whitespace-nowrap"
+            style={{ color: "var(--c-icon-green)" }}
+            disabled
+          >
+            已完成
+          </button>
         );
       case "hasUpdate":
         return (
           <button type="button" className="ui-btn ui-btn-primary py-1 px-3 ts-12 whitespace-nowrap" onClick={startDownload}>
-            <Download size={14} /> 下载并安装
+            下载并安装
           </button>
         );
       case "needPermission":
@@ -176,7 +183,7 @@ export function AppUpdateCard() {
               getAndroidShell()?.openInstallPermission?.();
             }}
           >
-            <ArrowRight size={14} /> 去授权
+            去授权
           </button>
         );
       default:
@@ -186,7 +193,7 @@ export function AppUpdateCard() {
             className="ui-btn ui-btn-outline py-1 px-3 ts-12 whitespace-nowrap"
             onClick={() => void runCheck()}
           >
-            <RefreshCw size={14} /> {phase === "idle" ? "检查更新" : "重新检查"}
+            {phase === "idle" ? "检查更新" : "重新检查"}
           </button>
         );
     }

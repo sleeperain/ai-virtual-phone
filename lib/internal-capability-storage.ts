@@ -3,6 +3,8 @@ import { isAgentComputerConfigured, isContainerComputer } from "./agent-computer
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { loadBridgeDataItems, loadBridgeShortcutActions, parseBridgeActionParameterSchema } from "./reality-bridge/storage";
 import { isAppUsageAvailable } from "./app-usage-tool";
+import { isRealAlarmAvailable } from "./real-alarm-tool";
+import { isRealCalendarAvailable, hasCalendarReadPermission, hasCalendarWritePermission } from "./real-calendar-tool";
 
 const INTERNAL_CAPABILITIES_KEY = "ai_phone_internal_capabilities_v1";
 registerKvMigration(INTERNAL_CAPABILITIES_KEY);
@@ -20,6 +22,10 @@ export const TIMED_WAKE_CAPABILITY_ID = "timed_wake";
 export const REALITY_BRIDGE_CAPABILITY_ID = "reality_bridge_send";
 /** 查看用户手机使用时长：只在安卓壳里可用，默认关闭（涉及真实隐私数据）。 */
 export const APP_USAGE_CAPABILITY_ID = "app_usage";
+/** 设置真实手机闹钟：只能新建，只写系统时钟 App。默认关闭。 */
+export const REAL_ALARM_CAPABILITY_ID = "real_alarm";
+/** 读写真实手机日程：只碰 floatOS 专用日历。默认关闭（涉及真实隐私数据）。 */
+export const REAL_CALENDAR_CAPABILITY_ID = "real_calendar";
 
 export type InternalToolDefinition = {
     name: string;
@@ -1424,7 +1430,100 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         createdAt: 0,
         updatedAt: 0,
     },
+    {
+        // 默认关闭：会真的在用户手机上新建闹钟。只能新建，改不了也删不掉已有的。
+        id: REAL_ALARM_CAPABILITY_ID,
+        name: "设置手机闹钟",
+        description: "在{{user}}真实手机上新建一个闹钟（需要 floatOS 安卓客户端）。只能新建，不能修改或删除已有闹钟，所以别说「帮你改到八点」，只能「再设一个」。",
+        enabled: false,
+        mode: "confirm",
+        createdAt: 0,
+        updatedAt: 0,
+    },
+    {
+        // 默认关闭：会读写用户真实日历。写入固定在专用日历内，碰不到原有日程。
+        id: REAL_CALENDAR_CAPABILITY_ID,
+        name: "读写真实手机日程",
+        description: "读写{{user}}真实手机日历里属于小手机的日程（需要 floatOS 安卓客户端 + 日历权限）。只能看到/写入小手机自己那个日历，看不到 TA 的工作或家庭日程。",
+        enabled: false,
+        mode: "confirm",
+        createdAt: 0,
+        updatedAt: 0,
+    },
 ];
+
+const REAL_ALARM_PARAMETER_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        hour: { type: "integer", description: "小时，0-23，用设备本地时间" },
+        minute: { type: "integer", description: "分钟，0-59" },
+        label: { type: "string", description: "闹钟标签，会显示在系统时钟里，可空" },
+    },
+    required: ["hour", "minute"],
+});
+
+const REAL_ALARM_USAGE_GUIDE = [
+    "以下是你获取指令的返回结果：",
+    "动作：设置手机闹钟",
+    "用途：在{{user}}真实的手机上新建一个闹钟。",
+    "",
+    "能力边界（必须记住，不要向用户承诺做不到的事）：",
+    "- 只能新建。Android 不开放读取/修改/删除已有闹钟的接口。",
+    "- 所以「帮我把七点那个改成八点」→ 做不到，只能「再给你加一个八点的」。",
+    "- 你也看不到用户现在有哪些闹钟，不要假装知道。",
+    "",
+    "参数：",
+    "- hour (integer): 0-23，按用户所在地的本地时间填，不要换算时区",
+    "- minute (integer): 0-59",
+    "- label (string): 简短标签，如「起床」「开会」",
+    "",
+    "返回值里有一个 dayRolled 字段：",
+    "- true 表示「今天这个点已经过了，已经顺延到明天」",
+    "- 遇到 true 时，回答里必须说清是明天，不要说成今天",
+    "",
+    "示例：",
+    '[执行动作:设置手机闹钟({"hour":7,"minute":30,"label":"起床"})]',
+].join("\n");
+
+const REAL_CALENDAR_PARAMETER_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        action: {
+            type: "string",
+            enum: ["list", "add"],
+            description: "list=查看未来几天的日程；add=新增一条日程",
+        },
+        days: { type: "integer", description: "action=list 时查看未来几天，1-31，默认 7" },
+        title: { type: "string", description: "action=add 时的日程标题" },
+        beginMs: { type: "number", description: "action=add 时的开始时间（Unix 毫秒）" },
+        endMs: { type: "number", description: "action=add 时的结束时间（Unix 毫秒）" },
+        allDay: { type: "boolean", description: "action=add 时是否为全天事件" },
+        location: { type: "string", description: "action=add 时的地点，可空" },
+        description: { type: "string", description: "action=add 时的备注，可空" },
+    },
+    required: ["action"],
+});
+
+const REAL_CALENDAR_USAGE_GUIDE = [
+    "以下是你获取指令的返回结果：",
+    "动作：读写真实手机日程",
+    "用途：查看或新增{{user}}真实手机日历里属于「小手机」的日程。",
+    "",
+    "能力边界（必须记住）：",
+    "- 你只能看到小手机自己那个日历里的日程，看不到 TA 的工作日程、家庭共享日程。",
+    "- 不要因为「没看到」就断言 TA 今天很闲——你看的只是自己那本。",
+    "- 写入只会进小手机自己的日历，不会污染 TA 原有的日程。",
+    "",
+    "参数：",
+    "- action: list 或 add",
+    "- action=list 时用 days 指定看未来几天（1-31，默认 7）",
+    "- action=add 时需要 title、beginMs、endMs；全天事件把 allDay 设为 true",
+    "- beginMs/endMs 是 Unix 毫秒时间戳，按用户本地时区换算",
+    "",
+    "示例：",
+    '[执行动作:读写真实手机日程({"action":"list","days":3})]',
+    '[执行动作:读写真实手机日程({"action":"add","title":"看牙","beginMs":1765000000000,"endMs":1765003600000})]',
+].join("\n");
 
 export function loadInternalCapabilities(): InternalCapabilityConfig[] {
     if (typeof window === "undefined") return BUILTIN_INTERNAL_CAPABILITIES.map(item => ({ ...item }));
@@ -1461,6 +1560,18 @@ export function getEnabledInternalCapabilities(appId?: string): InternalCapabili
         if (item.id === APP_USAGE_CAPABILITY_ID) {
             if (appId !== "chat") return false;
             if (!isAppUsageAvailable()) return false;
+        }
+        // 真实闹钟/日历同理：只给私聊，且只在壳里、且系统权限到位时才注入。
+        // 权限没给却把工具交给角色，它只会一路失败——既浪费一轮调用，也会让
+        // 用户以为功能坏了。
+        if (item.id === REAL_ALARM_CAPABILITY_ID) {
+            if (appId !== "chat") return false;
+            if (!isRealAlarmAvailable()) return false;
+        }
+        if (item.id === REAL_CALENDAR_CAPABILITY_ID) {
+            if (appId !== "chat") return false;
+            if (!isRealCalendarAvailable()) return false;
+            if (!hasCalendarReadPermission() && !hasCalendarWritePermission()) return false;
         }
         return true;
     });
@@ -1561,6 +1672,22 @@ export function getInternalCapabilityToolDefinition(capability: InternalCapabili
             description: capability.description,
             parameterSchema: APP_USAGE_PARAMETER_SCHEMA,
             usageGuide: APP_USAGE_USAGE_GUIDE,
+        };
+    }
+    if (capability.id === REAL_ALARM_CAPABILITY_ID) {
+        return {
+            name: capability.name,
+            description: capability.description,
+            parameterSchema: REAL_ALARM_PARAMETER_SCHEMA,
+            usageGuide: REAL_ALARM_USAGE_GUIDE,
+        };
+    }
+    if (capability.id === REAL_CALENDAR_CAPABILITY_ID) {
+        return {
+            name: capability.name,
+            description: capability.description,
+            parameterSchema: REAL_CALENDAR_PARAMETER_SCHEMA,
+            usageGuide: REAL_CALENDAR_USAGE_GUIDE,
         };
     }
     return null;
