@@ -31,8 +31,6 @@ import java.util.Calendar
 class AlarmScheduler(private val context: Context) {
 
     companion object {
-        /** 时间落在过去时自动顺延到明天的判断窗口（毫秒）。 */
-        private const val GRACE_MS = 60_000L
         private const val MAX_LABEL_LEN = 60
         private const val MAX_DAYS = 7
     }
@@ -60,7 +58,10 @@ class AlarmScheduler(private val context: Context) {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val rolled = target.timeInMillis <= now.timeInMillis + GRACE_MS
+        // 只有「今天这个时刻已经过去」才顺延到明天。
+        // 不要加宽限窗口：那会让「现在 5:59:30，让我 6:00 叫我」被推到明天，
+        // 也就是用户眼看着时间快到、闹钟却设在 24 小时后。
+        val rolled = target.timeInMillis <= now.timeInMillis
         if (rolled) target.add(Calendar.DAY_OF_YEAR, 1)
 
         val safeLabel = label.trim().take(MAX_LABEL_LEN)

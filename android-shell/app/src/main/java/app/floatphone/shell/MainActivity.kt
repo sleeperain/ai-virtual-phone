@@ -516,19 +516,24 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun hasCalendarWritePermission(): Boolean = calendar.hasWrite()
 
-        /** 申请日历读写权限。返回 true 表示当前已授权（可能之前就给了）。 */
+        /**
+         * 申请日历读写权限。
+         *
+         * 返回 true 表示「已授权」或「权限弹窗已经拉起来了」——**不代表用户点了允许**。
+         * 系统弹窗是异步的，想知道结果，网页侧要回到前台后用 hasCalendar*Permission()
+         * 再查一次。
+         *
+         * 为什么不能只返回 hasBoth()：第一次调用时权限必然还没给，那样返回 false 会让
+         * 网页把「弹窗正常打开了」误判成「系统页打不开」，弹出错误的提示。
+         */
         @JavascriptInterface
         fun requestCalendarPermission(): Boolean {
             if (calendar.hasBoth()) return true
-            pendingCalendarPermission = false
-            runCatching {
+            return runCatching {
                 calendarPermissionLauncher.launch(
                     arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
                 )
-            }
-            // 系统弹窗是异步的，这里只能回答「刚才是否已授权」；
-            // 网页侧应在回到前台后用 has*Permission() 再查一次。
-            return calendar.hasBoth()
+            }.isSuccess
         }
 
         /** 探测：能读吗、能写吗、能不能建专用日历、有哪些日历。返回 JSON。 */

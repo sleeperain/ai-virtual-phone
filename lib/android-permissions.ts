@@ -73,16 +73,28 @@ function readInternalCapabilityEnabled(id: string): boolean {
     }
 }
 
+/**
+ * 能力 id → 展示名。
+ * 注意不能拿 ANDROID_PERMISSION_LABELS 直接查：那边的 key 是权限 id（`alarm`），
+ * 这边的 id 是能力 id（`real_alarm`），查不到会把内部 id 当成名字显示出来。
+ */
+const CAPABILITY_LABELS: Record<string, string> = {
+    [APP_USAGE_CAPABILITY_ID]: "查看手机使用时长",
+    [REAL_ALARM_CAPABILITY_ID]: "设置手机闹钟",
+    [REAL_CALENDAR_CAPABILITY_ID]: "读写真实手机日程",
+};
+
 function writeInternalCapabilityEnabled(id: string, enabled: boolean): void {
     try {
         const caps = loadInternalCapabilities();
         const existing = caps.find(cap => cap.id === id);
         if (!existing) {
-            // 内置能力表里没有这一条（老版本数据）时补一条，否则开关点了没反应
+            // 内置能力表里没有这一条（老版本数据）时补一条，否则开关点了没反应。
+            // 正常情况下走不到这里——loadInternalCapabilities 会把缺失的内置项补回来。
             const now = Date.now();
             const created: InternalCapabilityConfig = {
                 id,
-                name: ANDROID_PERMISSION_LABELS[id as AndroidPermissionId] ?? id,
+                name: CAPABILITY_LABELS[id] ?? id,
                 description: "",
                 enabled,
                 mode: enabled ? "confirm" : "off",
@@ -171,7 +183,13 @@ export function readAndroidPermissions(): AndroidPermissionEntry[] {
             id: "calendar",
             label: ANDROID_PERMISSION_LABELS.calendar,
             permission: readCalendarPermission(),
-            openSettings: () => requestCalendarPermission(),
+            openSettings: () => {
+                // 系统权限弹窗是异步的：requestCalendarPermission() 第一次调用必然
+                // 还没拿到权限。不能把它的 false 当成「页面拉不起来」，否则用户明明
+                // 看到了弹窗，页面却弹一句「系统设置页打不开」。
+                requestCalendarPermission();
+                return true;
+            },
             enabled: readInternalCapabilityEnabled(REAL_CALENDAR_CAPABILITY_ID),
             requiresPermission: true,
         },
