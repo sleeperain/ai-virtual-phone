@@ -33,6 +33,27 @@ export const NETWORK_STATUS_CAPABILITY_ID = "network_status";
 /** 知道你在哪个城市：只到城市级，默认关闭（涉及真实位置）。 */
 export const USER_LOCATION_CAPABILITY_ID = "user_location";
 
+/**
+ * 由「设置 → Android 权限设置」统一管理的能力。
+ *
+ * 这些能力全都绑定系统权限（或在壳里才有原生实现），所以它们的开关只应该在
+ * 权限页出现一次——那一页还要同时显示「系统权限授没授」「怎么去授权」。
+ * 聊天工具箱里的 Internal Capabilities 段会把 BUILTIN_INTERNAL_CAPABILITIES
+ * 整个列出来，不排除的话同一个功能会在两个地方各有一个开关，改了一边
+ * 另一边看不出变化，用户会以为是 bug。
+ *
+ * ⚠️ 往 BUILTIN_INTERNAL_CAPABILITIES 里加新的权限类能力时，记得同时加进这里，
+ * 并在 lib/android-permissions.ts 的 readAndroidPermissions() 里给它一行。
+ */
+export const PERMISSION_MANAGED_CAPABILITY_IDS: readonly string[] = [
+    APP_USAGE_CAPABILITY_ID,
+    REAL_ALARM_CAPABILITY_ID,
+    REAL_CALENDAR_CAPABILITY_ID,
+    TIMED_WAKE_CAPABILITY_ID,
+    NETWORK_STATUS_CAPABILITY_ID,
+    USER_LOCATION_CAPABILITY_ID,
+];
+
 export type InternalToolDefinition = {
     name: string;
     description: string;
