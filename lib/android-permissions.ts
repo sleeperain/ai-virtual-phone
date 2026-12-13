@@ -16,6 +16,7 @@ import { getAndroidShell, isAndroidShell } from "./shell-bridge";
 import { hasUsageAccess, isAppUsageAvailable, openUsageAccessSettings } from "./app-usage-tool";
 import {
   APP_USAGE_CAPABILITY_ID,
+  NETWORK_STATUS_CAPABILITY_ID,
   REAL_ALARM_CAPABILITY_ID,
   REAL_CALENDAR_CAPABILITY_ID,
   TIMED_WAKE_CAPABILITY_ID,
@@ -34,6 +35,7 @@ import {
   hasExactAlarmPermission,
   openExactAlarmSettings,
 } from "./timed-wake-alarm";
+import { canUseNativeNetworkStatus } from "./network-status-tool";
 import type { InternalCapabilityConfig } from "./settings-types";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 
@@ -46,7 +48,7 @@ import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
  */
 export type AndroidPermissionState = "granted" | "denied" | "auto" | "unsupported";
 
-export type AndroidPermissionId = "app_usage" | "calendar" | "alarm" | "notification" | "timed_wake";
+export type AndroidPermissionId = "app_usage" | "calendar" | "alarm" | "notification" | "timed_wake" | "network_status";
 
 export type AndroidPermissionEntry = {
     id: AndroidPermissionId;
@@ -66,6 +68,7 @@ export const ANDROID_PERMISSION_LABELS: Record<AndroidPermissionId, string> = {
     alarm: "设置手机闹钟",
     notification: "本地消息通知",
     timed_wake: "角色定时唤醒",
+    network_status: "查看网络状态",
 };
 
 /* ── 角色开关：内部能力（与聊天工具箱里那一套是同一份数据） ────────── */
@@ -90,6 +93,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
     [REAL_ALARM_CAPABILITY_ID]: "设置手机闹钟",
     [REAL_CALENDAR_CAPABILITY_ID]: "读写真实手机日程",
     [TIMED_WAKE_CAPABILITY_ID]: "角色定时唤醒",
+    [NETWORK_STATUS_CAPABILITY_ID]: "查看网络状态",
 };
 
 function writeInternalCapabilityEnabled(id: string, enabled: boolean): void {
@@ -183,6 +187,18 @@ function readTimedWakePermission(): AndroidPermissionState {
 }
 
 /**
+ * 网络状态：**不需要任何权限**。
+ *
+ * 只要壳里有这个原生方法就算可用（ACCESS_NETWORK_STATE 是安装即授予的普通权限，
+ * 用户没有任何要点的东西）。所以这里只区分「当前壳版本支持 / 不支持」，
+ * 不存在 denied——这正是用户勾选「统一写在权限设置页」时最该讲清的一点：
+ * 它不是一条需要授权的权限。
+ */
+function readNetworkStatusPermission(): AndroidPermissionState {
+    return canUseNativeNetworkStatus() ? "auto" : "unsupported";
+}
+
+/**
  * 读全部条目。每次调用都重新探一遍——用户很可能刚从系统设置回来，
  * 缓存住只会显示过期状态。调用方在 mount / 回前台 / 点完「去设置」后都该重读。
  */
@@ -261,6 +277,14 @@ export function readAndroidPermissions(): AndroidPermissionEntry[] {
             // 而不是「完全不能用」——按别的条目那样禁用会让用户以为功能坏了。
             requiresPermission: false,
         },
+        {
+            id: "network_status",
+            label: ANDROID_PERMISSION_LABELS.network_status,
+            permission: readNetworkStatusPermission(),
+            // 没有需要用户去开的东西：不需要任何权限，也就没有「去设置」入口
+            enabled: readInternalCapabilityEnabled(NETWORK_STATUS_CAPABILITY_ID),
+            requiresPermission: false,
+        },
     ];
 }
 
@@ -334,6 +358,10 @@ export function setAndroidPermissionEnabled(id: AndroidPermissionId, enabled: bo
     }
     if (id === "timed_wake") {
         writeInternalCapabilityEnabled(TIMED_WAKE_CAPABILITY_ID, enabled);
+        return true;
+    }
+    if (id === "network_status") {
+        writeInternalCapabilityEnabled(NETWORK_STATUS_CAPABILITY_ID, enabled);
         return true;
     }
     return false;

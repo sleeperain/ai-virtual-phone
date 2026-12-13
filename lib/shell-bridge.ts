@@ -64,6 +64,9 @@ export type AndroidShellBridge = {
   hasExactAlarmPermission?: () => boolean;
   openExactAlarmSettings?: () => boolean;
 
+  /** 1.4.0+：网络状态只读快照（不需要额外权限，见 NetworkStatus.kt） */
+  queryNetworkStatus?: () => string;
+
   /** 1.3.0+：真实日历（只碰 floatOS 专用日历） */
   hasCalendarReadPermission?: () => boolean;
   hasCalendarWritePermission?: () => boolean;

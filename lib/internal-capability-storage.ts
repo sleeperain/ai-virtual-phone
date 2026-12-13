@@ -5,6 +5,7 @@ import { loadBridgeDataItems, loadBridgeShortcutActions, parseBridgeActionParame
 import { isAppUsageAvailable } from "./app-usage-tool";
 import { isRealAlarmAvailable } from "./real-alarm-tool";
 import { isRealCalendarAvailable, hasCalendarReadPermission, hasCalendarWritePermission } from "./real-calendar-tool";
+import { isNetworkStatusAvailable } from "./network-status-tool";
 
 const INTERNAL_CAPABILITIES_KEY = "ai_phone_internal_capabilities_v1";
 registerKvMigration(INTERNAL_CAPABILITIES_KEY);
@@ -26,6 +27,8 @@ export const APP_USAGE_CAPABILITY_ID = "app_usage";
 export const REAL_ALARM_CAPABILITY_ID = "real_alarm";
 /** 读写真实手机日程：只碰 floatOS 专用日历。默认关闭（涉及真实隐私数据）。 */
 export const REAL_CALENDAR_CAPABILITY_ID = "real_calendar";
+/** 查看网络状态：不需要任何权限，只在安卓壳里给（浏览器拿不到 validated / metered）。 */
+export const NETWORK_STATUS_CAPABILITY_ID = "network_status";
 
 export type InternalToolDefinition = {
     name: string;
@@ -1450,6 +1453,18 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         createdAt: 0,
         updatedAt: 0,
     },
+    {
+        // 默认开启：和上面几条不同，这一条**不要任何权限**，拿到的也只是
+        // 「WiFi 还是流量、网快不快」这种公开信息，不涉及可定位到人的数据
+        //（没有信号强度、没有 WiFi 名称，那些要定位权限，刻意不做）。
+        id: NETWORK_STATUS_CAPABILITY_ID,
+        name: "查看网络状态",
+        description: "查看{{user}}真实手机当前的网络类型、速度和是否在消耗流量（需要 floatOS 安卓客户端）。用来判断此刻适不适合发视频、语音，或在对方断网时理解状况。不含任何位置信息。",
+        enabled: true,
+        mode: "auto",
+        createdAt: 0,
+        updatedAt: 0,
+    },
 ];
 
 const REAL_ALARM_PARAMETER_SCHEMA = JSON.stringify({
@@ -1525,6 +1540,26 @@ const REAL_CALENDAR_USAGE_GUIDE = [
     '[执行动作:读写真实手机日程({"action":"add","title":"看牙","beginMs":1765000000000,"endMs":1765003600000})]',
 ].join("\n");
 
+const NETWORK_STATUS_USAGE_GUIDE = [
+    "以下是你获取指令的返回结果：",
+    "动作：查看网络状态",
+    "用途：看一眼{{user}}真实手机此刻的网络情况——是 WiFi 还是移动数据、快不快、有没有在花流量。",
+    "",
+    "能拿到的：网络类型、网络档位（2G/3G/4G 级）、估算带宽与延迟、是否计费网络、是否开了省流量/省电模式、系统有没有校验通过（是不是真的连得上外网）。",
+    "",
+    "拿不到的（不要假装知道）：",
+    "- 位置、城市、WiFi 名字——这些要定位权限，本工具刻意没有申请。",
+    "- 对方在看什么、用了哪些 App——那属于别的能力，和网络无关。",
+    "",
+    "怎么用结果：",
+    "- 发现是移动数据 + 计费网络时，不要建议对方看长视频、下载大文件。",
+    "- 发现已经连上 WiFi 但「系统校验不通过」时，那是常见的公共场所 WiFi 还没认证，可以提一句让对方打开浏览器认证。",
+    "- 发现离线时，不要说「你手机没网了」这种断言得太满的话——也可能是这一瞬间信号抖动。",
+    "",
+    "示例：",
+    '[执行动作:查看网络状态({})]',
+].join("\n");
+
 export function loadInternalCapabilities(): InternalCapabilityConfig[] {
     if (typeof window === "undefined") return BUILTIN_INTERNAL_CAPABILITIES.map(item => ({ ...item }));
     try {
@@ -1572,6 +1607,12 @@ export function getEnabledInternalCapabilities(appId?: string): InternalCapabili
             if (appId !== "chat") return false;
             if (!isRealCalendarAvailable()) return false;
             if (!hasCalendarReadPermission() && !hasCalendarWritePermission()) return false;
+        }
+        // 网络状态：只给私聊，且只在壳里（浏览器拿不到 validated/metered，
+        // 注入了角色也只会拿到半份数据）。不需要任何权限，所以没有权限门控。
+        if (item.id === NETWORK_STATUS_CAPABILITY_ID) {
+            if (appId !== "chat") return false;
+            if (!isNetworkStatusAvailable()) return false;
         }
         return true;
     });
@@ -1688,6 +1729,14 @@ export function getInternalCapabilityToolDefinition(capability: InternalCapabili
             description: capability.description,
             parameterSchema: REAL_CALENDAR_PARAMETER_SCHEMA,
             usageGuide: REAL_CALENDAR_USAGE_GUIDE,
+        };
+    }
+    if (capability.id === NETWORK_STATUS_CAPABILITY_ID) {
+        return {
+            name: capability.name,
+            description: capability.description,
+            parameterSchema: "{}",
+            usageGuide: NETWORK_STATUS_USAGE_GUIDE,
         };
     }
     return null;

@@ -71,6 +71,9 @@ export function AndroidPermissionSettings({ onNotice }: { onNotice?: (message: s
 
     const statusText = (entry: AndroidPermissionEntry) => {
         if (entry.permission === "unsupported") return "当前客户端版本暂不支持";
+        // 网络状态那条不需要任何权限（ACCESS_NETWORK_STATE 安装即授予），
+        // 显示「安装时已自动授权」会让人以为后台申请了什么，这里说清是「无需授权」。
+        if (entry.id === "network_status" && entry.permission === "auto") return "无需授权";
         if (entry.permission === "auto") return "安装时已自动授权";
         return entry.permission === "granted" ? "已授权" : "未获得系统权限";
     };

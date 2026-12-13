@@ -52,6 +52,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var calendar: CalendarBridge
     /** 角色定时唤醒（系统闹钟，见 TimedWakeAlarm.kt）。 */
     private lateinit var timedWakes: TimedWakeAlarm
+    /** 网络状态只读快照（见 NetworkStatus.kt）。 */
+    private lateinit var networkStatus: NetworkStatus
 
     /**
      * 日历运行时权限申请。回调里不做事：系统弹窗是异步的，
@@ -130,6 +132,7 @@ class MainActivity : AppCompatActivity() {
         timedWakes = TimedWakeAlarm(this)
         // 上次进程被杀时留下的预约：闹钟本身还在系统里，这里只补一次「已过期的清掉」
         runCatching { timedWakes.restoreAll() }
+        networkStatus = NetworkStatus(this)
         updater = UpdateChecker(this)
         usageReader = AppUsageReader(this)
         // 音量键默认调媒体流：WebView 里的语音条/TTS 都走媒体流播放，
@@ -544,6 +547,14 @@ class MainActivity : AppCompatActivity() {
         /** 是否已获得「精确闹钟」权限（13+ 装好即有；12/14 可能需要用户手动开）。 */
         @JavascriptInterface
         fun hasExactAlarmPermission(): Boolean = timedWakes.canScheduleExact()
+
+        // ── 网络状态（见 NetworkStatus.kt） ────────────────────────────
+        // 只读、不要任何额外权限（ACCESS_NETWORK_STATE 早已声明）。
+        // 给不出信号强度和 WiFi 名称，也不该给——那两个要定位权限。
+
+        /** 当前网络快照。返回 JSON，见 NetworkStatus.snapshot()。 */
+        @JavascriptInterface
+        fun queryNetworkStatus(): String = networkStatus.snapshot()
 
         /** 跳「闹钟和提醒」授权页。返回 false 表示系统版本没有该页面。 */
         @JavascriptInterface

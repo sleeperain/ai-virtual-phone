@@ -23,7 +23,8 @@ import {
 } from "./tool-storage";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
-import { AGENT_COMPUTER_CAPABILITY_ID, APP_USAGE_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_MANAGE_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, REAL_ALARM_CAPABILITY_ID, REAL_CALENDAR_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { AGENT_COMPUTER_CAPABILITY_ID, APP_USAGE_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_MANAGE_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, REAL_ALARM_CAPABILITY_ID, REAL_CALENDAR_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, NETWORK_STATUS_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { formatNetworkStatusForTool, isNetworkStatusAvailable, readNetworkStatus } from "./network-status-tool";
 import { APP_USAGE_MAX_DAYS, formatAppUsageForTool, isAppUsageAvailable, readAppUsage } from "./app-usage-tool";
 import { formatAlarmTime, isRealAlarmAvailable, setRealAlarm } from "./real-alarm-tool";
 import {
@@ -823,6 +824,7 @@ async function executeInternalTool(call: ToolCall, context?: ToolExecutionContex
     if (call.name === "查看手机使用时长") return executeAppUsageTool(call);
     if (isRealAlarmToolName(call.name)) return executeRealAlarmTool(call);
     if (isRealCalendarToolName(call.name)) return executeRealCalendarTool(call);
+    if (isNetworkStatusToolName(call.name)) return executeNetworkStatusTool(call);
     if (isMemoryManageToolName(call.name)) return executeMemoryManageTool(call, context);
 
     if (call.name !== "写入记忆") return null;
@@ -1115,6 +1117,47 @@ function isRealAlarmToolName(name: string): boolean {
 
 function isRealCalendarToolName(name: string): boolean {
     return name === "读写真实手机日程";
+}
+
+function isNetworkStatusToolName(name: string): boolean {
+    return name === "查看网络状态";
+}
+
+/**
+ * 「查看网络状态」。
+ *
+ * 不需要任何权限，所以没有授权门控——拿不到数据也只是环境不支持。
+ * 读出来的是一句人话（formatNetworkStatusForTool），直接进提示词，
+ * 不让模型去解析 JSON 字段。
+ */
+function executeNetworkStatusTool(call: ToolCall): ToolResult {
+    const capability = getInternalCapability(NETWORK_STATUS_CAPABILITY_ID);
+    if (!capability || !capability.enabled || capability.mode === "off") {
+        return {
+            name: call.name,
+            success: false,
+            error: "查看网络状态能力未启用",
+            userNotice: "查看网络状态能力未启用",
+            continueConversation: false,
+            persistToHistory: false,
+        };
+    }
+    if (!isNetworkStatusAvailable()) {
+        return {
+            name: call.name,
+            success: false,
+            error: "当前环境不支持读取网络状态（需要 floatOS 安卓客户端）",
+            userNotice: "这台设备上看不了网络状态",
+        };
+    }
+
+    const snapshot = readNetworkStatus();
+    return {
+        name: call.name,
+        success: true,
+        data: formatNetworkStatusForTool(snapshot),
+        userNotice: snapshot.online ? "已查看网络状态" : "当前没有网络",
+    };
 }
 
 /**
