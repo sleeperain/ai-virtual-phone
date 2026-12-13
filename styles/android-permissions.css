@@ -1,60 +1,181 @@
-/* 设置 → Android 权限设置
+/* 设置 → Android 权限设置 · 条目样式
  *
- * 只补三样东西：状态文字的颜色、蓝色「去设置」链接、以及紧跟链接的 chevron。
- * 行的骨架（menu-item / menu-label-group / menu-right）全部复用设置页既有类，
- * 这样换主题、夜间模式、字号缩放都自动跟着走。
+ * 结构（components/settings/android-permissions.tsx）：
+ *   .page-menu > .menu-group
+ *     > .android-perm-row.menu-item.data-readonly-item
+ *       > .menu-label-group > .menu-label + .menu-desc.android-perm-status
+ *       > .menu-right > .ui-toggle
+ *
+ * .menu-item 是「可点按钮」语义（padding / cursor / :active 反馈），而这一页的
+ * 行只有右侧开关能点，所以先把那套反馈压掉，再重建布局。
+ *
+ * 大量 !important 的原因：基类分散在 components.css 与 phone-shell.css，权重不好
+ * 预估；本文件在 globals.css 里最后 import，靠 !important 才能稳定覆盖。
  */
 
+/* ── 上移列表 + 调宽条目 ──
+ * 注意：不要把 .page-body 写进选择器前缀（用 `.page-body:has(...) > .page-menu`
+ * 匹配不上，实测无效）。直接命中 .page-menu 本身最稳。
+ * 靠 padding-top:0 收掉自身内边距，再用负 margin 收掉外层容器给的那段留白；
+ * 还嫌远就把 margin-top 继续加大（-12 / -16）。 */
+.page-menu:has(.android-perm-row) {
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+  padding-top: 0 !important;
+  margin-top: -8px !important;
+}
+
+/* ── 列表容器：变成一整张卡片 ── */
+.menu-group:has(> .android-perm-row) {
+  display: flex;
+  flex-direction: column;
+  gap: 0 !important;
+  padding: 0 !important;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--c-card);
+  backdrop-filter: blur(var(--ui-blur, 20px)) saturate(var(--ui-saturate, 180%));
+  -webkit-backdrop-filter: blur(var(--ui-blur, 20px)) saturate(var(--ui-saturate, 180%));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.025),
+              inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* ── 行：压掉 menu-item 的按钮语义，重建布局 ── */
+.android-perm-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px;
+  padding: 13px 16px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: default !important;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 按下态是 menu-item 自带的，这一行不该有 */
+.android-perm-row:active,
+.android-perm-row:focus,
+.android-perm-row:focus-visible {
+  background: transparent !important;
+  transform: none !important;
+  outline: none;
+}
+
+/* 行间分隔线：从文字左边缘开始，首行不带线，颜色调浅 */
+.android-perm-row + .android-perm-row {
+  position: relative;
+}
+.android-perm-row + .android-perm-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--c-panel-border) 42%, transparent);
+  transform: scaleY(0.5);
+  transform-origin: top;
+  pointer-events: none;
+}
+
+/* ── 左侧文字区 ── */
+.android-perm-row .menu-label-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+}
+
+.android-perm-row .menu-label {
+  font-size: calc(13.5px * var(--app-text-scale, 1)) !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  color: var(--c-text-title) !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 状态小字 ── */
 .android-perm-status {
-  display: inline-flex;
+  display: flex !important;
   align-items: center;
   flex-wrap: wrap;
+  gap: 0 2px;
+  margin: 0 !important;
+  font-size: calc(11.7px * var(--app-text-scale, 1)) !important;
+  line-height: 1.4 !important;
+  color: var(--c-text) !important;
 }
 
-/* 已授权：绿色。用 --c-success，夜间模式由 tokens 自动换值 */
+/* 已授权：绿色。--c-success 在夜间模式下由 tokens 自动换值 */
 .android-perm-status[data-state="granted"] {
-  color: var(--c-success);
+  color: var(--c-success) !important;
 }
 
-/* 未授权 / 不支持：沿用 menu-desc 的灰，这里只显式声明一次便于阅读 */
+/* 未授权 / 暂不支持：正常次级灰 */
 .android-perm-status[data-state="denied"],
 .android-perm-status[data-state="unsupported"] {
-  color: var(--c-text);
+  color: var(--c-text) !important;
 }
 
-/* 「未获得系统权限」与「去设置」之间的逗号，颜色跟小字走 */
+/* 「，」跟着小字走，不单独着色 */
 .android-perm-sep {
   color: inherit;
 }
 
-/* 蓝色纯文字按钮：不能有底色/边框，点击热区靠上下 padding 撑开 */
+/* ── 去设置（蓝色纯文字 + 箭头） ── */
 .android-perm-link {
-  appearance: none;
-  -webkit-appearance: none;
-  background: none;
-  border: 0;
-  padding: 2px 0;
-  margin: 0;
-  font: inherit;
-  font-size: inherit;
-  line-height: inherit;
-  color: #1a73e8;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 1px;
+  margin: 0 !important;
+  padding: 2px 0 !important;
+  border: 0 !important;
+  background: none !important;
+  font: inherit !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
+  color: #1a73e8 !important;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .android-perm-link:active {
-  opacity: 0.6;
+  opacity: 0.55;
 }
 
-/* chevron 与链接同色、垂直居中，别把行高顶开 */
+/* chevron 是链接的兄弟节点，单独上色并压住基线 */
 .android-perm-chevron {
-  color: #1a73e8;
   flex-shrink: 0;
-  margin-left: 1px;
+  color: #1a73e8 !important;
+  vertical-align: middle;
 }
 
-/* 夜间模式：深底上 #1a73e8 对比度不够，提亮一档 */
+/* 夜间模式：#1a73e8 在深底上对比度不够，提亮一档 */
 :root[data-night-mode="true"] .android-perm-link,
 :root[data-night-mode="true"] .android-perm-chevron {
-  color: #6aa9ff;
+  color: #6aa9ff !important;
+}
+
+/* ── 右侧开关 ── */
+.android-perm-row .menu-right {
+  flex: 0 0 auto !important;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* 系统权限没给时 disabled：让它看起来「不可用」而不是「坏了」 */
+.android-perm-row .ui-toggle:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
