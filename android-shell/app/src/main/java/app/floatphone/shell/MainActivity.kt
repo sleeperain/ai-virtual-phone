@@ -54,6 +54,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var timedWakes: TimedWakeAlarm
     /** 网络状态只读快照（见 NetworkStatus.kt）。 */
     private lateinit var networkStatus: NetworkStatus
+    /** 城市级定位（见 CoarseLocation.kt）。只声明了 COARSE，系统不会给精确位置。 */
+    private lateinit var coarseLocation: CoarseLocation
+
+    /**
+     * 定位权限申请。回调里不做事：系统弹窗是异步的，
+     * 网页侧应该回到前台后用 hasLocationPermission() 再查一次真实状态。
+     */
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* 结果由网页回来时自查 */ }
 
     /**
      * 日历运行时权限申请。回调里不做事：系统弹窗是异步的，
@@ -133,6 +143,7 @@ class MainActivity : AppCompatActivity() {
         // 上次进程被杀时留下的预约：闹钟本身还在系统里，这里只补一次「已过期的清掉」
         runCatching { timedWakes.restoreAll() }
         networkStatus = NetworkStatus(this)
+        coarseLocation = CoarseLocation(this)
         updater = UpdateChecker(this)
         usageReader = AppUsageReader(this)
         // 音量键默认调媒体流：WebView 里的语音条/TTS 都走媒体流播放，
@@ -555,6 +566,32 @@ class MainActivity : AppCompatActivity() {
         /** 当前网络快照。返回 JSON，见 NetworkStatus.snapshot()。 */
         @JavascriptInterface
         fun queryNetworkStatus(): String = networkStatus.snapshot()
+
+        // ── 城市级定位（见 CoarseLocation.kt） ─────────────────────────
+        // 算上 manifest 只声明了 ACCESS_COARSE_LOCATION，系统不会给精确位置。
+        // 返回值里的坐标是「城市中心」，不是用户所在坐标。
+
+        /** 是否已获得定位权限。 */
+        @JavascriptInterface
+        fun hasLocationPermission(): Boolean = coarseLocation.hasPermission()
+
+        /**
+         * 申请定位权限。
+         *
+         * 返回 true 表示「已授权」或「弹窗已经拉起来了」——**不代表用户点了允许**。
+         * 系统弹窗是异步的，网页侧要回到前台后再用 hasLocationPermission() 查一次。
+         */
+        @JavascriptInterface
+        fun requestLocationPermission(): Boolean {
+            if (coarseLocation.hasPermission()) return true
+            return runCatching {
+                locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }.isSuccess
+        }
+
+        /** 查当前城市。返回 JSON，见 CoarseLocation.query()。 */
+        @JavascriptInterface
+        fun queryLocationCity(): String = coarseLocation.query()
 
         /** 跳「闹钟和提醒」授权页。返回 false 表示系统版本没有该页面。 */
         @JavascriptInterface

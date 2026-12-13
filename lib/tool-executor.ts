@@ -23,8 +23,9 @@ import {
 } from "./tool-storage";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
-import { AGENT_COMPUTER_CAPABILITY_ID, APP_USAGE_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_MANAGE_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, REAL_ALARM_CAPABILITY_ID, REAL_CALENDAR_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, NETWORK_STATUS_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { AGENT_COMPUTER_CAPABILITY_ID, APP_USAGE_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_MANAGE_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, REAL_ALARM_CAPABILITY_ID, REAL_CALENDAR_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, NETWORK_STATUS_CAPABILITY_ID, USER_LOCATION_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
 import { formatNetworkStatusForTool, isNetworkStatusAvailable, readNetworkStatus } from "./network-status-tool";
+import { formatLocationForTool, isLocationAvailable, readLocationCity } from "./location-tool";
 import { APP_USAGE_MAX_DAYS, formatAppUsageForTool, isAppUsageAvailable, readAppUsage } from "./app-usage-tool";
 import { formatAlarmTime, isRealAlarmAvailable, setRealAlarm } from "./real-alarm-tool";
 import {
@@ -825,6 +826,7 @@ async function executeInternalTool(call: ToolCall, context?: ToolExecutionContex
     if (isRealAlarmToolName(call.name)) return executeRealAlarmTool(call);
     if (isRealCalendarToolName(call.name)) return executeRealCalendarTool(call);
     if (isNetworkStatusToolName(call.name)) return executeNetworkStatusTool(call);
+    if (isUserLocationToolName(call.name)) return executeUserLocationTool(call);
     if (isMemoryManageToolName(call.name)) return executeMemoryManageTool(call, context);
 
     if (call.name !== "写入记忆") return null;
@@ -1121,6 +1123,48 @@ function isRealCalendarToolName(name: string): boolean {
 
 function isNetworkStatusToolName(name: string): boolean {
     return name === "查看网络状态";
+}
+
+function isUserLocationToolName(name: string): boolean {
+    return name === "知道你在哪个城市";
+}
+
+/**
+ * 「知道你在哪个城市」。
+ *
+ * 精度边界由原生侧保证（manifest 只声明 COARSE，返回城市中心坐标），
+ * 这里只负责把结果翻译成人话。失败时不做任何猜测——宁可让角色说不知道，
+ * 也不要编一个城市出来。
+ */
+function executeUserLocationTool(call: ToolCall): ToolResult {
+    const capability = getInternalCapability(USER_LOCATION_CAPABILITY_ID);
+    if (!capability || !capability.enabled || capability.mode === "off") {
+        return {
+            name: call.name,
+            success: false,
+            error: "知道你在哪个城市能力未启用",
+            userNotice: "知道你在哪个城市能力未启用",
+            continueConversation: false,
+            persistToHistory: false,
+        };
+    }
+    if (!isLocationAvailable()) {
+        return {
+            name: call.name,
+            success: false,
+            error: "当前环境不支持定位（需要 floatOS 安卓客户端）",
+            userNotice: "这台设备上查不了位置",
+        };
+    }
+
+    const snapshot = readLocationCity();
+    return {
+        name: call.name,
+        success: snapshot.ok,
+        data: formatLocationForTool(snapshot),
+        error: snapshot.ok ? undefined : snapshot.error,
+        userNotice: snapshot.ok ? "已知道你在哪个城市" : "查不到位置",
+    };
 }
 
 /**

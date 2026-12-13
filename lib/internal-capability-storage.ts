@@ -6,6 +6,7 @@ import { isAppUsageAvailable } from "./app-usage-tool";
 import { isRealAlarmAvailable } from "./real-alarm-tool";
 import { isRealCalendarAvailable, hasCalendarReadPermission, hasCalendarWritePermission } from "./real-calendar-tool";
 import { isNetworkStatusAvailable } from "./network-status-tool";
+import { hasLocationPermission, isLocationAvailable } from "./location-tool";
 
 const INTERNAL_CAPABILITIES_KEY = "ai_phone_internal_capabilities_v1";
 registerKvMigration(INTERNAL_CAPABILITIES_KEY);
@@ -29,6 +30,8 @@ export const REAL_ALARM_CAPABILITY_ID = "real_alarm";
 export const REAL_CALENDAR_CAPABILITY_ID = "real_calendar";
 /** 查看网络状态：不需要任何权限，只在安卓壳里给（浏览器拿不到 validated / metered）。 */
 export const NETWORK_STATUS_CAPABILITY_ID = "network_status";
+/** 知道你在哪个城市：只到城市级，默认关闭（涉及真实位置）。 */
+export const USER_LOCATION_CAPABILITY_ID = "user_location";
 
 export type InternalToolDefinition = {
     name: string;
@@ -1465,6 +1468,17 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         createdAt: 0,
         updatedAt: 0,
     },
+    {
+        // 默认关闭：真实位置信息，哪怕只到城市级也必须用户主动打开。
+        // 精度边界写在描述里，让用户授权前就知道拿到的是什么（见 lib/location-tool.ts）。
+        id: USER_LOCATION_CAPABILITY_ID,
+        name: "知道你在哪个城市",
+        description: "知道你当前所在的城市，用来查当地天气、找附近的店、聊你那边的情况（需要 floatOS 安卓客户端 + 定位权限）。系统只给模糊定位，拿到的是城市名和城市中心，拿不到街道和小区。",
+        enabled: false,
+        mode: "auto",
+        createdAt: 0,
+        updatedAt: 0,
+    },
 ];
 
 const REAL_ALARM_PARAMETER_SCHEMA = JSON.stringify({
@@ -1560,6 +1574,28 @@ const NETWORK_STATUS_USAGE_GUIDE = [
     '[执行动作:查看网络状态({})]',
 ].join("\n");
 
+const USER_LOCATION_USAGE_GUIDE = [
+    "以下是你获取指令的返回结果：",
+    "动作：知道你在哪个城市",
+    "用途：查{{user}}此刻大概在哪个城市，用来查当地天气、找附近的店、聊对方那边的天色和气温。",
+    "",
+    "精度边界（必须记住，说错会被当场拆穿）：",
+    "- 只到**城市级**。拿到的是城市名，以及**城市中心**的坐标。",
+    "- 拿不到对方的街道、小区、公司、商圈——不要问「你在什么路」，也不要根据城市名去猜。",
+    "- 不要提「系统只给了模糊定位」这类实现细节，像平常那样说话就好。",
+    "",
+    "拿不到时：",
+    "- 会返回「查不到位置」+ 原因。这时候不要编一个城市，也不要反复重试。",
+    "- 如果原因是没授权，可以自然地提一句让对方去「设置 → Android 权限设置」开一下定位，但不要说教。",
+    "",
+    "怎么用结果：",
+    "- 拿到城市后，可以自然地接一句当地的话（天气、季节、特产），但不要一次堆太多。",
+    "- 如果对方本来就在跟你聊所在地，不要表现得像刚查了数据库。",
+    "",
+    "示例：",
+    '[执行动作:知道你在哪个城市({})]',
+].join("\n");
+
 export function loadInternalCapabilities(): InternalCapabilityConfig[] {
     if (typeof window === "undefined") return BUILTIN_INTERNAL_CAPABILITIES.map(item => ({ ...item }));
     try {
@@ -1613,6 +1649,14 @@ export function getEnabledInternalCapabilities(appId?: string): InternalCapabili
         if (item.id === NETWORK_STATUS_CAPABILITY_ID) {
             if (appId !== "chat") return false;
             if (!isNetworkStatusAvailable()) return false;
+        }
+        // 城市级定位：只给私聊。没授权时**不注入**——注入了角色会一路调不通，
+        // 还会反复在聊天里说「我查一下你在哪」然后失败。
+        // 用户授权后重新加载会话即可看到这个工具。
+        if (item.id === USER_LOCATION_CAPABILITY_ID) {
+            if (appId !== "chat") return false;
+            if (!isLocationAvailable()) return false;
+            if (!hasLocationPermission()) return false;
         }
         return true;
     });
@@ -1737,6 +1781,14 @@ export function getInternalCapabilityToolDefinition(capability: InternalCapabili
             description: capability.description,
             parameterSchema: "{}",
             usageGuide: NETWORK_STATUS_USAGE_GUIDE,
+        };
+    }
+    if (capability.id === USER_LOCATION_CAPABILITY_ID) {
+        return {
+            name: capability.name,
+            description: capability.description,
+            parameterSchema: "{}",
+            usageGuide: USER_LOCATION_USAGE_GUIDE,
         };
     }
     return null;

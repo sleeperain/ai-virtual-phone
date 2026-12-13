@@ -20,6 +20,7 @@ import {
   REAL_ALARM_CAPABILITY_ID,
   REAL_CALENDAR_CAPABILITY_ID,
   TIMED_WAKE_CAPABILITY_ID,
+  USER_LOCATION_CAPABILITY_ID,
   loadInternalCapabilities,
   saveInternalCapabilities,
 } from "./internal-capability-storage";
@@ -36,6 +37,7 @@ import {
   openExactAlarmSettings,
 } from "./timed-wake-alarm";
 import { canUseNativeNetworkStatus } from "./network-status-tool";
+import { hasLocationPermission, isLocationAvailable, requestLocationPermission } from "./location-tool";
 import type { InternalCapabilityConfig } from "./settings-types";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 
@@ -48,7 +50,7 @@ import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
  */
 export type AndroidPermissionState = "granted" | "denied" | "auto" | "unsupported";
 
-export type AndroidPermissionId = "app_usage" | "calendar" | "alarm" | "notification" | "timed_wake" | "network_status";
+export type AndroidPermissionId = "app_usage" | "calendar" | "alarm" | "notification" | "timed_wake" | "network_status" | "location";
 
 export type AndroidPermissionEntry = {
     id: AndroidPermissionId;
@@ -69,6 +71,7 @@ export const ANDROID_PERMISSION_LABELS: Record<AndroidPermissionId, string> = {
     notification: "本地消息通知",
     timed_wake: "角色定时唤醒",
     network_status: "查看网络状态",
+    location: "知道你在哪个城市",
 };
 
 /* ── 角色开关：内部能力（与聊天工具箱里那一套是同一份数据） ────────── */
@@ -94,6 +97,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
     [REAL_CALENDAR_CAPABILITY_ID]: "读写真实手机日程",
     [TIMED_WAKE_CAPABILITY_ID]: "角色定时唤醒",
     [NETWORK_STATUS_CAPABILITY_ID]: "查看网络状态",
+    [USER_LOCATION_CAPABILITY_ID]: "知道你在哪个城市",
 };
 
 function writeInternalCapabilityEnabled(id: string, enabled: boolean): void {
@@ -199,6 +203,18 @@ function readNetworkStatusPermission(): AndroidPermissionState {
 }
 
 /**
+ * 城市级定位。
+ *
+ * 注意这里显示的是**用户看到的那个权限**：manifest 只声明了
+ * ACCESS_COARSE_LOCATION，系统给的也是"大致位置"，不会出现精确位置的选项。
+ * 所以状态文案按普通运行时权限处理（已授权 / 未获得），不需要额外解释精度。
+ */
+function readLocationPermission(): AndroidPermissionState {
+    if (!isLocationAvailable()) return "unsupported";
+    return hasLocationPermission() ? "granted" : "denied";
+}
+
+/**
  * 读全部条目。每次调用都重新探一遍——用户很可能刚从系统设置回来，
  * 缓存住只会显示过期状态。调用方在 mount / 回前台 / 点完「去设置」后都该重读。
  */
@@ -285,6 +301,19 @@ export function readAndroidPermissions(): AndroidPermissionEntry[] {
             enabled: readInternalCapabilityEnabled(NETWORK_STATUS_CAPABILITY_ID),
             requiresPermission: false,
         },
+        {
+            id: "location",
+            label: ANDROID_PERMISSION_LABELS.location,
+            permission: readLocationPermission(),
+            openSettings: () => {
+                // 和日历一样：系统弹窗是异步的，第一次调用时必然还没拿到权限，
+                // 不能把它的 false 当成「页面拉不起来」。
+                requestLocationPermission();
+                return true;
+            },
+            enabled: readInternalCapabilityEnabled(USER_LOCATION_CAPABILITY_ID),
+            requiresPermission: true,
+        },
     ];
 }
 
@@ -362,6 +391,10 @@ export function setAndroidPermissionEnabled(id: AndroidPermissionId, enabled: bo
     }
     if (id === "network_status") {
         writeInternalCapabilityEnabled(NETWORK_STATUS_CAPABILITY_ID, enabled);
+        return true;
+    }
+    if (id === "location") {
+        writeInternalCapabilityEnabled(USER_LOCATION_CAPABILITY_ID, enabled);
         return true;
     }
     return false;

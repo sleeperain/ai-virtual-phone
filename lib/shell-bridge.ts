@@ -67,6 +67,15 @@ export type AndroidShellBridge = {
   /** 1.4.0+：网络状态只读快照（不需要额外权限，见 NetworkStatus.kt） */
   queryNetworkStatus?: () => string;
 
+  /**
+   * 1.4.0+：城市级定位（见 CoarseLocation.kt）。
+   * manifest 只声明了 ACCESS_COARSE_LOCATION，系统不会给精确位置；
+   * queryLocationCity 返回的坐标是城市中心，不是用户所在坐标。
+   */
+  hasLocationPermission?: () => boolean;
+  requestLocationPermission?: () => boolean;
+  queryLocationCity?: () => string;
+
   /** 1.3.0+：真实日历（只碰 floatOS 专用日历） */
   hasCalendarReadPermission?: () => boolean;
   hasCalendarWritePermission?: () => boolean;
