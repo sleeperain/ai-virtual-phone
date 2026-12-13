@@ -36,8 +36,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         val SITE_URL: String = BuildConfig.SITE_URL
-        /** 1.3.0：新增系统闹钟与真实日历桥。 */
-        const val VERSION = "1.3.0"
+        /** 1.4.0：新增角色定时唤醒（AlarmManager，不依赖推送云）。 */
+        const val VERSION = "1.4.0"
         /** 来电接听等场景的站内深链（必须以 SITE_URL 开头，否则忽略） */
         const val EXTRA_OPEN_URL = "open_url"
     }
@@ -50,6 +50,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var alarms: AlarmScheduler
     /** 真实日历读写（只碰 floatOS 专用日历，见 CalendarBridge.kt）。 */
     private lateinit var calendar: CalendarBridge
+    /** 角色定时唤醒（系统闹钟，见 TimedWakeAlarm.kt）。 */
+    private lateinit var timedWakes: TimedWakeAlarm
 
     /**
      * 日历运行时权限申请。回调里不做事：系统弹窗是异步的，
@@ -125,6 +127,9 @@ class MainActivity : AppCompatActivity() {
         downloads = ShellDownloads(this)
         alarms = AlarmScheduler(this)
         calendar = CalendarBridge(this)
+        timedWakes = TimedWakeAlarm(this)
+        // 上次进程被杀时留下的预约：闹钟本身还在系统里，这里只补一次「已过期的清掉」
+        runCatching { timedWakes.restoreAll() }
         updater = UpdateChecker(this)
         usageReader = AppUsageReader(this)
         // 音量键默认调媒体流：WebView 里的语音条/TTS 都走媒体流播放，
@@ -506,6 +511,43 @@ class MainActivity : AppCompatActivity() {
         /** 最近一个已设闹钟的触发时间（毫秒）；读不到返回 -1。 */
         @JavascriptInterface
         fun nextAlarmAt(): Long = alarms.nextAlarmAt()
+
+        // ── 角色定时唤醒（见 TimedWakeAlarm.kt） ──────────────────────
+        // 和上面那几个方法不是一回事：上面是「在系统时钟里新建一个闹钟」（用户能看见），
+        // 这里是「本应用自己的定时任务」，用来解决 App 被杀之后
+        // 「说好一小时后找我，结果什么都没有」的问题。全程不依赖 Supabase。
+
+        /**
+         * 预约一条定时唤醒。fireAt 是毫秒时间戳（网页侧 TimedWakeSchedule.fireAt）。
+         * 到点（+90s 缓冲）弹本地通知；返回 JSON，见 TimedWakeAlarm.arm()。
+         */
+        @JavascriptInterface
+        fun scheduleTimedWake(id: String, fireAt: Long, title: String, body: String, sessionId: String): String =
+            timedWakes.schedule(id, fireAt, title, body, sessionId)
+
+        /** 撤掉一条定时唤醒（网页处理完、或用户取消预约时调用）。 */
+        @JavascriptInterface
+        fun cancelTimedWake(id: String) {
+            timedWakes.cancel(id)
+        }
+
+        /** 全部撤掉。 */
+        @JavascriptInterface
+        fun cancelAllTimedWakes() {
+            timedWakes.cancelAll()
+        }
+
+        /** 当前还挂着的预约（JSON 数组字符串），供网页侧对账。 */
+        @JavascriptInterface
+        fun listTimedWakes(): String = timedWakes.list()
+
+        /** 是否已获得「精确闹钟」权限（13+ 装好即有；12/14 可能需要用户手动开）。 */
+        @JavascriptInterface
+        fun hasExactAlarmPermission(): Boolean = timedWakes.canScheduleExact()
+
+        /** 跳「闹钟和提醒」授权页。返回 false 表示系统版本没有该页面。 */
+        @JavascriptInterface
+        fun openExactAlarmSettings(): Boolean = timedWakes.openExactAlarmSettings()
 
         // ── 真实日历（见 CalendarBridge.kt） ────────────────────────────
         // 读写都只针对 floatOS 专用日历，不碰用户原有日历。

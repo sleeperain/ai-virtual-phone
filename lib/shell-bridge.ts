@@ -53,6 +53,17 @@ export type AndroidShellBridge = {
   setRepeatingAlarm?: (hour: number, minute: number, label: string, daysCsv: string) => string;
   nextAlarmAt?: () => number;
 
+  /**
+   * 1.4.0+：角色定时唤醒（应用自己的闹钟，不依赖推送云）。
+   * 和上面几个不是一回事——那是在系统时钟里新建闹钟，这里是本应用的定时任务。
+   */
+  scheduleTimedWake?: (id: string, fireAt: number, title: string, body: string, sessionId: string) => string;
+  cancelTimedWake?: (id: string) => void;
+  cancelAllTimedWakes?: () => void;
+  listTimedWakes?: () => string;
+  hasExactAlarmPermission?: () => boolean;
+  openExactAlarmSettings?: () => boolean;
+
   /** 1.3.0+：真实日历（只碰 floatOS 专用日历） */
   hasCalendarReadPermission?: () => boolean;
   hasCalendarWritePermission?: () => boolean;

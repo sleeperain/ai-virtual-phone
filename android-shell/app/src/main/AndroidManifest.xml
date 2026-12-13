@@ -22,6 +22,13 @@
     <!-- 设置闹钟：SET_ALARM 是普通权限，安装时自动授予，用户不需要点授权弹窗。
          只能「新建」，Android 不开放读取/修改/删除已有闹钟的接口。 -->
     <uses-permission android:name="android.permission.SET_ALARM" />
+    <!-- 角色「过多久联系我」的定时唤醒（见 TimedWakeAlarm.kt）。
+         这是应用自己的闹钟，不是系统时钟里的闹钟，所以不能用上面那条 SET_ALARM。
+         USE_EXACT_ALARM（13+）是普通权限、装好就自动授予；SCHEDULE_EXACT_ALARM
+         （12/13 的老路径）在 14 之后对新手装默认不授予，需要用户去系统设置开，
+         拿不到时代码会退到 setAndAllowWhileIdle（会响，但可能被 Doze 攒批延后）。 -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- 真实日历：运行时权限，用户点一次即可；比悬浮窗、使用情况访问这些特殊权限宽松得多。 -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
@@ -68,6 +75,12 @@
 
         <receiver
             android:name=".CallActionReceiver"
+            android:exported="false" />
+
+        <!-- 角色定时唤醒到点（见 TimedWakeAlarm.kt）。由 AlarmManager 触发，
+             不接收外部广播，所以 exported=false。 -->
+        <receiver
+            android:name=".TimedWakeReceiver"
             android:exported="false" />
 
         <service
