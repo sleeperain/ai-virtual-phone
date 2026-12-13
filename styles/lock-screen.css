@@ -515,6 +515,30 @@
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.38));
 }
 
+/* 关掉「全屏模式」（= 打开「显示系统状态栏」）时，虚拟顶部状态栏要整条不显示。
+   phone-shell.css 里那条规则写的是 `.phone-shell > .phone-status-bar`——只认直接子元素；
+   锁屏的状态栏嵌在 .lock-screen 里面，选不中，于是桌面上已经换成了系统状态栏、
+   锁屏上还照旧画一条虚拟状态栏（用户看到的就是「关了还在」）。这里按锁屏的结构
+   单独补一条，判据仍是控制器挂在 <html data-pwa-display-mode> 上的运行时标记
+   （见 components/pwa-manifest-injector）。
+   条件跟 phone-shell.css 那条保持完全一致（同一个移动端媒体查询），
+   否则桌面宽度下会出现「锁屏没了状态栏、桌面还有」的错位。 */
+@media (max-width: 500px) and (hover: none) and (pointer: coarse) {
+  html[data-pwa-display-mode="standalone"] .lock-screen > .phone-status-bar,
+  html[data-pwa-display-mode="minimal-ui"] .lock-screen > .phone-status-bar,
+  html[data-pwa-display-mode="browser"] .lock-screen > .phone-status-bar {
+    display: none;
+  }
+
+  /* 上一条把虚拟状态栏藏了，顶上让给手机系统自己的状态栏：
+     组件区跟着让开真实的安全区，不然大号时间会钻到系统状态栏底下。 */
+  html[data-pwa-display-mode="standalone"] .lock-screen .lock-widget-area,
+  html[data-pwa-display-mode="minimal-ui"] .lock-screen .lock-widget-area,
+  html[data-pwa-display-mode="browser"] .lock-screen .lock-widget-area {
+    top: calc(env(safe-area-inset-top, 0px) + 44px);
+  }
+}
+
 /* ══════════════════════════════════════════
    启动揭幕
 

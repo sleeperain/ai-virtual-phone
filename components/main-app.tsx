@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { AccountGate } from "@/components/auth/account-gate";
@@ -29,7 +29,7 @@ import {
   resetSettingsHydrationForRetry,
 } from "@/lib/settings-db";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
-import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
+import { DEFAULT_THEME_PROFILE, resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/tool-executor";
 import { shouldRequestPwaFullscreen } from "@/lib/pwa-display-mode";
 
@@ -199,17 +199,43 @@ function SplashScreen({ ready = false, onEnter }: { ready?: boolean; onEnter?: (
 
 /**
  * 锁屏那一屏：外壳、机身边框和开屏动画共用同一套，只有里面的内容换成锁屏。
+ *
+ * ⚠️ 这里必须把「和状态栏有关的外观设置」一并交给锁屏外壳，否则锁屏会比桌面多画一截：
+ * 桌面那份 .phone-shell-wrap 带着 data-hide-top-bar 和整套主题 CSS 变量（见
+ * desktop-shell 的 render），而锁屏是独立渲染的一屏，桌面此时根本还没挂载——
+ * 于是「隐藏顶部状态栏」「隐藏灵动岛」「状态栏占位上移」这三项设置对锁屏一律不生效，
+ * 用户关掉之后锁屏上仍然是完整的状态栏加灵动岛。
  */
 function LockScreenView({
   wallpaperAssetId,
+  hideTopBar,
+  cssOverrides,
+  statusBarDropPx,
   onUnlock,
 }: {
   wallpaperAssetId: string | null;
+  /** 来自主题配置：true = 不显示虚拟顶部状态栏（和桌面同一条开关） */
+  hideTopBar: boolean;
+  /** 来自主题配置的 CSS 变量覆盖（--status-island-visibility / --status-bar-top 等） */
+  cssOverrides: Record<string, string>;
+  /** 来自主题配置：安卓上把整块画面上移、裁掉状态栏占位 */
+  statusBarDropPx: number;
   onUnlock: () => void;
 }) {
+  // 主题的 CSS 变量平时是桌面壳以 :root 样式表注入的（见 desktop-shell 的
+  // themeOverridesCSS），锁屏阶段桌面还没挂载，这里只能就地内联一份。
+  const displayStyle = {
+    ...cssOverrides,
+    "--status-bar-drop": `${statusBarDropPx}px`,
+  } as unknown as CSSProperties;
   return (
     <main className="app-root splash-root">
-      <section className="phone-shell-wrap splash-shell-wrap" aria-label="锁屏">
+      <section
+        className="phone-shell-wrap splash-shell-wrap"
+        aria-label="锁屏"
+        data-hide-top-bar={hideTopBar ? "1" : "0"}
+        style={displayStyle}
+      >
         <div className="phone-case">
           <div className="phone-frame">
             <div className="phone-shell splash-phone-screen lock-phone-screen">
@@ -305,6 +331,17 @@ export function MainApp() {
   // 所以必须等水合完再定，否则「关掉开屏动画」只在当次会话生效、重开又播回动画。
   const [splashMode, setSplashMode] = useState<"pending" | "animation" | "lock">("pending");
   const [lockWallpaperAssetId, setLockWallpaperAssetId] = useState<string | null>(null);
+  // 锁屏外壳要用的外观设置（是否显示虚拟状态栏 / 灵动岛可见性 / 状态栏占位上移）。
+  // 和锁屏壁纸、开屏模式一样必须等水合完再读：水合前 kvGet 只有空缓存，读出来永远是默认值。
+  const [bootDisplay, setBootDisplay] = useState<{
+    hideTopBar: boolean;
+    cssOverrides: Record<string, string>;
+    statusBarDropPx: number;
+  }>(() => ({
+    hideTopBar: DEFAULT_THEME_PROFILE.hideTopBar,
+    cssOverrides: {},
+    statusBarDropPx: 0,
+  }));
   // 帘子正在淡出。解锁/进入时先淡出再卸载，避免瞬间硬切到桌面。
   const [bootLeaving, setBootLeaving] = useState(false);
   const bootExitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -411,6 +448,12 @@ export function MainApp() {
       }
       setLockWallpaperAssetId(bootProfile?.lockWallpaperAssetId ?? null);
       setSplashMode(bootProfile?.splashAnimationEnabled === false ? "lock" : "animation");
+      // 锁屏外壳的状态栏相关设置：和桌面同一份主题配置，读不到就按默认值（等同于以前的行为）
+      setBootDisplay({
+        hideTopBar: bootProfile?.hideTopBar ?? DEFAULT_THEME_PROFILE.hideTopBar,
+        cssOverrides: bootProfile?.cssOverrides ?? {},
+        statusBarDropPx: bootProfile?.statusBarDropPx ?? 0,
+      });
 
       let nextPreparedTheme: PreparedDesktopTheme | null = null;
       // 降级时不从 IndexedDB 预加载主题资源：库打不开，这一步只会白等甚至挂住。
@@ -637,6 +680,9 @@ export function MainApp() {
               {splashMode === "lock" ? (
                 <LockScreenView
                   wallpaperAssetId={lockWallpaperAssetId}
+                  hideTopBar={bootDisplay.hideTopBar}
+                  cssOverrides={bootDisplay.cssOverrides}
+                  statusBarDropPx={bootDisplay.statusBarDropPx}
                   onUnlock={dismissBoot}
                 />
               ) : (
