@@ -105,19 +105,42 @@ class TimedWakeAlarm(private val context: Context) {
 
     /* ── 预约 ─────────────────────────────────────────────────────── */
 
-    private fun pendingIntentFor(id: String, item: JSONObject?, flags: Int): PendingIntent? {
-        if (item == null) return null
-        val intent = Intent(context, TimedWakeReceiver::class.java).apply {
-            // action 带上 id：让不同的预约成为不同的 PendingIntent，
-            // 否则系统按 (component, action, data) 判等，后面的会把前面的覆盖掉。
+    /**
+     * 构造这条预约对应的 PendingIntent。
+     *
+     * `item` 可以为 null——撤销路径上不该依赖记录还在：记录被别处清掉、
+     * 但系统闹钟还挂着时，仍然要能撤掉它，否则会弹一条无主通知。
+     *
+     * action 必须带上 id：PendingIntent 按 (requestCode, Intent 的
+     * action/data/type/component) 判等，extras 不参与判等。只靠 id.hashCode()
+     * 做 requestCode 的话，两条 id 哈希碰撞的预约会互相覆盖。
+     */
+    private fun buildIntent(id: String, item: JSONObject?): Intent =
+        Intent(context, TimedWakeReceiver::class.java).apply {
             action = "app.floatphone.shell.TIMED_WAKE.$id"
             putExtra(EXTRA_ID, id)
-            putExtra(EXTRA_SESSION_ID, item.optString("sessionId"))
-            putExtra(EXTRA_TITLE, item.optString("title"))
-            putExtra(EXTRA_BODY, item.optString("body"))
+            putExtra(EXTRA_SESSION_ID, item?.optString("sessionId").orEmpty())
+            putExtra(EXTRA_TITLE, item?.optString("title").orEmpty())
+            putExtra(EXTRA_BODY, item?.optString("body").orEmpty())
         }
-        return PendingIntent.getBroadcast(context, id.hashCode(), intent, flags)
-    }
+
+    /** 新建或更新（上膛用）。 */
+    private fun pendingIntentFor(id: String, item: JSONObject?): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            id.hashCode(),
+            buildIntent(id, item),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    /** 只查不建（撤销用）。没上过膛时返回 null，不会凭空造一个。 */
+    private fun existingPendingIntentFor(id: String): PendingIntent? =
+        PendingIntent.getBroadcast(
+            context,
+            id.hashCode(),
+            buildIntent(id, null),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     /**
      * 上膛：把这条预约交给系统闹钟。
@@ -149,12 +172,7 @@ class TimedWakeAlarm(private val context: Context) {
             return result
         }
 
-        val pending = pendingIntentFor(id, item, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        if (pending == null) {
-            result.put("ok", false)
-            result.put("reason", "pending_intent_failed")
-            return result
-        }
+        val pending = pendingIntentFor(id, item)
 
         val exact = canScheduleExact()
         val ok = runCatching {
@@ -190,11 +208,16 @@ class TimedWakeAlarm(private val context: Context) {
         cancelInternal(id, dropRecord = false)
 
         val items = readItems()
-        // 超出上限时丢掉最早到期的那条，宁可漏一条也不要无限堆积
+        // 超出上限时丢掉最早到期的那条，宁可漏一条也不要无限堆积。
+        // 必须连系统闹钟一起撤掉——只从记录里删的话，那条闹钟还在系统里挂着，
+        // 到点会弹一条指向已弃预约的通知，用户点进去发现什么都没有。
         if (items.size >= MAX_ITEMS) {
             items.entries
                 .minByOrNull { it.value.optLong("fireAt", Long.MAX_VALUE) }
-                ?.let { items.remove(it.key) }
+                ?.let { oldest ->
+                    cancelInternal(oldest.key, dropRecord = false)
+                    items.remove(oldest.key)
+                }
         }
 
         val item = JSONObject().apply {
@@ -218,16 +241,18 @@ class TimedWakeAlarm(private val context: Context) {
 
     private fun cancelInternal(id: String, dropRecord: Boolean) {
         if (id.isEmpty()) return
-        val items = readItems()
-        val item = items[id]
-        if (dropRecord) {
-            items.remove(id)
-            writeItems(items)
+        // 先撤系统闹钟再改记录：反过来的话，万一中途出错，
+        // 记录没了而闹钟还挂着，到点会弹一条指向已删预约的通知。
+        val pending = existingPendingIntentFor(id)
+        if (pending != null) {
+            val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            if (manager != null) runCatching { manager.cancel(pending) }
+            pending.cancel()
         }
-        val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pending = pendingIntentFor(id, item, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) ?: return
-        runCatching { manager.cancel(pending) }
-        pending.cancel()
+        if (dropRecord) {
+            val items = readItems()
+            if (items.remove(id) != null) writeItems(items)
+        }
     }
 
     /** 全部撤掉（「关掉所有主动消息」时用）。 */
@@ -263,9 +288,13 @@ class TimedWakeAlarm(private val context: Context) {
         val keep = mutableMapOf<String, JSONObject>()
         for ((id, item) in items) {
             val fireAt = item.optLong("fireAt", 0L)
+            // 只丢「已过期」和「数据坏掉」的。
+            // 上膛失败也**保留**记录——闹钟没挂上是有可能自己好的
+            // （用户这时才去系统里开了精确闹钟权限、或系统闹钟服务短暂异常），
+            // 下次启动还能再试一次；丢掉的代价是这条提醒永久消失。
             if (fireAt <= 0L || fireAt + FIRE_GRACE_MS <= now) continue
-            val armed = arm(item)
-            if (armed.optBoolean("ok", false)) keep[id] = item
+            arm(item)
+            keep[id] = item
         }
         writeItems(keep)
     }

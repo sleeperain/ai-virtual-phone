@@ -29,6 +29,10 @@
          拿不到时代码会退到 setAndAllowWhileIdle（会响，但可能被 Doze 攒批延后）。 -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 请求忽略电池优化：MainActivity.ShellBridge.requestIgnoreBatteryOptimization()
+         跳系统的「不限制电池用量」页时，没有这条声明部分 ROM 会直接拒绝，
+         用户看到的是「系统设置页打不开」。国产 ROM 杀后台的主要原因就在这里。 -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- 真实日历：运行时权限，用户点一次即可；比悬浮窗、使用情况访问这些特殊权限宽松得多。 -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />

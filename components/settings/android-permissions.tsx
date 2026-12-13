@@ -138,7 +138,7 @@ export function AndroidPermissionSettings({ onNotice }: { onNotice?: (message: s
                 自启动被关导致重启后 BootReceiver 不执行）。 */}
             {keepAlive.length > 0 && (
                 <>
-                    <div className="menu-group">
+                    <div className="menu-group android-perm-keepalive">
                         {keepAlive.map(action => (
                             <button
                                 key={action.id}
