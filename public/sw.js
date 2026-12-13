@@ -9,21 +9,42 @@ const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 // 宁可早一点把上次的页面拿出来，也不要让人对着白屏等。
 const NAVIGATION_NETWORK_TIMEOUT_MS = 4000;
 
-const PRECACHE_URLS = [
+// 缺一个就装不上的那几个：离线时全靠它们。
+const CRITICAL_URLS = [
   "/",
-  // layout.tsx 里 <link rel="manifest"> 指向的是这个路由，不是 /manifest.json。
-  // 以前只预缓存了后者，等于预缓存了一份没人用的文件。
-  "/manifest.webmanifest",
-  "/manifest.json",
   "/icon-192.png",
   "/icon-512.png",
+];
+
+// 尽力而为的那几个。
+//
+// ⚠️ 这两组必须分开：`cache.addAll` 是「一个失败，整批失败」，而 install 一旦
+// 抛错，**Service Worker 就装不上**——离线能力整个没有（比缓存了旧页面糟得多）。
+// /manifest.webmanifest 是动态路由（app/manifest.webmanifest/route.ts），
+// 比静态文件更容易因为部署状态而失败，绝不能让它连累整个安装。
+// layout.tsx 里 <link rel="manifest"> 指向的是这个路由，不是 /manifest.json，
+// 以前只预缓存了后者，等于缓存了一份没人用的文件。
+const BEST_EFFORT_URLS = [
+  "/manifest.webmanifest",
+  "/manifest.json",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then(async (cache) => {
+        await cache.addAll(CRITICAL_URLS);
+        await Promise.all(
+          BEST_EFFORT_URLS.map((url) => cache.add(url).catch(() => {}))
+        );
+      })
       .then(() => self.skipWaiting())
+      .catch((error) => {
+        // 关键资源都没拿到时不要硬失败：装一个空的 SW 也比没有强——
+        // 有 SW 才谈得上下次联网时把壳补回来，也才有 activate 里的重取逻辑。
+        console.warn("[SW] precache failed, installing anyway:", error);
+        return self.skipWaiting();
+      })
   );
 });
 

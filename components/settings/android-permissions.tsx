@@ -84,7 +84,12 @@ export function AndroidPermissionSettings({ onNotice }: { onNotice?: (message: s
                 {entries.map(entry => {
                     const ok = entry.permission === "granted" || entry.permission === "auto";
                     const canGrant = entry.permission === "denied" && Boolean(entry.openSettings);
-                    const toggleDisabled = entry.requiresPermission && !ok;
+                    // 老壳里没有这条原生实现（unsupported）时，开关一律禁用：
+                    // 这种情况下开不开都调不通，让人能点等于骗他。
+                    // 注意不能只看 requiresPermission——「角色定时唤醒」和「查看网络状态」
+                    // 都故意设成 false（拿不到权限也能用），但「当前壳不支持」是真不能用。
+                    const toggleDisabled = entry.permission === "unsupported"
+                        || (entry.requiresPermission && !ok);
 
                     // data-readonly-item 与数据管理页里带开关的行同一写法：
                     // 它让整行不被当成可点的按钮，只有右侧 Toggle 响应点击。
