@@ -131,15 +131,31 @@
 两者是「与」的关系。分开是因为经常出现「系统给了权限，但角色开关没开」，
 或者反过来——用户会以为是功能坏了。
 
-| 开关 | 系统权限 | 角色能力 ID |
-|---|---|---|
-| 读取手机使用时长 | `PACKAGE_USAGE_STATS` | `app_usage` |
-| 读写真实手机日程 | `READ/WRITE_CALENDAR` | `real_calendar` |
-| 设置手机闹钟 | `SET_ALARM`（自动） | `real_alarm` |
-| 本地消息通知 | `POST_NOTIFICATIONS` | 聊天设置里的「消息提醒」 |
-| 角色定时唤醒 | `SCHEDULE_EXACT_ALARM` | `timed_wake` |
-| 查看网络状态 | **无** | `network_status` |
-| 知道你在哪个城市 | `ACCESS_COARSE_LOCATION` | `user_location` |
+页面按**分组**展示，每组上方一行灰色小字组名（`.android-perm-group-title`）。
+分组依据是「用户会去哪找这个东西」，不是权限的技术类型——
+「设置手机闹钟」用 `SET_ALARM`、「角色定时唤醒」用 `AlarmManager`，实现毫无关系，
+但用户想到的都是"闹钟"，所以同组。
+
+| 分组 | 开关 | 系统权限 | 角色能力 ID |
+|---|---|---|---|
+| 系统权限 | 读取手机使用时长 | `PACKAGE_USAGE_STATS` | `app_usage` |
+| 系统权限 | 查看网络状态 | **无** | `network_status` |
+| 通知 | 本地消息通知 | `POST_NOTIFICATIONS` | 聊天设置里的「消息提醒」 |
+| 日历 | 读写真实手机日程 | `READ/WRITE_CALENDAR` | `real_calendar` |
+| 闹钟 | 设置手机闹钟 | `SET_ALARM`（自动） | `real_alarm` |
+| 闹钟 | 角色定时唤醒 | `SCHEDULE_EXACT_ALARM` | `timed_wake` |
+| 定位 | 知道你在哪个城市 | `ACCESS_COARSE_LOCATION` | `user_location` |
+| 后台保活 | 关闭电池优化 | — | 无开关，纯跳转 |
+| 后台保活 | 应用设置（自启动） | — | 无开关，纯跳转 |
+
+分组定义在 `lib/android-permissions.ts`：
+
+- `AndroidPermissionGroup`：`system` / `notification` / `calendar` / `alarm` / `location`
+- 每个条目带 `group` 字段决定归属；
+- `getAndroidPermissionGroups()` 按 `ANDROID_PERMISSION_GROUP_ORDER` 切组，
+  **空组不返回**——将来某条被删掉时不会留下只有标题的空段落；
+- 「后台保活」不走这套数据（它没有系统权限也没有角色开关），
+  在 `components/settings/android-permissions.tsx` 里单独渲染成一段。
 
 ### 两个特殊的开关
 
