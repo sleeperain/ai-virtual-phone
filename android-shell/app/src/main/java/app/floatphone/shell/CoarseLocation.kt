@@ -49,9 +49,18 @@ import java.util.concurrent.TimeUnit
 class CoarseLocation(private val context: Context) {
 
     companion object {
-        /** 缓存新鲜度：同一进程内 10 分钟内复用上一次结果，避免角色每轮都去打 GPS。 */
+        /** 成功结果的新鲜度：同一进程内 10 分钟内复用，避免角色每轮都去打 GPS。 */
         private const val CACHE_TTL_MS = 10 * 60 * 1000L
-        /** 单次定位最长等待。等不到就用 lastKnown，再没有就报失败。 */
+        /**
+         * 失败结果的新鲜度：只要 1 分钟。
+         *
+         * 失败**也必须缓存**——一次定位尝试最长会占住定位硬件十几秒
+         * （网络定位 6 秒 + GPS 6 秒），而「室内拿不到位置」通常连着几次都不成功。
+         * 不缓存的话，角色每调一次工具就要白耗十几秒定位，既费电也会把手机捂热。
+         * 时间给得短是为了不把「用户刚走出去、现在能定位了」也一起挡掉。
+         */
+        private const val FAIL_CACHE_TTL_MS = 60 * 1000L
+        /** 单个 provider 的最长等待。等不到就换下一个，都没有就报失败。 */
         private const val LOCATE_TIMEOUT_MS = 6000L
         /** lastKnown 最多认多旧的：超过 2 小时的坐标对"你现在在哪"没有参考价值。 */
         private const val LAST_KNOWN_MAX_AGE_MS = 2 * 60 * 60 * 1000L
@@ -60,6 +69,8 @@ class CoarseLocation(private val context: Context) {
     private val lock = Any()
     private var cachedResult: String? = null
     private var cachedAt = 0L
+    /** 上次缓存的是一次成功还是一次失败——决定它按哪个 TTL 过期 */
+    private var cachedOk = false
 
     /* ── 权限 ─────────────────────────────────────────────────────── */
 
@@ -83,32 +94,45 @@ class CoarseLocation(private val context: Context) {
 
         synchronized(lock) {
             val now = System.currentTimeMillis()
-            if (cachedResult != null && now - cachedAt < CACHE_TTL_MS) {
-                return cachedResult!!
+            if (cachedResult != null) {
+                val ttl = if (cachedOk) CACHE_TTL_MS else FAIL_CACHE_TTL_MS
+                if (now - cachedAt < ttl) return cachedResult!!
             }
 
-            val raw = locateRaw()
-                ?: return fail("这台设备暂时拿不到位置（可能定位服务被关闭，或刚开机还没定位成功）")
-
-            val resolved = resolveCity(raw)
-                ?: return fail("定位到了，但没查到城市名（这台设备的地名服务可能不可用）")
-
-            val result = JSONObject().apply {
-                put("ok", true)
-                put("city", resolved.city)
-                put("province", resolved.province)
-                // 城市中心坐标，不是用户坐标
-                put("lat", resolved.lat)
-                put("lon", resolved.lon)
-                put("accuracyM", raw.accuracy.toDouble())
-                put("ageMs", now - raw.time)
-            }
-            val text = result.toString()
+            // 成功和失败都缓存：失败不缓存的话，一次「查不到」之后每调一次工具
+            // 都要重新点一次定位硬件（见 FAIL_CACHE_TTL_MS 的注释）。
+            val text = compute(now)
             cachedResult = text
             cachedAt = now
+            cachedOk = isOkResult(text)
             return text
         }
     }
+
+    /** 真正去取位置并转城市。**只在这里碰定位硬件**，别处都不该再调它。 */
+    private fun compute(now: Long): String {
+        val raw = locateRaw()
+            ?: return fail("这台设备暂时拿不到位置（可能定位服务被关闭，或刚开机还没定位成功）")
+
+        val resolved = resolveCity(raw)
+            ?: return fail("定位到了，但没查到城市名（这台设备的地名服务可能不可用）")
+
+        val result = JSONObject().apply {
+            put("ok", true)
+            put("city", resolved.city)
+            put("province", resolved.province)
+            // 城市中心坐标，不是用户坐标
+            put("lat", resolved.lat)
+            put("lon", resolved.lon)
+            put("accuracyM", raw.accuracy.toDouble())
+            put("ageMs", now - raw.time)
+        }
+        return result.toString()
+    }
+
+    private fun isOkResult(json: String): Boolean = runCatching {
+        JSONObject(json).optBoolean("ok", false)
+    }.getOrDefault(false)
 
     private fun fail(message: String): String = JSONObject().apply {
         put("ok", false)
