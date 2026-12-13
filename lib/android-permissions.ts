@@ -52,8 +52,36 @@ export type AndroidPermissionState = "granted" | "denied" | "auto" | "unsupporte
 
 export type AndroidPermissionId = "app_usage" | "calendar" | "alarm" | "notification" | "timed_wake" | "network_status" | "location";
 
+/**
+ * 分组：页面上每组上方有一行灰色小字分组名。
+ *
+ * 分组依据是「用户会去哪找这个东西」，不是技术上的权限类型——
+ * 同样是闹钟相关，「设置手机闹钟」和「角色定时唤醒」放一起，
+ * 因为用户想到的是"闹钟"，不会去想前者用 SET_ALARM、后者用 AlarmManager。
+ */
+export type AndroidPermissionGroup = "system" | "notification" | "calendar" | "alarm" | "location";
+
+export const ANDROID_PERMISSION_GROUP_LABELS: Record<AndroidPermissionGroup, string> = {
+    system: "系统权限",
+    notification: "通知",
+    calendar: "日历",
+    alarm: "闹钟",
+    location: "定位",
+};
+
+/** 页面上的分组顺序。getAndroidPermissionGroups() 按这个顺序输出。 */
+export const ANDROID_PERMISSION_GROUP_ORDER: AndroidPermissionGroup[] = [
+    "system",
+    "notification",
+    "calendar",
+    "alarm",
+    "location",
+];
+
 export type AndroidPermissionEntry = {
     id: AndroidPermissionId;
+    /** 所属分组，决定这一行出现在哪一段下面 */
+    group: AndroidPermissionGroup;
     label: string;
     permission: AndroidPermissionState;
     /** 未授权时点「去设置」调这个；返回 false 表示系统页拉不起来 */
@@ -223,9 +251,13 @@ export function readAndroidPermissions(): AndroidPermissionEntry[] {
 
     const bridge = getAndroidShell();
 
+    // 顺序按页面上的分组顺序写，不依赖调用方再排一遍：
+    // system → notification → calendar → alarm → location。
+    // 组内顺序＝用户理解的先后：常用的、和"我能用什么"直接相关的放前面。
     return [
         {
             id: "app_usage",
+            group: "system",
             label: ANDROID_PERMISSION_LABELS.app_usage,
             permission: readUsagePermission(),
             openSettings: () => openUsageAccessSettings(),
@@ -233,7 +265,34 @@ export function readAndroidPermissions(): AndroidPermissionEntry[] {
             requiresPermission: true,
         },
         {
+            id: "network_status",
+            group: "system",
+            label: ANDROID_PERMISSION_LABELS.network_status,
+            permission: readNetworkStatusPermission(),
+            // 没有需要用户去开的东西：不需要任何权限，也就没有「去设置」入口
+            enabled: readInternalCapabilityEnabled(NETWORK_STATUS_CAPABILITY_ID),
+            requiresPermission: false,
+        },
+        {
+            id: "notification",
+            group: "notification",
+            label: ANDROID_PERMISSION_LABELS.notification,
+            permission: readNotificationPermission(),
+            openSettings: () => {
+                if (typeof bridge?.openNotificationSettings !== "function") return false;
+                try {
+                    bridge.openNotificationSettings();
+                    return true;
+                } catch {
+                    return false;
+                }
+            },
+            enabled: readNotificationEnabled(),
+            requiresPermission: true,
+        },
+        {
             id: "calendar",
+            group: "calendar",
             label: ANDROID_PERMISSION_LABELS.calendar,
             permission: readCalendarPermission(),
             openSettings: () => {
@@ -250,29 +309,15 @@ export function readAndroidPermissions(): AndroidPermissionEntry[] {
             // SET_ALARM 是普通权限，安装时自动授予，用户不用点任何授权。
             // 所以原生能力一旦存在，这条永远是 granted（"auto" 语义）。
             id: "alarm",
+            group: "alarm",
             label: ANDROID_PERMISSION_LABELS.alarm,
             permission: isRealAlarmAvailable() ? "auto" : "unsupported",
             enabled: readInternalCapabilityEnabled(REAL_ALARM_CAPABILITY_ID),
             requiresPermission: true,
         },
         {
-            id: "notification",
-            label: ANDROID_PERMISSION_LABELS.notification,
-            permission: readNotificationPermission(),
-            openSettings: () => {
-                if (typeof bridge?.openNotificationSettings !== "function") return false;
-                try {
-                    bridge.openNotificationSettings();
-                    return true;
-                } catch {
-                    return false;
-                }
-            },
-            enabled: readNotificationEnabled(),
-            requiresPermission: true,
-        },
-        {
             id: "timed_wake",
+            group: "alarm",
             label: ANDROID_PERMISSION_LABELS.timed_wake,
             permission: readTimedWakePermission(),
             openSettings: () => {
@@ -294,15 +339,8 @@ export function readAndroidPermissions(): AndroidPermissionEntry[] {
             requiresPermission: false,
         },
         {
-            id: "network_status",
-            label: ANDROID_PERMISSION_LABELS.network_status,
-            permission: readNetworkStatusPermission(),
-            // 没有需要用户去开的东西：不需要任何权限，也就没有「去设置」入口
-            enabled: readInternalCapabilityEnabled(NETWORK_STATUS_CAPABILITY_ID),
-            requiresPermission: false,
-        },
-        {
             id: "location",
+            group: "location",
             label: ANDROID_PERMISSION_LABELS.location,
             permission: readLocationPermission(),
             openSettings: () => {
@@ -315,6 +353,27 @@ export function readAndroidPermissions(): AndroidPermissionEntry[] {
             requiresPermission: true,
         },
     ];
+}
+
+/**
+ * 按分组切好，给页面直接渲染用。
+ *
+ * 空组不返回——将来某条被删掉时，页面上不会留下一个只有标题的空段落。
+ * 组内保持 readAndroidPermissions 给的顺序。
+ */
+export function getAndroidPermissionGroups(): Array<{
+    group: AndroidPermissionGroup;
+    label: string;
+    entries: AndroidPermissionEntry[];
+}> {
+    const entries = readAndroidPermissions();
+    const result: Array<{ group: AndroidPermissionGroup; label: string; entries: AndroidPermissionEntry[] }> = [];
+    for (const group of ANDROID_PERMISSION_GROUP_ORDER) {
+        const items = entries.filter(entry => entry.group === group);
+        if (items.length === 0) continue;
+        result.push({ group, label: ANDROID_PERMISSION_GROUP_LABELS[group], entries: items });
+    }
+    return result;
 }
 
 /* ── 保活入口（只在安卓壳里显示） ────────────────────────────────────
