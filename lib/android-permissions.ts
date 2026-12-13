@@ -18,6 +18,7 @@ import {
   APP_USAGE_CAPABILITY_ID,
   REAL_ALARM_CAPABILITY_ID,
   REAL_CALENDAR_CAPABILITY_ID,
+  TIMED_WAKE_CAPABILITY_ID,
   loadInternalCapabilities,
   saveInternalCapabilities,
 } from "./internal-capability-storage";
@@ -28,6 +29,11 @@ import {
   isRealCalendarAvailable,
   requestCalendarPermission,
 } from "./real-calendar-tool";
+import {
+  canUseNativeTimedWake,
+  hasExactAlarmPermission,
+  openExactAlarmSettings,
+} from "./timed-wake-alarm";
 import type { InternalCapabilityConfig } from "./settings-types";
 import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
 
@@ -40,7 +46,7 @@ import { loadChatAppSettings, saveChatAppSettings } from "./chat-storage";
  */
 export type AndroidPermissionState = "granted" | "denied" | "auto" | "unsupported";
 
-export type AndroidPermissionId = "app_usage" | "calendar" | "alarm" | "notification";
+export type AndroidPermissionId = "app_usage" | "calendar" | "alarm" | "notification" | "timed_wake";
 
 export type AndroidPermissionEntry = {
     id: AndroidPermissionId;
@@ -59,6 +65,7 @@ export const ANDROID_PERMISSION_LABELS: Record<AndroidPermissionId, string> = {
     calendar: "读写真实手机日程",
     alarm: "设置手机闹钟",
     notification: "本地消息通知",
+    timed_wake: "角色定时唤醒",
 };
 
 /* ── 角色开关：内部能力（与聊天工具箱里那一套是同一份数据） ────────── */
@@ -82,6 +89,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
     [APP_USAGE_CAPABILITY_ID]: "查看手机使用时长",
     [REAL_ALARM_CAPABILITY_ID]: "设置手机闹钟",
     [REAL_CALENDAR_CAPABILITY_ID]: "读写真实手机日程",
+    [TIMED_WAKE_CAPABILITY_ID]: "角色定时唤醒",
 };
 
 function writeInternalCapabilityEnabled(id: string, enabled: boolean): void {
@@ -162,6 +170,19 @@ function readNotificationPermission(): AndroidPermissionState {
 }
 
 /**
+ * 角色定时唤醒的「精确闹钟」权限。
+ *
+ * 这条和前三条性质不同：拿不到也**能用**，只是可能不准时。
+ * 没有精确闹钟权限时代码会退到 setAndAllowWhileIdle——在 Doze 下系统会把
+ * 唤醒攒到附近几个窗口一起放行，提醒可能晚几分钟到十几分钟。
+ * 所以页面上的开关不按这条禁用（见下面 requiresPermission: false）。
+ */
+function readTimedWakePermission(): AndroidPermissionState {
+    if (!canUseNativeTimedWake()) return "unsupported";
+    return hasExactAlarmPermission() ? "granted" : "denied";
+}
+
+/**
  * 读全部条目。每次调用都重新探一遍——用户很可能刚从系统设置回来，
  * 缓存住只会显示过期状态。调用方在 mount / 回前台 / 点完「去设置」后都该重读。
  */
@@ -218,6 +239,78 @@ export function readAndroidPermissions(): AndroidPermissionEntry[] {
             enabled: readNotificationEnabled(),
             requiresPermission: true,
         },
+        {
+            id: "timed_wake",
+            label: ANDROID_PERMISSION_LABELS.timed_wake,
+            permission: readTimedWakePermission(),
+            openSettings: () => {
+                // 没有精确闹钟权限也照样能约（会退到不精确的闹钟），
+                // 所以这条开关不由权限决定，只把状态摆出来 + 给一个授权入口。
+                if (openExactAlarmSettings()) return true;
+                // 个别 ROM（含部分 ColorOS 版本）没有这个页面，退到应用详情页
+                if (typeof bridge?.openAppSettings !== "function") return false;
+                try {
+                    bridge.openAppSettings();
+                    return true;
+                } catch {
+                    return false;
+                }
+            },
+            enabled: readInternalCapabilityEnabled(TIMED_WAKE_CAPABILITY_ID),
+            // 关键：这条**不**按权限禁用开关。拿不到精确闹钟只是「可能晚几分钟」，
+            // 而不是「完全不能用」——按别的条目那样禁用会让用户以为功能坏了。
+            requiresPermission: false,
+        },
+    ];
+}
+
+/* ── 保活入口（只在安卓壳里显示） ────────────────────────────────────
+ * 和上面那些「系统权限」并列摆在同一页，但性质是"引导用户去别处点两下"，
+ * 不涉及角色能不能调用的开关，所以单独走一个列表。
+ * 国产 ROM（ColorOS / MIUI 等）杀掉后台的原因十次有八次在这两条上：
+ *   ① 电池优化被系统默认打开 → 后台进程被冻结，闹钟和推送一起哑掉；
+ *   ② 「自启动」被关 → 重启手机后 BootReceiver 根本不会被调用。
+ * 两个系统页都没有稳定的跨 ROM Intent，只能开应用详情页让用户自己找。 */
+
+export type AndroidKeepAliveAction = {
+    id: "battery" | "app_settings";
+    label: string;
+    desc: string;
+    run: () => boolean;
+};
+
+export function readAndroidKeepAliveActions(): AndroidKeepAliveAction[] {
+    if (!isAndroidShell()) return [];
+    const bridge = getAndroidShell();
+    return [
+        {
+            id: "battery",
+            label: "关闭电池优化",
+            desc: "不关的话后台进程会被冻结，定时唤醒和消息推送都会哑掉",
+            run: () => {
+                if (typeof bridge?.requestIgnoreBatteryOptimization !== "function") return false;
+                try {
+                    bridge.requestIgnoreBatteryOptimization();
+                    return true;
+                } catch {
+                    return false;
+                }
+            },
+        },
+        {
+            id: "app_settings",
+            label: "应用设置（自启动 / 允许后台活动）",
+            desc: "国产系统需手动打开「自启动」，否则重启手机后定时唤醒会失效",
+            run: () => {
+                if (typeof bridge?.openAppSettings !== "function") return false;
+                try {
+                    bridge.openAppSettings();
+                    return true;
+                } catch {
+                    return false;
+                }
+            },
+        },
     ];
 }
 
@@ -237,6 +330,10 @@ export function setAndroidPermissionEnabled(id: AndroidPermissionId, enabled: bo
     }
     if (id === "calendar") {
         writeInternalCapabilityEnabled(REAL_CALENDAR_CAPABILITY_ID, enabled);
+        return true;
+    }
+    if (id === "timed_wake") {
+        writeInternalCapabilityEnabled(TIMED_WAKE_CAPABILITY_ID, enabled);
         return true;
     }
     return false;

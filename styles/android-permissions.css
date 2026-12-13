@@ -179,3 +179,97 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+/* ══════════════════════════════════════════
+   保活入口（关闭电池优化 / 应用设置）
+
+   和上面的权限行并列，但这里是**可点的跳转行**：没有角色开关，
+   所以保留 menu-item 自带的按下反馈，不用 .android-perm-row 那套
+   「压掉按钮语义」的规则。
+   ══════════════════════════════════════════ */
+
+.menu-group:has(> .android-perm-action) {
+  display: flex;
+  flex-direction: column;
+  gap: 0 !important;
+  padding: 0 !important;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--c-card);
+  backdrop-filter: blur(var(--ui-blur, 20px)) saturate(var(--ui-saturate, 180%));
+  -webkit-backdrop-filter: blur(var(--ui-blur, 20px)) saturate(var(--ui-saturate, 180%));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.025),
+              inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.android-perm-action {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px;
+  padding: 13px 16px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-align: left;
+  width: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.android-perm-action .menu-label-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+}
+
+.android-perm-action .menu-label {
+  font-size: calc(13.5px * var(--app-text-scale, 1)) !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  color: var(--c-text-title) !important;
+}
+
+/* 说明文字允许换行（这里要讲清「不关会怎样」，比权限状态那行长得多） */
+.android-perm-action .menu-desc {
+  margin: 0 !important;
+  font-size: calc(11.7px * var(--app-text-scale, 1)) !important;
+  line-height: 1.45 !important;
+  color: var(--c-text) !important;
+  white-space: normal;
+}
+
+.android-perm-action .menu-right {
+  flex: 0 0 auto !important;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--c-icon);
+}
+
+/* 行间分隔线，与权限行同一套视觉 */
+.android-perm-action + .android-perm-action {
+  position: relative;
+}
+.android-perm-action + .android-perm-action::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--c-panel-border) 42%, transparent);
+  transform: scaleY(0.5);
+  transform-origin: top;
+  pointer-events: none;
+}
+
+/* 尾部说明：国产 ROM 的入口各不相同，给一句去哪找的提示 */
+.android-perm-hint {
+  margin: 10px 4px 0;
+  font-size: calc(11.2px * var(--app-text-scale, 1));
+  line-height: 1.65;
+  color: var(--c-icon);
+}

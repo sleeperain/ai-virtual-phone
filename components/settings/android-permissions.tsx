@@ -18,8 +18,10 @@ import { ChevronRight } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
 import { isAndroidShell } from "@/lib/shell-bridge";
 import {
+  readAndroidKeepAliveActions,
   readAndroidPermissions,
   setAndroidPermissionEnabled,
+  type AndroidKeepAliveAction,
   type AndroidPermissionEntry,
 } from "@/lib/android-permissions";
 
@@ -28,9 +30,11 @@ export function AndroidPermissionSettings({ onNotice }: { onNotice?: (message: s
     // 所以直接用惰性初值判断环境——写成 false + useEffect 会先闪一帧「当前环境不支持」。
     const [installed] = useState(() => isAndroidShell());
     const [entries, setEntries] = useState<AndroidPermissionEntry[]>([]);
+    const [keepAlive, setKeepAlive] = useState<AndroidKeepAliveAction[]>([]);
 
     const refresh = useCallback(() => {
         setEntries(readAndroidPermissions());
+        setKeepAlive(readAndroidKeepAliveActions());
     }, []);
 
     useEffect(() => {
@@ -128,6 +132,41 @@ export function AndroidPermissionSettings({ onNotice }: { onNotice?: (message: s
                     );
                 })}
             </div>
+
+            {/* 保活入口：和上面的「系统权限」并列，但这里是纯跳转、没有角色开关。
+                国产 ROM 杀后台十次有八次是这两条没开（电池优化还在冻结进程、
+                自启动被关导致重启后 BootReceiver 不执行）。 */}
+            {keepAlive.length > 0 && (
+                <>
+                    <div className="menu-group">
+                        {keepAlive.map(action => (
+                            <button
+                                key={action.id}
+                                type="button"
+                                className="menu-item android-perm-action"
+                                onClick={() => {
+                                    if (!action.run()) {
+                                        onNotice?.("系统设置页打不开，请到手机设置里手动操作");
+                                    }
+                                }}
+                            >
+                                <div className="menu-label-group">
+                                    <span className="menu-label">{action.label}</span>
+                                    <span className="menu-desc">{action.desc}</span>
+                                </div>
+                                <span className="menu-right">
+                                    <ChevronRight size={15} />
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                    <p className="android-perm-hint">
+                        角色「过多久联系我」靠系统闹钟提醒，进程被杀也会响，但手机重启后要靠「自启动」补回来。
+                        这两项在不同系统里叫法不一样（ColorOS：电池 → 应用耗电管理；自启动：应用 → 自启动管理），
+                        找不到就进上面的「应用设置」页翻一遍。
+                    </p>
+                </>
+            )}
         </div>
     );
 }
