@@ -8,13 +8,16 @@
      其余图标一律 #252525。
    ══════════════════════════════════════════════════════ */
 
-/* ── 0. 公共变量 ── */
+/* ── 0. 公共变量 ──
+   上下左右边距与 .page-menu 原本一致：顶 20px、左右 --ui-padding、底 8px。
+   左右千万别写 0，否则整张卡片会顶到屏幕边缘。 */
 .settings-main-menu,
 .appearance-main-menu {
   --nv-sep: color-mix(in srgb, var(--c-panel-border, var(--c-card-border, rgba(128,128,128,.25))) 42%, transparent);
   display: flex;
   flex-direction: column;
   gap: 18px;
+  padding: 20px var(--ui-padding, 16px) 8px;
 }
 
 /* ── 1. 两列网格 → 单列整卡 ── */

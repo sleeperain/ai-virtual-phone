@@ -38,12 +38,15 @@
   --c-hdr-icon: #FFFFFF;
 }
 
-/* ── 列表页容器 ── */
+/* ── 列表页容器 ──
+   上下左右边距沿用 .page-menu 原本的那套：顶部 20px、左右 var(--ui-padding)、
+   底部留 8px 缓冲（安全区由外层 body 负责）。
+   注意别把左右写成 0：那会让整张卡片顶到屏幕边缘。 */
 .page-menu.nv-menu {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: 6px 0 8px;
+  padding: 20px var(--ui-padding, 16px) 8px;
 }
 
 .nv-group {
