@@ -326,6 +326,57 @@
   color: var(--c-icon) !important;
 }
 
+/* Tools 标题行：标题与「i」同一中线，且「i」紧贴标题右侧（不推到行尾）。
+   旧结构里 .settings-tools-info-btn 带 translateY(-5px) 上移补偿，一并去掉。 */
+.settings-main-menu .settings-tools-header {
+  margin: 8px 4px 0 !important;
+}
+
+.settings-main-menu .settings-tools-title-wrap {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 6px;
+  position: static;
+}
+
+.settings-main-menu .settings-tools-title-wrap .settings-menu-section-title {
+  margin: 0 !important;
+  line-height: 20px !important;
+}
+
+.settings-main-menu .settings-tools-info-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  transform: none !important;
+  align-self: center !important;
+  color: var(--c-icon) !important;
+  position: static !important;
+}
+
+.settings-main-menu .settings-tools-info-circle {
+  width: auto !important;
+  height: auto !important;
+  background: transparent !important;
+  color: var(--c-icon) !important;
+}
+
+.settings-main-menu .settings-tools-info-btn svg {
+  display: block;
+  width: 14px !important;
+  height: 14px !important;
+  margin: auto;
+}
+
 /* ══════════════════════════════════════════════════════
    6. 各项业务色 + 线条图标
    ══════════════════════════════════════════════════════ */
@@ -754,9 +805,9 @@
   text-align: left;
 }
 
-/* 无图标的行：文字缩进 40px（图标 30 + 间距 10），与有图标行的文字列对齐 */
+/* 无图标的行不放占位：文字直接从行首开始 */
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) .menu-group > .menu-item > .menu-label-group:first-child {
-  margin-left: 40px;
+  margin-left: 0;
 }
 
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) .menu-group > .menu-item > .menu-right {

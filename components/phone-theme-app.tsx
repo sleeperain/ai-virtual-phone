@@ -1437,8 +1437,9 @@ function SplashSettingsPage({
     <div className="theme-section-page" data-bottom-reserve style={{ gap: 16 }}>
       <div className="menu-group">
         {/* 第一行：开屏动画总开关 */}
+        {/* 开屏动画页只有两行、图标也不承担区分作用，按统一规则不放图标、
+            不留占位，文字直接从行首开始。 */}
         <div className="menu-item">
-          <span className="card-icon card-icon-glass"><GlassIcon name="quick-action" /></span>
           <span className="menu-label appearance-menu-item-label">{"启用原生开屏动画"}</span>
           <label
             className="block w-10 h-[22px] cursor-pointer relative shrink-0 ml-auto"
@@ -1474,7 +1475,6 @@ function SplashSettingsPage({
             className="menu-item"
             onClick={onOpenLockWallpaper}
           >
-            <span className="card-icon card-icon-glass"><GlassIcon name="wallpaper" /></span>
             <span className="menu-label appearance-menu-item-label">{"设置锁屏壁纸"}</span>
             <span className="menu-right">
               <span className="ts-11" style={{ color: "var(--c-icon)" }}>
@@ -1977,10 +1977,10 @@ function WidgetSettingsPage({ onNotice }: { onNotice: (text: string) => void }) 
   return (
     <div className="theme-section-page" data-bottom-reserve style={{ gap: 16 }}>
       <div className="menu-group">
+        {/* 本页只有一行、也不需要靠图标区分身份：不放图标，文字直接从行首开始，
+            不留图标占位；开关靠 marginLeft:auto 推到行尾。 */}
         <div className="menu-item">
-          <span className="card-icon card-icon-glass"><GlassIcon name="widgets" /></span>
           <span className="menu-label appearance-menu-item-label">{"隐藏桌面组件标签"}</span>
-          {/* 靠 ml-auto 推到行尾，跟本页其它开关同一位置 */}
           <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center" }}>
             <Toggle checked={hideLabel} onChange={handleToggle} />
           </span>

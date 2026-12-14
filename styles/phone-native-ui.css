@@ -67,12 +67,15 @@
   min-height: 20px;
 }
 
+/* 注意：这里必须 justify-content: flex-start 且按钮不加 margin-left: auto，
+   否则「i」会被推到整行最右边；它要的是紧贴标题右侧。 */
+
 .nv-group-head .nv-group-label {
   margin: 0;
   line-height: 20px;
 }
 
-/* 右侧「i」按钮：贴右、20×20、与标题垂直居中 */
+/* 「i」按钮：紧贴标题右侧、20×20、与标题垂直居中（不要推到行尾） */
 .nv-group-action {
   display: inline-flex;
   align-items: center;
@@ -81,13 +84,14 @@
   height: 20px;
   min-width: 20px;
   padding: 0;
-  margin: 0 0 0 auto;
+  margin: 0;
   border: 0;
   background: transparent;
   color: var(--c-icon);
   cursor: pointer;
   transform: none;
   align-self: center;
+  flex: 0 0 20px;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -778,11 +782,8 @@
   text-align: left;
 }
 
-/* 没有图标的行（清理状态、导出模块等）：文字缩进到与有图标行的文字列对齐。
-   缩进量 = 图标 30px + 行内间距 10px = 40px。 */
-.page-shell.nv-shell .menu-group > .menu-item > .menu-label-group:first-child {
-  margin-left: 40px;
-}
+/* 没有图标的行不放占位：文字直接从行首开始（原来为了对齐强加了 40px 缩进，
+   结果是这些行左边空出一块、反而更难看）。 */
 
 /* 行内按钮/输入框那一侧：不参与拉伸，垂直居中 */
 .page-shell.nv-shell .menu-group > .menu-item > .menu-right {
