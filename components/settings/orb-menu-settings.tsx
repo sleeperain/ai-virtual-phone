@@ -12,10 +12,11 @@
 // 宫格里不再有 APP 位：打开 APP 的入口是宫格上方那一行「最近打开」。
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp, AudioLines, Bot, Brain, Braces, ChevronDown, CloudUpload, Code2, Download, FileDown, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, Trash2, UserCircle, Wrench } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, AudioLines, Bot, Braces, ChevronDown, CloudUpload, Code2, Download, FileDown, FileText, Fingerprint, Globe, History, Home, Info, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, Trash2, UserCircle, Wrench } from "lucide-react";
 
 import { IconGlyph } from "@/components/icon-glyph";
 import { Toggle } from "@/components/ui/form";
+import { ContentDialog } from "@/components/ui/modal";
 import {
     ORB_FUNCTION_ITEMS,
     ORB_MAX_TOTAL,
@@ -39,6 +40,8 @@ type OrbMenuSettingsProps = {
 export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
     const config = useSyncExternalStore(subscribeOrbMenu, getOrbMenuConfig, getOrbMenuServerConfig);
     const [pickerOpen, setPickerOpen] = useState(false);
+    // 页面底部那一大段说明改成「i」弹层：平时不占版面，需要时点开看
+    const [hintOpen, setHintOpen] = useState(false);
 
     const usedCount = config.items.length;
     const full = usedCount >= ORB_MAX_TOTAL;
@@ -77,7 +80,7 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
     }, [notify]);
 
     return (
-        <div className="flex flex-col gap-5 h-full">
+        <div className="orb-settings-page flex flex-col gap-5 h-full">
             <div className="menu-group">
                 <div className="menu-item settings-tools-menu-item">
                     <span className="card-icon card-icon-glass">
@@ -93,9 +96,19 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                 </div>
             </div>
 
-            <p className="card-section-label m-0 mx-2">
-                九宫格内容（{usedCount}/{ORB_MAX_TOTAL}）
-            </p>
+            {/* 分组标题 + 右侧「i」：和设置主页 Tools 那一行同样的形式 */}
+            <div className="nv-group-head">
+                <h3 className="nv-group-label">九宫格内容（{usedCount}/{ORB_MAX_TOTAL}）</h3>
+                <button
+                    type="button"
+                    className="nv-group-action"
+                    onClick={() => setHintOpen(true)}
+                    aria-label="悬浮球使用说明"
+                    title="悬浮球使用说明"
+                >
+                    <Info size={14} strokeWidth={2} aria-hidden />
+                </button>
+            </div>
             <div className="menu-group">
                 {config.items.map((item, index) => (
                     <div className="menu-item settings-tools-menu-item" key={item.id}>
@@ -193,26 +206,55 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                 ) : null}
             </div>
 
-            <p className="orb-settings-hint">
-                九宫格一共 {ORB_MAX_TOTAL} 格，只放功能，都能加、都能删、都能上下调序，每种只能放一个
-                （入口比格子多，先挑常用的放）。「添加功能」里按功能原本所在的位置分了组：
-                「常用」有提示词、快捷操作、小卷助手、主桌面；「设置」有 API 设置、预设、世界书、配置绑定、
-                正则规则、用户身份、数据管理、本地导出、云服务、工具箱、悬浮球设置；
-                「聊天」有扩展插件、后台记录、最近交流；「资源」有记忆库；
-                「音乐」有搜索音乐、桌面歌词；「主题」有全局 CSS。
-                「小卷助手」点一下直接把桌面上的 AI 助手小卷叫出来（只现身、不弹面板，
-                再点小卷本身才展开对话），桌面上没放「AI助手」组件时也能用。
-                删掉「主桌面」之后宫格里就没有一键回桌面的格子了，留意留一个。
-                「本地导出」点一下就直接跑一次完整备份（等同「设置 → 数据管理」里的「导出备份」），
-                导出时图标外面绕一圈顺时针进度环，成功后那一格的字变成绿色的「导出成功」（字号不变）；
-                手机上文件生成后还要再点一下这一格才算存下来（iOS 走系统分享，Android 走下载）。
-                「最近交流」会跳到你自己最近发过消息的聊天室（群聊也算），
-                宫格里那行灰字就是它现在指向的人。
-                记忆库那一格会自动提示状态：总结失败时文字会变成红色的「出错了」，
-                点进去看过一次就恢复成「记忆库」。
-                APP 不占宫格——宫格上方那一行「最近打开」会自动记最近 9 个打开过的应用，横滑三页；
-                内置应用和自定义应用都会记上，自定义应用显示它自己的图标，卸载后记录自动清掉。
-            </p>
+            {hintOpen && (
+                <ContentDialog
+                    title="悬浮球使用说明"
+                    confirmLabel=""
+                    cancelLabel="知道了"
+                    onConfirm={() => setHintOpen(false)}
+                    onCancel={() => setHintOpen(false)}
+                >
+                    <div className="orb-hint-body">
+                        <p>
+                            九宫格一共 {ORB_MAX_TOTAL} 格，只放功能，都能加、都能删、都能上下调序，
+                            每种只能放一个（入口比格子多，先挑常用的放）。
+                        </p>
+                        <p>
+                            「添加功能」里按功能原本所在的位置分了组：
+                            「常用」有提示词、快捷操作、小卷助手、主桌面；
+                            「设置」有 API 设置、预设、世界书、配置绑定、正则规则、用户身份、数据管理、
+                            本地导出、云服务、工具箱、悬浮球设置；
+                            「聊天」有扩展插件、后台记录、最近交流；「资源」有记忆库；
+                            「音乐」有搜索音乐、桌面歌词；「主题」有全局 CSS。
+                        </p>
+                        <p>
+                            「小卷助手」点一下直接把桌面上的 AI 助手小卷叫出来（只现身、不弹面板，
+                            再点小卷本身才展开对话），桌面上没放「AI助手」组件时也能用。
+                        </p>
+                        <p>
+                            删掉「主桌面」之后宫格里就没有一键回桌面的格子了，留意留一个。
+                        </p>
+                        <p>
+                            「本地导出」点一下就直接跑一次完整备份（等同「设置 → 数据管理」里的「导出备份」），
+                            导出时图标外面绕一圈顺时针进度环，成功后那一格的字变成绿色的「导出成功」（字号不变）；
+                            手机上文件生成后还要再点一下这一格才算存下来（iOS 走系统分享，Android 走下载）。
+                        </p>
+                        <p>
+                            「最近交流」会跳到你自己最近发过消息的聊天室（群聊也算），
+                            宫格里那行灰字就是它现在指向的人。
+                        </p>
+                        <p>
+                            记忆库那一格会自动提示状态：总结失败时文字会变成红色的「出错了」，
+                            点进去看过一次就恢复成「记忆库」。
+                        </p>
+                        <p>
+                            APP 不占宫格——宫格上方那一行「最近打开」会自动记最近 9 个打开过的应用，
+                            横滑三页；内置应用和自定义应用都会记上，自定义应用显示它自己的图标，
+                            卸载后记录自动清掉。
+                        </p>
+                    </div>
+                </ContentDialog>
+            )}
         </div>
     );
 }
@@ -258,7 +300,8 @@ function OrbSettingsGlyph({ item }: { item: OrbMenuItem }) {
         return <History size={20} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "memory") {
-        return <Brain size={20} strokeWidth={2} aria-hidden />;
+        // 「记忆库」原来用 Brain，和「记忆总结 API」那类图标撞脸，换成档案柜式的 Archive
+        return <Archive size={20} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "data-export") {
         return <Download size={20} strokeWidth={2} aria-hidden />;

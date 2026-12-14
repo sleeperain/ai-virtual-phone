@@ -55,31 +55,47 @@
   min-width: 0;
 }
 
-/* 分组标题行：左标题 +（可选）右侧小图标按钮 */
+/* 分组标题行：左标题 +（可选）右侧小图标按钮
+   两者严格同一条水平中线上：行内 align-items: center，
+   标题行高与按钮高度都写死，按钮不再带任何上移/下移补偿。 */
 .nv-group-head {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 6px;
   margin: 0 0 8px 6px;
+  min-height: 20px;
 }
 
 .nv-group-head .nv-group-label {
   margin: 0;
+  line-height: 20px;
 }
 
+/* 右侧「i」按钮：贴右、20×20、与标题垂直居中 */
 .nv-group-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 20px;
   height: 20px;
+  min-width: 20px;
   padding: 0;
-  margin-left: auto;
+  margin: 0 0 0 auto;
   border: 0;
   background: transparent;
   color: var(--c-icon);
   cursor: pointer;
+  transform: none;
+  align-self: center;
   -webkit-tap-highlight-color: transparent;
+}
+
+.nv-group-action svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: auto;
 }
 
 .nv-group-action:active {
@@ -503,6 +519,65 @@
   height: 13px;
   stroke: var(--c-sys-blue);
   color: var(--c-sys-blue);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   悬浮球设置页：图标只留线条，不要底色圆
+   ──────────────────────────────────────────────────────────────
+   这页和别的子页不同：图标本身已经区分得很清楚（宫格里每个功能一个图形），
+   再套一层彩色圆底就显得重、也把行挤窄。这里把底色/圆角/固定尺寸全部撤掉，
+   图标回到原来的 20px 自然大小，跟文字在同一行里居中。
+   ══════════════════════════════════════════════════════════════ */
+.page-shell.nv-shell .orb-settings-page .card-icon {
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  align-self: center;
+  color: var(--c-text-title);
+}
+
+.page-shell.nv-shell .orb-settings-page .card-icon svg,
+.page-shell.nv-shell .orb-settings-page .card-icon .orb-settings-glyph,
+.page-shell.nv-shell .orb-settings-page .card-icon .orb-settings-glyph svg {
+  width: 20px !important;
+  height: 20px !important;
+  display: block;
+  margin: 0;
+  background: transparent !important;
+}
+
+/* 这页容器自带 20px 的段间距，标题行不再额外加下边距，避免标题和列表隔太开 */
+.page-shell.nv-shell .orb-settings-page .nv-group-head {
+  margin-bottom: 0;
+}
+
+/* 说明从页面底部的一大段文字改为「i」弹层：这里只负责弹层里的排版 */
+.orb-hint-body {
+  max-height: 52vh;
+  overflow-y: auto;
+  padding-right: 2px;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.6;
+  color: var(--c-text);
+  text-align: left;
+}
+
+.orb-hint-body p {
+  margin: 0 0 10px;
+}
+
+.orb-hint-body p:last-child {
+  margin-bottom: 0;
 }
 
 /* ══════════════════════════════════════════════════════════════
