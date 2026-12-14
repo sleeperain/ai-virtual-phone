@@ -528,7 +528,7 @@
   opacity: .45;
 }
 
-/* 返回箭头：与顶栏其它按钮同级——纯图标、无底色、20×20，只有颜色是系统蓝 */
+/* 返回箭头：无圆形底片、无内边距，20×20 完整显示，只有线条是系统蓝 */
 .page-shell:has(.settings-main-menu) > .page-header .page-back-btn svg,
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-back-btn svg,
 .page-shell:has(.appearance-main-menu) > .page-header .page-back-btn svg {
@@ -539,15 +539,19 @@
   min-height: 20px !important;
   max-height: 20px !important;
   margin: 0;
-  padding: 0;
-  border-radius: 0;
+  padding: 0 !important;
+  border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
+  overflow: visible !important;
+  clip-path: none !important;
+  -webkit-mask: none !important;
+  mask: none !important;
   stroke: var(--nv-blue);
   color: var(--nv-blue);
   stroke-width: 2.2;
   display: block;
-  flex: 0 0 auto;
+  flex: 0 0 20px;
 }
 
 /* 没有标题的页：返回键后面补上「返回」两字 */
@@ -629,7 +633,20 @@
   display: none !important;
 }
 
-/* 图标尺寸统一 20×20，四边全锁死 */
+/* 图标尺寸统一 20×20 且完整显示：清掉 overflow / border-radius / clip-path / mask 等裁剪来源 */
+.page-shell:has(.settings-main-menu) > .page-header .page-header-right button:has(> svg) svg,
+.page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-header-right button:has(> svg) svg,
+.page-shell:has(.appearance-main-menu) > .page-header .page-header-right button:has(> svg) svg,
+.page-shell:has(.settings-main-menu) > .page-header .page-header-right button:has(> svg),
+.page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-header-right button:has(> svg),
+.page-shell:has(.appearance-main-menu) > .page-header .page-header-right button:has(> svg) {
+  overflow: visible !important;
+  clip-path: none !important;
+  -webkit-mask: none !important;
+  mask: none !important;
+}
+
+.page-shell:has(.settings-main-menu) > .page-header .page-header-right button:has(> svg) svg,
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-header-right button:has(> svg) svg,
 .page-shell:has(.appearance-main-menu) > .page-header .page-header-right button:has(> svg) svg {
   width: 20px !important;
@@ -638,8 +655,10 @@
   max-width: 20px !important;
   min-height: 20px !important;
   max-height: 20px !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
   display: block;
-  flex: 0 0 auto;
+  flex: 0 0 20px;
 }
 
 /* ══════════════════════════════════════════════════════
@@ -741,22 +760,15 @@ section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-he
 }
 
 section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-back-btn svg {
-  width: 20px !important;
-  height: 20px !important;
-  min-width: 20px !important;
-  max-width: 20px !important;
-  min-height: 20px !important;
-  max-height: 20px !important;
-  margin: 0;
-  padding: 0;
-  border-radius: 0;
-  background: transparent !important;
-  box-shadow: none !important;
+  width: 18px;
+  height: 18px;
+  padding: 7px;
+  box-sizing: content-box;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--nv-blue) 12%, transparent);
   stroke: var(--nv-blue) !important;
   color: var(--nv-blue) !important;
   stroke-width: 2.2;
-  display: block;
-  flex: 0 0 auto;
 }
 
 section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-title {
@@ -820,8 +832,25 @@ section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-he
   max-width: 20px !important;
   min-height: 20px !important;
   max-height: 20px !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+  clip-path: none !important;
+  -webkit-mask: none !important;
+  mask: none !important;
   display: block;
-  flex: 0 0 auto;
+  flex: 0 0 20px;
+}
+
+/* 兜底段同样不允许裁剪 */
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right,
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right button,
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-back-btn,
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-back-btn svg {
+  overflow: visible !important;
+  clip-path: none !important;
+  -webkit-mask: none !important;
+  mask: none !important;
 }
 
 section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right svg,

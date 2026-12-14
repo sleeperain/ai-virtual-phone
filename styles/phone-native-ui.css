@@ -283,8 +283,21 @@
   min-height: 44px;
 }
 
-/* 返回键：与顶栏其它按钮同一套——纯图标（无标题时带「返回」两字），
-   无底色无边框无阴影，点击区 34px 高。 */
+/* ── 顶栏按钮（返回键 + 右侧按钮）公共行为 ──
+   三条硬性约束：① 一律无底色、无边框、无阴影；
+                ② 图标一律 20×20 完整显示；
+                ③ 不允许任何裁剪（overflow / border-radius / clip-path / mask 全部清掉）。
+   返回键与右侧按钮共用同一套按钮尺寸，只有图标颜色不同：
+   返回键与标题同为系统蓝，右侧按钮是 --c-hdr-icon（夜间转白）。 */
+.page-shell.nv-shell .page-back-btn,
+.page-shell.nv-shell .page-header-right button {
+  border-radius: 0 !important;
+  clip-path: none !important;
+  -webkit-mask: none !important;
+  mask: none !important;
+  overflow: visible !important;
+}
+
 .page-shell.nv-shell .page-back-btn {
   display: inline-flex;
   align-items: center;
@@ -295,11 +308,13 @@
   min-width: 0;
   height: 34px;
   margin: 0;
-  padding: 0 2px 0 2px;
+  padding: 0 2px;
   border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  outline: 0;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
   color: var(--c-sys-blue);
   font: inherit;
   cursor: pointer;
@@ -309,13 +324,14 @@
 
 .page-shell.nv-shell .page-back-btn:active {
   opacity: 0.45;
+  background: transparent !important;
 }
 
-/* 返回箭头：和顶栏其它按钮完全同级——纯图标、无任何底色、
-   尺寸统一 20×20，只有图标本身的颜色是系统蓝（与标题一致）。 */
+/* 返回箭头：纯图标，无圆形底片、无内边距，20×20 完整显示，
+   只有线条颜色是系统蓝（与标题同色） */
 .page-shell.nv-shell .page-back-btn svg {
-  flex: 0 0 auto;
-  display: block;
+  flex: 0 0 20px !important;
+  display: block !important;
   width: 20px !important;
   height: 20px !important;
   min-width: 20px !important;
@@ -323,10 +339,14 @@
   min-height: 20px !important;
   max-height: 20px !important;
   margin: 0;
-  padding: 0;
-  border-radius: 0;
+  padding: 0 !important;
+  border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
+  overflow: visible !important;
+  clip-path: none !important;
+  -webkit-mask: none !important;
+  mask: none !important;
   stroke: var(--c-sys-blue);
   color: var(--c-sys-blue);
   stroke-width: 2.2;
@@ -365,7 +385,7 @@
   box-shadow: none !important;
 }
 
-/* 右侧：贴右边，图标型按钮统一成 40×40 纯图标方块 */
+/* 右侧：贴右边，图标型按钮统一成 34×34 点击区（看不见底） */
 .page-shell.nv-shell .page-header-right {
   flex: 0 0 auto;
   margin-left: auto;
@@ -373,6 +393,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+  overflow: visible !important;
 }
 
 /* 右侧图标按钮：纯图标，无任何底片（背景/边框/阴影一律去掉），
@@ -417,11 +438,14 @@
   -webkit-text-fill-color: var(--c-hdr-icon) !important;
 }
 
-/* 图标尺寸统一 20×20：四边都锁死，别让各页自己的 size 属性或内联样式改出大小差 */
+/* 图标尺寸统一 20×20 并完整显示：
+   四边锁死尺寸；同时清掉 overflow / border-radius / clip-path / mask 这些裁剪来源，
+   保证任何图标都不会被切掉边缘（lucide 的描边本来就会略微超出 viewBox）。 */
 .page-shell.nv-shell .page-header-right button:has(> svg) svg,
-.page-shell.nv-shell .page-header-right > svg {
-  display: block;
-  flex: 0 0 auto;
+.page-shell.nv-shell .page-header-right > svg,
+.page-shell.nv-shell .page-header-right svg {
+  display: block !important;
+  flex: 0 0 20px !important;
   width: 20px !important;
   height: 20px !important;
   min-width: 20px !important;
@@ -429,6 +453,12 @@
   min-height: 20px !important;
   max-height: 20px !important;
   margin: 0 auto;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+  clip-path: none !important;
+  -webkit-mask: none !important;
+  mask: none !important;
   stroke-width: 1.8;
 }
 
