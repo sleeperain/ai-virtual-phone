@@ -7,7 +7,6 @@ import {
     Box,
     Brain,
     Check,
-    ChevronRight,
     Code2,
     Languages,
     Layers,
@@ -20,6 +19,7 @@ import {
     type LucideIcon,
 } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
+import { NativeGroup, NativeList, NativeRow } from "@/components/ui/native-list";
 import { ICONS, type IconId } from "@/lib/desktop-config";
 import { IconGlyph } from "@/components/icon-glyph";
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
@@ -526,25 +526,8 @@ export function BindingManager() {
         return { text: emptyText, isEmpty: true, isInherited: false };
     };
 
-    const renderBindingFieldIcon = (field: BindingField, size = 23) => {
-        const visual = BINDING_FIELD_VISUALS[field];
-        const Icon = visual.icon;
-        return (
-            <span className="binding-choice-icon" style={bindingAccentStyle(visual.color)}>
-                <Icon size={size} strokeWidth={1.9} />
-            </span>
-        );
-    };
-
-    const renderAuxFieldIcon = (field: AuxBindingField) => {
-        const visual = AUX_FIELD_VISUALS[field];
-        const Icon = visual.icon;
-        return (
-            <span className="binding-choice-icon binding-choice-icon-inline" style={bindingAccentStyle(visual.color)}>
-                <Icon size={22} strokeWidth={1.8} />
-            </span>
-        );
-    };
+    // 原来这里还有 renderBindingFieldIcon / renderAuxFieldIcon 两个自定义图标块，
+    // 改成单行列表后图标交给 NativeRow 的 accent 渲染，不再需要。
 
     const updateAuxField = (field: AuxBindingField, value: string | undefined) => {
         persist({ ...config, [field]: value || undefined });
@@ -559,32 +542,27 @@ export function BindingManager() {
         const selectedOption = options.find(o => o.id === currentValue);
         const displayValue = selectedOption ? selectedOption.name : "继承全局";
 
+        const visual = AUX_FIELD_VISUALS[field];
         return (
-            <div key={field} className="binding-aux-select">
-                <button
-                    type="button"
-                    onClick={() => {
-                        reloadData();
-                        setActiveAuxSheetField(field);
-                    }}
-                    className="binding-aux-trigger"
-                    aria-haspopup="dialog"
-                >
-                    {renderAuxFieldIcon(field)}
-                    <span className="binding-card-copy">
-                        <span className="binding-choice-label">{label}</span>
-                        <span className="binding-choice-desc">{getAuxFieldDescription(field)}</span>
+            <NativeRow
+                key={field}
+                icon={visual.icon}
+                accent={visual.color}
+                label={label}
+                desc={getAuxFieldDescription(field)}
+                value={
+                    <span
+                        className="binding-choice-value"
+                        style={selectedOption ? { color: "var(--c-text)" } : { color: "var(--c-icon)", fontWeight: 400 }}
+                    >
+                        {displayValue}
                     </span>
-                    <span className="binding-choice-row">
-                        <span className={selectedOption ? "binding-choice-value" : "binding-choice-value is-empty"}>{displayValue}</span>
-                        <ChevronRight
-                            size={15}
-                            strokeWidth={1.7}
-                            className="binding-choice-chevron"
-                        />
-                    </span>
-                </button>
-            </div>
+                }
+                onClick={() => {
+                    reloadData();
+                    setActiveAuxSheetField(field);
+                }}
+            />
         );
     };
 
@@ -594,52 +572,43 @@ export function BindingManager() {
         onOpenField: (field: BindingField) => void,
         options?: { includeRegex?: boolean },
     ) => {
-        const primaryFields: BindingField[] = ["apiConfigId", "voiceConfigId"];
-        const compactFields: BindingField[] = options?.includeRegex === false
-            ? ["presetId", "worldBookIds"]
-            : ["presetId", "worldBookIds", "regexIds"];
-        const renderBindingCard = (field: BindingField, variant: "large" | "small" | "wide") => {
-            const display = getSlotFieldDisplay(slot, field, emptyText);
-            const valueClassName = [
-                "binding-choice-value",
-                display.isEmpty ? "is-empty" : "",
-                display.isInherited ? "is-inherited" : "",
-            ].filter(Boolean).join(" ");
-            return (
-                <button
-                    key={field}
-                    type="button"
-                    className={`binding-choice-card binding-choice-card-global binding-choice-card-${variant}`}
-                    onClick={() => {
-                        reloadData();
-                        onOpenField(field);
-                    }}
-                >
-                    <span className="binding-card-main">
-                        {renderBindingFieldIcon(field, variant === "wide" ? 23 : 20)}
-                        <span className="binding-card-copy">
-                            <span className="binding-choice-label">{getBindingFieldLabel(field)}</span>
-                            <span className="binding-choice-desc">{getBindingFieldDescription(field)}</span>
-                        </span>
-                    </span>
-                    <span className="binding-choice-row">
-                        <span className={valueClassName}>{display.text}</span>
-                        <ChevronRight size={15} strokeWidth={1.7} className="binding-choice-chevron" />
-                    </span>
-                </button>
-            );
-        };
-
+        // 与「设置」主页同一套单行列表：图标 + 标题 + 说明 + 右侧当前值 + 箭头。
+        // 原来这里是大方块/小方块/通栏三种卡片拼网格，和设置主页风格不一致。
+        const allFields: BindingField[] = options?.includeRegex === false
+            ? ["apiConfigId", "voiceConfigId", "presetId", "worldBookIds", "userIdentityId"]
+            : ["apiConfigId", "voiceConfigId", "presetId", "worldBookIds", "regexIds", "userIdentityId"];
         return (
-            <div className="binding-global-grid">
-                <div className="binding-global-primary-row">
-                    {primaryFields.map(field => renderBindingCard(field, "large"))}
-                </div>
-                <div className="binding-global-compact-row" data-count={compactFields.length}>
-                    {compactFields.map(field => renderBindingCard(field, "small"))}
-                </div>
-                {renderBindingCard("userIdentityId", "wide")}
-            </div>
+            <NativeList>
+                {allFields.map((field) => {
+                    const display = getSlotFieldDisplay(slot, field, emptyText);
+                    const visual = BINDING_FIELD_VISUALS[field];
+                    return (
+                        <NativeRow
+                            key={field}
+                            icon={visual.icon}
+                            accent={visual.color}
+                            label={getBindingFieldLabel(field)}
+                            desc={getBindingFieldDescription(field)}
+                            value={
+                                <span
+                                    className="binding-choice-value"
+                                    style={display.isEmpty
+                                        ? { color: "var(--c-icon)", fontWeight: 400 }
+                                        : display.isInherited
+                                            ? { color: "var(--c-text)", opacity: 0.72 }
+                                            : { color: "var(--c-text)" }}
+                                >
+                                    {display.text}
+                                </span>
+                            }
+                            onClick={() => {
+                                reloadData();
+                                onOpenField(field);
+                            }}
+                        />
+                    );
+                })}
+            </NativeList>
         );
     };
 
@@ -1055,34 +1024,34 @@ export function BindingManager() {
     };
 
     return (
-        <div className="flex flex-col gap-[24px]">
+        <div className="flex flex-col gap-[18px]">
             {/* Level 1: Global defaults + character action */}
             {level === "global" && (
                 <>
-                    <section className="flex flex-col gap-3">
-                        <div className="flex items-center justify-between gap-3">
-                            <p className="settings-menu-section-title min-w-0">Global Defaults</p>
+                    <section className="nv-group">
+                        <div className="nv-group-head">
+                            <h3 className="nv-group-label">Global Defaults</h3>
                             <button
                                 type="button"
                                 onClick={() => setShowCharacterPicker(true)}
-                                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[18px] bg-black px-3 text-[calc(11px*var(--app-text-scale,1))] font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                                className="binding-character-entry"
                             >
-                                <UserPlus size={14} strokeWidth={1.8} />
+                                <UserPlus size={13} strokeWidth={1.9} />
                                 为角色配置专属绑定
                             </button>
                         </div>
                         {renderGlobalSlotCards()}
                     </section>
 
-                    <section className="flex flex-col gap-3">
-                        <p className="settings-menu-section-title">Auxiliary API</p>
-                        <div className="flex flex-col gap-3">
+                    <section className="nv-group">
+                        <h3 className="nv-group-label">Auxiliary API</h3>
+                        <NativeList>
                             {renderAuxSelect("memorySummaryApiConfigId", "记忆总结 API")}
                             {renderAuxSelect("embeddingApiConfigId", "向量召回 API")}
                             {renderAuxSelect("mascotApiConfigId", "小卷助手 API")}
                             {renderAuxSelect("qaApiConfigId", "工坊 API")}
                             {renderAuxSelect("reasoningTranslateApiConfigId", "思维链翻译 API")}
-                        </div>
+                        </NativeList>
                     </section>
                 </>
             )}
@@ -1094,13 +1063,13 @@ export function BindingManager() {
             {/* Level 2: Character binding details */}
             {level === "character" && (
                 <>
-                    <section className="flex flex-col gap-3">
-                        <p className="settings-menu-section-title">Character Defaults</p>
+                    <section className="nv-group">
+                        <h3 className="nv-group-label">Character Defaults</h3>
                         {renderCharacterSlotCards()}
                     </section>
 
-                    <section className="flex flex-col gap-3">
-                        <p className="settings-menu-section-title">App Bindings</p>
+                    <section className="nv-group">
+                        <h3 className="nv-group-label">App Bindings</h3>
                         <div className="binding-app-grid">
                             {appOverrideEntries.map(app => {
                                 const appSlot = getAppSpecificSlot(app.id);
@@ -1143,8 +1112,8 @@ export function BindingManager() {
             {/* Level 3: App binding */}
             {level === "app" && (
                 <>
-                    <section className="flex flex-col gap-3">
-                        <p className="settings-menu-section-title">App Binding</p>
+                    <section className="nv-group">
+                        <h3 className="nv-group-label">App Binding</h3>
                         {renderBindingSlotCards(currentSlot, inheritLabel, setActiveSlotSheetField, {
                             includeRegex: canBindRegexInApp(selectedAppId),
                         })}

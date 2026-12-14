@@ -475,6 +475,36 @@
   opacity: 0.5;
 }
 
+/* 配置绑定页右上角「为角色配置专属绑定」：跟分组标题同一行、系统蓝文字按钮，
+   不再是黑色胶囊（和设置页的「管理」按钮同一套观感）。 */
+.page-shell.nv-shell .binding-character-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--c-sys-blue);
+  font: inherit;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.page-shell.nv-shell .binding-character-entry:active {
+  opacity: 0.5;
+}
+
+.page-shell.nv-shell .binding-character-entry svg {
+  width: 13px;
+  height: 13px;
+  stroke: var(--c-sys-blue);
+  color: var(--c-sys-blue);
+}
+
 /* ══════════════════════════════════════════════════════════════
    设置类子页（在 nv-shell 作用域内）：沿用同一套卡片语言
    ──────────────────────────────────────────────────────────────
