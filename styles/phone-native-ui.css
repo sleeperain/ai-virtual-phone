@@ -22,17 +22,20 @@
 :root {
   /* iOS 系统蓝：设置类页面的返回键与标题 */
   --c-sys-blue: #007AFF;
-  /* 顶栏里除返回键以外的图标色（固定深灰，不随主题文字色浮动） */
+  /* 顶栏里除返回键以外的图标色：日间深灰 #252525，夜间自动转白 */
   --c-hdr-icon: #252525;
+  /* 顶栏标题色：跟随返回键的系统蓝 */
+  --c-hdr-title: var(--c-sys-blue);
 }
 
-/* 夜间 / 深色搭配下换亮一档的蓝，深底上更清楚。
-   同时兼容几种可能的根元素标记，找不到也不会出错（默认 #007AFF 在深底同样可读）。 */
+/* 夜间 / 深色搭配：蓝色换亮一档，顶栏图标由 #252525 转白，深底上才看得清。
+   同时兼容几种可能的根元素标记，标记不存在时保持日间取值，不会出错。 */
 :root[data-night-mode="true"],
 :root[data-night="true"],
 :root[data-theme-mode="night"],
 :root[data-look-set="night"] {
   --c-sys-blue: #0A84FF;
+  --c-hdr-icon: #FFFFFF;
 }
 
 /* ── 列表页容器 ── */
@@ -266,8 +269,9 @@
    结构（PageShell headerStyle="native"）：
      .page-header-content
        > button.page-back-btn          ← 「‹」图标（无标题时再加「返回」两字）
-       > span.page-title               ← 有标题时紧贴箭头右侧，同样系统蓝
-       > span.page-header-right        ← 右侧按钮：统一 40×40 纯图标方块
+       > span.page-title               ← 有标题时紧贴箭头右侧，同样系统蓝（不加粗）
+       > span.page-header-right        ← 右侧按钮：纯图标、无底色、图标统一 20px
+                                         日间 #252525，夜间自动转白
    ══════════════════════════════════════════════════════════════ */
 
 .page-shell.nv-shell .page-header-content {
@@ -344,8 +348,14 @@
   font-size: calc(16px * var(--app-text-scale, 1));
   font-weight: 400 !important;
   line-height: 22px;
-  color: var(--c-sys-blue);
-  -webkit-text-fill-color: var(--c-sys-blue);
+  color: var(--c-hdr-title);
+  -webkit-text-fill-color: var(--c-hdr-title);
+}
+
+/* 顶栏纯图标按钮按下时只做透明度反馈，不出现任何底色 */
+.page-shell.nv-shell .page-header-right button:has(> svg):active {
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 /* 右侧：贴右边，图标型按钮统一成 40×40 纯图标方块 */
@@ -358,7 +368,8 @@
   gap: 4px;
 }
 
-/* 右侧图标按钮：34px 圆形底片，图标一律 #252525（返回键除外，仍是系统蓝） */
+/* 右侧图标按钮：纯图标，无任何底片（背景/边框/阴影一律去掉），
+   点击区仍是 34×34 见方（不加视觉底色，只保证好点）。 */
 .page-shell.nv-shell .page-header-right button:has(> svg) {
   display: inline-flex;
   align-items: center;
@@ -374,9 +385,11 @@
   gap: 0;
   border: 0;
   outline: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--c-hdr-icon) 8%, transparent);
-  box-shadow: none;
+  border-radius: 0;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
   font-size: 0;
   line-height: 1;
   color: var(--c-hdr-icon) !important;
@@ -397,11 +410,18 @@
   -webkit-text-fill-color: var(--c-hdr-icon) !important;
 }
 
-.page-shell.nv-shell .page-header-right button:has(> svg) svg {
+/* 图标尺寸统一 20×20：四边都锁死，别让各页自己的 size 属性或内联样式改出大小差 */
+.page-shell.nv-shell .page-header-right button:has(> svg) svg,
+.page-shell.nv-shell .page-header-right > svg {
   display: block;
-  flex-shrink: 0;
-  width: 20px;
-  height: 20px;
+  flex: 0 0 auto;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  max-width: 20px !important;
+  min-height: 20px !important;
+  max-height: 20px !important;
+  margin: 0 auto;
   stroke-width: 1.8;
 }
 

@@ -2,9 +2,10 @@
    设置 / 外观 · 原生单行列表（预览版，纯 CSS）
    粘贴到：外观 → 高级 → CSS 变量 → 应用
    说明：
-   · 图标改成「业务色淡底 + 同色细线」的 28px 圆角方块；
+   · 图标：30px 圆形业务色淡底 + 16px 同色细线，行内上下居中；
    · 每行只写标题 + 一行说明，说明单行省略；
-   · 页头统一系统蓝：无标题显示「‹ 返回」，有标题显示「‹ 标题」。
+   · 页头统一：返回键与标题为系统蓝（「‹ 返回」/「‹ 标题」，标题不加粗），
+     其余图标一律 #252525。
    ══════════════════════════════════════════════════════ */
 
 /* ── 0. 公共变量 ── */
@@ -480,10 +481,18 @@
    ══════════════════════════════════════════════════════ */
 :root {
   --nv-blue: #007AFF;
-  /* 顶栏里除返回键以外的图标色 */
+  /* 顶栏里除返回键以外的图标色：日间深灰，夜间转白 */
   --nv-hdr-icon: #252525;
 }
-:root[data-night-mode="true"] { --nv-blue: #0A84FF; }
+
+/* 夜间：蓝色换亮一档，顶栏图标转白 */
+:root[data-night-mode="true"],
+:root[data-night="true"],
+:root[data-theme-mode="night"],
+:root[data-look-set="night"] {
+  --nv-blue: #0A84FF;
+  --nv-hdr-icon: #FFFFFF;
+}
 
 .page-shell:has(.settings-main-menu) > .page-header .page-header-content,
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-header-content,
@@ -574,7 +583,7 @@
   justify-content: flex-end;
 }
 
-/* 右侧图标按钮：34px 圆形底片，与返回键的圆一致 */
+/* 右侧图标按钮：无任何底片（背景/边框/阴影全去掉），点击区仍 34×34 */
 .page-shell:has(.settings-main-menu) > .page-header .page-header-right button:has(> svg),
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-header-right button:has(> svg),
 .page-shell:has(.appearance-main-menu) > .page-header .page-header-right button:has(> svg) {
@@ -586,9 +595,11 @@
   padding: 0;
   margin: 0;
   border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--nv-hdr-icon) 8%, transparent);
-  box-shadow: none;
+  border-radius: 0;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
   font-size: 0;
   display: inline-flex;
   align-items: center;
@@ -613,10 +624,17 @@
   display: none !important;
 }
 
+/* 图标尺寸统一 20×20，四边全锁死 */
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-header-right button:has(> svg) svg,
 .page-shell:has(.appearance-main-menu) > .page-header .page-header-right button:has(> svg) svg {
-  width: 20px;
-  height: 20px;
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  max-width: 20px !important;
+  min-height: 20px !important;
+  max-height: 20px !important;
+  display: block;
+  flex: 0 0 auto;
 }
 
 /* ══════════════════════════════════════════════════════
@@ -767,9 +785,11 @@ section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-he
   padding: 0;
   margin: 0;
   border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--nv-hdr-icon) 8%, transparent);
-  box-shadow: none;
+  border-radius: 0;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
   font-size: 0;
   display: inline-flex;
   align-items: center;
@@ -781,10 +801,19 @@ section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-he
   display: none !important;
 }
 
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right svg {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  max-width: 20px !important;
+  min-height: 20px !important;
+  max-height: 20px !important;
+  display: block;
+  flex: 0 0 auto;
+}
+
 section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right svg,
 section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right svg * {
-  width: 20px;
-  height: 20px;
   color: var(--nv-hdr-icon) !important;
   stroke: var(--nv-hdr-icon) !important;
   -webkit-text-fill-color: var(--nv-hdr-icon) !important;
