@@ -495,6 +495,63 @@
   margin: auto;
 }
 
+/* ── 子页里其余几种图标容器：一并收成同一套 30px 圆 + 16px 线条 ──
+   子页并不只用 .menu-group > .menu-item：配置绑定用的是 .binding-choice-icon，
+   应用绑定格子用的是 .binding-app-icon，数据管理用的是 .card-icon 包一层。
+   这些容器各自写死了 48 / 42 / 40 / 38px 与不同圆角，不统一就会一行大一行小。
+   作用域仍是设置 App 的页壳，外观子页与弹窗（portal 到手机壳）不受影响。 */
+.page-shell.nv-shell .binding-choice-icon,
+.page-shell.nv-shell .binding-app-icon {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  max-width: 30px;
+  flex: 0 0 30px;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  box-sizing: border-box;
+  border-radius: 50%;
+  line-height: 0;
+}
+
+/* 图形本体统一 16px（原来的 21 / 22 / 23 / 32 全部收齐） */
+.page-shell.nv-shell .binding-choice-icon > svg,
+.page-shell.nv-shell .binding-choice-icon .binding-app-icon-glyph,
+.page-shell.nv-shell .binding-app-icon .binding-app-icon-glyph,
+.page-shell.nv-shell .binding-app-icon svg,
+.page-shell.nv-shell .binding-app-icon img {
+  width: 16px;
+  height: 16px;
+  display: block;
+  margin: auto;
+}
+
+/* 兜底：子页里任何位置的 .card-icon 都统一成同一颗圆，
+   避免某个页面换了外层容器（不是 .menu-item）就又冒出 36 / 48px 的大图标。 */
+.page-shell.nv-shell .card-icon {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  max-width: 30px;
+  flex: 0 0 30px;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  box-sizing: border-box;
+  border-radius: 50%;
+  line-height: 0;
+}
+
+.page-shell.nv-shell .card-icon > svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  margin: auto;
+}
+
 /* 标题 / 说明：与主页同样的字号、行高，说明单行省略 */
 .page-shell.nv-shell .menu-group > .menu-item .menu-label {
   flex: 1 1 auto;
