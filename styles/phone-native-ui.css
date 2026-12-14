@@ -283,7 +283,8 @@
   min-height: 44px;
 }
 
-/* 返回键：图标 +（可选）文字，无底色无边框 */
+/* 返回键：与顶栏其它按钮同一套——纯图标（无标题时带「返回」两字），
+   无底色无边框无阴影，点击区 34px 高。 */
 .page-shell.nv-shell .page-back-btn {
   display: inline-flex;
   align-items: center;
@@ -292,7 +293,7 @@
   flex: 0 0 auto;
   width: auto;
   min-width: 0;
-  height: 44px;
+  height: 34px;
   margin: 0;
   padding: 0 2px 0 2px;
   border: 0;
@@ -310,16 +311,22 @@
   opacity: 0.45;
 }
 
-/* 返回箭头本身包在一个 32px 的圆形底片里（18 + 7×2），与行内圆形图标同一语言 */
+/* 返回箭头：和顶栏其它按钮完全同级——纯图标、无任何底色、
+   尺寸统一 20×20，只有图标本身的颜色是系统蓝（与标题一致）。 */
 .page-shell.nv-shell .page-back-btn svg {
   flex: 0 0 auto;
   display: block;
-  width: 18px;
-  height: 18px;
-  padding: 7px;
-  box-sizing: content-box;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--c-sys-blue) 12%, transparent);
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  max-width: 20px !important;
+  min-height: 20px !important;
+  max-height: 20px !important;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
   stroke: var(--c-sys-blue);
   color: var(--c-sys-blue);
   stroke-width: 2.2;

@@ -528,16 +528,21 @@
   opacity: .45;
 }
 
-/* 返回箭头：本身就是一个圆形底片（18 + 7×2 = 32px 圆） */
+/* 返回箭头：与顶栏其它按钮同级——纯图标、无底色、20×20，只有颜色是系统蓝 */
 .page-shell:has(.settings-main-menu) > .page-header .page-back-btn svg,
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-back-btn svg,
 .page-shell:has(.appearance-main-menu) > .page-header .page-back-btn svg {
-  width: 18px;
-  height: 18px;
-  padding: 7px;
-  box-sizing: content-box;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--nv-blue) 12%, transparent);
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  max-width: 20px !important;
+  min-height: 20px !important;
+  max-height: 20px !important;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
   stroke: var(--nv-blue);
   color: var(--nv-blue);
   stroke-width: 2.2;
@@ -736,15 +741,22 @@ section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-he
 }
 
 section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-back-btn svg {
-  width: 18px;
-  height: 18px;
-  padding: 7px;
-  box-sizing: content-box;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--nv-blue) 12%, transparent);
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  max-width: 20px !important;
+  min-height: 20px !important;
+  max-height: 20px !important;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none !important;
   stroke: var(--nv-blue) !important;
   color: var(--nv-blue) !important;
   stroke-width: 2.2;
+  display: block;
+  flex: 0 0 auto;
 }
 
 section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-title {
