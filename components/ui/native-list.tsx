@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ChevronRight, type LucideIcon } from "lucide-react";
 
 /**
@@ -9,7 +9,8 @@ import { ChevronRight, type LucideIcon } from "lucide-react";
  *
  * 设计约定：
  *  · 一张卡片里每一行只写标题（+ 可选一行说明），说明单行省略；
- *  · 图标统一 19px 细线（lucide，stroke 1.8），颜色跟主题的 --c-icon；
+ *  · 图标默认 19px 细线（lucide，stroke 1.8），传了 accent 则渲染成
+ *    「业务色淡底 + 同色线条」的 28px 小方块，与设置子页里的一套配色一致；
  *  · 右侧要么是控件（开关）、要么是数值、要么是箭头，不混排挤压；
  *  · 开关行可以整行点击（控件自己会 stopPropagation，不会双触发）。
  */
@@ -29,6 +30,11 @@ export function NativeGroup({ label, children }: { label?: string; children: Rea
 
 export type NativeRowProps = {
   icon?: LucideIcon;
+  /**
+   * 业务色：给了就渲染成「彩色底 + 同色图标」的小方块（设置 / 外观各模块惯用的配色）。
+   * 不给就是一块中性灰细线图标。
+   */
+  accent?: string;
   label: ReactNode;
   desc?: ReactNode;
   /** 右侧文字（例如「已设置」「默认」） */
@@ -44,6 +50,7 @@ export type NativeRowProps = {
 
 export function NativeRow({
   icon: Icon,
+  accent,
   label,
   desc,
   value,
@@ -55,10 +62,14 @@ export function NativeRow({
   const showChevron = chevron ?? !control;
 
   const className = `nv-row${danger ? " nv-row-danger" : ""}${onClick ? "" : " nv-row-static"}`;
+  const iconClass = `nv-row-icon${accent ? " nv-row-icon-accent" : ""}`;
+  const iconStyle = accent ? ({ "--icon-color": accent } as CSSProperties) : undefined;
 
   const inner = (
     <>
-      <span className="nv-row-icon">{Icon ? <Icon size={19} strokeWidth={1.8} aria-hidden="true" /> : null}</span>
+      <span className={iconClass} style={iconStyle}>
+        {Icon ? <Icon size={accent ? 17 : 19} strokeWidth={accent ? 1.9 : 1.8} aria-hidden="true" /> : null}
+      </span>
       <span className="nv-row-body">
         <span className="nv-row-label">{label}</span>
         {desc ? <span className="nv-row-desc">{desc}</span> : null}

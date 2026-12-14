@@ -167,6 +167,20 @@
   display: block;
 }
 
+/* 业务色图标：彩色淡底 + 同色图标（各模块沿用原来的配色习惯） */
+.nv-row-icon-accent {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  color: var(--icon-color, var(--c-icon));
+  background: color-mix(in srgb, var(--icon-color, var(--c-icon)) 13%, var(--c-page-body-bg));
+}
+
+.nv-row-icon-accent svg {
+  width: 17px;
+  height: 17px;
+}
+
 /* ── 文字区 ── */
 .nv-row-body {
   flex: 1 1 auto;
@@ -376,7 +390,7 @@
    外观的子页仍是原来的页壳，样式一点不受影响。
    ══════════════════════════════════════════════════════════════ */
 
-/* 分组菜单（子页里最常见的那种整块列表） */
+/* 分组菜单（子页里最常见的那种整块列表）：卡片语言与主页一致 */
 .page-shell.nv-shell .menu-group {
   border-radius: 16px;
   background: var(--c-card);
@@ -386,9 +400,109 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
+/* 行：与 .nv-row 同一套内边距、间距与行高 */
 .page-shell.nv-shell .menu-group > .menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
   padding: 14px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   line-height: 1;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.12s ease;
+}
+
+.page-shell.nv-shell .menu-group > .menu-item:active {
+  background-color: color-mix(in srgb, var(--c-text) 8%, transparent);
+}
+
+/* 行间分隔线：同样是左侧缩进 16px 的半像素线 */
+.page-shell.nv-shell .menu-group > .menu-item + .menu-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  height: 1px;
+  background: color-mix(
+    in srgb,
+    var(--c-panel-border, var(--c-card-border, rgba(128, 128, 128, 0.25))) 42%,
+    transparent
+  );
+  transform: scaleY(0.5);
+  transform-origin: top center;
+  pointer-events: none;
+}
+
+/* 子页原有实现会在最后一行画 border-bottom，统一去掉，改由上面那条线负责 */
+.page-shell.nv-shell .menu-group > .menu-item::after {
+  border-bottom-color: transparent;
+}
+
+/* 行内图标：保留业务色淡底 + 同色线条，尺寸/圆角对齐主页的彩色图标块 */
+.page-shell.nv-shell .menu-group > .menu-item .card-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  flex: 0 0 auto;
+  color: var(--icon-color, var(--c-text-title));
+  background: color-mix(in srgb, var(--icon-color, var(--c-text-title)) 13%, var(--c-page-body-bg));
+}
+
+.page-shell.nv-shell .menu-group > .menu-item .card-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* 玻璃图标行同样收成小方块里的线条尺寸 */
+.page-shell.nv-shell .menu-group > .menu-item .glass-icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* 标题 / 说明：与主页同样的字号、行高，说明单行省略 */
+.page-shell.nv-shell .menu-group > .menu-item .menu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--c-text-title);
+}
+
+.page-shell.nv-shell .menu-group > .menu-item .menu-desc {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(11.7px * var(--app-text-scale, 1));
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--c-text);
+}
+
+/* 右侧值与箭头：统一颜色与尺寸 */
+.page-shell.nv-shell .menu-group > .menu-item .menu-right {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  color: var(--c-icon);
+}
+
+.page-shell.nv-shell .menu-group > .menu-item .menu-right svg {
+  width: 17px;
+  height: 17px;
 }
 
 /* 子页的小节标题与主页分组标题同一套字号 */

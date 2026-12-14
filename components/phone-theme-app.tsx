@@ -470,6 +470,7 @@ export function PhoneThemeApp({
                   <NativeRow
                     key={item.section}
                     icon={ROW_ICONS[item.section]}
+                    accent={item.color}
                     label={item.label}
                     desc={item.desc}
                     onClick={() => setSection(item.section)}
@@ -485,6 +486,7 @@ export function PhoneThemeApp({
                     安卓侧滑 / 下拉手势不会再触发浏览器那个「退出全屏」提示条。 */}
                 <NativeRow
                   icon={Maximize}
+                  accent={BINDING_ACCENTS.api}
                   label="全屏模式"
                   control={<Toggle checked={fullscreenMode} onChange={applyFullscreenMode} />}
                   onClick={() => applyFullscreenMode(!fullscreenMode)}
@@ -492,6 +494,7 @@ export function PhoneThemeApp({
                 {/* 状态栏：整行点开位置调节，右侧开关管显隐 */}
                 <NativeRow
                   icon={Smartphone}
+                  accent={BINDING_ACCENTS.memory}
                   label={MENU_ITEMS.find(i => i.section === "case")!.label}
                   control={
                     <Toggle
@@ -505,7 +508,12 @@ export function PhoneThemeApp({
                   }
                   onClick={() => setShowStatusBarAdjust(true)}
                 />
-                <NativeRow icon={Type} label="文字" onClick={() => setShowTextAdjust(true)} />
+                <NativeRow
+                  icon={Type}
+                  accent={BINDING_ACCENTS.identity}
+                  label="文字"
+                  onClick={() => setShowTextAdjust(true)}
+                />
               </NativeList>
             </NativeGroup>
 
@@ -517,6 +525,7 @@ export function PhoneThemeApp({
                   <NativeList>
                     <NativeRow
                       icon={Code2}
+                      accent={BINDING_ACCENTS.embedding}
                       label={cssItem.label}
                       desc={cssItem.desc}
                       onClick={() => setSection("css")}
@@ -533,6 +542,7 @@ export function PhoneThemeApp({
                   <NativeRow
                     key={item.section}
                     icon={ROW_ICONS[item.section]}
+                    accent={item.color}
                     label={item.label}
                     desc={item.desc}
                     onClick={() => {

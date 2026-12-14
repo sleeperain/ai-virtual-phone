@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, createContext, type CSSProperties, type ReactNode } from "react";
-import { Activity, BookOpen, Check, ChevronRight, Clock, CloudUpload, Code2, Database, FileText, Image, Info, KeyRound, LayoutGrid, Link2, Loader2, LogOut, MessageCircle, Mic, Monitor, Plug, Shield, ShieldCheck, SlidersHorizontal, Sparkles, User, UserCircle, Wrench, X } from "lucide-react";
+import { Activity, Check, ChevronRight, Clock, CloudUpload, Database, FileText, Fingerprint, Globe, HardDrive, Image, Info, KeyRound, Laptop, Layers, LayoutGrid, Link2, Loader2, LogOut, MessageSquare, Mic, Shield, ShieldCheck, SlidersHorizontal, UserCircle, Wrench, X } from "lucide-react";
 import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
@@ -36,7 +36,7 @@ import { NativeGroup, NativeList, NativeRow } from "./ui/native-list";
 import { Toggle } from "./ui/form";
 import { loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
 import { loadKeepAlive, saveKeepAlive } from "@/lib/weixin-storage";
-import { BINDING_ACCENTS } from "@/lib/ui-accent-colors";
+import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
 
 export const SettingsContext = createContext<{
     setSubpageTitle: (title: string | null) => void;
@@ -69,26 +69,26 @@ type SubPage =
     | "androidPermissions"
     | "about";
 
-// 主页每行用的细线图标（lucide，19px / stroke 1.8），颜色统一跟 --c-icon 走。
+// 主页每行的图标（lucide，彩色淡底 + 同色线条）与业务色。
 // 顺序无关紧要，下面各处 filter 决定哪些进哪个分组。
 const SETTINGS_MENU = [
-    { id: "api", icon: Plug, label: "API 设置", desc: "大模型接口" },
-    { id: "voice", icon: Mic, label: "语音 API", desc: "语音合成" },
-    { id: "imageGeneration", icon: Image, label: "图像生成 API", desc: "模型、参考图与提示词" },
-    { id: "presets", icon: Sparkles, label: "预设", desc: "角色预设" },
-    { id: "worldbook", icon: BookOpen, label: "世界书", desc: "世界观设定" },
-    { id: "regex", icon: Code2, label: "正则规则", desc: "文本替换" },
-    { id: "data", icon: Database, label: "数据管理", desc: "导入导出" },
-    { id: "binding", icon: Link2, label: "配置绑定", desc: "管理全局默认、角色与应用的配置绑定关系" },
-    { id: "cloud", icon: CloudUpload, label: "云服务部署", desc: "备份 / 微信 / 推送一站配置" },
-    { id: "weixin", icon: MessageCircle, label: "微信接入", desc: "iLink Bot" },
-    { id: "toolbox", icon: Wrench, label: "聊天工具箱", desc: "外部工具调用" },
-    { id: "agentComputer", icon: Monitor, label: "角色电脑", desc: "云端小电脑（自部署）" },
-    { id: "identity", icon: User, label: "用户身份", desc: "个人信息" },
+    { id: "api", icon: HardDrive, label: "API 设置", desc: "大模型接口", accent: BINDING_ACCENTS.api },
+    { id: "voice", icon: Mic, label: "语音 API", desc: "语音合成", accent: BINDING_ACCENTS.voice },
+    { id: "imageGeneration", icon: Image, label: "图像生成 API", desc: "模型、参考图与提示词", accent: CONTENT_APP_ACCENTS.moments },
+    { id: "presets", icon: Fingerprint, label: "预设", desc: "角色预设", accent: BINDING_ACCENTS.preset },
+    { id: "worldbook", icon: Globe, label: "世界书", desc: "世界观设定", accent: BINDING_ACCENTS.worldBook },
+    { id: "regex", icon: Database, label: "正则规则", desc: "文本替换", accent: BINDING_ACCENTS.regex },
+    { id: "data", icon: Layers, label: "数据管理", desc: "导入导出", accent: BINDING_ACCENTS.api },
+    { id: "binding", icon: Link2, label: "配置绑定", desc: "管理全局默认、角色与应用的配置绑定关系", accent: BINDING_ACCENTS.identity },
+    { id: "cloud", icon: CloudUpload, label: "云服务部署", desc: "备份 / 微信 / 推送一站配置", accent: BINDING_ACCENTS.api },
+    { id: "weixin", icon: MessageSquare, label: "微信接入", desc: "iLink Bot", accent: CONTENT_APP_ACCENTS.chat },
+    { id: "toolbox", icon: Wrench, label: "聊天工具箱", desc: "外部工具调用", accent: BINDING_ACCENTS.voice },
+    { id: "agentComputer", icon: Laptop, label: "角色电脑", desc: "云端小电脑（自部署）", accent: BINDING_ACCENTS.memory },
+    { id: "identity", icon: UserCircle, label: "用户身份", desc: "个人信息", accent: BINDING_ACCENTS.identity },
     // 只从「Runtime」区块那一行进入，不进其它分组（下面各处的 filter 都不含它）。
     // 放在这里是为了让 defaultTitle 自动取到 label，不用再写一份标题映射。
-    { id: "androidPermissions", icon: ShieldCheck, label: "Android 权限设置", desc: "系统权限与角色可用性" },
-    { id: "about", icon: Info, label: "关于与声明", desc: "版本与协议" },
+    { id: "androidPermissions", icon: ShieldCheck, label: "Android 权限设置", desc: "系统权限与角色可用性", accent: BINDING_ACCENTS.identity },
+    { id: "about", icon: Info, label: "关于与声明", desc: "版本与协议", accent: BINDING_ACCENTS.memory },
 ] as const;
 
 // 账号弹窗里那几行仍是老的 menu-item 结构，图标颜色照旧按业务色给。
@@ -414,6 +414,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                             <NativeList>
                                 <NativeRow
                                     icon={UserCircle}
+                                    accent={BINDING_ACCENTS.identity}
                                     label={account.displayName || account.username}
                                     desc="账号、密码与登录"
                                     onClick={() => setAccountSheetOpen(true)}
@@ -426,6 +427,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                     <NativeRow
                                         key={item.id}
                                         icon={item.icon}
+                                        accent={item.accent}
                                         label={item.label}
                                         desc={item.desc}
                                         onClick={() => setCurrentPage(item.id as SubPage)}
@@ -439,6 +441,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                     <NativeRow
                                         key={item.id}
                                         icon={item.icon}
+                                        accent={item.accent}
                                         label={item.label}
                                         desc={item.desc}
                                         onClick={() => setCurrentPage(item.id as SubPage)}
@@ -452,6 +455,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                     <NativeRow
                                         key={item.id}
                                         icon={item.icon}
+                                        accent={item.accent}
                                         label={item.label}
                                         desc={item.desc}
                                         onClick={() => setCurrentPage(item.id as SubPage)}
@@ -465,6 +469,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                     <NativeRow
                                         key={item.id}
                                         icon={item.icon}
+                                        accent={item.accent}
                                         label={item.label}
                                         desc={item.desc}
                                         onClick={() => setCurrentPage(item.id as SubPage)}
@@ -477,6 +482,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 {/* 开关行整行可点：控件区自己 stopPropagation，不会切两次 */}
                                 <NativeRow
                                     icon={Clock}
+                                    accent={CONTENT_APP_ACCENTS.calendar}
                                     label="真实时间感知"
                                     desc="控制全局历史事件流中是否注入时间戳"
                                     control={<Toggle checked={timeAware} onChange={handleTimeAwareChange} className="settings-toggle-control" />}
@@ -484,6 +490,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 />
                                 <NativeRow
                                     icon={Activity}
+                                    accent={CONTENT_APP_ACCENTS.chat}
                                     label="后台保活"
                                     desc="切到后台时尽量保持网页运行，主动消息与轮询不中断"
                                     control={<Toggle checked={keepAlive} onChange={handleKeepAliveChange} className="settings-toggle-control" />}
@@ -495,6 +502,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 {androidShellInstalled && (
                                     <NativeRow
                                         icon={ShieldCheck}
+                                        accent={BINDING_ACCENTS.identity}
                                         label="Android 权限设置"
                                         desc="系统权限与角色可用性"
                                         onClick={() => setCurrentPage("androidPermissions")}
@@ -507,6 +515,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 <NativeList>
                                     <NativeRow
                                         icon={Shield}
+                                        accent={BINDING_ACCENTS.memory}
                                         label="管理中心"
                                         desc="举报队列、应用审核与用户封禁"
                                         onClick={() => setCurrentPage("moderation")}
@@ -530,6 +539,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                             <NativeList>
                                 <NativeRow
                                     icon={FileText}
+                                    accent={BINDING_ACCENTS.preset}
                                     label="提示词查看器"
                                     desc="开启后显示悬浮按钮，可查看当前提示词"
                                     control={<Toggle checked={promptViewerEnabled} onChange={handlePromptViewerChange} className="settings-toggle-control" />}
@@ -537,6 +547,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 />
                                 <NativeRow
                                     icon={SlidersHorizontal}
+                                    accent={BINDING_ACCENTS.worldBook}
                                     label="快捷操作"
                                     desc="快速切换 API 与世界书"
                                     control={<Toggle checked={quickActionEnabled} onChange={handleQuickActionChange} className="settings-toggle-control" />}
@@ -544,6 +555,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                 />
                                 <NativeRow
                                     icon={LayoutGrid}
+                                    accent={BINDING_ACCENTS.identity}
                                     label="设置悬浮球"
                                     desc="九宫格内容、功能增删与显隐"
                                     onClick={() => setCurrentPage("orbMenu")}
@@ -556,6 +568,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                     <NativeRow
                                         key={item.id}
                                         icon={item.icon}
+                                        accent={item.accent}
                                         label={item.label}
                                         desc={item.desc}
                                         onClick={() => setCurrentPage(item.id as SubPage)}
