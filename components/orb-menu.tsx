@@ -36,7 +36,7 @@ import {
     type CSSProperties,
     type PointerEvent as ReactPointerEvent,
 } from "react";
-import { AudioLines, Bot, Brain, Braces, CloudUpload, Code2, Download, FileDown, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, UserCircle, Wrench } from "lucide-react";
+import { Archive, AudioLines, Bot, Braces, CloudUpload, Code2, Download, FileDown, FileText, Fingerprint, Globe, History, Home, KeyRound, LayoutGrid, Link2, MessageCircle, Plus, Puzzle, Search, Settings, SlidersHorizontal, UserCircle, Wrench } from "lucide-react";
 
 import { CustomAppGlyph, IconGlyph } from "@/components/icon-glyph";
 import { ICONS, type DesktopIconId, type IconId } from "@/lib/desktop-config";
@@ -989,7 +989,10 @@ function OrbItemGlyph({ item }: { item: OrbMenuItem }) {
         return <History size={22} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "memory") {
-        return <Brain size={22} strokeWidth={2} aria-hidden />;
+        // 「记忆库」用档案柜（Archive），与「记忆总结 API」那类脑形图标区分开。
+        // 注意：设置页的 OrbSettingsGlyph 是另一份同样的 switch，改这里必须同步改那边，
+        // 否则会出现「宫格里换了、设置页里没换」（本轮就踩过这个坑）。
+        return <Archive size={22} strokeWidth={2} aria-hidden />;
     }
     if (item.kind === "data-export") {
         return <Download size={22} strokeWidth={2} aria-hidden />;
