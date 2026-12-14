@@ -65,6 +65,17 @@
   margin-top: 20px;
 }
 
+/* 分组标题上方留一点呼吸：和设置主页「API CONFIG」那种分组标题与内容之间的距离一致。
+   原来第一组的组名几乎贴着页头，后面几组也因为容器被清零了 gap 而显得挤。 */
+.android-perm-section > .android-perm-group-title {
+  margin-top: 8px;
+}
+
+/* 第一组的标题只留 4px：页面顶部已经有一截留白，再叠 8px 会显得空 */
+.android-perm-section:first-child > .android-perm-group-title {
+  margin-top: 4px;
+}
+
 /* 灰色小字组名：与设置页其它小标题同一套观感（小字号、字重 600、字距略宽）。
    写死 11.2px 不吃 --app-text-scale 是因为这一页所有条目都用了缩放，
    组名跟着缩放会让它和条目名的层级关系在不同字号下漂移。 */
@@ -157,9 +168,15 @@
   color: var(--c-text) !important;
 }
 
-/* 已授权：绿色。--c-success 在夜间模式下由 tokens 自动换值 */
+/* 已授权：系统蓝，和「去设置」链接、页头返回键同一色系，
+   比绿色更好认（这页开关本身就是绿色，状态再用绿色会和开关混淆）。 */
 .android-perm-status[data-state="granted"] {
-  color: var(--c-success) !important;
+  color: var(--c-sys-blue, #007AFF) !important;
+}
+
+/* 夜间用亮一档的蓝，深底上才看得清 */
+:root[data-night-mode="true"] .android-perm-status[data-state="granted"] {
+  color: #0A84FF !important;
 }
 
 /* 未授权 / 暂不支持：正常次级灰 */
