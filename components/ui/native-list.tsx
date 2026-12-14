@@ -68,7 +68,8 @@ export function NativeRow({
   const inner = (
     <>
       <span className={iconClass} style={iconStyle}>
-        {Icon ? <Icon size={accent ? 17 : 19} strokeWidth={accent ? 1.9 : 1.8} aria-hidden="true" /> : null}
+        {/* 有业务色时图形固定 16px（圆形底 30px）；无业务色时 19px 中性细线 */}
+        {Icon ? <Icon size={accent ? 16 : 19} strokeWidth={accent ? 1.9 : 1.8} aria-hidden="true" /> : null}
       </span>
       <span className="nv-row-body">
         <span className="nv-row-label">{label}</span>

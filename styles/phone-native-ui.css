@@ -153,6 +153,7 @@
 /* ── 行图标 ── */
 .nv-row-icon {
   flex: 0 0 auto;
+  align-self: center;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -167,18 +168,30 @@
   display: block;
 }
 
-/* 业务色图标：彩色淡底 + 同色图标（各模块沿用原来的配色习惯） */
+/* 业务色图标：圆形淡底 + 同色线条（各模块沿用原来的配色习惯）
+   直径 30px、图形固定 16px：所有行尺寸一致，且随 flex 的 align-items:center
+   与文字区一起在行内垂直居中（老样式里的 align-self:end 必须显式盖掉）。 */
 .nv-row-icon-accent {
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  max-width: 30px;
+  flex: 0 0 30px;
+  align-self: center;
+  place-items: center;
+  padding: 0;
+  box-sizing: border-box;
+  border-radius: 50%;
   color: var(--icon-color, var(--c-icon));
-  background: color-mix(in srgb, var(--icon-color, var(--c-icon)) 13%, var(--c-page-body-bg));
+  background: color-mix(in srgb, var(--icon-color, var(--c-icon)) 12%, var(--c-page-body-bg));
+  line-height: 0;
 }
 
 .nv-row-icon-accent svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
+  display: block;
+  margin: auto;
 }
 
 /* ── 文字区 ── */
@@ -291,11 +304,16 @@
   opacity: 0.45;
 }
 
+/* 返回箭头本身包在一个 32px 的圆形底片里（18 + 7×2），与行内圆形图标同一语言 */
 .page-shell.nv-shell .page-back-btn svg {
   flex: 0 0 auto;
   display: block;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
+  padding: 7px;
+  box-sizing: content-box;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-sys-blue) 12%, transparent);
   stroke: var(--c-sys-blue);
   color: var(--c-sys-blue);
   stroke-width: 2.2;
@@ -338,27 +356,28 @@
   gap: 4px;
 }
 
+/* 右侧图标按钮：34px 圆形底片，与返回键的圆形呼应 */
 .page-shell.nv-shell .page-header-right button:has(> svg) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  min-width: 40px;
-  max-width: 40px;
-  height: 40px;
-  min-height: 40px;
-  max-height: 40px;
+  width: 34px;
+  min-width: 34px;
+  max-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  max-height: 34px;
   padding: 0;
   margin: 0;
   gap: 0;
   border: 0;
   outline: 0;
-  border-radius: 0;
-  background: transparent;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-text-title) 8%, transparent);
   box-shadow: none;
   font-size: 0;
   line-height: 1;
-  color: var(--c-icon-active);
+  color: var(--c-text-title);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -444,25 +463,36 @@
   border-bottom-color: transparent;
 }
 
-/* 行内图标：保留业务色淡底 + 同色线条，尺寸/圆角对齐主页的彩色图标块 */
+/* 行内图标：与主页一致的 30px 圆形底 + 16px 同色线条，并在行内垂直居中 */
 .page-shell.nv-shell .menu-group > .menu-item .card-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  flex: 0 0 30px;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  box-sizing: border-box;
+  border-radius: 50%;
+  line-height: 0;
   color: var(--icon-color, var(--c-text-title));
-  background: color-mix(in srgb, var(--icon-color, var(--c-text-title)) 13%, var(--c-page-body-bg));
+  background: color-mix(in srgb, var(--icon-color, var(--c-text-title)) 12%, var(--c-page-body-bg));
 }
 
 .page-shell.nv-shell .menu-group > .menu-item .card-icon svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
+  display: block;
+  margin: auto;
 }
 
-/* 玻璃图标行同样收成小方块里的线条尺寸 */
+/* 玻璃图标行同样收成圆里的线条尺寸 */
 .page-shell.nv-shell .menu-group > .menu-item .glass-icon {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
+  display: block;
+  margin: auto;
 }
 
 /* 标题 / 说明：与主页同样的字号、行高，说明单行省略 */
