@@ -770,6 +770,24 @@
   gap: 6px;
 }
 
+/* 数据管理这类分节页：标题行上下间距收回（分节之间 18px、标题下方 8px） */
+.page-menu.data-management-menu {
+  gap: 18px;
+}
+
+.page-menu.data-management-menu > .data-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.page-menu.data-management-menu > .data-section > .menu-group {
+  margin-top: 0;
+}
+
 /* ══════════════════════════════════════════════════════
    10. 预览专用兜底：外观（主题）各子页的顶部栏也对齐
    ──────────────────────────────────────────────────────

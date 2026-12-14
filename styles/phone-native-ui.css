@@ -719,6 +719,29 @@
   color: var(--c-icon);
 }
 
+/* ── 数据管理这类「分节」页：标题行上下间距收回到与主页一致 ──
+   原来分节容器各自带间距（.page-menu 的 gap 24px + 分节内部 gap + menu-group 外边距），
+   叠起来就成了标题上方一大块、下方也一大块。
+   这里把数值全部显式写死：分节之间 18px，标题下方 8px（由上面的标题 margin 负责），
+   不做减法也不依赖原值，换主题或改字号都不会再跑偏。 */
+.page-shell.nv-shell .page-menu.data-management-menu {
+  gap: 18px;
+}
+
+.page-shell.nv-shell .data-management-menu > .data-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+/* 分节里的列表卡不要再额外顶出上边距 */
+.page-shell.nv-shell .data-management-menu > .data-section > .menu-group {
+  margin-top: 0;
+}
+
 /* 外观主页顶部的「Display」行：和别的分组标题对齐（右侧保留「管理」按钮） */
 .page-shell.nv-shell .look-display-head {
   align-items: baseline;
