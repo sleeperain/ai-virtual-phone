@@ -408,35 +408,23 @@ export function PhoneThemeApp({
     <PageShell
       title={title}
       onBack={handleBack}
-      /* 主页（外观）用和「设置」同一套页头：系统蓝的「‹ 外观」；
-         外观下面的各子页保持原有页头风格不动。 */
-      headerStyle={section === "menu" ? "native" : "default"}
+      /* 外观主页与它的各子页统一用同一套页头：系统蓝的「‹ 外观」「‹ 主题色」，
+         与设置 App 的各子页一致。子页内部布局仍保持各自原有风格。 */
+      headerStyle="native"
       rightAction={
         editableLookSet ? (
           <button type="button" className="look-set-edit-btn" onClick={() => setEditingLookSet(true)}>编辑</button>
         ) : section === "widgets" ? (
           // 桌面组件页的右上角菜单（横向三点）：进组件自己的设置页。
-          // 只留图标本身，不加底色/边框/阴影，和标题栏其它按钮一致。
+          // 尺寸、圆形底片、图标颜色统一交给 .nv-shell 的页头样式，这里不再写内联样式，
+          // 否则内联的 width/color 会盖掉统一规则，只有这一页长得不一样。
           <button
             type="button"
             onClick={() => setSection("widgetSettings")}
             aria-label="组件设置"
             title="组件设置"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 30,
-              height: 30,
-              padding: 0,
-              border: 0,
-              background: "transparent",
-              color: "var(--c-text-title)",
-              cursor: "pointer",
-              WebkitTapHighlightColor: "transparent",
-            }}
           >
-            <MoreHorizontal size={22} strokeWidth={1.8} />
+            <MoreHorizontal size={20} strokeWidth={1.8} />
           </button>
         ) : undefined
       }

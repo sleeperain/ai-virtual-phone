@@ -478,7 +478,11 @@
    8. 页头：系统蓝 ·「‹ 返回」/「‹ 标题」
    仅作用于设置 App 与外观主页的页壳
    ══════════════════════════════════════════════════════ */
-:root { --nv-blue: #007AFF; }
+:root {
+  --nv-blue: #007AFF;
+  /* 顶栏里除返回键以外的图标色 */
+  --nv-hdr-icon: #252525;
+}
 :root[data-night-mode="true"] { --nv-blue: #0A84FF; }
 
 .page-shell:has(.settings-main-menu) > .page-header .page-header-content,
@@ -554,7 +558,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: calc(16px * var(--app-text-scale, 1));
-  font-weight: 600;
+  /* 标题不加粗：与返回键同一字重 */
+  font-weight: 400 !important;
   color: var(--nv-blue) !important;
   -webkit-text-fill-color: var(--nv-blue);
 }
@@ -582,13 +587,25 @@
   margin: 0;
   border: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--c-text-title) 8%, transparent);
+  background: color-mix(in srgb, var(--nv-hdr-icon) 8%, transparent);
   box-shadow: none;
   font-size: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--c-text-title);
+  color: var(--nv-hdr-icon) !important;
+}
+
+/* 顶栏里除返回键以外的 SVG 一律 #252525（描边与填充都覆盖） */
+.page-shell:has(.settings-main-menu) > .page-header .page-header-right svg,
+.page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-header-right svg,
+.page-shell:has(.appearance-main-menu) > .page-header .page-header-right svg,
+.page-shell:has(.settings-main-menu) > .page-header .page-header-right svg *,
+.page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-header-right svg *,
+.page-shell:has(.appearance-main-menu) > .page-header .page-header-right svg * {
+  color: var(--nv-hdr-icon) !important;
+  stroke: var(--nv-hdr-icon) !important;
+  -webkit-text-fill-color: var(--nv-hdr-icon) !important;
 }
 
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) > .page-header .page-header-right button:has(> svg) > :not(svg),
@@ -668,4 +685,107 @@
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) .menu-group > .menu-item .menu-desc {
   font-size: calc(11.7px * var(--app-text-scale, 1));
   line-height: 16px;
+}
+
+/* ══════════════════════════════════════════════════════
+   10. 预览专用兜底：外观（主题）各子页的顶部栏也对齐
+   ──────────────────────────────────────────────────────
+   源码里「主题」的各个子页已经和主页共用同一个页头组件，
+   构建后自动就是这套样子。预览版拿不到那个标记，
+   所以这里用「凡是有返回键的页壳」兜底模拟。
+   ⚠️ 这条在预览里会连带影响其它 App 的子页顶部栏；
+      正式构建的版本只作用于设置与外观，不会外溢。
+   ══════════════════════════════════════════════════════ */
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-content {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 0 !important;
+  grid-template-columns: none !important;
+}
+
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: auto;
+  min-width: 0;
+  height: 40px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--nv-blue) !important;
+}
+
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-back-btn svg {
+  width: 18px;
+  height: 18px;
+  padding: 7px;
+  box-sizing: content-box;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--nv-blue) 12%, transparent);
+  stroke: var(--nv-blue) !important;
+  color: var(--nv-blue) !important;
+  stroke-width: 2.2;
+}
+
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 0 0 2px;
+  text-align: left;
+  justify-self: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(16px * var(--app-text-scale, 1));
+  font-weight: 400 !important;
+  color: var(--nv-blue) !important;
+  -webkit-text-fill-color: var(--nv-blue);
+}
+
+/* 没有标题的页：返回键后补「返回」两字 */
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-title:empty::after {
+  content: "返回";
+  font-size: calc(16px * var(--app-text-scale, 1));
+  font-weight: 400;
+}
+
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right button:has(> svg) {
+  width: 34px;
+  min-width: 34px;
+  max-width: 34px;
+  height: 34px;
+  max-height: 34px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--nv-hdr-icon) 8%, transparent);
+  box-shadow: none;
+  font-size: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--nv-hdr-icon) !important;
+}
+
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right button:has(> svg) > :not(svg) {
+  display: none !important;
+}
+
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right svg,
+section.phone-app-pane .page-shell:has(> .page-header .page-back-btn) > .page-header .page-header-right svg * {
+  width: 20px;
+  height: 20px;
+  color: var(--nv-hdr-icon) !important;
+  stroke: var(--nv-hdr-icon) !important;
+  -webkit-text-fill-color: var(--nv-hdr-icon) !important;
 }

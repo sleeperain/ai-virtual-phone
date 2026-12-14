@@ -22,6 +22,8 @@
 :root {
   /* iOS 系统蓝：设置类页面的返回键与标题 */
   --c-sys-blue: #007AFF;
+  /* 顶栏里除返回键以外的图标色（固定深灰，不随主题文字色浮动） */
+  --c-hdr-icon: #252525;
 }
 
 /* 夜间 / 深色搭配下换亮一档的蓝，深底上更清楚。
@@ -327,7 +329,7 @@
   color: var(--c-sys-blue);
 }
 
-/* 标题：紧跟返回键，左对齐，同样系统蓝 */
+/* 标题：紧跟返回键，左对齐，同样系统蓝；不加粗（与返回键同一字重） */
 .page-shell.nv-shell .page-title {
   flex: 0 1 auto;
   min-width: 0;
@@ -340,7 +342,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: calc(16px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-weight: 400 !important;
   line-height: 22px;
   color: var(--c-sys-blue);
   -webkit-text-fill-color: var(--c-sys-blue);
@@ -356,7 +358,7 @@
   gap: 4px;
 }
 
-/* 右侧图标按钮：34px 圆形底片，与返回键的圆形呼应 */
+/* 右侧图标按钮：34px 圆形底片，图标一律 #252525（返回键除外，仍是系统蓝） */
 .page-shell.nv-shell .page-header-right button:has(> svg) {
   display: inline-flex;
   align-items: center;
@@ -373,11 +375,11 @@
   border: 0;
   outline: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--c-text-title) 8%, transparent);
+  background: color-mix(in srgb, var(--c-hdr-icon) 8%, transparent);
   box-shadow: none;
   font-size: 0;
   line-height: 1;
-  color: var(--c-text-title);
+  color: var(--c-hdr-icon) !important;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -386,13 +388,27 @@
   display: none !important;
 }
 
+/* 顶栏里所有非返回键的 SVG 一律 #252525：lucide 走 stroke，
+   个别实心图标走 fill，两种都覆盖，子节点也一起继承。 */
+.page-shell.nv-shell .page-header-right svg,
+.page-shell.nv-shell .page-header-right svg * {
+  color: var(--c-hdr-icon) !important;
+  stroke: var(--c-hdr-icon) !important;
+  -webkit-text-fill-color: var(--c-hdr-icon) !important;
+}
+
 .page-shell.nv-shell .page-header-right button:has(> svg) svg {
   display: block;
   flex-shrink: 0;
   width: 20px;
   height: 20px;
   stroke-width: 1.8;
-  color: var(--c-icon-active);
+}
+
+/* 顶栏纯文字按钮（如搭配页的「编辑」）也统一成这个深灰 */
+.page-shell.nv-shell .page-header-right button:not(:has(> svg)) {
+  color: var(--c-hdr-icon) !important;
+  font-weight: 400;
 }
 
 .page-shell.nv-shell .page-header-right button:has(> svg):active {
