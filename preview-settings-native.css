@@ -727,9 +727,47 @@
   line-height: 18px;
 }
 
+/* 子页说明允许换行（长文案不再被截断） */
 .page-shell:has(> .page-body > .block.min-h-full.shrink-0) .menu-group > .menu-item .menu-desc {
   font-size: calc(11.7px * var(--app-text-scale, 1));
   line-height: 16px;
+  display: block;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.page-shell:has(> .page-body > .block.min-h-full.shrink-0) .menu-group > .menu-item .menu-label {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+/* 正文块可伸缩 */
+.page-shell:has(> .page-body > .block.min-h-full.shrink-0) .menu-group > .menu-item > .menu-label-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  text-align: left;
+}
+
+/* 无图标的行：文字缩进 40px（图标 30 + 间距 10），与有图标行的文字列对齐 */
+.page-shell:has(> .page-body > .block.min-h-full.shrink-0) .menu-group > .menu-item > .menu-label-group:first-child {
+  margin-left: 40px;
+}
+
+.page-shell:has(> .page-body > .block.min-h-full.shrink-0) .menu-group > .menu-item > .menu-right {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.page-shell:has(> .page-body > .block.min-h-full.shrink-0) .menu-group > .menu-item > .data-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* ══════════════════════════════════════════════════════

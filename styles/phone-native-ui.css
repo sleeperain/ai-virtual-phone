@@ -641,15 +641,54 @@
   color: var(--c-text-title);
 }
 
+/* 子页里的说明文字允许换行：这些行常有长文案（清理规则、导出说明），
+   强行单行省略会把关键信息截掉，和主页那种一句短语的行不是一回事。 */
 .page-shell.nv-shell .menu-group > .menu-item .menu-desc {
+  display: block;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
   font-size: calc(11.7px * var(--app-text-scale, 1));
   font-weight: 400;
   line-height: 16px;
   color: var(--c-text);
+}
+
+/* 子页标题同样允许换行（个别行标题较长，如「图片/多媒体文件自动压缩及清理」） */
+.page-shell.nv-shell .menu-group > .menu-item .menu-label {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+/* 文字列：让 .menu-label-group 成为可伸缩的正文块 */
+.page-shell.nv-shell .menu-group > .menu-item > .menu-label-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  text-align: left;
+}
+
+/* 没有图标的行（清理状态、导出模块等）：文字缩进到与有图标行的文字列对齐。
+   缩进量 = 图标 30px + 行内间距 10px = 40px。 */
+.page-shell.nv-shell .menu-group > .menu-item > .menu-label-group:first-child {
+  margin-left: 40px;
+}
+
+/* 行内按钮/输入框那一侧：不参与拉伸，垂直居中 */
+.page-shell.nv-shell .menu-group > .menu-item > .menu-right {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.page-shell.nv-shell .menu-group > .menu-item > .data-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* 右侧值与箭头：统一颜色与尺寸 */
