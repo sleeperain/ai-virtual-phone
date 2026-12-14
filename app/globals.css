@@ -37,6 +37,7 @@
 @import "../styles/data-seg.css";
 @import "../styles/orb-menu.css";
 @import "../styles/android-permissions.css";
+@import "../styles/phone-native-ui.css";
 
 @theme {
   /* 间距 (4px 基准) */

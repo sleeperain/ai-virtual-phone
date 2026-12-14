@@ -18,6 +18,7 @@ import {
   Type,
   Upload,
   Wallpaper,
+  type LucideIcon,
 } from "lucide-react";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { NightModeCard } from "@/components/night/night-mode-card";
@@ -34,6 +35,7 @@ import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom
 import { subscribeAppPage, takePendingAppPage } from "@/lib/app-page-entries";
 import { toCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-types";
 import { PageShell } from "@/components/ui/page-shell";
+import { NativeGroup, NativeList, NativeRow } from "@/components/ui/native-list";
 import { readPwaDisplayPreference, shouldRequestPwaFullscreen, writePwaDisplayPreference } from "@/lib/pwa-display-mode";
 import {
   GRID_COLS,
@@ -187,6 +189,26 @@ const MENU_ITEMS: Array<{
 const menuIconStyle = (color?: string): CSSProperties => ({
   "--icon-color": color ?? "var(--c-icon)",
 } as CSSProperties);
+
+/**
+ * 外观主页单行列表用的细线图标（lucide，19px / stroke 1.8），
+ * 与 MENU_ITEMS 里那套彩色玻璃图标各自独立：主页列表统一走细线灰图标，
+ * 子页里原来的玻璃图标保持不动。
+ */
+const ROW_ICONS: Record<ThemeMenuItemSection, LucideIcon> = {
+  palette: PaintBucket,
+  wallpaper: Wallpaper,
+  icons: LayoutGrid,
+  widgets: AppWindow,
+  widgetSettings: LayoutGrid,
+  splash: Sparkles,
+  splashLockWallpaper: Wallpaper,
+  case: Smartphone,
+  text: Type,
+  css: Code2,
+  transfer: Download,
+  reset: RotateCcw,
+};
 
 const SECTION_TITLES: Record<Exclude<ThemeSection, "menu">, string> = {
   palette: "\u4E3B\u9898\u8272",
@@ -386,6 +408,9 @@ export function PhoneThemeApp({
     <PageShell
       title={title}
       onBack={handleBack}
+      /* 主页（外观）用和「设置」同一套页头：系统蓝的「‹ 外观」；
+         外观下面的各子页保持原有页头风格不动。 */
+      headerStyle={section === "menu" ? "native" : "default"}
       rightAction={
         editableLookSet ? (
           <button type="button" className="look-set-edit-btn" onClick={() => setEditingLookSet(true)}>编辑</button>
@@ -426,7 +451,7 @@ export function PhoneThemeApp({
         ) : null}
         {editingLookSet ? <LookSetEditSheet setId={lookSetId} onClose={() => setEditingLookSet(false)} /> : null}
         {section === "menu" ? (
-          <div className="page-menu appearance-main-menu">
+          <div className="page-menu appearance-main-menu nv-menu">
             {/* 搭配：日间、夜间、自己建的 */}
             <div>
               <div className="look-display-head">
@@ -438,154 +463,78 @@ export function PhoneThemeApp({
               </div>
             </div>
 
-            {/* Section 1: 外观定制 — 2x2 card grid */}
-            <div>
-              <h3 className="appearance-menu-section-title">Appearance</h3>
-              <div className="card-grid mt-2.5">
+            {/* Section 1: 外观定制 — 单行列表（和「设置」主页同一套行样式） */}
+            <NativeGroup label="Appearance">
+              <NativeList>
                 {MENU_ITEMS.filter(item => ["palette", "wallpaper", "icons", "widgets", "splash"].includes(item.section)).map((item) => (
-                  <button
+                  <NativeRow
                     key={item.section}
-                    className="app-card card-card"
-                    type="button"
-                    onClick={() => {
-                      if (item.section !== "transfer" && item.section !== "reset") {
-                        setSection(item.section);
-                      }
-                    }}
-                  >
-                    <span className="card-icon card-icon-glass">
-                      <GlassIcon name={item.glass} />
-                    </span>
-                    <span className="card-card-body">
-                      <span className="card-label">{item.label}</span>
-                      <span className="card-desc">{item.desc}</span>
-                    </span>
-                    <span className="card-card-chevron" aria-hidden="true"><IconChevronRight /></span>
-                  </button>
+                    icon={ROW_ICONS[item.section]}
+                    label={item.label}
+                    desc={item.desc}
+                    onClick={() => setSection(item.section)}
+                  />
                 ))}
-              </div>
-            </div>
+              </NativeList>
+            </NativeGroup>
 
-            {/* Section 2: 系统设置 — Glass list group (has toggle) */}
-            <div>
-              <h3 className="appearance-menu-section-title">System Settings</h3>
-              <div className="menu-group mt-2.5">
-                {/* 全屏模式：状态栏上方的一行开关。关掉就用不请求全屏的 standalone，
+            {/* Section 2: 系统设置 — 同样走单行列表 */}
+            <NativeGroup label="System Settings">
+              <NativeList>
+                {/* 全屏模式：关掉就用不请求全屏的 standalone，
                     安卓侧滑 / 下拉手势不会再触发浏览器那个「退出全屏」提示条。 */}
-                <div
-                  className="menu-item cursor-pointer"
+                <NativeRow
+                  icon={Maximize}
+                  label="全屏模式"
+                  control={<Toggle checked={fullscreenMode} onChange={applyFullscreenMode} />}
                   onClick={() => applyFullscreenMode(!fullscreenMode)}
-                >
-                  <span className="card-icon" style={menuIconStyle(BINDING_ACCENTS.api)}>
-                    <Maximize size={20} strokeWidth={1.75} />
-                  </span>
-                  <span className="menu-label appearance-menu-item-label">{"全屏模式"}</span>
-                  <label
-                    className="block w-10 h-[22px] cursor-pointer relative shrink-0 ml-auto"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={fullscreenMode}
-                      onChange={(e) => applyFullscreenMode(e.target.checked)}
-                      className="w-full h-full rounded-[11px] m-0 outline-none"
-                      style={{
-                        appearance: "none",
-                        backgroundColor: fullscreenMode ? "var(--c-success)" : "var(--c-page-body-bg)",
-                        border: fullscreenMode ? "none" : "1px solid var(--c-input-border)",
-                        transition: "0.2s",
+                />
+                {/* 状态栏：整行点开位置调节，右侧开关管显隐 */}
+                <NativeRow
+                  icon={Smartphone}
+                  label={MENU_ITEMS.find(i => i.section === "case")!.label}
+                  control={
+                    <Toggle
+                      checked={!draft.hideTopBar}
+                      onChange={(next) => {
+                        const profile = { ...draft, hideTopBar: !next };
+                        onDraftChange(profile);
+                        onApply(profile);
                       }}
                     />
-                    <div className="absolute w-[18px] h-[18px] bg-white rounded-full top-[2px] pointer-events-none" style={{
-                      left: fullscreenMode ? 20 : 2,
-                      transition: "0.2s",
-                      boxShadow: "0 2px 4px rgba(0,0,0,0.15)",
-                    }} />
-                  </label>
-                </div>
-                {/* 状态栏开关 + 位置调节 */}
-                {(() => {
-                  const caseItem = MENU_ITEMS.find(i => i.section === "case")!;
-                  return (
-                    <div className="menu-item cursor-pointer" onClick={() => setShowStatusBarAdjust(true)}>
-                      <span className="card-icon card-icon-glass"><GlassIcon name={caseItem.glass} /></span>
-                      <span className="menu-label appearance-menu-item-label">{caseItem.label}</span>
-                      <label
-                        className="block w-10 h-[22px] cursor-pointer relative shrink-0 ml-auto"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={!draft.hideTopBar}
-                          onChange={(e) => { const next = { ...draft, hideTopBar: !e.target.checked }; onDraftChange(next); onApply(next); }}
-                          className="w-full h-full rounded-[11px] m-0 outline-none"
-                          style={{
-                            appearance: "none",
-                            backgroundColor: !draft.hideTopBar ? "var(--c-success)" : "var(--c-page-body-bg)",
-                            transition: "0.2s",
-                          }}
-                        />
-                        <div className="absolute w-[18px] h-[18px] bg-white rounded-full top-[2px] pointer-events-none" style={{
-                          left: !draft.hideTopBar ? 20 : 2,
-                          transition: "0.2s",
-                          boxShadow: "0 2px 4px rgba(0,0,0,0.15)",
-                        }} />
-                      </label>
-                    </div>
-                  );
-                })()}
-                {MENU_ITEMS.filter(item => ["text"].includes(item.section)).map((item) => (
-                  <button
-                    key={item.section}
-                    className="menu-item"
-                    type="button"
-                    onClick={() => setShowTextAdjust(true)}
-                  >
-                    <span className="card-icon card-icon-glass">
-                      <GlassIcon name={item.glass} />
-                    </span>
-                    <span className="menu-label appearance-menu-item-label">{item.label}</span>
-                    <span className="menu-right">
-                      <IconChevronRight />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
+                  }
+                  onClick={() => setShowStatusBarAdjust(true)}
+                />
+                <NativeRow icon={Type} label="文字" onClick={() => setShowTextAdjust(true)} />
+              </NativeList>
+            </NativeGroup>
 
-            {/* Section 3: 高级 — Featured card for CSS */}
+            {/* Section 3: 高级 — CSS 变量 */}
             {(() => {
               const cssItem = MENU_ITEMS.find(i => i.section === "css")!;
               return (
-                <div>
-                  <h3 className="appearance-menu-section-title">Advanced</h3>
-                  <button
-                    className="app-card card-featured mt-2.5"
-                    type="button"
-                    onClick={() => setSection("css")}
-                  >
-                    <span className="card-icon card-icon-glass">
-                      <GlassIcon name={cssItem.glass} />
-                    </span>
-                    <div className="card-featured-body">
-                      <div className="card-featured-label">{cssItem.label}</div>
-                      <div className="card-featured-desc">{cssItem.desc}</div>
-                    </div>
-                    <span className="card-featured-chevron"><IconChevronRight /></span>
-                  </button>
-                </div>
+                <NativeGroup label="Advanced">
+                  <NativeList>
+                    <NativeRow
+                      icon={Code2}
+                      label={cssItem.label}
+                      desc={cssItem.desc}
+                      onClick={() => setSection("css")}
+                    />
+                  </NativeList>
+                </NativeGroup>
               );
             })()}
 
-            {/* Section 4: 系统 — 2-column card grid */}
-            <div>
-              <h3 className="appearance-menu-section-title">System</h3>
-              <div className="card-grid mt-2.5">
+            {/* Section 4: 系统 — 主题包导入导出 / 恢复默认 */}
+            <NativeGroup label="System">
+              <NativeList>
                 {MENU_ITEMS.filter(item => ["transfer", "reset"].includes(item.section)).map((item) => (
-                  <button
+                  <NativeRow
                     key={item.section}
-                    className="app-card card-card"
-                    type="button"
+                    icon={ROW_ICONS[item.section]}
+                    label={item.label}
+                    desc={item.desc}
                     onClick={() => {
                       if (item.section === "transfer") {
                         setShowThemeTransfer(true);
@@ -593,19 +542,10 @@ export function PhoneThemeApp({
                         setConfirmThemeReset(true);
                       }
                     }}
-                  >
-                    <span className="card-icon card-icon-glass">
-                      <GlassIcon name={item.glass} />
-                    </span>
-                    <span className="card-card-body">
-                      <span className="card-label">{item.label}</span>
-                      {item.desc && <span className="card-desc">{item.desc}</span>}
-                    </span>
-                    <span className="card-card-chevron" aria-hidden="true"><IconChevronRight /></span>
-                  </button>
+                  />
                 ))}
-              </div>
-            </div>
+              </NativeList>
+            </NativeGroup>
           </div>
         ) : section === "nightSet" ? (
           <NightSetPage setId={lookSetId} onOpenEntity={(entity) => { setNightEntity(entity); setSection("nightEntity"); }} />

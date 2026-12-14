@@ -36,19 +36,43 @@ type PageShellProps = {
   footer?: ReactNode;
   className?: string;
   bodyRef?: Ref<HTMLDivElement>;
+  /**
+   * 页头风格。
+   *  default：原样（返回键是纯图标方块，标题居中）。
+   *  native ：设置 / 外观这类系统页面用——返回键与标题连排、系统蓝；
+   *           没有标题时返回键自己显示「返回」两字，有标题时显示成「‹ 数据管理」。
+   * 样式见 styles/phone-native-ui.css。
+   */
+  headerStyle?: "default" | "native";
 };
 
-export function PageShell({ title = "", onBack, leftAction, rightAction, children, footer, className, bodyRef }: PageShellProps) {
+export function PageShell({
+  title = "",
+  onBack,
+  leftAction,
+  rightAction,
+  children,
+  footer,
+  className,
+  bodyRef,
+  headerStyle = "default",
+}: PageShellProps) {
   usePageBackLayer(onBack);
 
+  const isNative = headerStyle === "native";
+  // 空标题（"" / null / undefined / false）视作「没有标题」：
+  // native 页头这时让返回键自带「返回」文案，免得只剩一个孤零零的箭头。
+  const hasTitle = !(title === undefined || title === null || title === "" || title === false);
+
   return (
-    <div className={`page-shell ${className ?? ""}`}>
+    <div className={`page-shell ${isNative ? "nv-shell" : ""} ${className ?? ""}`}>
       <header className="page-header" data-ui="header">
         <div className="page-header-safe-area" />
         <div className="page-header-content">
           {onBack ? (
             <button className="page-back-btn" type="button" onClick={onBack} aria-label="返回">
-              <ChevronLeft size={24} strokeWidth={1.5} />
+              <ChevronLeft size={isNative ? 22 : 24} strokeWidth={isNative ? 2.2 : 1.5} />
+              {isNative && !hasTitle ? <span className="page-back-text">返回</span> : null}
             </button>
           ) : leftAction ? (
             <span>{leftAction}</span>

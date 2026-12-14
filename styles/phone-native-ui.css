@@ -1,0 +1,431 @@
+/* ══════════════════════════════════════════════════════════════
+   「设置」「外观」原生单行列表 · 统一页头（系统蓝）
+   ──────────────────────────────────────────────────────────────
+   列表结构（React 侧见 components/ui/native-list.tsx）：
+     .page-menu.nv-menu
+       > .nv-group
+           > .nv-group-label
+           + .nv-list
+               > .nv-row                    单行：图标 + 标题 +（说明）+ 右侧
+                   .nv-row-icon             lucide 细线图标 19px / 1.8
+                   .nv-row-body
+                       .nv-row-label        13.5px / 500 / 18px 行高
+                       .nv-row-desc         11.7px / 16px 行高，单行省略
+                   .nv-row-trailing          开关 / 数值
+                   .nv-row-chevron          右侧箭头 17px
+   尺寸：上下内边距 14px、图标 19px、间距 10px、卡片圆角 16px、
+        行间 1px 半像素缩进分隔线（左侧 16px 起）。
+   颜色：全部走主题变量，跟随明暗与自定义主题；
+        系统蓝单独给 --c-sys-blue，夜间自动换亮一档。
+   ══════════════════════════════════════════════════════════════ */
+
+:root {
+  /* iOS 系统蓝：设置类页面的返回键与标题 */
+  --c-sys-blue: #007AFF;
+}
+
+/* 夜间 / 深色搭配下换亮一档的蓝，深底上更清楚。
+   同时兼容几种可能的根元素标记，找不到也不会出错（默认 #007AFF 在深底同样可读）。 */
+:root[data-night-mode="true"],
+:root[data-night="true"],
+:root[data-theme-mode="night"],
+:root[data-look-set="night"] {
+  --c-sys-blue: #0A84FF;
+}
+
+/* ── 列表页容器 ── */
+.page-menu.nv-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 6px 0 8px;
+}
+
+.nv-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 分组标题行：左标题 +（可选）右侧小图标按钮 */
+.nv-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px 6px;
+}
+
+.nv-group-head .nv-group-label {
+  margin: 0;
+}
+
+.nv-group-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--c-icon);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nv-group-action:active {
+  opacity: 0.5;
+}
+
+.nv-group-label {
+  margin: 0 0 8px 6px;
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-icon);
+}
+
+/* ── 卡片容器：一整张圆角卡，行间只有分隔线 ── */
+.nv-list {
+  --nv-sep: color-mix(in srgb, var(--c-panel-border, var(--c-card-border, rgba(128, 128, 128, 0.25))) 42%, transparent);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--c-card);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.025),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* ── 行 ── */
+.nv-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 16px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.12s ease;
+}
+
+/* 按下反馈：只换底色，不整块缩放（避免盖掉分隔线） */
+.nv-row:active {
+  background-color: color-mix(in srgb, var(--c-text) 8%, transparent);
+}
+
+.nv-row-static {
+  cursor: default;
+}
+
+.nv-row-static:active {
+  background-color: transparent;
+}
+
+/* 行间分隔线：半像素、左侧缩进 16px */
+.nv-row + .nv-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  height: 1px;
+  background: var(--nv-sep);
+  transform: scaleY(0.5);
+  transform-origin: top center;
+  pointer-events: none;
+}
+
+/* ── 行图标 ── */
+.nv-row-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  color: var(--c-icon);
+}
+
+.nv-row-icon svg {
+  width: 19px;
+  height: 19px;
+  display: block;
+}
+
+/* ── 文字区 ── */
+.nv-row-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+}
+
+.nv-row-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--c-text-title);
+}
+
+.nv-row-desc {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(11.7px * var(--app-text-scale, 1));
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--c-text);
+}
+
+/* ── 右侧：开关 / 数值 / 箭头 ── */
+.nv-row-trailing {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nv-row-value {
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1;
+  color: var(--c-icon);
+  white-space: nowrap;
+}
+
+.nv-row-chevron {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  color: var(--c-icon);
+}
+
+/* ── 危险行（退出登录之类） ── */
+.nv-row-danger .nv-row-label {
+  color: var(--c-danger);
+}
+
+.nv-row-danger .nv-row-icon {
+  color: var(--c-danger);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   统一页头
+   ──────────────────────────────────────────────────────────────
+   结构（PageShell headerStyle="native"）：
+     .page-header-content
+       > button.page-back-btn          ← 「‹」图标（无标题时再加「返回」两字）
+       > span.page-title               ← 有标题时紧贴箭头右侧，同样系统蓝
+       > span.page-header-right        ← 右侧按钮：统一 40×40 纯图标方块
+   ══════════════════════════════════════════════════════════════ */
+
+.page-shell.nv-shell .page-header-content {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 0 !important;
+  grid-template-columns: none !important;
+  min-height: 44px;
+}
+
+/* 返回键：图标 +（可选）文字，无底色无边框 */
+.page-shell.nv-shell .page-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0 2px 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--c-sys-blue);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.12s ease;
+}
+
+.page-shell.nv-shell .page-back-btn:active {
+  opacity: 0.45;
+}
+
+.page-shell.nv-shell .page-back-btn svg {
+  flex: 0 0 auto;
+  display: block;
+  width: 22px;
+  height: 22px;
+  stroke: var(--c-sys-blue);
+  color: var(--c-sys-blue);
+  stroke-width: 2.2;
+}
+
+.page-shell.nv-shell .page-back-text {
+  padding-right: 2px;
+  font-size: calc(16px * var(--app-text-scale, 1));
+  font-weight: 400;
+  line-height: 1;
+  color: var(--c-sys-blue);
+}
+
+/* 标题：紧跟返回键，左对齐，同样系统蓝 */
+.page-shell.nv-shell .page-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 0 0 1px;
+  padding: 0;
+  justify-self: start;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(16px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--c-sys-blue);
+  -webkit-text-fill-color: var(--c-sys-blue);
+}
+
+/* 右侧：贴右边，图标型按钮统一成 40×40 纯图标方块 */
+.page-shell.nv-shell .page-header-right {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.page-shell.nv-shell .page-header-right button:has(> svg) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  max-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  padding: 0;
+  margin: 0;
+  gap: 0;
+  border: 0;
+  outline: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0;
+  line-height: 1;
+  color: var(--c-icon-active);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 图标按钮里的文字（含占位）全部隐藏，只留图标本身 */
+.page-shell.nv-shell .page-header-right button:has(> svg) > :not(svg) {
+  display: none !important;
+}
+
+.page-shell.nv-shell .page-header-right button:has(> svg) svg {
+  display: block;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+  color: var(--c-icon-active);
+}
+
+.page-shell.nv-shell .page-header-right button:has(> svg):active {
+  opacity: 0.5;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   设置类子页（在 nv-shell 作用域内）：沿用同一套卡片语言
+   ──────────────────────────────────────────────────────────────
+   子页里的内容控件（滑杆、输入框、分组菜单、列表卡）保持各自原样，
+   只把「卡片容器」统一成和主页一致的圆角、底色与分组标题样式，
+   这样从主页点进子页不会有换了个 App 的割裂感。
+   注意：只作用于带 .nv-shell 的页壳（设置 App、外观主页），
+   外观的子页仍是原来的页壳，样式一点不受影响。
+   ══════════════════════════════════════════════════════════════ */
+
+/* 分组菜单（子页里最常见的那种整块列表） */
+.page-shell.nv-shell .menu-group {
+  border-radius: 16px;
+  background: var(--c-card);
+  overflow: hidden;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.025),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.page-shell.nv-shell .menu-group > .menu-item {
+  padding: 14px 16px;
+  line-height: 1;
+}
+
+/* 子页的小节标题与主页分组标题同一套字号 */
+.page-shell.nv-shell .settings-menu-section-title,
+.page-shell.nv-shell .card-section-label {
+  margin: 0 0 8px 6px;
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-icon);
+}
+
+/* 外观主页顶部的「Display」行：和别的分组标题对齐（右侧保留「管理」按钮） */
+.page-shell.nv-shell .look-display-head {
+  align-items: baseline;
+  margin: 0 0 8px 6px;
+}
+
+.page-shell.nv-shell .look-display-head h3 {
+  margin: 0;
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-icon);
+}
+
+.page-shell.nv-shell .look-display-head button {
+  margin-left: auto;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--c-sys-blue);
+  font: inherit;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  cursor: pointer;
+}

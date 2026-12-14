@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, createContext, type CSSProperties, type ReactNode } from "react";
-import { Activity, Check, ChevronRight, Clock, Database, FileText, Fingerprint, Globe, HardDrive, Image, Info, KeyRound, Laptop, Layers, Link2, Loader2, LogOut, MessageSquare, Mic, ShieldCheck, SlidersHorizontal, UserCircle, Wrench, X, CloudUpload } from "lucide-react";
+import { Activity, BookOpen, Check, ChevronRight, Clock, CloudUpload, Code2, Database, FileText, Image, Info, KeyRound, LayoutGrid, Link2, Loader2, LogOut, MessageCircle, Mic, Monitor, Plug, Shield, ShieldCheck, SlidersHorizontal, Sparkles, User, UserCircle, Wrench, X } from "lucide-react";
 import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
@@ -32,12 +32,11 @@ import {
 } from "@/lib/orb-menu-store";
 import { fetchIsAdmin } from "@/lib/moderation-client";
 import { PageShell } from "./ui/page-shell";
-import { CardGrid, FeaturedCard, type CardItem, type FeaturedCardItem } from "./ui/card-grid";
-import { GlassIcon } from "./ui/glass-icon";
+import { NativeGroup, NativeList, NativeRow } from "./ui/native-list";
 import { Toggle } from "./ui/form";
 import { loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
 import { loadKeepAlive, saveKeepAlive } from "@/lib/weixin-storage";
-import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
+import { BINDING_ACCENTS } from "@/lib/ui-accent-colors";
 
 export const SettingsContext = createContext<{
     setSubpageTitle: (title: string | null) => void;
@@ -70,48 +69,31 @@ type SubPage =
     | "androidPermissions"
     | "about";
 
+// 主页每行用的细线图标（lucide，19px / stroke 1.8），颜色统一跟 --c-icon 走。
+// 顺序无关紧要，下面各处 filter 决定哪些进哪个分组。
 const SETTINGS_MENU = [
-    { id: "api", icon: HardDrive, label: "API 设置", desc: "大模型接口", iconColor: BINDING_ACCENTS.api , glass: "api" },
-    { id: "voice", icon: Mic, label: "语音 API", desc: "语音合成", iconColor: BINDING_ACCENTS.voice , glass: "voice" },
-    { id: "imageGeneration", icon: Image, label: "图像生成 API", desc: "模型、参考图与提示词", iconColor: CONTENT_APP_ACCENTS.moments , glass: "image-generation" },
-    { id: "presets", icon: Fingerprint, label: "预设", desc: "角色预设", iconColor: BINDING_ACCENTS.preset , glass: "presets" },
-    { id: "worldbook", icon: Globe, label: "世界书", desc: "世界观设定", iconColor: BINDING_ACCENTS.worldBook , glass: "worldbook" },
-    { id: "regex", icon: Database, label: "正则规则", desc: "文本替换", iconColor: BINDING_ACCENTS.regex , glass: "regex" },
-    { id: "data", icon: Layers, label: "数据管理", desc: "导入导出", iconColor: BINDING_ACCENTS.api , glass: "data" },
-    { id: "binding", icon: Link2, label: "配置绑定", desc: "管理全局默认、角色与应用的配置绑定关系", iconColor: BINDING_ACCENTS.identity , glass: "binding" },
-    { id: "cloud", icon: CloudUpload, label: "云服务部署", desc: "备份 / 微信 / 推送一站配置", iconColor: BINDING_ACCENTS.api , glass: "" },
-    { id: "weixin", icon: MessageSquare, label: "微信接入", desc: "iLink Bot", iconColor: CONTENT_APP_ACCENTS.chat , glass: "weixin" },
-    { id: "toolbox", icon: Wrench, label: "聊天工具箱", desc: "外部工具调用", iconColor: BINDING_ACCENTS.voice , glass: "toolbox" },
-    { id: "agentComputer", icon: Laptop, label: "角色电脑", desc: "云端小电脑（自部署）", iconColor: BINDING_ACCENTS.memory , glass: "agent-computer" },
-    { id: "identity", icon: UserCircle, label: "用户身份", desc: "个人信息", iconColor: BINDING_ACCENTS.identity , glass: "identity" },
-    // 只从「Runtime」区块那一行卡片进入，不进主页卡片网格（下面各处的 filter 都不含它）。
+    { id: "api", icon: Plug, label: "API 设置", desc: "大模型接口" },
+    { id: "voice", icon: Mic, label: "语音 API", desc: "语音合成" },
+    { id: "imageGeneration", icon: Image, label: "图像生成 API", desc: "模型、参考图与提示词" },
+    { id: "presets", icon: Sparkles, label: "预设", desc: "角色预设" },
+    { id: "worldbook", icon: BookOpen, label: "世界书", desc: "世界观设定" },
+    { id: "regex", icon: Code2, label: "正则规则", desc: "文本替换" },
+    { id: "data", icon: Database, label: "数据管理", desc: "导入导出" },
+    { id: "binding", icon: Link2, label: "配置绑定", desc: "管理全局默认、角色与应用的配置绑定关系" },
+    { id: "cloud", icon: CloudUpload, label: "云服务部署", desc: "备份 / 微信 / 推送一站配置" },
+    { id: "weixin", icon: MessageCircle, label: "微信接入", desc: "iLink Bot" },
+    { id: "toolbox", icon: Wrench, label: "聊天工具箱", desc: "外部工具调用" },
+    { id: "agentComputer", icon: Monitor, label: "角色电脑", desc: "云端小电脑（自部署）" },
+    { id: "identity", icon: User, label: "用户身份", desc: "个人信息" },
+    // 只从「Runtime」区块那一行进入，不进其它分组（下面各处的 filter 都不含它）。
     // 放在这里是为了让 defaultTitle 自动取到 label，不用再写一份标题映射。
-    { id: "androidPermissions", icon: ShieldCheck, label: "Android 权限设置", desc: "系统权限与角色可用性", iconColor: BINDING_ACCENTS.identity, glass: "" },
-    { id: "about", icon: Info, label: "关于与声明", desc: "版本与协议", iconColor: BINDING_ACCENTS.memory , glass: "about" },
+    { id: "androidPermissions", icon: ShieldCheck, label: "Android 权限设置", desc: "系统权限与角色可用性" },
+    { id: "about", icon: Info, label: "关于与声明", desc: "版本与协议" },
 ] as const;
 
-const realtimeIconStyle = {
-    "--icon-color": CONTENT_APP_ACCENTS.calendar,
-} as CSSProperties;
-
-const keepAliveIconStyle = {
-    "--icon-color": CONTENT_APP_ACCENTS.chat,
-} as CSSProperties;
-
-const promptViewerIconStyle = {
-    "--icon-color": BINDING_ACCENTS.preset,
-} as CSSProperties;
-
-const quickActionIconStyle = {
-    "--icon-color": BINDING_ACCENTS.worldBook,
-} as CSSProperties;
-
+// 账号弹窗里那几行仍是老的 menu-item 结构，图标颜色照旧按业务色给。
 const accountIconStyle = {
     "--icon-color": BINDING_ACCENTS.identity,
-} as CSSProperties;
-
-const androidPermissionIconStyle = {
-    "--icon-color": CONTENT_APP_ACCENTS.chat,
 } as CSSProperties;
 
 const passwordIconStyle = {
@@ -197,15 +179,16 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         }
     };
 
+    // 子页页头统一显示自己的名字：返回键后面紧跟标题（「‹ 数据管理」），
+    // 不再留空标题的子页，免得有的页头只剩一个箭头、有的又一长串，风格不齐。
+    // 子页仍可通过 SettingsContext.setSubpageTitle 临时改标题。
     const defaultTitle = currentPage === "main"
         ? "设置"
-        : currentPage === "api" || currentPage === "voice" || currentPage === "imageGeneration" || currentPage === "presets" || currentPage === "worldbook" || currentPage === "regex" || currentPage === "identity"
-            ? ""
-            : currentPage === "moderation"
-                ? "管理中心"
-                : currentPage === "orbMenu"
-                    ? "设置悬浮球"
-                    : SETTINGS_MENU.find(m => m.id === currentPage)?.label || "设置";
+        : currentPage === "moderation"
+            ? "管理中心"
+            : currentPage === "orbMenu"
+                ? "设置悬浮球"
+                : SETTINGS_MENU.find(m => m.id === currentPage)?.label || "设置";
     const title = subpageTitle || defaultTitle;
 
     const setSubpageRightAction = useCallback((page: string, action: ReactNode | null) => {
@@ -230,19 +213,6 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
             onClose();
         }
     };
-
-    const makeCardItem = (item: typeof SETTINGS_MENU[number]): CardItem => ({
-        id: item.id,
-        icon: item.icon,
-        label: item.label,
-        desc: item.desc,
-        iconColor: item.iconColor,
-        glassIcon: item.glass,
-        onClick: () => {
-            // 施工中：角色电脑先弹提示，可选择仍要看看
-            setCurrentPage(item.id as SubPage);
-        },
-    });
 
     const handleTimeAwareChange = useCallback((next: boolean) => {
         setTimeAware(next);
@@ -275,49 +245,6 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         window.dispatchEvent(new CustomEvent("weixin-config-changed"));
         onNotice(next ? "已开启后台保活" : "已关闭后台保活");
     }, [onNotice]);
-
-    const imageGenerationItem = SETTINGS_MENU.find(i => i.id === "imageGeneration")!;
-    const imageGenerationFeaturedItem: FeaturedCardItem = {
-        id: imageGenerationItem.id,
-        icon: imageGenerationItem.icon,
-        label: imageGenerationItem.label,
-        desc: imageGenerationItem.desc,
-        iconColor: imageGenerationItem.iconColor,
-        glassIcon: imageGenerationItem.glass,
-        onClick: () => setCurrentPage("imageGeneration"),
-    };
-
-    const cloudItem = SETTINGS_MENU.find(i => i.id === "cloud")!;
-    const cloudFeaturedItem: FeaturedCardItem = {
-        id: cloudItem.id,
-        icon: cloudItem.icon,
-        label: cloudItem.label,
-        desc: cloudItem.desc,
-        iconColor: cloudItem.iconColor,
-        onClick: () => setCurrentPage("cloud"),
-    };
-
-    const agentComputerItem = SETTINGS_MENU.find(i => i.id === "agentComputer")!;
-    const agentComputerFeaturedItem: FeaturedCardItem = {
-        id: agentComputerItem.id,
-        icon: agentComputerItem.icon,
-        label: agentComputerItem.label,
-        desc: agentComputerItem.desc,
-        iconColor: agentComputerItem.iconColor,
-        glassIcon: agentComputerItem.glass,
-        onClick: () => setCurrentPage("agentComputer"),
-    };
-
-    const bindingItem = SETTINGS_MENU.find(i => i.id === "binding")!;
-    const bindingFeaturedItem: FeaturedCardItem = {
-        id: bindingItem.id,
-        icon: bindingItem.icon,
-        label: bindingItem.label,
-        desc: bindingItem.desc,
-        iconColor: bindingItem.iconColor,
-        glassIcon: bindingItem.glass,
-        onClick: () => setCurrentPage("binding"),
-    };
 
     const renderSubPage = () => {
         switch (currentPage) {
@@ -474,193 +401,168 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
 
     return (
         <SettingsContext.Provider value={{ setSubpageTitle, setOverrideBack, setSubpageRightAction }}>
-            <PageShell title={title} onBack={handleBack} rightAction={currentPage !== "main" ? subpageRightActions[currentPage] : undefined} bodyRef={pageBodyRef}>
+            <PageShell
+                title={title}
+                onBack={handleBack}
+                headerStyle="native"
+                rightAction={currentPage !== "main" ? subpageRightActions[currentPage] : undefined}
+                bodyRef={pageBodyRef}
+            >
                 {currentPage === "main" && (
-                    <div className="page-menu settings-main-menu">
+                    <div className="page-menu settings-main-menu nv-menu">
                         {!selfHostedMode && (
-                            <button type="button" className="settings-account-card" onClick={() => setAccountSheetOpen(true)}>
-                                <span className="settings-account-avatar"><GlassIcon name="account" /></span>
-                                <span className="settings-account-copy">
-                                    <span className="settings-account-name">{account.displayName || account.username}</span>
-                                    <span className="settings-account-sub">账号、密码与登录</span>
-                                </span>
-                                <ChevronRight size={18} className="settings-account-chevron" />
-                            </button>
+                            <NativeList>
+                                <NativeRow
+                                    icon={UserCircle}
+                                    label={account.displayName || account.username}
+                                    desc="账号、密码与登录"
+                                    onClick={() => setAccountSheetOpen(true)}
+                                />
+                            </NativeList>
                         )}
-                        <CardGrid
-                            label="API Config"
-                            labelClassName="settings-menu-section-title"
-                            items={SETTINGS_MENU.filter(item => ["api", "voice"].includes(item.id)).map(makeCardItem)}
-                        />
-                        <div className="settings-data-rules-section">
-                            <h3 className="settings-menu-section-title">Data & Rules</h3>
-                            <div className="mt-[10px] flex flex-col gap-3">
-                                <CardGrid
-                                    items={SETTINGS_MENU.filter(item => ["presets", "worldbook", "regex", "data"].includes(item.id)).map(makeCardItem)}
+                        <NativeGroup label="API Config">
+                            <NativeList>
+                                {SETTINGS_MENU.filter(item => ["api", "voice"].includes(item.id)).map(item => (
+                                    <NativeRow
+                                        key={item.id}
+                                        icon={item.icon}
+                                        label={item.label}
+                                        desc={item.desc}
+                                        onClick={() => setCurrentPage(item.id as SubPage)}
+                                    />
+                                ))}
+                            </NativeList>
+                        </NativeGroup>
+                        <NativeGroup label="Data & Rules">
+                            <NativeList>
+                                {SETTINGS_MENU.filter(item => ["presets", "worldbook", "regex", "data", "binding"].includes(item.id)).map(item => (
+                                    <NativeRow
+                                        key={item.id}
+                                        icon={item.icon}
+                                        label={item.label}
+                                        desc={item.desc}
+                                        onClick={() => setCurrentPage(item.id as SubPage)}
+                                    />
+                                ))}
+                            </NativeList>
+                        </NativeGroup>
+                        <NativeGroup label="Image Generation">
+                            <NativeList>
+                                {SETTINGS_MENU.filter(item => item.id === "imageGeneration").map(item => (
+                                    <NativeRow
+                                        key={item.id}
+                                        icon={item.icon}
+                                        label={item.label}
+                                        desc={item.desc}
+                                        onClick={() => setCurrentPage(item.id as SubPage)}
+                                    />
+                                ))}
+                            </NativeList>
+                        </NativeGroup>
+                        <NativeGroup label="Connections">
+                            <NativeList>
+                                {SETTINGS_MENU.filter(item => ["cloud", "weixin", "toolbox", "agentComputer"].includes(item.id)).map(item => (
+                                    <NativeRow
+                                        key={item.id}
+                                        icon={item.icon}
+                                        label={item.label}
+                                        desc={item.desc}
+                                        onClick={() => setCurrentPage(item.id as SubPage)}
+                                    />
+                                ))}
+                            </NativeList>
+                        </NativeGroup>
+                        <NativeGroup label="Runtime">
+                            <NativeList>
+                                {/* 开关行整行可点：控件区自己 stopPropagation，不会切两次 */}
+                                <NativeRow
+                                    icon={Clock}
+                                    label="真实时间感知"
+                                    desc="控制全局历史事件流中是否注入时间戳"
+                                    control={<Toggle checked={timeAware} onChange={handleTimeAwareChange} className="settings-toggle-control" />}
+                                    onClick={() => handleTimeAwareChange(!timeAware)}
                                 />
-                                <FeaturedCard item={bindingFeaturedItem} />
-                            </div>
-                        </div>
-                        <div className="settings-image-generation-section">
-                            <h3 className="settings-menu-section-title">Image Generation</h3>
-                            <div className="mt-[10px]">
-                                <FeaturedCard item={imageGenerationFeaturedItem} />
-                            </div>
-                        </div>
-                        <div>
-                            <h3 className="settings-menu-section-title">Connections</h3>
-                            <div className="mt-[10px]">
-                                <FeaturedCard item={cloudFeaturedItem} />
-                            </div>
-                            <div className="mt-[10px]">
-                                <CardGrid
-                                    items={SETTINGS_MENU.filter(item => ["weixin", "toolbox"].includes(item.id)).map(makeCardItem)}
+                                <NativeRow
+                                    icon={Activity}
+                                    label="后台保活"
+                                    desc="切到后台时尽量保持网页运行，主动消息与轮询不中断"
+                                    control={<Toggle checked={keepAlive} onChange={handleKeepAliveChange} className="settings-toggle-control" />}
+                                    onClick={() => handleKeepAliveChange(!keepAlive)}
                                 />
-                            </div>
-                            <div className="mt-[10px]">
-                                <FeaturedCard item={agentComputerFeaturedItem} />
-                            </div>
-                        </div>
-                        <div className="settings-realtime-section">
-                            <h3 className="settings-menu-section-title">Runtime</h3>
-                            <div className="app-card card-featured settings-toggle-card">
-                                <span className="card-icon card-icon-glass">
-                                    <GlassIcon name="time-aware" />
-                                </span>
-                                <div className="card-featured-body">
-                                    <div className="card-featured-label">真实时间感知</div>
-                                    <div className="card-featured-desc">控制全局历史事件流中是否注入时间戳</div>
-                                </div>
-                                <Toggle checked={timeAware} onChange={handleTimeAwareChange} className="settings-toggle-control" />
-                            </div>
-                            <div className="app-card card-featured settings-toggle-card">
-                                <span className="card-icon card-icon-glass">
-                                    <GlassIcon name="keep-alive" />
-                                </span>
-                                <div className="card-featured-body">
-                                    <div className="card-featured-label">后台保活</div>
-                                    <div className="card-featured-desc">切到后台时尽量保持网页运行，主动消息与轮询不中断</div>
-                                </div>
-                                <Toggle checked={keepAlive} onChange={handleKeepAliveChange} className="settings-toggle-control" />
-                            </div>
-                            {/* 紧跟在「后台保活」下面：这两件事属于同一类——都是
-                                「App 能不能在系统层面持续工作」，放一起最容易被想到。
-                                只在壳里出现（见 androidShellInstalled 的说明）。 */}
-                            {androidShellInstalled && (
-                                <div
-                                    className="app-card card-featured settings-toggle-card"
-                                    role="button"
-                                    tabIndex={0}
-                                    style={{ cursor: "pointer" }}
-                                    onClick={() => setCurrentPage("androidPermissions")}
-                                    onKeyDown={event => {
-                                        if (event.key === "Enter" || event.key === " ") {
-                                            event.preventDefault();
-                                            setCurrentPage("androidPermissions");
-                                        }
-                                    }}
-                                >
-                                    <span className="card-icon" style={androidPermissionIconStyle}>
-                                        <ShieldCheck size={22} strokeWidth={1.75} />
-                                    </span>
-                                    <div className="card-featured-body">
-                                        <div className="card-featured-label">Android 权限设置</div>
-                                        <div className="card-featured-desc">系统权限与角色可用性</div>
-                                    </div>
-                                    <ChevronRight size={18} className="settings-account-chevron" />
-                                </div>
-                            )}
-                        </div>
+                                {/* 紧跟在「后台保活」下面：这两件事属于同一类——都是
+                                    「App 能不能在系统层面持续工作」，放一起最容易被想到。
+                                    只在壳里出现（见 androidShellInstalled 的说明）。 */}
+                                {androidShellInstalled && (
+                                    <NativeRow
+                                        icon={ShieldCheck}
+                                        label="Android 权限设置"
+                                        desc="系统权限与角色可用性"
+                                        onClick={() => setCurrentPage("androidPermissions")}
+                                    />
+                                )}
+                            </NativeList>
+                        </NativeGroup>
                         {isAdmin ? (
-                            <div className="settings-moderation-section">
-                                <h3 className="settings-menu-section-title">Moderation</h3>
-                                <div className="app-card card-featured settings-toggle-card" role="button" tabIndex={0} style={{ cursor: "pointer" }} onClick={() => setCurrentPage("moderation")}>
-                                    <span className="card-icon card-icon-glass">
-                                        <GlassIcon name="moderation" />
-                                    </span>
-                                    <div className="card-featured-body">
-                                        <div className="card-featured-label">管理中心</div>
-                                        <div className="card-featured-desc">举报队列、应用审核与用户封禁</div>
-                                    </div>
-                                    <ChevronRight size={18} className="settings-account-chevron" />
-                                </div>
-                            </div>
+                            <NativeGroup label="Moderation">
+                                <NativeList>
+                                    <NativeRow
+                                        icon={Shield}
+                                        label="管理中心"
+                                        desc="举报队列、应用审核与用户封禁"
+                                        onClick={() => setCurrentPage("moderation")}
+                                    />
+                                </NativeList>
+                            </NativeGroup>
                         ) : null}
-                        <div className="settings-tools-section">
-                            <div className="settings-tools-header">
-                                <div className="settings-tools-title-wrap">
-                                    <h3 className="settings-menu-section-title">Tools</h3>
-                                    <button
-                                        type="button"
-                                        className="settings-tools-info-btn"
-                                        onClick={() => setFloatingDockSheetOpen(true)}
-                                        aria-label="悬浮球偏好设置"
-                                        title="悬浮球偏好设置"
-                                    >
-                                        <span className="settings-tools-info-circle">
-                                            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                                <path d="M15.32 18.27L15.10 19.19Q14.09 19.58 13.49 19.79Q12.89 20 12.10 20Q10.88 20 10.21 19.41Q9.53 18.81 9.53 17.90Q9.53 17.54 9.58 17.17Q9.63 16.80 9.74 16.33L10.58 13.37Q10.69 12.94 10.77 12.56Q10.84 12.18 10.84 11.86Q10.84 11.29 10.61 11.07Q10.37 10.85 9.71 10.85Q9.39 10.85 9.05 10.95Q8.71 11.05 8.46 11.14L8.69 10.23Q9.51 9.89 10.26 9.65Q11.01 9.41 11.69 9.41Q12.89 9.41 13.55 10Q14.20 10.58 14.20 11.52Q14.20 11.71 14.16 12.20Q14.11 12.69 13.99 13.09L13.16 16.05Q13.06 16.40 12.98 16.86Q12.89 17.32 12.89 17.55Q12.89 18.14 13.16 18.35Q13.42 18.57 14.07 18.57Q14.38 18.57 14.76 18.46Q15.15 18.35 15.32 18.27M15.54 5.87Q15.54 6.64 14.95 7.18Q14.37 7.73 13.54 7.73Q12.72 7.73 12.13 7.18Q11.54 6.64 11.54 5.87Q11.54 5.10 12.13 4.55Q12.72 4 13.54 4Q14.37 4 14.95 4.55Q15.54 5.10 15.54 5.87" />
-                                            </svg>
-                                        </span>
-                                    </button>
-                                </div>
-                            </div>
-                            <div className="menu-group settings-tools-menu">
-                                <div className="menu-item settings-tools-menu-item">
-                                    <span className="card-icon card-icon-glass">
-                                        <GlassIcon name="prompt-viewer" />
-                                    </span>
-                                    <span className="settings-tools-menu-copy">
-                                        <span className="menu-label appearance-menu-item-label">提示词查看器</span>
-                                        <span className="menu-desc settings-tools-menu-desc">开启后显示悬浮按钮，可查看当前提示词</span>
-                                    </span>
-                                    <span className="menu-right settings-tools-menu-toggle">
-                                        <Toggle checked={promptViewerEnabled} onChange={handlePromptViewerChange} className="settings-toggle-control" />
-                                    </span>
-                                </div>
-                                <div className="menu-item settings-tools-menu-item">
-                                    <span className="card-icon card-icon-glass">
-                                        <GlassIcon name="quick-action" />
-                                    </span>
-                                    <span className="settings-tools-menu-copy">
-                                        <span className="menu-label appearance-menu-item-label">快捷操作</span>
-                                        <span className="menu-desc settings-tools-menu-desc">快速切换 API 与世界书</span>
-                                    </span>
-                                    <span className="menu-right settings-tools-menu-toggle">
-                                        <Toggle checked={quickActionEnabled} onChange={handleQuickActionChange} className="settings-toggle-control" />
-                                    </span>
-                                </div>
-                                <div
-                                    className="menu-item settings-tools-menu-item"
-                                    role="button"
-                                    tabIndex={0}
-                                    style={{ cursor: "pointer" }}
-                                    onClick={() => setCurrentPage("orbMenu")}
-                                    onKeyDown={event => {
-                                        if (event.key === "Enter" || event.key === " ") {
-                                            event.preventDefault();
-                                            setCurrentPage("orbMenu");
-                                        }
-                                    }}
+                        <section className="nv-group">
+                            <div className="nv-group-head">
+                                <h3 className="nv-group-label">Tools</h3>
+                                <button
+                                    type="button"
+                                    className="nv-group-action"
+                                    onClick={() => setFloatingDockSheetOpen(true)}
+                                    aria-label="悬浮球偏好设置"
+                                    title="悬浮球偏好设置"
                                 >
-                                    <span className="card-icon card-icon-glass">
-                                        <SlidersHorizontal size={20} strokeWidth={1.8} />
-                                    </span>
-                                    <span className="settings-tools-menu-copy">
-                                        <span className="menu-label appearance-menu-item-label">设置悬浮球</span>
-                                        <span className="menu-desc settings-tools-menu-desc">九宫格内容、功能增删与显隐</span>
-                                    </span>
-                                    <span className="menu-right">
-                                        <ChevronRight size={18} className="settings-account-chevron" />
-                                    </span>
-                                </div>
+                                    <Info size={14} strokeWidth={2} aria-hidden="true" />
+                                </button>
                             </div>
-                        </div>
-                        <CardGrid
-                            label="User"
-                            labelClassName="settings-menu-section-title"
-                            items={SETTINGS_MENU.filter(item => ["identity", "about"].includes(item.id)).map(makeCardItem)}
-                        />
+                            <NativeList>
+                                <NativeRow
+                                    icon={FileText}
+                                    label="提示词查看器"
+                                    desc="开启后显示悬浮按钮，可查看当前提示词"
+                                    control={<Toggle checked={promptViewerEnabled} onChange={handlePromptViewerChange} className="settings-toggle-control" />}
+                                    onClick={() => handlePromptViewerChange(!promptViewerEnabled)}
+                                />
+                                <NativeRow
+                                    icon={SlidersHorizontal}
+                                    label="快捷操作"
+                                    desc="快速切换 API 与世界书"
+                                    control={<Toggle checked={quickActionEnabled} onChange={handleQuickActionChange} className="settings-toggle-control" />}
+                                    onClick={() => handleQuickActionChange(!quickActionEnabled)}
+                                />
+                                <NativeRow
+                                    icon={LayoutGrid}
+                                    label="设置悬浮球"
+                                    desc="九宫格内容、功能增删与显隐"
+                                    onClick={() => setCurrentPage("orbMenu")}
+                                />
+                            </NativeList>
+                        </section>
+                        <NativeGroup label="User">
+                            <NativeList>
+                                {SETTINGS_MENU.filter(item => ["identity", "about"].includes(item.id)).map(item => (
+                                    <NativeRow
+                                        key={item.id}
+                                        icon={item.icon}
+                                        label={item.label}
+                                        desc={item.desc}
+                                        onClick={() => setCurrentPage(item.id as SubPage)}
+                                    />
+                                ))}
+                            </NativeList>
+                        </NativeGroup>
                         {floatingDockSheetOpen && (
                             <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => setFloatingDockSheetOpen(false)}>
                                 <div className="modal-sheet" data-ui="modal-sheet" onClick={event => event.stopPropagation()}>
