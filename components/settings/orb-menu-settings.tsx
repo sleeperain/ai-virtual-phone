@@ -80,7 +80,7 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
     }, [notify]);
 
     return (
-        <div className="orb-settings-page flex flex-col gap-5 h-full">
+        <div className="orb-settings-page flex flex-col gap-[18px] h-full">
             <div className="menu-group">
                 <div className="menu-item settings-tools-menu-item">
                     <span className="card-icon card-icon-glass">
@@ -96,19 +96,22 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                 </div>
             </div>
 
-            {/* 分组标题 + 右侧「i」：和设置主页 Tools 那一行同样的形式 */}
-            <div className="nv-group-head">
-                <h3 className="nv-group-label">九宫格内容（{usedCount}/{ORB_MAX_TOTAL}）</h3>
-                <button
-                    type="button"
-                    className="nv-group-action"
-                    onClick={() => setHintOpen(true)}
-                    aria-label="悬浮球使用说明"
-                    title="悬浮球使用说明"
-                >
-                    <Info size={14} strokeWidth={2} aria-hidden />
-                </button>
-            </div>
+            {/* 分组标题 + 右侧「i」：和设置主页 Tools 那一行同样的形式。
+                用 .nv-group 包住「标题 + 列表」，标题到列表的 8px 由它统一给，
+                不再靠标题自带边距 —— 各页间距才会完全一致。 */}
+            <section className="nv-group">
+                <div className="nv-group-head">
+                    <h3 className="nv-group-label">九宫格内容（{usedCount}/{ORB_MAX_TOTAL}）</h3>
+                    <button
+                        type="button"
+                        className="nv-group-action"
+                        onClick={() => setHintOpen(true)}
+                        aria-label="悬浮球使用说明"
+                        title="悬浮球使用说明"
+                    >
+                        <Info size={14} strokeWidth={2} aria-hidden />
+                    </button>
+                </div>
             <div className="menu-group">
                 {config.items.map((item, index) => (
                     <div className="menu-item settings-tools-menu-item" key={item.id}>
@@ -205,6 +208,7 @@ export function OrbMenuSettings({ onNotice }: OrbMenuSettingsProps) {
                     </div>
                 ) : null}
             </div>
+            </section>
 
             {hintOpen && (
                 <ContentDialog

@@ -49,9 +49,12 @@
   padding: 20px var(--ui-padding, 16px) 8px;
 }
 
+/* 分组容器：组内「标题 → 列表」固定 8px，组与组之间由外层容器的 18px 负责。
+   这样间距只有一个来源，不会出现「标题自带下边距 + 容器 gap」叠加。 */
 .nv-group {
   display: flex;
   flex-direction: column;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -63,7 +66,11 @@
   align-items: center;
   justify-content: flex-start;
   gap: 6px;
-  margin: 0 0 8px 6px;
+  background: none;
+  border: 0;
+  /* 不再自带下边距：组内 8px 由 .nv-group 的 gap 给，避免叠加成 16px */
+  margin: 0;
+  padding: 0 0 0 6px;
   min-height: 20px;
 }
 
@@ -106,11 +113,14 @@
   opacity: 0.5;
 }
 
+/* 分组标题：自身不带上下边距（间距由 .nv-group 的 gap: 8px 统一给），
+   只保留左侧 6px 与卡片文字的视觉对齐。这是唯一一处定义间距的地方。 */
 .nv-group-label {
-  margin: 0 0 8px 6px;
+  margin: 0 0 0 6px;
+  padding: 0;
   font-size: calc(11.5px * var(--app-text-scale, 1));
   font-weight: 600;
-  line-height: 14px;
+  line-height: 20px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--c-icon);
@@ -813,13 +823,17 @@
   height: 17px;
 }
 
-/* 子页的小节标题与主页分组标题同一套字号 */
+/* 子页的小节标题与主页分组标题同一套字号与间距。
+   关键：标题自身不带上下边距，「标题 → 内容」的 8px 由所在分组容器统一给
+   （.nv-group / .data-section 的 gap）。否则会和容器 gap 叠加，
+   有的页面贴得很紧、有的页面隔很远。 */
 .page-shell.nv-shell .settings-menu-section-title,
 .page-shell.nv-shell .card-section-label {
-  margin: 0 0 8px 6px;
+  margin: 0 0 0 6px;
+  padding: 0;
   font-size: calc(11.5px * var(--app-text-scale, 1));
   font-weight: 600;
-  line-height: 14px;
+  line-height: 20px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--c-icon);
@@ -837,7 +851,8 @@
 .page-shell.nv-shell .data-management-menu > .data-section {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  /* 组内「标题 → 卡片」固定 8px，与 .nv-group 完全一致 */
+  gap: 8px;
   margin: 0;
   padding: 0;
   min-width: 0;
