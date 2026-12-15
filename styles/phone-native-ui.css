@@ -1024,18 +1024,19 @@
    ──────────────────────────────────────────────────────────────
    结构（components/ui/page-shell.tsx + 两个主页）：
      .page-shell.nv-shell[data-large-title="expanded"]    大字标题还在视口里
-       .page-header > .page-header-content
-         > button.page-back-btn / span.page-title / span.page-header-right  ← 一律隐藏
      .page-body（独立滚动容器，顶部栏不跟着滚）
        > .page-menu.nv-menu
            > h2.nv-large-title                         大字标题「设置」/「外观」
 
-   data-large-title 由 page-shell.tsx 实时切换：
-     expanded  = 大字标题还没被滚出去 → 顶部栏内容藏起来，只留大字；
-     collapsed = 大字标题已经滚出容器上沿 → 顶部栏淡入。
+   data-large-title 由 page-shell.tsx 实时切换，两种情况：
+     expanded  = 大字标题还在视口里 → 顶部栏整条不显示（连那 42px 也不占），
+                 大字标题直接顶到安全区下面；
+     collapsed = 大字标题已经滚出去 → 顶部栏出现（就是原来那套）。
    没有 .nv-large-title 的子页永远是 collapsed，顶部栏常驻，行为和以前一样。
-   隐藏用的是 opacity 而不是 display：位置和点击区不动，
-   返回箭头虽然看不见但照样点得到（也还有侧滑返回）。
+
+   大字标题同时是「返回」：整块可点，点它和点返回键是同一个动作
+   （事件委托挂在 .page-body 上，见 page-shell.tsx）。顶部栏在 expanded 时
+   整条都让位了，这块大字就是那一屏唯一的返回入口。
    ══════════════════════════════════════════════════════════════ */
 .page-shell.nv-shell .nv-large-title {
   margin: 0 6px -4px;
@@ -1046,16 +1047,30 @@
   letter-spacing: -0.02em;
   color: var(--c-text-title);
   text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.12s ease;
 }
 
-.page-shell.nv-shell .page-back-btn,
-.page-shell.nv-shell .page-title,
-.page-shell.nv-shell .page-header-right {
-  transition: opacity 0.18s ease;
+.page-shell.nv-shell .nv-large-title:active {
+  opacity: 0.5;
 }
 
-.page-shell.nv-shell[data-large-title="expanded"] .page-back-btn,
-.page-shell.nv-shell[data-large-title="expanded"] .page-title,
-.page-shell.nv-shell[data-large-title="expanded"] .page-header-right {
-  opacity: 0;
+/* ── expanded：顶部栏整条不显示 ──
+   .page-header 在基类里是 absolute（components.css 的 Page Shell Framework），
+   所以让它消失不引发回流；页面的顶部留白来自 .page-body 的 padding-top
+   （原本 = 安全区 + 顶部栏那 42px），这里削到只剩安全区 → 大字标题顶上去。 */
+.page-shell.nv-shell[data-large-title="expanded"] > .page-header {
+  display: none;
+}
+
+.page-shell.nv-shell[data-large-title="expanded"] > .page-body {
+  padding-top: var(--page-header-safe-top, 48px);
+}
+
+/* 状态判定用的是 scrollTop（见 page-shell.tsx 的 measureLargeTitle）：
+   上面那条 padding 变化时，浏览器默认的「滚动锚定」会偷偷改 scrollTop 来稳住
+   画面，把判定值也改掉 → 在阈值附近反复翻。这里关掉锚定。 */
+.page-shell.nv-shell > .page-body {
+  overflow-anchor: none;
 }

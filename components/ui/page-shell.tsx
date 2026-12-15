@@ -85,6 +85,10 @@ export function PageShell({
     else if (bodyRef) (bodyRef as { current: HTMLDivElement | null }).current = node;
   }, [bodyRef]);
 
+  // 判定只看「滚动量」：expanded 时 .page-body 的 padding-top 会削掉顶部栏那
+  // 42px（让大字标题顶上去），几何位置跟着变；要是拿「标题离容器顶部还有多少
+  // px」当判据，收/放会互相触发来回翻（收 → padding 变 → 又不满足了 → 放 → …）。
+  // scrollTop 不受这条 padding 影响，再给「收 / 放」各一个阈值留出滞回就稳了。
   const measureLargeTitle = useCallback(() => {
     const body = bodyNodeRef.current;
     if (!body) return;
@@ -94,9 +98,19 @@ export function PageShell({
       setLargeTitleCollapsed(true);
       return;
     }
+    const cs = getComputedStyle(body);
+    const headerHeight = parseFloat(cs.getPropertyValue("--page-header-content-height")) || 42;
     const gap = large.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
-    setLargeTitleCollapsed(gap <= 8);
-  }, []);
+    // 归一到 expanded 状态下的「内容坐标」：collapsed 时 padding-top 多算了 headerHeight
+    const base = gap + body.scrollTop - (largeTitleCollapsed ? headerHeight : 0);
+    const scrollTop = body.scrollTop;
+    if (largeTitleCollapsed) {
+      // 已经收起：往回滚过阈值（再多留一个 headerHeight 的余量）才重新展开
+      if (scrollTop <= Math.max(base - 8 - headerHeight, 0)) setLargeTitleCollapsed(false);
+    } else if (scrollTop >= Math.max(base - 8, 0)) {
+      setLargeTitleCollapsed(true);
+    }
+  }, [largeTitleCollapsed]);
 
   useLayoutEffect(() => {
     if (!largeTitleHeader) return;
@@ -124,6 +138,48 @@ export function PageShell({
   useLayoutEffect(() => {
     if (largeTitleHeader) measureLargeTitle();
   });
+
+  // 点大字标题 = 点返回（同一个 onBack）。
+  // 用事件委托挂在滚动容器上：各页面只要写 <h2 class="nv-large-title"> 就自动
+  // 获得这个行为，标题本身不用管事件。expanded 时顶部栏整条让位了，所以那一屏
+  // 的返回入口就是这块大字（否则只剩看不见的箭头和侧滑）。
+  useEffect(() => {
+    if (!largeTitleHeader || !onBack) return;
+    const body = bodyNodeRef.current;
+    if (!body) return;
+    const large = body.querySelector<HTMLElement>(".nv-large-title");
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest || !target.closest(".nv-large-title")) return;
+      onBack();
+    };
+    body.addEventListener("click", onClick);
+
+    // 键盘同样可用：role/tabIndex 补上，Enter / 空格 也能触发
+    let onKey: ((event: KeyboardEvent) => void) | null = null;
+    if (large) {
+      if (large.getAttribute("role") !== "button") {
+        large.setAttribute("role", "button");
+        large.setAttribute("tabindex", "0");
+        large.setAttribute(
+          "aria-label",
+          `${typeof title === "string" && title ? title : "当前页"}：返回`,
+        );
+      }
+      onKey = (event: KeyboardEvent) => {
+        if (event.target !== large) return;
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        onBack();
+      };
+      large.addEventListener("keydown", onKey);
+    }
+
+    return () => {
+      body.removeEventListener("click", onClick);
+      if (large && onKey) large.removeEventListener("keydown", onKey);
+    };
+  }, [largeTitleHeader, onBack, title, children]);
 
   return (
     <div
