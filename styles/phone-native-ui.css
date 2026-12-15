@@ -1103,36 +1103,21 @@
        那 42px —— 内容是被「平滑推下来」的，不再跳。
    进度=1 时正好等于基类的 calc(safe-top + content-height)，所以「顶部栏常驻」
    （各子页、以及 collapsed 状态）的排版与改造前逐像素一致。
-   进度本身用 @property 注册成 <number> 才能被 CSS transition 插值：JS 只负责在
-   data-large-title 上写 expanded / collapsed 两个状态，插值交给浏览器。
-   不支持 @property 的旧浏览器只是没有过渡（瞬间切换），变量取值照常生效。 */
-@property --nv-header-progress {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 1;
-}
 
-.page-shell.nv-shell[data-large-title] {
-  --nv-header-progress: 1;
-}
-
-/* 过渡只在「首帧量完」之后才打开（page-shell.tsx 量完挂 data-large-title-animated）：
-   刚打开设置页时 state 从默认的 collapsed 改成 expanded 那一次也会走动画，
-   看上去像顶部栏自己淡出了一下。 */
-.page-shell.nv-shell[data-large-title][data-large-title-animated="1"] {
-  transition: --nv-header-progress 0.3s cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.page-shell.nv-shell[data-large-title="expanded"] {
-  --nv-header-progress: 0;
-}
+   进度由 page-shell.tsx 的 applyHeaderProgress 按滚动位置逐帧算出来，直接以内联
+   style 写在页壳上 —— 所以这里没有 @property、也没有 transition：进度本身就是连续
+   的，不需要浏览器再补插值；而一旦挂了 transition，点进子页那一下（进度 0 → 1）就
+   会播动画，表现为「子页先置顶 → 顶部栏刷出 → 内容又被推下去」。
+   旧浏览器对自定义属性在 calc 里的用法与这里一致，取值照常生效。 */
 
 /* .page-header 在基类里是 absolute（components.css 的 Page Shell Framework），
-   所以让它淡出不引发任何回流；它透明时顺便不收点击，免得挡住下面的大字标题。 */
-.page-shell.nv-shell[data-large-title] > .page-header {
+   所以让它淡出不引发任何回流。 */
+.page-shell.nv-shell[data-large-title-mode] > .page-header {
   opacity: var(--nv-header-progress, 1);
 }
 
+/* 顶部栏完全看不见时（JS 在进度归零时挂上 data-large-title="expanded"）不收点击，
+   免得它挡住下面的大字标题。 */
 .page-shell.nv-shell[data-large-title="expanded"] > .page-header {
   pointer-events: none;
 }
@@ -1140,18 +1125,18 @@
 /* ⚠️ 这里必须是「安全区 + progress × 42px」，不能写成 (1 - progress)：
    进度 1 = 顶部栏在（要留出它的 42px，跟基类的
    calc(safe-top + content-height) 完全一致）；进度 0 = 顶部栏让位（那 42px 归零）。
-   写反了的后果很实在：collapsed 时（各子页就是永远 collapsed）padding-top 只剩
-   安全区 48px，内容整体上移 42px，第一行直接钻到顶部栏底下被盖住。 */
-.page-shell.nv-shell[data-large-title] > .page-body {
+   写反了的后果很实在：进度 1 时（各子页常驻顶部栏）padding-top 只剩安全区 48px，
+   内容整体上移 42px，第一行直接钻到顶部栏底下被盖住。 */
+.page-shell.nv-shell[data-large-title-mode] > .page-body {
   padding-top: calc(
     var(--page-header-safe-top, 48px)
     + var(--nv-header-progress, 1) * var(--page-header-content-height, 42px)
   );
 }
 
-/* 状态判定用的是 scrollTop（见 page-shell.tsx 的 measureLargeTitle）：
-   padding 变化时，浏览器默认的「滚动锚定」会偷偷改 scrollTop 来稳住画面，
-   把判定值也改掉 → 在阈值附近反复翻。这里关掉锚定。 */
+/* 进度是靠 scrollTop 算出来、padding-top 又随进度变的：padding 一变，浏览器默认的
+   「滚动锚定」会偷偷改 scrollTop 来稳住画面，把算进度的输入值也改掉 → 在阈值附近
+   反复翻。这里关掉锚定。 */
 .page-shell.nv-shell > .page-body {
   overflow-anchor: none;
 }

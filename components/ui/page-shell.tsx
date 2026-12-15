@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { ChevronLeft } from "lucide-react";
 
 import { registerBackLayer } from "@/lib/back-navigation";
@@ -73,14 +73,21 @@ export function PageShell({
   const hasTitle = !(title === undefined || title === null || title === "" || title === false);
 
   // ── 大标题页头 ──
-  // 页面主体是独立滚动容器（.page-body），顶部栏不跟着滚，所以只要判断
-  // 大字标题的底边有没有被滚到容器上沿之外：滚出去了 → 顶部栏显示。
+  // 页面主体是独立滚动容器（.page-body），顶部栏不跟着滚。按「大字标题的底边
+  // 被滚到了什么位置」算出一个 0→1 的进度，直接写进 --nv-header-progress：
+  //   0 = 大字标题还在顶部 → 顶部栏整条透明，也不占那 42px 高度；
+  //   1 = 大字标题已经滚出去 → 顶部栏完全显示，42px 也留出来。
+  //
+  // 进度是跟着滚动逐帧算出来的，CSS 侧不再有 transition。之前用「0/1 两挡 +
+  // CSS 过渡」的写法有个副作用：点进子页时进度要从 0 过渡到 1，于是先看到
+  // 「子页内容置顶 → 顶部栏淡入 → 内容又被 padding 推下去」。现在切页那一次
+  // 计算直接把进度落在正确值上，瞬时完成，只有滚动才有连续变化。
+  const shellNodeRef = useRef<HTMLDivElement | null>(null);
   const bodyNodeRef = useRef<HTMLDivElement | null>(null);
-  const [largeTitleCollapsed, setLargeTitleCollapsed] = useState(true);
-  // 顶部栏的淡入淡出走 CSS 过渡（styles/phone-native-ui.css 的 --nv-header-progress）。
-  // 但首帧那次「默认 collapsed → 量出来是 expanded」也会被浏览器当成一次变化去
-  // 播动画，刚打开设置页时会看到顶部栏自己淡出一下。所以量完第一帧才把过渡打开。
-  const [largeTitleAnimated, setLargeTitleAnimated] = useState(false);
+  // 顶部栏那 42px 是固定量：挂载时读一次记下来（getComputedStyle 会强制样式
+  // 重算 + 布局，绝不能放进滚动回调里）
+  const headerContentHeightRef = useRef(42);
+  const headerProgressRef = useRef(1);
 
   // 外部传进来的 ref 还要照常赋值（设置页要用它 scrollTo）
   const setBodyNode = useCallback((node: HTMLDivElement | null) => {
@@ -89,57 +96,43 @@ export function PageShell({
     else if (bodyRef) (bodyRef as { current: HTMLDivElement | null }).current = node;
   }, [bodyRef]);
 
-  // 判定只看「滚动量」：expanded 时 .page-body 的 padding-top 会削掉顶部栏那
-  // 42px（让大字标题顶上去），几何位置跟着变；要是拿「标题离容器顶部还有多少
-  // px」当判据，收/放会互相触发来回翻（收 → padding 变 → 又不满足了 → 放 → …）。
-  // scrollTop 不受这条 padding 影响，再给「收 / 放」各一个阈值留出滞回就稳了。
-  //
-  // 性能：这条判定挂在 scroll（rAF 节流）上、且每次渲染后还会补量一次，
-  // 所以里面不能有 getComputedStyle——那会强制样式重算 + 布局，手机上一滚就掉帧。
-  // 顶部栏那 42px 是固定量，挂载时读一次记在 ref 里即可。
-  const headerContentHeightRef = useRef(42);
-  // 用 ref 存当前状态：measureLargeTitle 就不必依赖 state，滚动监听的 effect
-  // 也不会每次收/放都拆了重挂（拆挂之间那一帧的滚动会被漏掉）。
-  const collapsedRef = useRef(true);
-
-  const measureLargeTitle = useCallback(() => {
+  const applyHeaderProgress = useCallback(() => {
     const body = bodyNodeRef.current;
-    if (!body) return;
+    const shell = shellNodeRef.current;
+    if (!body || !shell) return;
     const large = body.querySelector<HTMLElement>(".nv-large-title");
-    // 没有大字标题的页面（各子页）：顶部栏常驻
-    if (!large) {
-      if (!collapsedRef.current) {
-        collapsedRef.current = true;
-        setLargeTitleCollapsed(true);
-      }
-      return;
+
+    let progress = 1;
+    if (large) {
+      const headerHeight = headerContentHeightRef.current;
+      const scrollTop = body.scrollTop;
+      const gap = large.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
+      // 归一到「进度 = 1」时的内容坐标：padding-top 里那 headerHeight × 进度 是会
+      // 变的，减掉它，base 才是与当前进度无关的定值（否则会自激来回翻）。
+      const base = gap + scrollTop - headerProgressRef.current * headerHeight;
+      // EARLY：提前量 —— 不等大字完全滚没就开始淡入，两件事重叠着发生，
+      // 看起来是「大字往上走、顶栏顺着淡进来」，而不是先消失再蹦出来。
+      const EARLY = 24;
+      // FADE：淡入走过的滚动距离（px）。这段距离内进度从 0 线性走到 1。
+      const FADE = 36;
+      const end = Math.max(base - EARLY, 0);
+      const start = Math.max(end - FADE, 0);
+      if (scrollTop <= start) progress = 0;
+      else if (scrollTop >= end) progress = 1;
+      else progress = (scrollTop - start) / (end - start);
     }
-    const headerHeight = headerContentHeightRef.current;
-    const scrollTop = body.scrollTop;
-    const gap = large.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
-    // 归一到 expanded 状态下的「内容坐标」：collapsed 时 padding-top 多算了 headerHeight
-    const base = gap + scrollTop - (collapsedRef.current ? headerHeight : 0);
-    // EARLY：提前量。不让顶部栏等到大字**完全**滚没了才出现——在标题还剩一小截
-    // 露在页头下沿的时候就切状态，配合 CSS 那 0.3s 的进度过渡，两件事重叠着发生，
-    // 看起来是「大字往上走、顶栏顺着淡进来」，而不是先消失再蹦出来。
-    const EARLY = 24;
-    if (collapsedRef.current) {
-      // 已经收起：往回滚过阈值（再多留一个 headerHeight 的余量）才重新展开
-      if (scrollTop <= Math.max(base - EARLY - headerHeight, 0)) {
-        collapsedRef.current = false;
-        setLargeTitleCollapsed(false);
-      }
-    } else if (scrollTop >= Math.max(base - EARLY, 0)) {
-      collapsedRef.current = true;
-      setLargeTitleCollapsed(true);
-    }
+
+    headerProgressRef.current = progress;
+    shell.style.setProperty("--nv-header-progress", String(progress));
+    // 顶部栏完全看不见时让它不接收点击（不然会挡住下面的大字标题）
+    if (progress <= 0) shell.setAttribute("data-large-title", "expanded");
+    else shell.removeAttribute("data-large-title");
   }, []);
 
   useLayoutEffect(() => {
     if (!largeTitleHeader) return;
     const body = bodyNodeRef.current;
     if (!body) return;
-    // 顶部栏高度只在这里读一次（getComputedStyle 会强制样式重算，不能放进滚动回调）
     const measured = parseFloat(
       getComputedStyle(body).getPropertyValue("--page-header-content-height"),
     );
@@ -150,10 +143,10 @@ export function PageShell({
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
-        measureLargeTitle();
+        applyHeaderProgress();
       });
     };
-    measureLargeTitle();
+    applyHeaderProgress();
     body.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     return () => {
@@ -161,18 +154,12 @@ export function PageShell({
       body.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, [largeTitleHeader, measureLargeTitle]);
+  }, [largeTitleHeader, applyHeaderProgress]);
 
-  // 首帧量完之后才允许过渡（见上面 largeTitleAnimated 的说明）
-  useEffect(() => {
-    if (!largeTitleHeader) return;
-    const id = window.requestAnimationFrame(() => setLargeTitleAnimated(true));
-    return () => window.cancelAnimationFrame(id);
-  }, [largeTitleHeader]);
-
-  // 每次渲染后补量一次：主页 ↔ 子页切换时内容换了、滚动位置未必触发 scroll 事件
+  // 每次渲染后补算一次：主页 ↔ 子页切换时内容换了、滚动位置未必触发 scroll 事件。
+  // 用 useLayoutEffect 保证在浏览器绘制前就把进度写对（切页不会闪一下）。
   useLayoutEffect(() => {
-    if (largeTitleHeader) measureLargeTitle();
+    if (largeTitleHeader) applyHeaderProgress();
   });
 
   // 点大字标题 = 点返回（同一个 onBack）。
@@ -220,9 +207,13 @@ export function PageShell({
 
   return (
     <div
+      ref={shellNodeRef}
       className={`page-shell ${isNative ? "nv-shell" : ""} ${className ?? ""}`}
-      data-large-title={largeTitleHeader ? (largeTitleCollapsed ? "collapsed" : "expanded") : undefined}
-      data-large-title-animated={largeTitleHeader && largeTitleAnimated ? "1" : undefined}
+      // data-large-title-mode：这个页壳启用了「大标题页头」，CSS 靠它挂进度相关的规则。
+      // data-large-title（顶部栏是否让位）与 --nv-header-progress 都由
+      // applyHeaderProgress 直接写在 DOM 上 —— 滚动时逐帧改，走 React state
+      // 每帧重渲染太费；React 不声明它们，重渲染时也就不会覆盖掉。
+      data-large-title-mode={largeTitleHeader ? "1" : undefined}
     >
       <header className="page-header" data-ui="header">
         <div className="page-header-safe-area" />
