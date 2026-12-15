@@ -13,7 +13,6 @@ import {
     Mic,
     RotateCcw,
     User,
-    UserPlus,
     Wrench,
     X,
     type LucideIcon,
@@ -1036,7 +1035,6 @@ export function BindingManager() {
                                 onClick={() => setShowCharacterPicker(true)}
                                 className="binding-character-entry"
                             >
-                                <UserPlus size={13} strokeWidth={1.9} />
                                 为角色配置专属绑定
                             </button>
                         </div>

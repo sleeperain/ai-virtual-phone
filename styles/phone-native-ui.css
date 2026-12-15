@@ -889,3 +889,106 @@
   font-size: calc(12.5px * var(--app-text-scale, 1));
   cursor: pointer;
 }
+
+/* ══════════════════════════════════════════════════════════════
+   子页小节标题行：标题 + 右侧纯文字操作
+   ──────────────────────────────────────────────────────────────
+   结构（各子页统一）：
+     .settings-section-head               标题行：标题 +（可选）右侧操作
+       > p.settings-menu-section-title    灰色小标题（字号见上面那条规则）
+       > button.settings-section-action   纯文字操作按钮
+   标题行靠 margin-bottom: -14px 把下面那张卡片拉近：外层容器是 gap 24px，
+   减掉 14 剩 10px，与 .nv-group 里「标题 → 列表」的 8px 同一量级。
+   子页顶部栏已经显示了同名标题，所以各页原先那个 h2.ts-28 的大字标题
+   直接从组件里删掉了，不再需要 CSS 去藏。
+   ══════════════════════════════════════════════════════════════ */
+.page-shell.nv-shell .settings-section-head {
+  margin-bottom: -14px;
+}
+
+/* 右侧文字操作（「添加微信 Bot」/「添加单件」/「添加套件」）：
+   与配置绑定页「为角色配置专属绑定」（.binding-character-entry）、
+   外观页「管理」同一套观感——无底色、无边框、系统蓝小字。
+   上下各留 6px 点击余量，视觉上仍是纯文字。 */
+.page-shell.nv-shell .settings-section-action {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 6px 2px;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--c-sys-blue);
+  font: inherit;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.12s ease;
+}
+
+.page-shell.nv-shell .settings-section-action:active {
+  opacity: 0.5;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   顶栏下拉菜单（聊天工具箱右上角「⋯」：导入工具 / 导出工具）
+   ──────────────────────────────────────────────────────────────
+   结构（components/settings/toolbox-settings.tsx 的 subpageRightAction）：
+     .page-header-right > .relative
+       > button.modal-header-btn               「⋯」开关，仍是 34px 纯图标
+       > div.settings-header-menu              面板：两项竖排
+           > button.settings-header-menu-item  图标在左 + 文字在右
+   这些按钮同样在 .page-header-right 里，会被上面那套「顶栏纯图标按钮」规则
+   压成 34px 方框 + font-size: 0（文字直接看不见），所以这里把尺寸、字号、
+   对齐逐条还原，图标也钉回 16px，不再用 margin: 0 auto 居中。
+   ══════════════════════════════════════════════════════════════ */
+.page-shell.nv-shell .page-header-right .settings-header-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max-content;
+  min-width: 132px;
+}
+
+.page-shell.nv-shell .page-header-right .settings-header-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  /* 顶栏图标按钮那条规则把宽高锁死在 34×34（min/max 都写了），逐条解开，
+     否则菜单项只有 34px 宽、文字被挤出去。*/
+  min-width: 0;
+  max-width: none;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-align: left;
+}
+
+/* 按下反馈：顶栏那条规则把背景锁成 !important 透明，这里用更高权重换回浅底色 */
+.page-shell.nv-shell .page-header-right .settings-header-menu-item:active {
+  background-color: color-mix(in srgb, var(--c-text) 8%, transparent) !important;
+}
+
+/* 图标固定在左侧、不被压缩（顶栏那条规则写死了 20px + margin: 0 auto） */
+.page-shell.nv-shell .page-header-right .settings-header-menu-item svg {
+  flex: 0 0 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  max-width: 16px !important;
+  min-height: 16px !important;
+  max-height: 16px !important;
+  margin: 0 !important;
+}

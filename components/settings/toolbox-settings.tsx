@@ -739,10 +739,10 @@ export function ToolboxSettings() {
                     <MoreHorizontal size={20} />
                 </button>
                 {toolsMenuOpen && (
-                    <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[132px] rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
                         <button
                             type="button"
-                            className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-xs font-semibold text-gray-800 hover:bg-gray-100"
+                            className="settings-header-menu-item rounded-[10px] text-left"
                             onClick={() => {
                                 setToolsMenuOpen(false);
                                 importFileRef.current?.click();
@@ -753,7 +753,7 @@ export function ToolboxSettings() {
                         </button>
                         <button
                             type="button"
-                            className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-left text-xs font-semibold text-gray-800 hover:bg-gray-100"
+                            className="settings-header-menu-item rounded-[10px] text-left"
                             onClick={() => {
                                 setToolsMenuOpen(false);
                                 openExportDialog();
@@ -820,23 +820,21 @@ export function ToolboxSettings() {
                 </div>
             </div>
             {/* REST Tools */}
-            <div className="flex justify-between items-center gap-3">
+            <div className="settings-section-head flex justify-between items-center gap-3">
                 <p className="settings-menu-section-title">Tools</p>
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
                         onClick={() => addRestTool()}
-                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+                        className="settings-section-action"
                     >
-                        <Plus size={15} strokeWidth={1.8} />
                         <span>添加单件</span>
                     </button>
                     <button
                         type="button"
-                        onClick={addRestPackage}
-                        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[18px] bg-black px-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                        onClick={() => addRestPackage()}
+                        className="settings-section-action"
                     >
-                        <Plus size={14} strokeWidth={1.8} />
                         添加套件
                     </button>
                 </div>
@@ -937,23 +935,21 @@ export function ToolboxSettings() {
             )}
 
             {/* Workflows */}
-            <div className="flex justify-between items-center gap-3">
+            <div className="settings-section-head flex justify-between items-center gap-3">
                 <p className="settings-menu-section-title">Workflows</p>
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
                         onClick={() => addCompositeTool()}
-                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+                        className="settings-section-action"
                     >
-                        <Plus size={15} strokeWidth={1.8} />
                         <span>添加单件</span>
                     </button>
                     <button
                         type="button"
-                        onClick={addCompositePackage}
-                        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[18px] bg-black px-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                        onClick={() => addCompositePackage()}
+                        className="settings-section-action"
                     >
-                        <Plus size={14} strokeWidth={1.8} />
                         添加套件
                     </button>
                 </div>
@@ -1068,7 +1064,7 @@ export function ToolboxSettings() {
             )}
 
             {/* Internal Capabilities */}
-            <div className="flex justify-between items-center">
+            <div className="settings-section-head flex justify-between items-center">
                 <p className="settings-menu-section-title">Internal Capabilities</p>
             </div>
 
@@ -1120,7 +1116,7 @@ export function ToolboxSettings() {
             </div>
 
             {/* Custom APP Tools */}
-            <div className="flex justify-between items-center">
+            <div className="settings-section-head flex justify-between items-center">
                 <p className="settings-menu-section-title">Custom APP Tools</p>
             </div>
 
@@ -1214,7 +1210,7 @@ export function ToolboxSettings() {
             )}
 
             {/* MCP Servers */}
-            <div className="flex justify-between items-center gap-3">
+            <div className="settings-section-head flex justify-between items-center gap-3">
                 <p className="settings-menu-section-title">MCP Servers</p>
                 <button
                     onClick={addMcpServer}

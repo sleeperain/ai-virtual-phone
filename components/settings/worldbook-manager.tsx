@@ -710,10 +710,6 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                     </>
                 ) : (
                 <>
-                    <div className="flex items-center">
-                        <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-black">Worldbooks</h2>
-                    </div>
-
                     {books.length === 0 && folders.length === 0 ? (
                         <div className="ui-empty mt-2">
                             <div className="ui-icon-circle">

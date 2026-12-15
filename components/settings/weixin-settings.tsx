@@ -316,14 +316,14 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
 
     return (
         <div className="flex flex-col gap-[24px] h-full">
-            <div className="flex justify-between items-center gap-3">
+            <div className="settings-section-head flex justify-between items-center gap-3">
                 <p className="settings-menu-section-title">WeChat Bots</p>
                 {!addStep && (
                     <button
-                        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[18px] bg-black px-3 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
+                        type="button"
+                        className="settings-section-action"
                         onClick={() => { setAddStep("select-character"); setAddError(""); }}
                     >
-                        <Plus size={14} strokeWidth={1.8} />
                         添加微信 Bot
                     </button>
                 )}
