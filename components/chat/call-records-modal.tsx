@@ -107,7 +107,8 @@ export function CallRecordsModal({ sessionId, peerName, onClose, onStartCall }: 
     const mainColor = night ? CONNECTED_COLOR_NIGHT : CONNECTED_COLOR_DAY;
     const mutedColor = night ? "rgba(200,200,205,0.6)" : "rgba(37,37,37,0.55)";
     const dividerColor = night ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.07)";
-    const accentColor = detail ? detail.status === "declined" ? DECLINED_COLOR : mainColor : mainColor;
+    // 详情页不再展示人名/状态，标题与返回键统一用主色（拒接的红留给记录列表的条目）
+    const accentColor = mainColor;
 
     return (
         <div
@@ -276,24 +277,7 @@ export function CallRecordsModal({ sessionId, peerName, onClose, onStartCall }: 
                             gap: 10,
                         }}
                     >
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <span style={{ display: "flex", color: accentColor }} aria-hidden="true">
-                                {detail.initiator === "character" ? <IconArrowDownRight /> : <IconArrowUpLeft />}
-                            </span>
-                            <span style={{ fontSize: TS(15), fontWeight: 600, color: accentColor }}>
-                                {recordDisplayName(detail)}
-                            </span>
-                        </div>
-                        <div style={{ fontSize: TS(12), color: mutedColor }}>
-                            {detail.status === "connected"
-                                ? `通话时长 ${formatCallDuration(detail.durationSeconds)}`
-                                : "未接通"}
-                            {" · "}
-                            {detail.initiator === "character" ? "对方发起" : "我发起"}
-                            {" · "}
-                            {formatRecordDate(detail.startedAt)}
-                        </div>
-
+                        {/* 详情页只放这一通的对话过程：人名、方向箭头和灰色小字都不显示 */}
                         {detail.transcript.length === 0 ? (
                             <div style={{ paddingTop: 6, fontSize: TS(13), color: mutedColor }}>
                                 这一通电话没有留下对话内容
