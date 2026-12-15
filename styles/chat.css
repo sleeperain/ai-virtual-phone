@@ -8291,15 +8291,15 @@
 }
 .reading-comment-modal-header {
   display: grid;
-  grid-template-columns: 32px 1fr 32px;
+  grid-template-columns: 28px 1fr 28px;
   align-items: center;
-  padding: 12px 16px;
+  padding: 7px 16px;
   border-bottom: 1px solid rgba(45, 35, 28, 0.08);
   flex-shrink: 0;
 }
 .reading-comment-modal-header-spacer {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
 }
 .reading-comment-modal-title {
   text-align: center;
@@ -8308,8 +8308,8 @@
   color: var(--reading-warm-ink, #111);
 }
 .reading-comment-modal-refresh {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border: 0;
   border-radius: 50%;
   background: transparent;
