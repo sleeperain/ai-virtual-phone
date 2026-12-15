@@ -1050,6 +1050,16 @@
    （事件委托挂在 .page-body 上，见 page-shell.tsx）。顶部栏在 expanded 时
    整条都让位了，这块大字就是那一屏唯一的返回入口。
    ══════════════════════════════════════════════════════════════ */
+/* 大字标题所在的那张菜单容器：顶部留白收紧。
+   原来 .page-menu.nv-menu 自带 20px 的 padding-top，叠在安全区（48px）后面，
+   标题上方就空出一大块。这里只命中「含大字标题的 .nv-menu」（设置主页 / 外观
+   主页），各子页的菜单没有 .nv-large-title，一点不受影响。
+   注意别按 --nv-header-progress 插值收放这段留白：那条变量一变，标题的几何位置
+   就跟着变，会污染 page-shell.tsx 靠 getBoundingClientRect 算出来的收/放阈值。 */
+.page-shell.nv-shell > .page-body > .page-menu.nv-menu:has(> .nv-large-title) {
+  padding-top: 6px;
+}
+
 .page-shell.nv-shell .nv-large-title {
   margin: 0 6px -4px;
   padding: 0;
