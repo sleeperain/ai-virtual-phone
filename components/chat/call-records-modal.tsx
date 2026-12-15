@@ -123,14 +123,20 @@ export function CallRecordsModal({ sessionId, peerName, onClose, onStartCall }: 
                 data-ui="modal-dialog"
                 onClick={event => event.stopPropagation()}
                 style={{
+                    // .modal-dialog 自带 align-items:center / gap:16px / max-width:300px：
+                    // 不覆盖的话内容会被挤成内容宽度并居中（顶栏的 < 会和标题贴在一起、
+                    // 日期跑到中间、分隔线缩水），所以这里显式拉满整块宽度
                     width: "min(88vw, 380px)",
+                    maxWidth: "min(88vw, 380px)",
                     maxHeight: "72vh",
                     padding: 0,
+                    gap: 0,
                     display: "flex",
                     flexDirection: "column",
+                    alignItems: "stretch",
                     overflow: "hidden",
                     borderRadius: 16,
-                    background: night ? "#1c1c1e" : "#ffffff",
+                    background: "var(--c-panel, #ffffff)",
                     boxShadow: "0 18px 48px rgba(0,0,0,0.28)",
                 }}
             >
