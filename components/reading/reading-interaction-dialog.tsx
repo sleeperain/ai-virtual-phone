@@ -1,11 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpenText, LocateFixed, Minus, PenLine, Plus, Repeat2, Rocket, RotateCcw, ScrollText, Settings } from "lucide-react";
+import { BookOpenText, LocateFixed, MessageCircle, Minus, PenLine, Plus, Repeat2, Rocket, RotateCcw, ScrollText, Settings } from "lucide-react";
 import { ContentDialog } from "@/components/ui/modal";
 import { ReadingSettingsSection } from "./reading-settings-section";
 import { ReadingPresetBar } from "./reading-preset-bar";
-import { DEFAULT_READING_ANNOTATION_GUIDANCE, DEFAULT_READING_SUMMARY_PROMPT } from "@/lib/reading-prompt-defaults";
+import {
+    DEFAULT_READING_ANNOTATION_GUIDANCE,
+    DEFAULT_READING_PARAGRAPH_COMMENT_GUIDANCE,
+    DEFAULT_READING_SUMMARY_PROMPT,
+} from "@/lib/reading-prompt-defaults";
 import { Toggle } from "@/components/ui/form";
 import {
     loadReadingInteractionConfig,
@@ -103,6 +107,36 @@ export function ReadingInteractionDialog({ onClose }: Props) {
                         kind="annotationPrompt"
                         current={() => config.annotationGuidancePrompt}
                         onLoad={(text) => setConfig((prev) => ({ ...prev, annotationGuidancePrompt: text }))}
+                    />
+                </ReadingSettingsSection>
+
+                <ReadingSettingsSection icon={<MessageCircle size={15} />} title="段评要求">
+                    <p className="reading-settings-inline-note">
+                        <span>段评（段落下面 💬 里那一串评论与回复）的要求：写什么、怎么写。
+                        段评和回复的规则（[回复:#序号] 挂在对应评论下、不要输出 [批注:...] 标签）不在这里，改坏了也不会把段评挂错地方。</span>
+                    </p>
+                    <div className="reading-settings-prompt">
+                        <div className="reading-settings-prompt-head">
+                            <span>段评提示词</span>
+                            <button
+                                type="button"
+                                onClick={() => setConfig((prev) => ({
+                                    ...prev,
+                                    paragraphCommentGuidancePrompt: DEFAULT_READING_PARAGRAPH_COMMENT_GUIDANCE,
+                                }))}
+                            >恢复默认</button>
+                        </div>
+                        <textarea
+                            className="ui-input"
+                            rows={7}
+                            value={config.paragraphCommentGuidancePrompt}
+                            onChange={(event) => setConfig((prev) => ({ ...prev, paragraphCommentGuidancePrompt: event.target.value }))}
+                        />
+                    </div>
+                    <ReadingPresetBar<string>
+                        kind="paragraphCommentPrompt"
+                        current={() => config.paragraphCommentGuidancePrompt}
+                        onLoad={(text) => setConfig((prev) => ({ ...prev, paragraphCommentGuidancePrompt: text }))}
                     />
                 </ReadingSettingsSection>
 

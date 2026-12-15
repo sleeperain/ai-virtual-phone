@@ -4,8 +4,8 @@ import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 
 /** 阅读里几处「存一档随时调回来」的东西，共用一个存储：
  *  - share：摘抄图的模板 + 配色 + 对齐
- *  - annotationPrompt / summaryPrompt：两段提示词的不同版本 */
-export type ReadingPresetKind = "share" | "annotationPrompt" | "summaryPrompt";
+ *  - annotationPrompt / paragraphCommentPrompt / summaryPrompt：几段提示词的不同版本 */
+export type ReadingPresetKind = "share" | "annotationPrompt" | "paragraphCommentPrompt" | "summaryPrompt";
 
 export type ReadingPreset<T = unknown> = {
     id: string;

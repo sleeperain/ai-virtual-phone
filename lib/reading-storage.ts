@@ -5,7 +5,11 @@ import type { Book, BookChapter, ReadingAnnotation, ReadingBookmark, ReadingProg
 import { isNoteAnnotation, normalizeReadingAnnotation, resolveReadingAnnotationKind } from "./reading-types";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { DEFAULT_READING_BILINGUAL_PROMPT } from "./bilingual-prompt-defaults";
-import { DEFAULT_READING_ANNOTATION_GUIDANCE, DEFAULT_READING_SUMMARY_PROMPT } from "./reading-prompt-defaults";
+import {
+    DEFAULT_READING_ANNOTATION_GUIDANCE,
+    DEFAULT_READING_PARAGRAPH_COMMENT_GUIDANCE,
+    DEFAULT_READING_SUMMARY_PROMPT,
+} from "./reading-prompt-defaults";
 import { deleteReadingAnnotationMemosByBook, migrateReadingMemoKinds } from "./reading-memory";
 import { deleteReadingMarksByBook } from "./reading-marks";
 import { createResilientDexieHandle } from "./dexie-resilient";
@@ -156,6 +160,8 @@ export type ReadingInteractionConfig = {
     pageFlipAnimation: boolean;
     /** 批注要求：写什么、怎么写。格式要求不在这里，改坏了也不会把批注格式弄坏。 */
     annotationGuidancePrompt: string;
+    /** 段评要求：段评 / 回复写什么、怎么写。段评与回复的协议由引擎拼，不在这里。 */
+    paragraphCommentGuidancePrompt: string;
     /** 区间总结的要求 */
     summaryPrompt: string;
     /** 自动批注失败时的静默重试次数（0=不重试） */
@@ -187,6 +193,7 @@ export const DEFAULT_READING_INTERACTION_CONFIG: ReadingInteractionConfig = {
     readingMode: "page",
     pageFlipAnimation: true,
     annotationGuidancePrompt: DEFAULT_READING_ANNOTATION_GUIDANCE,
+    paragraphCommentGuidancePrompt: DEFAULT_READING_PARAGRAPH_COMMENT_GUIDANCE,
     summaryPrompt: DEFAULT_READING_SUMMARY_PROMPT,
     annotationRetryCount: 3,
     annotationInterval: 0,

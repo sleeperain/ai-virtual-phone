@@ -7,7 +7,11 @@ import type { ChatSession } from "./chat-storage";
 import { loadChatMessages, pushChatMessage } from "./chat-storage";
 import { loadCharacters } from "./character-storage";
 import { loadReadingInteractionConfig } from "./reading-storage";
-import { DEFAULT_READING_ANNOTATION_GUIDANCE, DEFAULT_READING_SUMMARY_PROMPT } from "./reading-prompt-defaults";
+import {
+    DEFAULT_READING_ANNOTATION_GUIDANCE,
+    DEFAULT_READING_PARAGRAPH_COMMENT_GUIDANCE,
+    DEFAULT_READING_SUMMARY_PROMPT,
+} from "./reading-prompt-defaults";
 import {
     resolveBinding,
     loadBindingConfig,
@@ -774,6 +778,11 @@ export async function generateParagraphCommentReply(params: {
 
     const { input, apiConfig, preset } = resolved;
     const userName = input.userIdentity?.name ?? "用户";
+    // 段评要求（写什么、怎么写）可以在 阅读设置 → 段评要求 里改。
+    // 这里只管「怎么回、挂到哪儿」的协议；用户把这段清空也不会把段评挂错地方。
+    const commentGuidance = (loadReadingInteractionConfig().paragraphCommentGuidancePrompt
+        ?? DEFAULT_READING_PARAGRAPH_COMMENT_GUIDANCE).trim();
+    const guidanceBlock = commentGuidance ? ["要求：", commentGuidance] : [];
     const taskPrompt = replyTarget
         ? [
             `<paragraph_comment_task>`,
@@ -781,9 +790,9 @@ export async function generateParagraphCommentReply(params: {
             `现在你们停在第 ${paragraphIndex + 1} 段（「${paragraphText}」）的段评区。`,
             `【重要区分】：「段评」是你读完这一段原文后的独立想法；「回复」是针对某条已有评论的对话回应，会直接挂在那条评论下方。`,
             `当前任务是「回复」：请以你（${character.name}）自己的性格和口吻，直接在该条评论下回复「${replyTarget.authorName}」说的「${replyTarget.content}」。`,
-            `要求：`,
-            `- 只输出你的回复正文（1~3句话，自然贴合人设与对方评论内容）；`,
-            `- 不要加任何 [批注:...] 或 [回复:...] 标签、不要加角色名前缀或引号包裹、不要带星号/括号动作描写。`,
+            // 协议：只输出回复正文本身，别带标签/前缀（与「写什么、怎么写」的要求分开）
+            `- 只输出回复正文，不要加 [批注:...] 或 [回复:...] 标签、不要加角色名前缀或引号包裹。`,
+            ...guidanceBlock,
             `</paragraph_comment_task>`,
         ].join("\n")
         : existingComments.length > 0
@@ -794,9 +803,11 @@ export async function generateParagraphCommentReply(params: {
                 `【严格区分「段评」与「回复」】：`,
                 `1. 「段评」：是你（${character.name}）读完这段原文以后的独立想法、感慨或吐槽（针对原文内容本身，而不是对某人评论的回话）。若你要发独立段评，请直接输出段评正文，绝对不要在独立段评里隔空回复${userName}或其他人的评论！`,
                 `2. 「回复」：如果你看到上面【该段落已有段评】里某条评论（比如 [#1]、[#2]）想针对它回话互动，必须作为该条评论下方的回复发出，绝不能单独开一条新段评去回复别人！此时请在开头加上标记 [回复:#序号]（例如 [回复:#1] 你的回复内容），系统会自动把它接在对应评论下方。`,
-                `要求：`,
+                // 下面这两条是协议（二选一怎么走、不能带什么标签），
+                // 「写什么、怎么写」由用户在 段评要求 里改，接着拼进来
                 `- 二选一：要么输出 [回复:#序号] 回复正文（接在已有评论下方），要么直接输出你读完这段原文的独立段评正文（只谈原文，不对已有评论搭话）；`,
-                `- 正文 1~3 句话，自然贴合人设；不要加 [批注:...] 标签、不要加角色名前缀或引号包裹、不要带星号/括号动作描写。`,
+                `- 不要加 [批注:...] 标签、不要加角色名前缀或引号包裹。`,
+                ...guidanceBlock,
                 `</paragraph_comment_task>`,
             ].join("\n")
             : [
@@ -804,9 +815,8 @@ export async function generateParagraphCommentReply(params: {
                 `你正在和${userName}一起阅读《${book.title}》的「${chapterTitle}」。`,
                 `现在你们停在第 ${paragraphIndex + 1} 段（「${paragraphText}」）的段评区。`,
                 `请针对这一段原文，以你（${character.name}）自己的性格和口吻发表一条你读完这段以后的想法（段评）。`,
-                `要求：`,
-                `- 只输出你的段评正文（1~3句话，自然贴合人设与该段原文内容）；`,
-                `- 不要加任何 [批注:...] 标签、不要加角色名前缀或引号包裹、不要带星号/括号动作描写。`,
+                `- 只输出段评正文，不要加 [批注:...] 标签、不要加角色名前缀或引号包裹。`,
+                ...guidanceBlock,
                 `</paragraph_comment_task>`,
             ].join("\n");
 
