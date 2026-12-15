@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues } from "@/lib/chat-storage";
+import { ChatSession, ChatMessage, loadChatMessages, getLatestCharacterStateValues } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
@@ -22,6 +22,7 @@ import { CallSttWarningDialog, hideCallSttWarningPermanently, isCallSttWarningHi
 import { isAndroidBrowser, isIOSDevice } from "./voice-input-platform";
 import { CallVolumeControl } from "./call-volume-control";
 import { startIncomingCallVibration } from "@/lib/call-vibration";
+import { beginCallRecord, finishCallRecord, type CallRecordTurn } from "@/lib/call-record-storage";
 
 // ── Types ───────────────────────────────────────────
 
@@ -101,6 +102,41 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const _initUi = resolveUserIdentity(session.contactId, "chat");
     const userNameRef = useRef<string>(_initUi?.name || "你");
 
+    // ── 通话记录（不再写进聊天室，单独存：lib/call-record-storage） ──
+    // id 在这一通电话里固定：StrictMode 重挂、缩小悬浮窗再恢复都算同一条记录
+    const callRecordIdRef = useRef<string>(`call-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    const callRecordFinishedRef = useRef(false);
+    const callDurationRef = useRef(0);
+    const subtitlesRef = useRef<SubtitleEntry[]>([]);
+    useEffect(() => { callDurationRef.current = callDuration; }, [callDuration]);
+    useEffect(() => { subtitlesRef.current = subtitles; }, [subtitles]);
+    /**
+     * 通话里说的话只留在通话记录里，不再写进聊天室（pushChatMessage）。
+     * 这些对象只进 messagesRef，给后续请求当上下文用。
+     */
+    const makeCallMessage = useCallback((partial: Pick<ChatMessage, "role" | "content"> & Partial<ChatMessage>): ChatMessage => ({
+        id: `call-msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        sessionId: session.id,
+        status: "sent",
+        createdAt: new Date().toISOString(),
+        ...partial,
+    }), [session.id]);
+    /** 收尾这笔通话记录（同一通电话只记一次） */
+    const finishCall = useCallback((outcome: "connected" | "declined" | "cancelled") => {
+        if (callRecordFinishedRef.current) return;
+        callRecordFinishedRef.current = true;
+        const transcript: CallRecordTurn[] = outcome === "connected"
+            ? subtitlesRef.current
+                .map(entry => ({ role: entry.role, text: entry.text.trim() }))
+                .filter(entry => entry.text && !entry.text.startsWith("⚠️"))
+            : [];
+        finishCallRecord(session.id, callRecordIdRef.current, {
+            status: outcome,
+            durationSeconds: outcome === "connected" ? callDurationRef.current : 0,
+            transcript,
+        });
+    }, [session.id]);
+
     // Keep refs in sync
     useEffect(() => { stateRef.current = callState; }, [callState]);
     useEffect(() => { minimizedRef.current = minimized; }, [minimized]);
@@ -135,6 +171,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         setCallAudioSessionActive(true);
         return () => {
             stateRef.current = "ENDED";
+            // 没走挂断键就退出了（返回聊天页 / 切会话 / 组件销毁）：记录按当前进度收尾
+            finishCall(hasConnectedRef.current ? "connected" : "cancelled");
             if (sttRef.current) { sttRef.current.abort(); sttRef.current = null; }
             if (audioAbortRef.current) { audioAbortRef.current(); audioAbortRef.current = null; }
             setCallAudioSessionActive(false);
@@ -225,20 +263,17 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         // Load existing messages for context
         messagesRef.current = loadChatMessages(session.id);
 
-        // Insert system message (skip if already exists from strict mode remount)
-        const lastMsg = messagesRef.current[messagesRef.current.length - 1];
-        const initRole = initiator === "character" ? "assistant" : "user";
-        if (!lastMsg || !(lastMsg.content.includes("发起了语音通话"))) {
-            const callMsg = initiator === "character"
-                ? `[我向${userNameRef.current}发起了语音通话]`
-                : `[我向${character.name}发起了语音通话]`;
-            const sysMsg = pushChatMessage({
-                sessionId: session.id,
-                role: initRole,
-                content: callMsg,
-            });
-            messagesRef.current = [...messagesRef.current, sysMsg];
-        }
+        // 通话记录不再写进聊天室：单独记到「通话记录」（lib/call-record-storage），
+        // 聊天室里只留通话过程中的对话内容。同 id 幂等，StrictMode 重挂不会多出一条。
+        callRecordFinishedRef.current = false;
+        beginCallRecord({
+            id: callRecordIdRef.current,
+            sessionId: session.id,
+            contactId: session.contactId,
+            peerName: character.name,
+            initiator,
+            initiatorName: initiator === "character" ? character.name : userNameRef.current,
+        });
 
         // User-initiated: auto-connect after 3s fake dial
         // Character-initiated: wait for user to accept
@@ -302,10 +337,9 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             !p.mediaType || !["voice_call", "video_call", "poke", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request"].includes(p.mediaType)
         );
 
-        // Save messages to storage
+        // 通话内容不再落聊天室（pushChatMessage），只留在上下文与通话记录里
         if (chatParts.length === 0 && (statusPanel || innerMonologue)) {
-            const aiMsg = pushChatMessage({
-                sessionId: session.id,
+            const aiMsg = makeCallMessage({
                 role: "assistant",
                 content: "",
                 statusPanel,
@@ -317,8 +351,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             messagesRef.current = [...messagesRef.current, aiMsg];
         } else {
             const newMsgs = chatParts.map((part, idx) =>
-                pushChatMessage({
-                    sessionId: session.id,
+                makeCallMessage({
                     role: "assistant",
                     content: part.content,
                     mediaType: part.mediaType,
@@ -339,15 +372,14 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             .map(p => p.content);
 
         return { cleanParts, stateValues };
-    }, [session.id, session.contactId]);
+    }, [session.id, session.contactId, makeCallMessage]);
 
     // ── Full conversation turn ──────────────────────
 
     const runConversationTurn = useCallback(async (userText?: string) => {
         // 1. Save user message (skip for initial greeting)
         if (userText) {
-            const userMsg = pushChatMessage({
-                sessionId: session.id,
+            const userMsg = makeCallMessage({
                 role: "user",
                 content: userText,
             });
@@ -424,7 +456,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 setCallState("IDLE");
             }
         }
-    }, [session, processAIResponse, playCallAudio]);
+    }, [session, processAIResponse, playCallAudio, makeCallMessage]);
 
     // ── Auto-listen: 进入 IDLE 自动开始监听 ────────
 
@@ -617,17 +649,12 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             window.speechSynthesis.cancel();
         }
 
-        const endMsg = pushChatMessage({
-            sessionId: session.id,
-            role: "user",
-            content: `[我挂断了语音通话]`,
-            mediaData: { callDuration: formatTime(callDuration) },
-        });
-        messagesRef.current = [...messagesRef.current, endMsg];
+        // 挂断只收尾通话记录，不再往聊天室写「[我挂断了语音通话]」
+        finishCall(hasConnectedRef.current ? "connected" : "cancelled");
 
         // Delay then close
         setTimeout(() => onEnd(), 1500);
-    }, [session.id, callDuration, onEnd]);
+    }, [session.id, finishCall, onEnd]);
 
     // ── Render ──────────────────────────────────────
 
@@ -950,11 +977,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                         <>
                             <button
                                 onClick={() => {
-                                    pushChatMessage({
-                                        sessionId: session.id,
-                                        role: "user",
-                                        content: `[我拒绝了语音通话]`,
-                                    });
+                                    finishCall("declined");
                                     onEnd();
                                 }}
                                 className="ui-call-btn ui-call-btn-danger"
@@ -978,11 +1001,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                         /* User-initiated: show cancel only */
                         <button
                             onClick={() => {
-                                pushChatMessage({
-                                    sessionId: session.id,
-                                    role: "user",
-                                    content: `[我取消了语音通话]`,
-                                });
+                                finishCall("cancelled");
                                 onEnd();
                             }}
                             className="ui-call-btn ui-call-btn-danger"
