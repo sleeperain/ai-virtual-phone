@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { ChevronLeft } from "lucide-react";
 
 import { registerBackLayer } from "@/lib/back-navigation";
@@ -44,6 +44,13 @@ type PageShellProps = {
    * 样式见 styles/phone-native-ui.css。
    */
   headerStyle?: "default" | "native";
+  /**
+   * 大标题页头（iOS 风格）。
+   * 页内如果有贴在内容顶部的大字标题（.nv-large-title），启动后默认把顶部栏的
+   * 返回键 / 标题 / 右侧按钮全部藏起来，只留大字标题；等大字标题滚出可视区后
+   * 顶部栏才淡入。没有大字标题的页面（子页）顶部栏照常常驻，不受影响。
+   */
+  largeTitleHeader?: boolean;
 };
 
 export function PageShell({
@@ -56,6 +63,7 @@ export function PageShell({
   className,
   bodyRef,
   headerStyle = "default",
+  largeTitleHeader = false,
 }: PageShellProps) {
   usePageBackLayer(onBack);
 
@@ -64,8 +72,64 @@ export function PageShell({
   // native 页头这时让返回键自带「返回」文案，免得只剩一个孤零零的箭头。
   const hasTitle = !(title === undefined || title === null || title === "" || title === false);
 
+  // ── 大标题页头 ──
+  // 页面主体是独立滚动容器（.page-body），顶部栏不跟着滚，所以只要判断
+  // 大字标题的底边有没有被滚到容器上沿之外：滚出去了 → 顶部栏显示。
+  const bodyNodeRef = useRef<HTMLDivElement | null>(null);
+  const [largeTitleCollapsed, setLargeTitleCollapsed] = useState(true);
+
+  // 外部传进来的 ref 还要照常赋值（设置页要用它 scrollTo）
+  const setBodyNode = useCallback((node: HTMLDivElement | null) => {
+    bodyNodeRef.current = node;
+    if (typeof bodyRef === "function") bodyRef(node);
+    else if (bodyRef) (bodyRef as { current: HTMLDivElement | null }).current = node;
+  }, [bodyRef]);
+
+  const measureLargeTitle = useCallback(() => {
+    const body = bodyNodeRef.current;
+    if (!body) return;
+    const large = body.querySelector<HTMLElement>(".nv-large-title");
+    // 没有大字标题的页面（各子页）：顶部栏常驻
+    if (!large) {
+      setLargeTitleCollapsed(true);
+      return;
+    }
+    const gap = large.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
+    setLargeTitleCollapsed(gap <= 8);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!largeTitleHeader) return;
+    const body = bodyNodeRef.current;
+    if (!body) return;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        measureLargeTitle();
+      });
+    };
+    measureLargeTitle();
+    body.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      body.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [largeTitleHeader, measureLargeTitle]);
+
+  // 每次渲染后补量一次：主页 ↔ 子页切换时内容换了、滚动位置未必触发 scroll 事件
+  useLayoutEffect(() => {
+    if (largeTitleHeader) measureLargeTitle();
+  });
+
   return (
-    <div className={`page-shell ${isNative ? "nv-shell" : ""} ${className ?? ""}`}>
+    <div
+      className={`page-shell ${isNative ? "nv-shell" : ""} ${className ?? ""}`}
+      data-large-title={largeTitleHeader ? (largeTitleCollapsed ? "collapsed" : "expanded") : undefined}
+    >
       <header className="page-header" data-ui="header">
         <div className="page-header-safe-area" />
         <div className="page-header-content">
@@ -83,7 +147,7 @@ export function PageShell({
           <span className="page-header-right">{rightAction ?? <span style={{ width: 40 }} />}</span>
         </div>
       </header>
-      <div ref={bodyRef} className="page-body" data-ui="body">
+      <div ref={setBodyNode} className="page-body" data-ui="body">
         {children}
       </div>
       {footer}

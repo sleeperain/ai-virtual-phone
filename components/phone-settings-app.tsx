@@ -405,11 +405,14 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 title={title}
                 onBack={handleBack}
                 headerStyle="native"
+                largeTitleHeader
                 rightAction={currentPage !== "main" ? subpageRightActions[currentPage] : undefined}
                 bodyRef={pageBodyRef}
             >
                 {currentPage === "main" && (
                     <div className="page-menu settings-main-menu nv-menu">
+                        {/* 大标题：顶部栏同名标题在大标题滚出去之前一直隐藏（见 page-shell.tsx） */}
+                        <h2 className="nv-large-title">设置</h2>
                         {!selfHostedMode && (
                             <NativeList>
                                 <NativeRow
