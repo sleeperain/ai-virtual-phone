@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { ChatSession, ChatMessage, loadChatMessages, getLatestCharacterStateValues } from "@/lib/chat-storage";
+import { ChatSession, ChatMessage, loadChatMessages, pushChatMessage, getLatestCharacterStateValues } from "@/lib/chat-storage";
 import { getStatusRegionConfig, isCustomStatusRegionActive } from "@/lib/chat-status-region";
 import type { StateValue } from "@/lib/chat-storage";
 import { parseStateValues, mergeStateValues } from "@/lib/state-value-parser";
@@ -263,8 +263,24 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         // Load existing messages for context
         messagesRef.current = loadChatMessages(session.id);
 
-        // 通话记录不再写进聊天室：单独记到「通话记录」（lib/call-record-storage），
-        // 聊天室里只留通话过程中的对话内容。同 id 幂等，StrictMode 重挂不会多出一条。
+        // 聊天室里只留系统提示（发起了…），通话过程正文不写进聊天室。
+        // 原来这段带「最后一条是不是已发过」的去重（StrictMode 挂载会被跑两遍）。
+        const lastMsg = messagesRef.current[messagesRef.current.length - 1];
+        const initRole = initiator === "character" ? "assistant" : "user";
+        if (!lastMsg || !(lastMsg.content.includes("发起了语音通话"))) {
+            const callMsg = initiator === "character"
+                ? `[我向${userNameRef.current}发起了语音通话]`
+                : `[我向${character.name}发起了语音通话]`;
+            const sysMsg = pushChatMessage({
+                sessionId: session.id,
+                role: initRole,
+                content: callMsg,
+            });
+            messagesRef.current = [...messagesRef.current, sysMsg];
+        }
+
+        // 通话记录（状态 / 时长 / 对话过程）单独记到 lib/call-record-storage：
+        // 聊天室里的系统提示不受影响，但过程正文只在这儿回顾。同 id 幂等。
         callRecordFinishedRef.current = false;
         beginCallRecord({
             id: callRecordIdRef.current,
@@ -649,12 +665,20 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             window.speechSynthesis.cancel();
         }
 
-        // 挂断只收尾通话记录，不再往聊天室写「[我挂断了语音通话]」
+        // 系统提示照旧写进聊天室；通话记录（时长 / 对话过程）另外收尾
+        const endMsg = pushChatMessage({
+            sessionId: session.id,
+            role: "user",
+            content: `[我挂断了语音通话]`,
+            mediaData: { callDuration: formatTime(callDuration) },
+        });
+        messagesRef.current = [...messagesRef.current, endMsg];
+
         finishCall(hasConnectedRef.current ? "connected" : "cancelled");
 
         // Delay then close
         setTimeout(() => onEnd(), 1500);
-    }, [session.id, finishCall, onEnd]);
+    }, [session.id, callDuration, finishCall, onEnd]);
 
     // ── Render ──────────────────────────────────────
 
@@ -977,6 +1001,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                         <>
                             <button
                                 onClick={() => {
+                                    pushChatMessage({
+                                        sessionId: session.id,
+                                        role: "user",
+                                        content: `[我拒绝了语音通话]`,
+                                    });
                                     finishCall("declined");
                                     onEnd();
                                 }}
@@ -1001,6 +1030,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                         /* User-initiated: show cancel only */
                         <button
                             onClick={() => {
+                                pushChatMessage({
+                                    sessionId: session.id,
+                                    role: "user",
+                                    content: `[我取消了语音通话]`,
+                                });
                                 finishCall("cancelled");
                                 onEnd();
                             }}

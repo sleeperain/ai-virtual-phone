@@ -5380,7 +5380,10 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                     if (c.includes(`挂断了${kw}`) || c.includes(`挂断了群${kw}`) || c.includes(`拒绝了${kw}`) || c.includes(`拒绝了群${kw}`) || c.includes(`取消了${kw}`) || c.includes(`取消了群${kw}`)) {
                         endIdx = j;
                         const match = c.match(/时长\s*(\d+:\d+)/);
-                        duration = match ? match[1] : "";
+                        // 挂断消息把时长记在 mediaData.callDuration（content 里通常没有「时长」二字）：
+                        // 正文不再写进聊天室后，这一条是唯一能拿到时长的地方，缺了会误显示「未接通」
+                        const mediaDuration = projectedMessages[j].mediaData?.callDuration || "";
+                        duration = match ? match[1] : mediaDuration;
                         break;
                     }
                 }
