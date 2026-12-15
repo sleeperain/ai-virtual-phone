@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════
-   「设置」「外观」原生单行列表 · 统一页头（系统蓝）
+   「设置」「外观」原生单行列表 · 统一页头（返回键与标题为深灰墨色）
    ──────────────────────────────────────────────────────────────
    列表结构（React 侧见 components/ui/native-list.tsx）：
      .page-menu.nv-menu
@@ -16,16 +16,18 @@
    尺寸：上下内边距 14px、图标 19px、间距 10px、卡片圆角 16px、
         行间 1px 半像素缩进分隔线（左侧 16px 起）。
    颜色：全部走主题变量，跟随明暗与自定义主题；
-        系统蓝单独给 --c-sys-blue，夜间自动换亮一档。
+        系统蓝单独给 --c-sys-blue，夜间自动换亮一档；
+        顶栏文字（返回箭头 + 标题 + 右侧图标）统一走 --c-hdr-icon（#252525 / 夜间转白）。
    ══════════════════════════════════════════════════════════════ */
 
 :root {
-  /* iOS 系统蓝：设置类页面的返回键与标题 */
+  /* iOS 系统蓝：页头里的文字操作（「管理」/「为角色配置专属绑定」/「添加 Bot」等） */
   --c-sys-blue: #007AFF;
-  /* 顶栏里除返回键以外的图标色：日间深灰 #252525，夜间自动转白 */
+  /* 顶栏统一墨色：返回箭头、返回键里的标题、右侧图标全用这一个色。
+     日间深灰 #252525，夜间自动转白（见下面那条规则）。 */
   --c-hdr-icon: #252525;
-  /* 顶栏标题色：跟随返回键的系统蓝 */
-  --c-hdr-title: var(--c-sys-blue);
+  /* 顶栏标题色：与返回键同色（原来跟系统蓝，现在改成深灰） */
+  --c-hdr-title: var(--c-hdr-icon);
 }
 
 /* 夜间 / 深色搭配：蓝色换亮一档，顶栏图标由 #252525 转白，深底上才看得清。
@@ -350,7 +352,7 @@
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
-  color: var(--c-sys-blue);
+  color: var(--c-hdr-icon);
   font: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -372,7 +374,7 @@
 }
 
 /* 返回箭头：纯图标，无圆形底片、无内边距，20×20 完整显示，
-   只有线条颜色是系统蓝（与标题同色） */
+   颜色跟顶栏墨色（--c-hdr-icon），与标题、右侧图标同一色 */
 .page-shell.nv-shell .page-back-btn svg {
   flex: 0 0 20px !important;
   display: block !important;
@@ -391,8 +393,8 @@
   clip-path: none !important;
   -webkit-mask: none !important;
   mask: none !important;
-  stroke: var(--c-sys-blue);
-  color: var(--c-sys-blue);
+  stroke: var(--c-hdr-icon);
+  color: var(--c-hdr-icon);
   stroke-width: 2.2;
 }
 
@@ -401,10 +403,11 @@
   font-size: calc(16px * var(--app-text-scale, 1));
   font-weight: 400;
   line-height: 1;
-  color: var(--c-sys-blue);
+  color: var(--c-hdr-icon);
 }
 
-/* 标题：紧跟返回键，左对齐，同样系统蓝；不加粗（与返回键同一字重） */
+/* 标题：紧跟返回键，左对齐，与返回键同色（--c-hdr-title = --c-hdr-icon）；
+   不加粗（与返回键同一字重） */
 .page-shell.nv-shell .page-title {
   flex: 0 1 auto;
   min-width: 0;
@@ -1085,21 +1088,57 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* ── expanded：顶部栏整条不显示 ──
-   .page-header 在基类里是 absolute（components.css 的 Page Shell Framework），
-   所以让它消失不引发回流；页面的顶部留白来自 .page-body 的 padding-top
-   （原本 = 安全区 + 顶部栏那 42px），这里削到只剩安全区 → 大字标题顶上去。 */
-.page-shell.nv-shell[data-large-title="expanded"] > .page-header {
-  display: none;
+/* ── 顶部栏的显隐：走一个 0→1 的进度变量，而不是开/关硬切 ──
+   以前是 display:none / display:flex 二选一：大字标题彻底滚出去之后顶部栏
+   一下蹦出来，连同 .page-body 的 padding-top 一起瞬间 +42px，内容跟着跳一下。
+   现在改成 --nv-header-progress（0 = 只有大字标题，1 = 顶部栏完全显示）：
+     · 顶部栏透明度 = 进度；
+     · .page-body 的 padding-top = 安全区 + (1 - 进度) × 42px，跟着进度让出/收回
+       那 42px —— 内容是被「平滑推下来」的，不再跳。
+   进度本身用 @property 注册成 <number> 才能被 CSS transition 插值：JS 只负责在
+   data-large-title 上写 expanded / collapsed 两个状态，插值交给浏览器。
+   不支持 @property 的旧浏览器只是没有过渡（瞬间切换），变量取值照常生效。 */
+@property --nv-header-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
 }
 
-.page-shell.nv-shell[data-large-title="expanded"] > .page-body {
-  padding-top: var(--page-header-safe-top, 48px);
+.page-shell.nv-shell[data-large-title] {
+  --nv-header-progress: 1;
+}
+
+/* 过渡只在「首帧量完」之后才打开（page-shell.tsx 量完挂 data-large-title-animated）：
+   刚打开设置页时 state 从默认的 collapsed 改成 expanded 那一次也会走动画，
+   看上去像顶部栏自己淡出了一下。 */
+.page-shell.nv-shell[data-large-title][data-large-title-animated="1"] {
+  transition: --nv-header-progress 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.page-shell.nv-shell[data-large-title="expanded"] {
+  --nv-header-progress: 0;
+}
+
+/* .page-header 在基类里是 absolute（components.css 的 Page Shell Framework），
+   所以让它淡出不引发任何回流；它透明时顺便不收点击，免得挡住下面的大字标题。 */
+.page-shell.nv-shell[data-large-title] > .page-header {
+  opacity: var(--nv-header-progress, 1);
+}
+
+.page-shell.nv-shell[data-large-title="expanded"] > .page-header {
+  pointer-events: none;
+}
+
+.page-shell.nv-shell[data-large-title] > .page-body {
+  padding-top: calc(
+    var(--page-header-safe-top, 48px)
+    + (1 - var(--nv-header-progress, 1)) * var(--page-header-content-height, 42px)
+  );
 }
 
 /* 状态判定用的是 scrollTop（见 page-shell.tsx 的 measureLargeTitle）：
-   上面那条 padding 变化时，浏览器默认的「滚动锚定」会偷偷改 scrollTop 来稳住
-   画面，把判定值也改掉 → 在阈值附近反复翻。这里关掉锚定。 */
+   padding 变化时，浏览器默认的「滚动锚定」会偷偷改 scrollTop 来稳住画面，
+   把判定值也改掉 → 在阈值附近反复翻。这里关掉锚定。 */
 .page-shell.nv-shell > .page-body {
   overflow-anchor: none;
 }

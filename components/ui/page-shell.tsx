@@ -77,6 +77,10 @@ export function PageShell({
   // 大字标题的底边有没有被滚到容器上沿之外：滚出去了 → 顶部栏显示。
   const bodyNodeRef = useRef<HTMLDivElement | null>(null);
   const [largeTitleCollapsed, setLargeTitleCollapsed] = useState(true);
+  // 顶部栏的淡入淡出走 CSS 过渡（styles/phone-native-ui.css 的 --nv-header-progress）。
+  // 但首帧那次「默认 collapsed → 量出来是 expanded」也会被浏览器当成一次变化去
+  // 播动画，刚打开设置页时会看到顶部栏自己淡出一下。所以量完第一帧才把过渡打开。
+  const [largeTitleAnimated, setLargeTitleAnimated] = useState(false);
 
   // 外部传进来的 ref 还要照常赋值（设置页要用它 scrollTo）
   const setBodyNode = useCallback((node: HTMLDivElement | null) => {
@@ -115,13 +119,17 @@ export function PageShell({
     const gap = large.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
     // 归一到 expanded 状态下的「内容坐标」：collapsed 时 padding-top 多算了 headerHeight
     const base = gap + scrollTop - (collapsedRef.current ? headerHeight : 0);
+    // EARLY：提前量。不让顶部栏等到大字**完全**滚没了才出现——在标题还剩一小截
+    // 露在页头下沿的时候就切状态，配合 CSS 那 0.3s 的进度过渡，两件事重叠着发生，
+    // 看起来是「大字往上走、顶栏顺着淡进来」，而不是先消失再蹦出来。
+    const EARLY = 24;
     if (collapsedRef.current) {
       // 已经收起：往回滚过阈值（再多留一个 headerHeight 的余量）才重新展开
-      if (scrollTop <= Math.max(base - 8 - headerHeight, 0)) {
+      if (scrollTop <= Math.max(base - EARLY - headerHeight, 0)) {
         collapsedRef.current = false;
         setLargeTitleCollapsed(false);
       }
-    } else if (scrollTop >= Math.max(base - 8, 0)) {
+    } else if (scrollTop >= Math.max(base - EARLY, 0)) {
       collapsedRef.current = true;
       setLargeTitleCollapsed(true);
     }
@@ -154,6 +162,13 @@ export function PageShell({
       window.removeEventListener("resize", onScroll);
     };
   }, [largeTitleHeader, measureLargeTitle]);
+
+  // 首帧量完之后才允许过渡（见上面 largeTitleAnimated 的说明）
+  useEffect(() => {
+    if (!largeTitleHeader) return;
+    const id = window.requestAnimationFrame(() => setLargeTitleAnimated(true));
+    return () => window.cancelAnimationFrame(id);
+  }, [largeTitleHeader]);
 
   // 每次渲染后补量一次：主页 ↔ 子页切换时内容换了、滚动位置未必触发 scroll 事件
   useLayoutEffect(() => {
@@ -207,6 +222,7 @@ export function PageShell({
     <div
       className={`page-shell ${isNative ? "nv-shell" : ""} ${className ?? ""}`}
       data-large-title={largeTitleHeader ? (largeTitleCollapsed ? "collapsed" : "expanded") : undefined}
+      data-large-title-animated={largeTitleHeader && largeTitleAnimated ? "1" : undefined}
     >
       <header className="page-header" data-ui="header">
         <div className="page-header-safe-area" />
