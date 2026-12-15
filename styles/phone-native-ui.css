@@ -331,6 +331,8 @@
   overflow: visible !important;
 }
 
+/* 返回键：横向内边距留 2px 只是贴边对齐用；高度 44px 是标准可点高度
+   （页头内容本来就是 min-height:44px 居中，撑高按钮不会改变页头高度）。 */
 .page-shell.nv-shell .page-back-btn {
   display: inline-flex;
   align-items: center;
@@ -339,7 +341,7 @@
   flex: 0 0 auto;
   width: auto;
   min-width: 0;
-  height: 34px;
+  height: 44px;
   margin: 0;
   padding: 0 2px;
   border: 0;
@@ -410,6 +412,30 @@
   line-height: 22px;
   color: var(--c-hdr-title);
   -webkit-text-fill-color: var(--c-hdr-title);
+}
+
+/* ── 「‹ 标题」当作一个整体来点（标题在返回键里，见 page-shell.tsx） ──
+   整块按钮 = 箭头 + 标题 + 中间那一丁点空隙，都是返回热区。
+   不用单独给标题加点击事件：按钮本身就是那个点。
+   下面几条只是把按钮从「固定不缩」放开，长标题才能正常省略，不把右侧按钮挤出屏。 */
+.page-shell.nv-shell .page-back-btn:has(> .page-title) {
+  flex: 0 1 auto;
+  max-width: 100%;
+  padding-right: 8px;
+  cursor: pointer;
+}
+
+/* 标题进了按钮以后不再是页头的直接子元素：
+   若基类曾用绝对定位/网格对齐，这里统一按「行内文字」摆回去。 */
+.page-shell.nv-shell .page-back-btn > .page-title {
+  position: static;
+  transform: none;
+  inset: auto;
+  grid-area: auto;
+  justify-self: auto;
+  align-self: center;
+  display: block;
+  pointer-events: none; /* 点击交给外层按钮，避免出现两层命中目标 */
 }
 
 /* 顶栏纯图标按钮按下时只做透明度反馈，不出现任何底色 */

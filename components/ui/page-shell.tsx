@@ -134,16 +134,20 @@ export function PageShell({
         <div className="page-header-safe-area" />
         <div className="page-header-content">
           {onBack ? (
+            // native 页头：标题直接放进返回键里，整块「‹ 标题」是一个可点区域，
+            // 点箭头、点标题、点中间的空隙都能返回（只认箭头那一小块太反直觉）。
             <button className="page-back-btn" type="button" onClick={onBack} aria-label="返回">
               <ChevronLeft size={isNative ? 22 : 24} strokeWidth={isNative ? 2.2 : 1.5} />
               {isNative && !hasTitle ? <span className="page-back-text">返回</span> : null}
+              {isNative && hasTitle ? <span className="page-title">{title}</span> : null}
             </button>
           ) : leftAction ? (
             <span>{leftAction}</span>
           ) : (
             <span style={{ width: 40 }} />
           )}
-          <span className="page-title">{title}</span>
+          {/* 标题已经被收进返回键时不再重复渲染（默认页头的居中标题保持原位） */}
+          {isNative && onBack && hasTitle ? null : <span className="page-title">{title}</span>}
           <span className="page-header-right">{rightAction ?? <span style={{ width: 40 }} />}</span>
         </div>
       </header>
