@@ -89,33 +89,54 @@ export function PageShell({
   // 42px（让大字标题顶上去），几何位置跟着变；要是拿「标题离容器顶部还有多少
   // px」当判据，收/放会互相触发来回翻（收 → padding 变 → 又不满足了 → 放 → …）。
   // scrollTop 不受这条 padding 影响，再给「收 / 放」各一个阈值留出滞回就稳了。
+  //
+  // 性能：这条判定挂在 scroll（rAF 节流）上、且每次渲染后还会补量一次，
+  // 所以里面不能有 getComputedStyle——那会强制样式重算 + 布局，手机上一滚就掉帧。
+  // 顶部栏那 42px 是固定量，挂载时读一次记在 ref 里即可。
+  const headerContentHeightRef = useRef(42);
+  // 用 ref 存当前状态：measureLargeTitle 就不必依赖 state，滚动监听的 effect
+  // 也不会每次收/放都拆了重挂（拆挂之间那一帧的滚动会被漏掉）。
+  const collapsedRef = useRef(true);
+
   const measureLargeTitle = useCallback(() => {
     const body = bodyNodeRef.current;
     if (!body) return;
     const large = body.querySelector<HTMLElement>(".nv-large-title");
     // 没有大字标题的页面（各子页）：顶部栏常驻
     if (!large) {
-      setLargeTitleCollapsed(true);
+      if (!collapsedRef.current) {
+        collapsedRef.current = true;
+        setLargeTitleCollapsed(true);
+      }
       return;
     }
-    const cs = getComputedStyle(body);
-    const headerHeight = parseFloat(cs.getPropertyValue("--page-header-content-height")) || 42;
+    const headerHeight = headerContentHeightRef.current;
+    const scrollTop = body.scrollTop;
     const gap = large.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
     // 归一到 expanded 状态下的「内容坐标」：collapsed 时 padding-top 多算了 headerHeight
-    const base = gap + body.scrollTop - (largeTitleCollapsed ? headerHeight : 0);
-    const scrollTop = body.scrollTop;
-    if (largeTitleCollapsed) {
+    const base = gap + scrollTop - (collapsedRef.current ? headerHeight : 0);
+    if (collapsedRef.current) {
       // 已经收起：往回滚过阈值（再多留一个 headerHeight 的余量）才重新展开
-      if (scrollTop <= Math.max(base - 8 - headerHeight, 0)) setLargeTitleCollapsed(false);
+      if (scrollTop <= Math.max(base - 8 - headerHeight, 0)) {
+        collapsedRef.current = false;
+        setLargeTitleCollapsed(false);
+      }
     } else if (scrollTop >= Math.max(base - 8, 0)) {
+      collapsedRef.current = true;
       setLargeTitleCollapsed(true);
     }
-  }, [largeTitleCollapsed]);
+  }, []);
 
   useLayoutEffect(() => {
     if (!largeTitleHeader) return;
     const body = bodyNodeRef.current;
     if (!body) return;
+    // 顶部栏高度只在这里读一次（getComputedStyle 会强制样式重算，不能放进滚动回调）
+    const measured = parseFloat(
+      getComputedStyle(body).getPropertyValue("--page-header-content-height"),
+    );
+    if (Number.isFinite(measured) && measured > 0) headerContentHeightRef.current = measured;
+
     let raf = 0;
     const onScroll = () => {
       if (raf) return;
@@ -147,7 +168,9 @@ export function PageShell({
     if (!largeTitleHeader || !onBack) return;
     const body = bodyNodeRef.current;
     if (!body) return;
-    const large = body.querySelector<HTMLElement>(".nv-large-title");
+
+    // 点击：在点击时才去找 .nv-large-title（不在挂载时抓死节点），
+    // 这样主页 ↔ 子页切换、标题重新渲染都不需要重新挂监听。
     const onClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
       if (!target?.closest || !target.closest(".nv-large-title")) return;
@@ -155,31 +178,30 @@ export function PageShell({
     };
     body.addEventListener("click", onClick);
 
-    // 键盘同样可用：role/tabIndex 补上，Enter / 空格 也能触发
-    let onKey: ((event: KeyboardEvent) => void) | null = null;
+    // 键盘同样可用：role / tabIndex / aria-label 补上，Enter、空格也能触发
+    const large = body.querySelector<HTMLElement>(".nv-large-title");
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.target instanceof HTMLElement)) return;
+      if (!event.target.classList.contains("nv-large-title")) return;
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      onBack();
+    };
     if (large) {
-      if (large.getAttribute("role") !== "button") {
-        large.setAttribute("role", "button");
-        large.setAttribute("tabindex", "0");
-        large.setAttribute(
-          "aria-label",
-          `${typeof title === "string" && title ? title : "当前页"}：返回`,
-        );
-      }
-      onKey = (event: KeyboardEvent) => {
-        if (event.target !== large) return;
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        onBack();
-      };
+      large.setAttribute("role", "button");
+      large.setAttribute("tabindex", "0");
+      large.setAttribute(
+        "aria-label",
+        `${typeof title === "string" && title ? title : "当前页"}：返回`,
+      );
       large.addEventListener("keydown", onKey);
     }
 
     return () => {
       body.removeEventListener("click", onClick);
-      if (large && onKey) large.removeEventListener("keydown", onKey);
+      large?.removeEventListener("keydown", onKey);
     };
-  }, [largeTitleHeader, onBack, title, children]);
+  }, [largeTitleHeader, onBack, title]);
 
   return (
     <div

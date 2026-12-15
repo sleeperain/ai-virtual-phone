@@ -357,8 +357,17 @@
   transition: opacity 0.12s ease;
 }
 
+/* 按下只做透明度反馈，绝不缩放。
+   components.css 里基类的 `.page-back-btn:active { transform: scale(0.78) }`
+   在「按钮 = 箭头 + 标题」之后变成了 bug 源：手指点在右侧标题上时，按下瞬间
+   按钮缩到 78%，手指（没动）已经落到按钮外面 → pointerup 与 pointerdown 不在
+   同一目标上 → click 不触发（浏览器把 click 派发给两者最近公共祖先），表现就是
+   「返回要点好几遍才退得出去」，而且只在点右侧时复发。
+   顺带：有 backdrop-filter 的顶栏里做 transform 动画，每帧都要重画模糊层，
+   手机上是实打实的掉帧。所以这里一律 transform: none。 */
 .page-shell.nv-shell .page-back-btn:active {
   opacity: 0.45;
+  transform: none !important;
   background: transparent !important;
 }
 
@@ -1054,6 +1063,26 @@
 
 .page-shell.nv-shell .nv-large-title:active {
   opacity: 0.5;
+}
+
+/* 大字标题的热区要盖住上面那条安全区。
+   expanded 时顶部栏整条 display:none，屏幕上原本「点左上角返回」的那块位置就空了，
+   用户还是会往那儿点——只让标题文字本身可点，就会觉得「点了没反应」。
+   这里用伪元素把热区往上铺到安全区上沿（不改变布局：绝对定位、不参与流），
+   点它时事件目标是标题本身，照样命中 .nv-large-title 的委托返回。 */
+.page-shell.nv-shell .nv-large-title {
+  position: relative;
+}
+
+.page-shell.nv-shell .nv-large-title::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(-1 * (var(--page-header-safe-top, 48px) + 8px));
+  bottom: -6px;
+  /* 不影响文字选中与滚动，只是把命中区域放大 */
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* ── expanded：顶部栏整条不显示 ──
