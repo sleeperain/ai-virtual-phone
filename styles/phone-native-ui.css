@@ -1103,8 +1103,10 @@
    一下蹦出来，连同 .page-body 的 padding-top 一起瞬间 +42px，内容跟着跳一下。
    现在改成 --nv-header-progress（0 = 只有大字标题，1 = 顶部栏完全显示）：
      · 顶部栏透明度 = 进度；
-     · .page-body 的 padding-top = 安全区 + (1 - 进度) × 42px，跟着进度让出/收回
+     · .page-body 的 padding-top = 安全区 + 进度 × 42px，跟着进度让出/收回
        那 42px —— 内容是被「平滑推下来」的，不再跳。
+   进度=1 时正好等于基类的 calc(safe-top + content-height)，所以「顶部栏常驻」
+   （各子页、以及 collapsed 状态）的排版与改造前逐像素一致。
    进度本身用 @property 注册成 <number> 才能被 CSS transition 插值：JS 只负责在
    data-large-title 上写 expanded / collapsed 两个状态，插值交给浏览器。
    不支持 @property 的旧浏览器只是没有过渡（瞬间切换），变量取值照常生效。 */
@@ -1139,10 +1141,15 @@
   pointer-events: none;
 }
 
+/* ⚠️ 这里必须是「安全区 + progress × 42px」，不能写成 (1 - progress)：
+   进度 1 = 顶部栏在（要留出它的 42px，跟基类的
+   calc(safe-top + content-height) 完全一致）；进度 0 = 顶部栏让位（那 42px 归零）。
+   写反了的后果很实在：collapsed 时（各子页就是永远 collapsed）padding-top 只剩
+   安全区 48px，内容整体上移 42px，第一行直接钻到顶部栏底下被盖住。 */
 .page-shell.nv-shell[data-large-title] > .page-body {
   padding-top: calc(
     var(--page-header-safe-top, 48px)
-    + (1 - var(--nv-header-progress, 1)) * var(--page-header-content-height, 42px)
+    + var(--nv-header-progress, 1) * var(--page-header-content-height, 42px)
   );
 }
 
