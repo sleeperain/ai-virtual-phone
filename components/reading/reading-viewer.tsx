@@ -2044,6 +2044,19 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 data-no-nav="true"
                 aria-label={open ? "收起这条批注" : "展开这条批注"}
                 aria-expanded={open}
+                // 内联兜底：这枚图标绝不能占字宽，否则带批注的段落整行会被顶掉约一个字
+                style={{
+                    display: "inline-block",
+                    width: 0,
+                    minWidth: 0,
+                    padding: 0,
+                    margin: 0,
+                    border: 0,
+                    background: "none",
+                    position: "relative",
+                    verticalAlign: "baseline",
+                    lineHeight: 1,
+                }}
                 onPointerDown={(e) => e.stopPropagation()}
                 onPointerUp={(e) => e.stopPropagation()}
                 onPointerCancel={(e) => e.stopPropagation()}
@@ -2109,7 +2122,13 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     aria-hidden="true"
-                    style={{ verticalAlign: "-2px" }}
+                    style={{
+                        position: "absolute",
+                        left: 1,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        pointerEvents: "auto",
+                    }}
                 >
                     <path d="M12 20h9" />
                     <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
@@ -3829,13 +3848,61 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             return blockHeight + annotationMarginY;
         };
 
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-            setTxtPages([[{ kind: "line", text: currentChapter.paragraphs.join(" "), chapterIndex, paragraphIndex: 0, indent: true }]]);
-            return;
-        }
-        ctx.font = toCanvasFont(lineStyle);
+        // 断行量宽改用 DOM，不用 canvas：
+        // canvas.measureText 和实际排版之间常有零点几像素的字距差（自定义字体、字体回退、
+        // 缩放滤波下尤其明显），一行二十几个字能累积成整整一个字。按 canvas 算满的行，
+        // 浏览器排不下，最后一个字就被挤到下一行，出现「一行满字 + 一个孤字」交替的乱排版。
+        // 这里直接拿正文自己的量具节点（同一个 .reading-line、同一套字体）用 Range 量真实
+        // 几何宽度，算出来的行宽和渲染完全同源。
+        const measureEl = txtMeasureLineRef.current;
+        const wrapMeasureText = document.createTextNode("测");
+        const prevMeasureWhiteSpace = measureEl.style.whiteSpace;
+        const prevMeasureWidth = measureEl.style.width;
+        measureEl.textContent = "";
+        measureEl.appendChild(wrapMeasureText);
+        measureEl.style.whiteSpace = "pre";
+        measureEl.style.width = "max-content";
+        const wrapRange = document.createRange();
+        const restoreMeasureHost = () => {
+            measureEl.style.whiteSpace = prevMeasureWhiteSpace;
+            measureEl.style.width = prevMeasureWidth;
+            measureEl.textContent = "测";
+        };
+        /** 量 [from, to) 这几个单元在真实排版里占多宽 */
+        const measureUnitsWidth = (units: string[], from: number, to: number): number => {
+            const raw = units.slice(from, to).join("");
+            wrapMeasureText.data = raw.includes("\uFFFCico:") ? raw.replace(/\uFFFCico:\d+\uFFFC/g, "注") : raw;
+            wrapRange.selectNodeContents(wrapMeasureText);
+            return wrapRange.getBoundingClientRect().width;
+        };
+        /** 按真实 DOM 宽度把一段文本折成行（和原 wrapTextToLines 一样，逐原子贪心装填） */
+        const wrapTextByDom = (text: string, firstLineOffset: number, limitWidth: number): string[] => {
+            const units = tokenizeLineUnits(text);
+            if (units.length === 0) return [""];
+            const lines: string[] = [];
+            let start = 0;
+            let lineIndex = 0;
+            while (start < units.length) {
+                const limit = lineIndex === 0 ? Math.max(1, limitWidth - firstLineOffset) : limitWidth;
+                // 二分找这一行最多能放下几个单元；放不下一个也硬放一个，避免死循环
+                let lo = start + 1;
+                let hi = units.length;
+                let best = start + 1;
+                while (lo <= hi) {
+                    const mid = (lo + hi) >> 1;
+                    if (measureUnitsWidth(units, start, mid) <= limit + 0.01) {
+                        best = mid;
+                        lo = mid + 1;
+                    } else {
+                        hi = mid - 1;
+                    }
+                }
+                lines.push(units.slice(start, best).join(""));
+                start = best;
+                lineIndex += 1;
+            }
+            return lines;
+        };
 
         const tokens: TxtPageItem[] = [];
         const annotationMap = new Map<number, ReadingAnnotation[]>();
@@ -3857,10 +3924,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             const sentenceNotes = paragraphAnnotations.filter(isNoteAnnotation);
             const paragraphComments = paragraphAnnotations.filter((a) => !isNoteAnnotation(a));
             const insertedNoteIds = new Set<string>();
-            // 行内 🪶 是真的占字宽的（约 0.7 个字号 + 1px 间距）。不预留的话，带批注的那些行
-            // 会在渲染时被这枚羽毛顶出新的一行，行数和分页算出来的对不上。
-            // 按段落预留一次，宁可这一段的断行早一点点，也不会多折行。
-            // 行内那枚小笔图标不再占字宽（CSS 里用 width:0 + 绝对定位），
+            // 行内那枚小笔图标不占字宽（width:0 + 图标绝对定位），
             // 所以整段都按满宽断行，带批注的段落不会再比其他行短一个字。
             const wrapWidth = Math.max(1, maxWidth);
             const segments = paragraph.split("\n");
@@ -3870,7 +3934,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             segments.forEach((segment, segmentIndex) => {
                 const shouldIndent = segmentIndex === 0;
                 const isLastSegment = segmentIndex === segments.length - 1;
-                const wrappedLines = wrapTextToLines(segment, wrapWidth, ctx, shouldIndent ? indentWidth : 0);
+                const wrappedLines = wrapTextByDom(segment, shouldIndent ? indentWidth : 0, wrapWidth);
                 wrappedLines.forEach((line, lineIndex) => {
                     const isLastLine = isLastSegment && lineIndex === wrappedLines.length - 1;
                     const lineStart = charCursor;
@@ -3922,6 +3986,10 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             }
             if (index < currentChapter.paragraphs.length - 1) tokens.push({ kind: "gap", chapterIndex, paragraphIndex: index });
         });
+
+        // 量宽用完把量具节点还原
+        wrapRange.detach?.();
+        restoreMeasureHost();
 
         const pages: TxtPageItem[][] = [];
         let currentPage: TxtPageItem[] = [];
