@@ -120,6 +120,14 @@ export function beginCallRecord(input: {
     saveCallRecords(input.sessionId, [record, ...existing]);
 }
 
+/** 删掉一条通话记录（通话详情页右上角「删除」） */
+export function deleteCallRecord(sessionId: string, id: string): void {
+    const records = loadCallRecords(sessionId);
+    const next = records.filter(record => record.id !== id);
+    if (next.length === records.length) return;
+    saveCallRecords(sessionId, next);
+}
+
 /** 通话结束：写最终状态、时长与对话过程 */
 export function finishCallRecord(
     sessionId: string,

@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
     CALL_RECORDS_CHANGED_EVENT,
+    deleteCallRecord,
     loadCallRecords,
     type ChatCallRecord,
 } from "@/lib/call-record-storage";
@@ -175,7 +176,32 @@ export function CallRecordsModal({ sessionId, peerName, onClose, onStartCall }: 
                     <span style={{ fontSize: TS(16), fontWeight: 600, color: detail ? accentColor : mainColor }}>
                         {detail ? "通话详情" : "通话记录"}
                     </span>
-                    <span />
+                    {/* 详情页右上角：红字「删除」纯文字按钮（删当前这一条并退回列表） */}
+                    {detail ? (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                deleteCallRecord(sessionId, detail.id);
+                                setDetailId(null);
+                            }}
+                            aria-label="删除这条通话记录"
+                            title="删除"
+                            style={{
+                                justifySelf: "end",
+                                padding: "4px 2px",
+                                border: "none",
+                                background: "transparent",
+                                color: DECLINED_COLOR,
+                                fontSize: TS(14),
+                                fontWeight: 600,
+                                cursor: "pointer",
+                            }}
+                        >
+                            删除
+                        </button>
+                    ) : (
+                        <span />
+                    )}
                 </div>
 
                 {!detail ? (
@@ -197,9 +223,9 @@ export function CallRecordsModal({ sessionId, peerName, onClose, onStartCall }: 
                                         style={{
                                             display: "flex",
                                             alignItems: "center",
-                                            gap: 12,
+                                            gap: 10,
                                             width: "100%",
-                                            padding: "12px 16px",
+                                            padding: "10px 16px",
                                             border: "none",
                                             borderBottom: `1px solid ${dividerColor}`,
                                             background: "transparent",
@@ -207,25 +233,25 @@ export function CallRecordsModal({ sessionId, peerName, onClose, onStartCall }: 
                                             cursor: "pointer",
                                         }}
                                     >
-                                        <span style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0, flex: 1 }}>
-                                            <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                                                <span style={{ display: "flex", flexShrink: 0, color: accent }} aria-hidden="true">
-                                                    {record.initiator === "character" ? <IconArrowDownRight /> : <IconArrowUpLeft />}
-                                                </span>
-                                                <span
-                                                    style={{
-                                                        fontSize: TS(15),
-                                                        fontWeight: 600,
-                                                        color: accent,
-                                                        overflow: "hidden",
-                                                        textOverflow: "ellipsis",
-                                                        whiteSpace: "nowrap",
-                                                    }}
-                                                >
-                                                    {recordDisplayName(record)}
-                                                </span>
+                                        {/* 箭头单独占一列，人名与灰色小字同在一起 → 两行天然左对齐 */}
+                                        <span style={{ display: "flex", flexShrink: 0, color: accent }} aria-hidden="true">
+                                            {record.initiator === "character" ? <IconArrowDownRight /> : <IconArrowUpLeft />}
+                                        </span>
+                                        <span style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0, flex: 1 }}>
+                                            <span
+                                                style={{
+                                                    fontSize: TS(15),
+                                                    fontWeight: 600,
+                                                    lineHeight: 1.25,
+                                                    color: accent,
+                                                    overflow: "hidden",
+                                                    textOverflow: "ellipsis",
+                                                    whiteSpace: "nowrap",
+                                                }}
+                                            >
+                                                {recordDisplayName(record)}
                                             </span>
-                                            <span style={{ fontSize: TS(12), color: mutedColor }}>
+                                            <span style={{ fontSize: TS(12), lineHeight: 1.25, color: mutedColor }}>
                                                 {connected
                                                     ? `通话时长 ${formatCallDuration(record.durationSeconds)}`
                                                     : "未接通"}
