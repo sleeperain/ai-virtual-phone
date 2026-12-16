@@ -4751,13 +4751,24 @@
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
 }
+/* 顶部拖拽把手：一条居中的短圆横条 */
+.reading-nav-sheet-handle {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 38px;
+  height: 4px;
+  margin: 9px 0 2px;
+  border-radius: 999px;
+  background: rgba(45, 35, 28, 0.18);
+  pointer-events: none;
+}
 .reading-nav-sheet-header {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 14px 16px 6px;
+  padding: 2px 16px 6px;
 }
 .reading-nav-sheet-back {
   display: inline-flex;
@@ -4818,6 +4829,13 @@
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+}
+/* 目录页签最上面那行：全书章节数小字 */
+.reading-nav-chapter-count {
+  padding: 10px 16px 4px;
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  color: var(--reading-warm-ink-tertiary, #999);
+  line-height: 1.4;
 }
 .reading-nav-chapter-item {
   width: 100%;

@@ -6221,6 +6221,8 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 <>
                     <div className="reading-nav-backdrop" onClick={() => setShowNavigationDialog(false)} />
                     <aside className="reading-nav-sheet" data-no-nav="true" onClick={(e) => e.stopPropagation()}>
+                        {/* 顶部拖拽把手：提示可以往下滑收起 */}
+                        <span className="reading-nav-sheet-handle" aria-hidden="true" />
                         <header className="reading-nav-sheet-header">
                             <button
                                 type="button"
@@ -6275,6 +6277,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
 
                         {navTab === "toc" && (
                             <div className="reading-nav-sheet-body reading-nav-chapter-list">
+                                <div className="reading-nav-chapter-count">共 {chapters.length} 章</div>
                                 {chapters.map((chapter, index) => {
                                     const charCount = chapter.paragraphs.reduce((sum, p) => sum + p.replace(/\s+/g, "").length, 0);
                                     // 书自带目录里的层级：每深一层多缩进一点，最多缩三层
