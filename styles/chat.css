@@ -4149,13 +4149,38 @@
   align-items: center;
   position: relative;
   padding: 8px 12px;
-  gap: 8px;
+  /* 返回图标和标题挨近一点，原来 8px + 按钮自身内边距看着离得很远 */
+  gap: 4px;
+}
+/* 返回键：收成 26px 的正方形，图标居中，和标题行在同一条中心线上 */
+.reading-header-top .reading-header-back {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  line-height: 1;
+  vertical-align: middle;
+}
+.reading-header-top .reading-header-back svg {
+  display: block;
+  width: 16px;
+  height: 16px;
 }
 .reading-header-title {
   flex: 1;
+  display: flex;
+  align-items: center;
   text-align: left;
-  font-size: calc(10.8px*var(--app-text-scale,1));
+  font-size: calc(12px * var(--app-text-scale, 1));
   font-weight: 500;
+  line-height: 1.2;
   color: var(--reading-text-color, var(--reading-warm-ink, #111));
   overflow: hidden;
   text-overflow: ellipsis;
