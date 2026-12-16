@@ -3466,14 +3466,17 @@
   font-weight: 600;
   color: var(--reading-warm-brown, #8a5a2b);
 }
-.reading-list-delete {
-  flex-shrink: 0;
-  padding: 6px;
-  border: none;
-  background: transparent;
-  color: var(--reading-warm-brown-light, #a39487);
-  opacity: 0.5;
-  cursor: pointer;
+/* 书架长按菜单：删除从条目上挪进菜单，和置顶/编辑之间用细线隔开，
+   按钮用危险色，避免和普通操作混在一起误点。 */
+.reading-shelf-menu-divider {
+  display: block;
+  height: 1px;
+  margin: 2px 0;
+  background: rgba(45, 35, 28, 0.08);
+}
+.reading-shelf-menu-delete.ui-btn {
+  color: var(--c-danger, #d9483b);
+  border-color: color-mix(in srgb, var(--c-danger, #d9483b) 42%, transparent);
 }
 /* ── Reading shelf header ── */
 .reading-shelf-header {

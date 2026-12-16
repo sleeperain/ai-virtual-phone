@@ -902,14 +902,6 @@ export function ReadingShelf({ onOpenBook, onDeleteBook, onClose, appearance, ba
                                         {book.author && <span className="reading-list-author">{book.author}</span>}
                                         <span className="reading-list-chapters">{readChapters}章/{totalChapters}章</span>
                                     </div>
-                                    <button
-                                        className="reading-list-delete"
-                                        onClick={(e) => { e.stopPropagation(); handleDelete(book.id); }}
-                                    >
-                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                                            <polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                                        </svg>
-                                    </button>
                                 </div>
                             );
                         })}
@@ -959,6 +951,18 @@ export function ReadingShelf({ onOpenBook, onDeleteBook, onClose, appearance, ba
                             }}
                         >
                             编辑
+                        </button>
+                        <span className="reading-shelf-menu-divider" aria-hidden="true" />
+                        <button
+                            type="button"
+                            className="ui-btn ui-btn-outline reading-shelf-menu-delete"
+                            onClick={() => {
+                                const target = actionMenuBook;
+                                setActionMenuBook(null);
+                                void handleDelete(target.id);
+                            }}
+                        >
+                            删除
                         </button>
                     </div>
                 </ContentDialog>
