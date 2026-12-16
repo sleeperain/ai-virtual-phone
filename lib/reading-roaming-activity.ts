@@ -31,6 +31,8 @@ import { loadRoamingReadingProgress, saveRoamingReadingProgress } from "./readin
 const MIN_PARAGRAPH_CHARS = 8;
 /** 段评概率：剩下的是批注 */
 const COMMENT_PROBABILITY = 0.55;
+/** 写段评时，如果这一段已经有别人的评论，按这个概率去「回复某一条」，否则自己发一条新段评 */
+const COMMENT_REPLY_PROBABILITY = 0.5;
 
 function chapterLabel(chapter: BookChapter): string {
     return chapter.title?.trim() || `第${chapter.index + 1}章`;
@@ -178,24 +180,41 @@ async function leaveParagraphComment(
             id: item.id,
             authorName: item.authorType === "user" ? userName : item.characterName,
             isUser: item.authorType === "user",
+            authorId: item.characterId,
             content: item.content,
             replyToName: item.replyToName,
         }));
 
+    // 随机决定这次是「回复别人的某条段评」还是「自己发一条新段评」：
+    // 不去碰自己写过的评论（跟自己对话没意义），可回复的对象 = 用户和其它角色的评论。
+    const replyCandidates = existingComments.filter(item => (
+        item.isUser || item.authorId !== character.id
+    ));
+    const replyTarget = replyCandidates.length > 0 && Math.random() < COMMENT_REPLY_PROBABILITY
+        ? replyCandidates[Math.floor(Math.random() * replyCandidates.length)]
+        : undefined;
+
+    // 决定了发新段评时，故意不把已有段评交给引擎：
+    // 引擎一看到已有评论就会允许模型输出 [回复:#N]，那「随机发新段评」这一路就走不稳了。
     const result = await generateParagraphCommentReply({
         book,
         chapterTitle: chapterLabel(chapter),
         paragraphIndex,
         paragraphText,
         surroundingText: buildSurroundingText(chapter, paragraphIndex),
-        existingComments,
+        existingComments: replyTarget ? existingComments : [],
         characterId: character.id,
+        ...(replyTarget
+            ? { replyTarget: { id: replyTarget.id, authorName: replyTarget.authorName, content: replyTarget.content } }
+            : {}),
     });
 
     const now = new Date().toISOString();
-    const targetComment = typeof result.replyToCommentIndex === "number"
-        ? existingComments[result.replyToCommentIndex]
-        : undefined;
+    // 回复模式下目标是我们自己挑的那条；新段评模式下不许挂到别人底下（引擎理论上也不会给 index）
+    const targetComment = replyTarget
+        ?? (typeof result.replyToCommentIndex === "number"
+            ? existingComments[result.replyToCommentIndex]
+            : undefined);
     const annotation: ReadingAnnotation = {
         id: makeId("ra_roam"),
         bookId: book.id,
@@ -226,7 +245,7 @@ async function leaveParagraphComment(
     }]);
 
     const head = targetComment
-        ? `在《${book.title}》${chapterLabel(chapter)}第${paragraphIndex + 1}段回复了段评`
+        ? `在《${book.title}》${chapterLabel(chapter)}第${paragraphIndex + 1}段回复了${targetComment.authorName}的段评`
         : `在《${book.title}》${chapterLabel(chapter)}第${paragraphIndex + 1}段留下一条段评`;
     return { summary: head };
 }
