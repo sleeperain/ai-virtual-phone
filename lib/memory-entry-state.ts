@@ -134,28 +134,21 @@ export function resolveMemoryEntryState(entry: MemoryEntry): MemoryEntryState {
 // ── 各消费方的判定：全部基于同一份状态快照 ─────────────────────
 
 /**
- * 收集「拥有有效盒总结」的盒子 id。
- * 盒总结被移入最近删除后，该盒子就没有代表条目了，盒内已归档的原始记忆必须兜底恢复召回，绝不丢记忆。
+ * 这条记忆是否参与 Prompt 召回。
+ *
+ * 事件盒功能已经整体移除，所以原先那条「已归档进事件盒的条目由盒总结代表、不再单独召回」的
+ * 屏蔽规则也一并取消：当年归档进去的原始记忆与那时的盒总结，现在都是普通长期记忆，
+ * 一起参与相关度打分，谁进 Prompt 只由相关度和预算决定。
+ * 这里唯一还拦的就是「最近删除」里的条目。
  */
-export function collectDigestBoxIds(entries: MemoryEntry[]): Set<string> {
-    const ids = new Set<string>();
-    for (const entry of entries) {
-        const state = resolveMemoryEntryState(entry);
-        if (state.boxDigest && !state.trashed && state.digestOfBoxId) {
-            ids.add(state.digestOfBoxId);
-        }
-    }
-    return ids;
+export function isEntryRecallable(state: MemoryEntryState): boolean {
+    // 删除优先级最高：无论归档与否，删除后都不再注入，直到用户从「最近删除」恢复
+    return !state.trashed;
 }
 
-/** 这条记忆是否参与 Prompt 召回 */
-export function isEntryRecallable(state: MemoryEntryState, digestBoxIds: Set<string>): boolean {
-    // 删除优先级最高：无论归档与否，删除后都不再注入，直到用户从「最近删除」恢复
-    if (state.trashed) return false;
-    // 未被盒总结吸收的（含盒内新事件、盒外普通记忆、盒总结本身）正常召回
-    if (!state.boxArchived) return true;
-    // 已归档：只有该盒确实存在有效盒总结时才由总结代表
-    return !digestBoxIds.has(state.archivedIntoBoxId);
+/** 过滤出可参与 Prompt 召回的条目（只排除「最近删除」里的条目） */
+export function filterRecallableEntries(entries: MemoryEntry[]): MemoryEntry[] {
+    return entries.filter(entry => isEntryRecallable(resolveMemoryEntryState(entry)));
 }
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import { Component, useState, useEffect, useCallback, useRef, type CSSProperties, type ReactNode } from "react";
-import { Trash2, Zap, Clock, Users, Archive, Folder, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Edit3, X, Check, ChevronLeft, ChevronRight, ChevronDown, Filter, SlidersHorizontal, Sparkles, RotateCcw, RotateCw, History, type LucideIcon } from "lucide-react";
+import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Edit3, X, Check, ChevronLeft, ChevronRight, ChevronDown, Filter, SlidersHorizontal, Sparkles, RotateCcw, RotateCw, History, type LucideIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { MemoryTimeline } from "./memory-timeline";
 import { Toggle } from "@/components/ui/form";
@@ -85,31 +85,8 @@ import {
     revertCharacterEdit,
     trashMemoryEntry,
 } from "@/lib/memory-trash";
-import {
-    DEFAULT_EVENT_BOX_SUMMARY_PROMPT,
-    EVENT_BOX_STATUS_META,
-    buildSmartBoxSuggestions,
-    createEventBox,
-    deleteEventBoxAndKeepEntries,
-    formatBoxSpan,
-    getBoxLayers,
-    getEntryBoxId,
-    isEntryArchived,
-    isEntryBoxDigest,
-    loadEventBoxes,
-    moveEntryToBox,
-    removeEntryFromBox,
-    restoreEventBoxArchivedEntries,
-    summarizeAllPendingEventBoxes,
-    summarizeEventBoxManually,
-    unarchiveSingleBoxEntry,
-    updateEventBox,
-    type EventBoxStatus,
-    type MemoryEventBox,
-    type SmartBoxSuggestion,
-} from "@/lib/memory-event-boxes";
 type MemoryView = "list" | "detail" | "settings";
-type MemoryTab = "short" | "shared" | "long" | "boxes" | "core" | "trash";
+type MemoryTab = "short" | "shared" | "long" | "core" | "trash";
 type MemoryBudgetKey = "shortTermTokenBudget" | "coreMemoryTokenBudget" | "longTermTokenBudget";
 
 const MEMORY_TOKEN_BUDGET_MAX = 100000;
@@ -195,7 +172,6 @@ type MemoryEditorState = {
     dateTouched?: boolean;
     importance: number; // 1-10
     keywordsText: string;
-    eventBoxId?: string;
     cleanedDrafts?: MemoryEditorDraftItem[];
 };
 
@@ -366,7 +342,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     const [rebuildingCore, setRebuildingCore] = useState(false);
     const [editingPrompt, setEditingPrompt] = useState<string | null>(null);
     const [editingCorePrompt, setEditingCorePrompt] = useState<string | null>(null);
-    const [editingEventBoxPrompt, setEditingEventBoxPrompt] = useState<string | null>(null);
     // 最近删除页里「彻底删除」与「清空回收站」的二次确认（这里删掉就真的没了）
     const [confirmPurgeEntry, setConfirmPurgeEntry] = useState<MemoryEntry | null>(null);
     const [confirmEmptyTrash, setConfirmEmptyTrash] = useState(false);
@@ -409,35 +384,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
     const [appBudgetOpen, setAppBudgetOpen] = useState(false);
 
-    // ── 事件盒（位于「长期」与「核心」之间）──
-    const [boxes, setBoxes] = useState<MemoryEventBox[]>([]);
-    const [activeBoxId, setActiveBoxId] = useState<string | null>(null);
+    /** 跳转后高亮闪烁的目标条目 id（例如从被接替的条目跳到新版本） */
     const [flashTargetId, setFlashTargetId] = useState<string | null>(null);
-    const [boxSummarizing, setBoxSummarizing] = useState(false);
-    const [batchBoxSummarizing, setBatchBoxSummarizing] = useState(false);
-    const [batchBoxProgress, setBatchBoxProgress] = useState("");
-    const [digestHistoryOpen, setDigestHistoryOpen] = useState(false);
-    const [boxMoveEntryId, setBoxMoveEntryId] = useState<string | null>(null);
-    const [boxDialog, setBoxDialog] = useState<{
-        boxId?: string;
-        title: string;
-        importance: number; // 1-10
-        keywordsText: string;
-        summaryText?: string;
-        pendingEntryId?: string;
-    } | null>(null);
-    const [savingBoxDialog, setSavingBoxDialog] = useState(false);
-    const [boxConfirm, setBoxConfirm] = useState<{ kind: "delete" | "restore"; boxId: string } | null>(null);
-    const [boxAddPickerOpen, setBoxAddPickerOpen] = useState(false);
-    const [boxAddSelectedIds, setBoxAddSelectedIds] = useState<Record<string, boolean>>({});
-    const [smartSuggestions, setSmartSuggestions] = useState<SmartBoxSuggestion[]>([]);
-    const [smartSelected, setSmartSelected] = useState<Record<string, boolean>>({});
-    const [smartBusy, setSmartBusy] = useState(false);
-
-    // 「放入事件盒」模块：事件盒选项区最多显示三行，超出上下滑动。
-    // 行高由 chip 实测得出（不同主题/字号下不写死），量不到就整段展开不滚。
-    const boxChipScrollRef = useRef<HTMLDivElement | null>(null);
-    const [boxChipMaxHeight, setBoxChipMaxHeight] = useState<number | undefined>(undefined);
 
     const disabledSourceCount = MEMORY_SOURCE_OPTIONS
         .filter(source => (config.shortTermAllowedSources ?? {})[source.key] === false).length;
@@ -520,11 +468,9 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             const lt = purgedSet ? rawLt.filter(e => !purgedSet.has(e.id)) : rawLt;
             setCoreEntries(core);
             setLongTermEntries(lt);
-            setBoxes(loadEventBoxes(charId));
         } catch {
             setCoreEntries([]);
             setLongTermEntries([]);
-            setBoxes(loadEventBoxes(charId));
         }
         // Native timeline is sync (localStorage) — no await needed.
         // 只取最近一段（全量可能几万条），防止解析+渲染把 iOS Safari 内存顶爆
@@ -545,7 +491,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     useEffect(() => {
         if (view === "detail" && selectedCharId) {
             setActiveTab("short");
-            setActiveBoxId(null);
             setExpandedId(null);
             setSearchQuery("");
             setSearchScoreMap(null);
@@ -558,14 +503,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         if (view !== "settings") {
             setEditingPrompt(null);
             setEditingCorePrompt(null);
-            setEditingEventBoxPrompt(null);
         }
     }, [view]);
-
-    // 事件盒功能已整个移除：任何来源把标签设为 boxes 都直接落回短期列表，不再渲染已废弃的盒子页
-    useEffect(() => {
-        if ((activeTab as string) === "boxes") setActiveTab("short");
-    }, [activeTab]);
 
     // 核心记忆展开时按需追溯「这条结论是从哪些长期记忆与原始记录里提炼出来的」
     useEffect(() => {
@@ -587,25 +526,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         })();
         return () => { cancelled = true; };
     }, [selectedCharId, expandedId, coreEntries]);
-
-    // 量出「放入事件盒」里单个 chip 的高度，把列表滚动区的最大高度压到三行以内
-    useEffect(() => {
-        const el = boxChipScrollRef.current;
-        if (!el) {
-            setBoxChipMaxHeight(undefined);
-            return;
-        }
-        const CHIP_GAP = 6; // 与 .mem-box-chip-scroll 的 gap 保持一致
-        const measure = () => {
-            const first = el.firstElementChild as HTMLElement | null;
-            const rowHeight = first?.offsetHeight ?? 0;
-            if (rowHeight <= 0) return;
-            setBoxChipMaxHeight(rowHeight * 3 + CHIP_GAP * 2);
-        };
-        measure();
-        window.addEventListener("resize", measure);
-        return () => window.removeEventListener("resize", measure);
-    }, [memoryEditor ? memoryEditor.entry?.id ?? "new" : null, boxes.length]);
 
     // 下拉展开时点页面别处收起：用 pointerdown 捕获阶段，先于按钮自身的 onClick
     useEffect(() => {
@@ -849,320 +769,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         }, 1900);
     }, []);
 
-    // ── 事件盒操作 ──
-    const handleSaveBoxDialog = async () => {
-        if (!selectedCharId || !boxDialog || savingBoxDialog) return;
-        const cleanTitle = boxDialog.title.trim();
-        if (!cleanTitle) {
-            showNotice("请输入事件盒名称");
-            return;
-        }
-        const parsedKws = boxDialog.keywordsText
-            .split(/[、，,；;|/\s]+/)
-            .map(s => s.trim())
-            .filter(Boolean);
-        const cleanSummary = (boxDialog.summaryText ?? "").trim();
-        const normalizedBoxImp = Math.max(0.1, Math.min(1, Number(((boxDialog.importance || 8) / 10).toFixed(2))));
-        const pendingEntryId = boxDialog.pendingEntryId;
-        setSavingBoxDialog(true);
-        try {
-            if (boxDialog.boxId) {
-                const targetBoxBefore = boxes.find(b => b.id === boxDialog.boxId);
-                const { digestEntry, allMemberEntries } = targetBoxBefore
-                    ? getBoxLayers(longTermEntries, targetBoxBefore)
-                    : { digestEntry: undefined, allMemberEntries: [] as MemoryEntry[] };
-                const now = new Date().toISOString();
-                let nextDigestId = targetBoxBefore?.digestEntryId;
-
-                if (digestEntry || cleanSummary) {
-                    const finalBody = cleanSummary || (digestEntry ? (stripMemoryStructuredSections(digestEntry.content) || digestEntry.content).trim() : "");
-                    if (finalBody) {
-                        const prevClean = digestEntry ? (stripMemoryStructuredSections(digestEntry.content) || digestEntry.content).trim() : "";
-                        const prevKws = Array.isArray(digestEntry?.metadata?.keywords)
-                            ? (digestEntry!.metadata!.keywords as unknown[]).map(String).join(",")
-                            : "";
-                        const bodyOrKwsChanged = !digestEntry || finalBody !== prevClean || parsedKws.join(",") !== prevKws;
-
-                        let embedding = digestEntry?.embedding;
-                        if (bodyOrKwsChanged || !embedding?.length) {
-                            const embInput = parsedKws.length > 0 ? `关键词：${parsedKws.join("、")}\n${finalBody}` : finalBody;
-                            const newEmb = await maybeBuildManualMemoryEmbedding("long_term", embInput);
-                            if (newEmb) embedding = newEmb;
-                        }
-
-                        const chronologicAll = [...allMemberEntries].sort((a, b) =>
-                            String(a.metadata?.eventDate ?? a.createdAt).localeCompare(String(b.metadata?.eventDate ?? b.createdAt))
-                        );
-                        const earliest = chronologicAll[0]
-                            ? String(chronologicAll[0].metadata?.eventDate ?? chronologicAll[0].createdAt.slice(0, 10))
-                            : now.slice(0, 10);
-                        const latest = chronologicAll[chronologicAll.length - 1]
-                            ? String(chronologicAll[chronologicAll.length - 1].metadata?.eventDate ?? chronologicAll[chronologicAll.length - 1].createdAt.slice(0, 10))
-                            : now.slice(0, 10);
-
-                        nextDigestId = digestEntry?.id ?? `mem_lt_boxdigest_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-                        const updatedDigest: MemoryEntry = {
-                            id: nextDigestId,
-                            characterId: selectedCharId,
-                            sourceApp: digestEntry?.sourceApp ?? chronologicAll[0]?.sourceApp ?? "chat",
-                            type: "long_term",
-                            content: finalBody,
-                            embedding,
-                            importance: normalizedBoxImp,
-                            accessCount: digestEntry?.accessCount ?? 0,
-                            createdAt: digestEntry?.createdAt ?? chronologicAll[0]?.createdAt ?? now,
-                            updatedAt: now,
-                            metadata: {
-                                ...(digestEntry?.metadata ?? {}),
-                                origin: "event_box_digest",
-                                editedByUser: true,
-                                eventBoxId: boxDialog.boxId,
-                                eventBoxDigestOf: boxDialog.boxId,
-                                eventBoxTitle: cleanTitle,
-                                eventDate: latest,
-                                timeSpan: earliest === latest ? earliest : `${earliest} ~ ${latest}`,
-                                keywords: parsedKws,
-                                sourceEntryCount: allMemberEntries.length,
-                                topicSplitV2: true,
-                                resplitDone: true,
-                                ...(embedding ? { embeddingDim: embedding.length } : {}),
-                            },
-                        };
-                        await saveMemoryEntry(updatedDigest);
-                    }
-                }
-
-                // 同步更新盒内所有关联条目的 eventBoxTitle
-                for (const member of allMemberEntries) {
-                    if (member.metadata?.eventBoxTitle !== cleanTitle) {
-                        await saveMemoryEntry({
-                            ...member,
-                            updatedAt: now,
-                            metadata: {
-                                ...(member.metadata ?? {}),
-                                eventBoxTitle: cleanTitle,
-                            },
-                        });
-                    }
-                }
-
-                const next = updateEventBox(selectedCharId, boxDialog.boxId, {
-                    title: cleanTitle,
-                    importance: normalizedBoxImp,
-                    keywords: parsedKws,
-                    ...(nextDigestId ? { digestEntryId: nextDigestId } : {}),
-                });
-                setBoxes(next);
-                await loadDetailData(selectedCharId);
-                showNotice("事件盒与总结内容已更新");
-            } else {
-                const created = createEventBox(selectedCharId, cleanTitle, "active", undefined, parsedKws, normalizedBoxImp);
-                setBoxes(loadEventBoxes(selectedCharId));
-                if (pendingEntryId) {
-                    const target = longTermEntries.find(e => e.id === pendingEntryId);
-                    if (target) {
-                        const updated = await moveEntryToBox(target, created.id);
-                        setLongTermEntries(prev => prev.map(item => (item.id === updated.id ? updated : item)));
-                    }
-                    setBoxMoveEntryId(null);
-                    showNotice(`已创建事件盒「${created.title}」并放入记忆`);
-                } else {
-                    showNotice(`已创建事件盒「${created.title}」`);
-                }
-            }
-            setBoxDialog(null);
-        } finally {
-            setSavingBoxDialog(false);
-        }
-    };
-
-    const handleMoveSingleEntryToBox = async (boxId: string) => {
-        if (!selectedCharId || !boxMoveEntryId) return;
-        const target = longTermEntries.find(e => e.id === boxMoveEntryId);
-        if (!target) return;
-        const box = boxes.find(b => b.id === boxId);
-        const updated = await moveEntryToBox(target, boxId);
-        setLongTermEntries(prev => prev.map(item => (item.id === updated.id ? updated : item)));
-        setBoxMoveEntryId(null);
-        showNotice(`已放入事件盒「${box?.title ?? "事件盒"}」的新事件中`);
-    };
-
-    const handleRemoveEntryFromBox = async (entryId: string) => {
-        const target = longTermEntries.find(e => e.id === entryId);
-        if (!target) return;
-        const updated = await removeEntryFromBox(target);
-        setLongTermEntries(prev => prev.map(item => (item.id === updated.id ? updated : item)));
-        setBoxMoveEntryId(null);
-        setEntryMenuId(null);
-        showNotice("已移出事件盒");
-    };
-
-    const handleUnarchiveEntry = async (entry: MemoryEntry) => {
-        const updated = await unarchiveSingleBoxEntry(entry);
-        setLongTermEntries(prev => prev.map(item => (item.id === updated.id ? updated : item)));
-        setEntryMenuId(null);
-        showNotice("已取消归档，移回「新事件」");
-    };
-
-    /** 在盒内批量把未归盒记忆添加进当前盒子的「新事件」 */
-    const handleConfirmAddEntriesToBox = async () => {
-        if (!selectedCharId || !activeBoxId) return;
-        const chosenIds = Object.keys(boxAddSelectedIds).filter(id => boxAddSelectedIds[id]);
-        if (chosenIds.length === 0) return;
-        for (const id of chosenIds) {
-            const target = longTermEntries.find(e => e.id === id);
-            if (target) {
-                await moveEntryToBox(target, activeBoxId);
-            }
-        }
-        setBoxAddPickerOpen(false);
-        setBoxAddSelectedIds({});
-        await loadDetailData(selectedCharId);
-        showNotice(`已将 ${chosenIds.length} 条记忆加入「新事件」，可点击上方「手动总结」归档`);
-    };
-
-    /** 用户在事件盒内手动点击「总结」：总结 + 自动向量化 + 原记忆移入下方已归档 */
-    const handleManualSummarizeBox = async (boxId: string) => {
-        if (!selectedCharId || boxSummarizing) return;
-        setBoxSummarizing(true);
-        try {
-            const res = await summarizeEventBoxManually(
-                selectedCharId,
-                selectedChar?.name ?? "角色",
-                boxId,
-                longTermEntries,
-            );
-            if (!res.success) {
-                showNotice(res.error || "事件盒总结失败");
-                return;
-            }
-            await loadDetailData(selectedCharId);
-            const hasVec = Boolean(res.digestEntry?.embedding && res.digestEntry.embedding.length > 0);
-            showNotice(hasVec
-                ? "事件盒总结完成并已自动向量化，原记忆已移至下方「已归档事件」"
-                : "事件盒总结完成，原记忆已移至下方「已归档事件」");
-        } catch (err) {
-            showNotice("事件盒总结出错: " + String(err));
-        } finally {
-            setBoxSummarizing(false);
-        }
-    };
-
-    const handleConfirmBoxAction = async () => {
-        if (!selectedCharId || !boxConfirm) return;
-        const { kind, boxId } = boxConfirm;
-        setBoxConfirm(null);
-        if (kind === "restore") {
-            const res = await restoreEventBoxArchivedEntries(selectedCharId, boxId, longTermEntries);
-            await loadDetailData(selectedCharId);
-            showNotice(`已撤销总结，${res.restoredCount} 条记忆已恢复为「新事件」`);
-        } else {
-            const res = await deleteEventBoxAndKeepEntries(selectedCharId, boxId, longTermEntries);
-            if (activeBoxId === boxId) setActiveBoxId(null);
-            await loadDetailData(selectedCharId);
-            showNotice(`已删除事件盒，盒内 ${res.detachedCount} 条原始记忆均已保留`);
-        }
-    };
-
-    /** 智能识别相关记忆归盒（只归入事件盒，绝不自动批量总结） */
-    const handleRunSmartBoxSuggest = async () => {
-        if (!selectedCharId || smartBusy) return;
-        const ungrouped = longTermEntries.filter(e => !isEntryTrashed(e) && !getEntryBoxId(e) && !isEntryBoxDigest(e));
-        if (ungrouped.length < 2 && boxes.length === 0) {
-            showNotice("当前未归盒的长期记忆不足 2 条，可先手动新建事件盒");
-            return;
-        }
-        setSmartBusy(true);
-        try {
-            const list = await buildSmartBoxSuggestions(
-                selectedCharId,
-                selectedChar?.name ?? "角色",
-                longTermEntries,
-                boxes,
-            );
-            if (list.length === 0) {
-                showNotice("未发现明显属于同一件事的零散记忆，可手动新建事件盒并添加记忆");
-                return;
-            }
-            setSmartSuggestions(list);
-            const initSel: Record<string, boolean> = {};
-            for (const item of list) initSel[item.key] = true;
-            setSmartSelected(initSel);
-        } catch (err) {
-            showNotice("智能识别出错: " + String(err));
-        } finally {
-            setSmartBusy(false);
-        }
-    };
-
-    /** 批量总结所有含「新事件」或待总结内容的事件盒 */
-    const handleBatchSummarizeBoxes = async (targetBoxIds?: string[]) => {
-        if (!selectedCharId || batchBoxSummarizing || boxSummarizing) return;
-        setBatchBoxSummarizing(true);
-        setBatchBoxProgress("准备中");
-        try {
-            const latestEntries = await loadMemoryEntriesByType(selectedCharId, "long_term");
-            const res = await summarizeAllPendingEventBoxes(
-                selectedCharId,
-                selectedChar?.name ?? "角色",
-                latestEntries,
-                targetBoxIds,
-                (done, total) => setBatchBoxProgress(`${done}/${total}`),
-            );
-            await loadDetailData(selectedCharId);
-            if (res.summarizedCount > 0) {
-                showNotice(
-                    res.failedCount > 0
-                        ? `已完成 ${res.summarizedCount} 个事件盒总结（${res.failedCount} 个失败：${res.lastError ?? ""}）`
-                        : `已批量完成 ${res.summarizedCount} 个事件盒的总结与归档`
-                );
-            } else if (res.failedCount > 0) {
-                showNotice(res.lastError || "批量总结失败");
-            } else {
-                showNotice("当前没有需要更新总结的事件盒");
-            }
-        } catch (err) {
-            showNotice("批量总结出错: " + String(err));
-        } finally {
-            setBatchBoxSummarizing(false);
-            setBatchBoxProgress("");
-        }
-    };
-
-    const handleConfirmSmartSuggestions = async (autoSummarize = false) => {
-        if (!selectedCharId || smartBusy) return;
-        const chosen = smartSuggestions.filter(s => smartSelected[s.key]);
-        if (chosen.length === 0) return;
-        setSmartBusy(true);
-        try {
-            let totalMoved = 0;
-            const touchedBoxIds: string[] = [];
-            for (const group of chosen) {
-                const targetBoxId = group.targetBoxId
-                    ? group.targetBoxId
-                    : createEventBox(selectedCharId, group.title, "active").id;
-                touchedBoxIds.push(targetBoxId);
-                for (const entry of group.entries) {
-                    await moveEntryToBox(entry, targetBoxId);
-                    totalMoved += 1;
-                }
-            }
-            setSmartSuggestions([]);
-            setSmartSelected({});
-            await loadDetailData(selectedCharId);
-            if (autoSummarize && touchedBoxIds.length > 0) {
-                setSmartBusy(false);
-                await handleBatchSummarizeBoxes(touchedBoxIds);
-            } else {
-                showNotice(`已将 ${totalMoved} 条记忆放入事件盒，可点击顶栏「批量总结」或点开事件盒总结`);
-            }
-        } catch (err) {
-            showNotice("归入事件盒出错: " + String(err));
-        } finally {
-            setSmartBusy(false);
-        }
-    };
-
     const handleManualSummarize = async (range: SummarizeRange = "auto") => {
         if (!selectedCharId || summarizing) return;
         setSummarizeRangeOpen(false);
@@ -1311,26 +917,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         setConfig(next);
         saveMemoryConfig(next);
         showNotice("核心记忆提示词已恢复默认");
-    };
-
-    // 事件盒提示词：存空串表示跟随内置默认；恢复默认时将 editing 状态置回 null，输入框立刻显示内置默认全文
-    const handleSaveEventBoxPrompt = () => {
-        if (editingEventBoxPrompt === null) return;
-        const trimmed = editingEventBoxPrompt.trim();
-        const stored = (!trimmed || trimmed === DEFAULT_EVENT_BOX_SUMMARY_PROMPT) ? "" : editingEventBoxPrompt;
-        const next = { ...config, eventBoxSummaryPrompt: stored };
-        setEditingEventBoxPrompt(null);
-        setConfig(next);
-        saveMemoryConfig(next);
-        showNotice("事件盒提示词已保存");
-    };
-
-    const handleResetEventBoxPrompt = () => {
-        setEditingEventBoxPrompt(null);
-        const next = { ...config, eventBoxSummaryPrompt: "" };
-        setConfig(next);
-        saveMemoryConfig(next);
-        showNotice("事件盒提示词已恢复默认");
     };
 
     const createManualMemoryId = (type: MemoryEntry["type"]) => (
@@ -1519,7 +1105,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             dateTouched: false,
             importance: type === "core" ? 10 : 8,
             keywordsText: "",
-            eventBoxId: type === "long_term" && activeTab === "boxes" && activeBoxId ? activeBoxId : "",
         });
     };
 
@@ -1542,7 +1127,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             dateTouched: true,
             importance: impScore,
             keywordsText: existingKeywords.join("、"),
-            eventBoxId: getEntryBoxId(entry),
         });
     };
 
@@ -1789,15 +1373,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                 };
 
             await saveMemoryEntry(entry);
-            if (type === "long_term" && !isEntryBoxDigest(entry)) {
-                const desiredBoxId = (memoryEditor.eventBoxId ?? "").trim();
-                const prevBoxId = source ? getEntryBoxId(source) : "";
-                if (desiredBoxId && desiredBoxId !== prevBoxId) {
-                    await moveEntryToBox(entry, desiredBoxId);
-                } else if (!desiredBoxId && prevBoxId) {
-                    await removeEntryFromBox(entry);
-                }
-            }
             await loadDetailData(selectedCharId);
             setMemoryEditor(null);
             setExpandedId(entry.id);
@@ -2004,11 +1579,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             ? entries.some(item => item.id === revisionSourceId)
                             : false;
 
-                        const entryIsDigest = isEntryBoxDigest(entry);
-                        const entryBoxId = getEntryBoxId(entry) || (entryIsDigest ? String(entry.metadata?.eventBoxDigestOf ?? "") : "");
-                        const boxOfEntry = entryBoxId ? boxes.find(b => b.id === entryBoxId) : undefined;
-                        const entryArchived = isEntryArchived(entry);
-
                         return (
                             <div
                                 key={entry.id}
@@ -2045,24 +1615,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                                 匹配度 {Math.round(Math.min(1, matchScore) * 100)}%
                                             </span>
                                         )}
-                                        {entryIsDigest && (
-                                            <span
-                                                className="mem-stat-pill"
-                                                style={{ fontWeight: 700, borderRadius: 5 }}
-                                                title="事件盒手动总结生成的阶段性总结"
-                                            >
-                                                事件盒总结
-                                            </span>
-                                        )}
-                                        {entryArchived && (
-                                            <span
-                                                className="mem-stat-pill"
-                                                style={{ fontWeight: 700, borderRadius: 5 }}
-                                                title="已在事件盒中总结归档"
-                                            >
-                                                已归档
-                                            </span>
-                                        )}
                                         <span
                                             className={`mem-origin-badge ${isManualMemoryEntry(entry) ? "is-manual" : ""}`}
                                             style={{ borderRadius: 5 }}
@@ -2086,32 +1638,30 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                                         <Edit3 size={13} />
                                                         <span>编辑</span>
                                                     </button>
-                                                    {!entryIsDigest && (
-                                                        <button
-                                                            onClick={() => {
-                                                                setEntryMenuId(null);
-                                                                setResummarizeDialog({
-                                                                    entry,
-                                                                    instruction: "",
-                                                                    isCore: type === "core",
-                                                                });
-                                                            }}
-                                                            disabled={Boolean(resplittingEntryId)}
-                                                            title={type === "core"
-                                                                ? "回到这条核心记忆所依据的长期记忆与原始对话记录重新提炼，可先写下你希望模型修正的思路（追溯不到依据时会拒绝执行，绝不对着旧结论二次编造）"
-                                                                : "回到这条记忆对应的原始对话/事件记录重新总结，可先写下你希望模型修正的思路（没有原文记录时会拒绝执行，绝不对着旧总结二次编造）"}
-                                                        >
-                                                            <RotateCw size={13} />
-                                                            <span>
-                                                                {resplittingEntryId === entry.id ? "重新总结中..." : "重新总结"}
-                                                            </span>
-                                                        </button>
-                                                    )}
+                                                    <button
+                                                        onClick={() => {
+                                                            setEntryMenuId(null);
+                                                            setResummarizeDialog({
+                                                                entry,
+                                                                instruction: "",
+                                                                isCore: type === "core",
+                                                            });
+                                                        }}
+                                                        disabled={Boolean(resplittingEntryId)}
+                                                        title={type === "core"
+                                                            ? "回到这条核心记忆所依据的长期记忆与原始对话记录重新提炼，可先写下你希望模型修正的思路（追溯不到依据时会拒绝执行，绝不对着旧结论二次编造）"
+                                                            : "回到这条记忆对应的原始对话/事件记录重新总结，可先写下你希望模型修正的思路（没有原文记录时会拒绝执行，绝不对着旧总结二次编造）"}
+                                                    >
+                                                        <RotateCw size={13} />
+                                                        <span>
+                                                            {resplittingEntryId === entry.id ? "重新总结中..." : "重新总结"}
+                                                        </span>
+                                                    </button>
 
                                                     {/* 清洗按钮只在「确实需要整理」的条目上出现：
-                                                        自动总结产出、格式已规范、已在事件盒里的条目都没有清洗的意义，
+                                                        自动总结产出、格式已规范的条目都没有清洗的意义，
                                                         菜单里直接不给这个入口，免得看着像是「每条都得点一下」。 */}
-                                                    {type === "long_term" && !entryIsDigest && isLegacyUnorganizedMemory(entry) && (
+                                                    {type === "long_term" && isLegacyUnorganizedMemory(entry) && (
                                                         <button
                                                             onClick={() => void handleCleanSingleLegacyEntry(entry)}
                                                             disabled={Boolean(cleaningLegacyEntryId) || cleaningAllLegacy}
@@ -2184,27 +1734,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                                     : "查看新版本"}
                                             </button>
                                         )}
-                                    </div>
-                                )}
-                                {boxOfEntry && (
-                                    <div className="mem-superseded-note">
-                                        <span>关联事件盒：{boxOfEntry.title}</span>
-                                        <button
-                                            type="button"
-                                            className="mem-superseded-jump"
-                                            onClick={(event) => {
-                                                event.stopPropagation();
-                                                setActiveBoxId(boxOfEntry.id);
-                                                setActiveTab("boxes");
-                                                const targetDomId = entryIsDigest
-                                                    ? `mem-box-card-${boxOfEntry.id}`
-                                                    : `mem-box-item-${entry.id}`;
-                                                const highlightKey = entryIsDigest ? boxOfEntry.id : entry.id;
-                                                scrollToAndFlash(targetDomId, highlightKey);
-                                            }}
-                                        >
-                                            展开关联事件
-                                        </button>
                                     </div>
                                 )}
                                 <div className="mem-structured-footer">
@@ -2292,7 +1821,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                     </div>
                                 )}
                                 {/* 长期记忆的原文溯源：仅在展开时渲染，同时兼容批次快照与手机原生历史时间线回溯 */}
-                                {isExpanded && type === "long_term" && !entryIsDigest && (() => {
+                                {isExpanded && type === "long_term" && (() => {
                                     const provenance = resolveMemoryProvenance(selectedCharId!, entry);
                                     if (!provenance || provenance.entries.length === 0) {
                                         return (
@@ -2543,408 +2072,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                 userName={resolveUserIdentity(selectedCharId!)?.name || "用户"}
                             />
                         )
-                    ) : activeTab === "boxes" ? (
-                        /* 事件盒页面已删除：原来放进盒子的记忆都在「长期记忆」里，照常查看与召回 */
-                        null
-                    ) : (activeTab as string) === "__event_box_disabled__" ? (
-                        /* 旧事件盒界面保留为不可达分支，仅作存档，等待后续整体删除 */
-                        (() => {
-                            const ungroupedCount = longTermEntries.filter(e => !isEntryTrashed(e) && !getEntryBoxId(e) && !isEntryBoxDigest(e)).length;
-                            const pendingSummarizeBoxCount = boxes.filter(b => {
-                                const { digestEntry, newEntries, allMemberEntries } = getBoxLayers(longTermEntries, b);
-                                return newEntries.length > 0 || (!digestEntry && allMemberEntries.length > 0);
-                            }).length;
-                            return (
-                                <>
-                                    {entryMenuId && (
-                                        <button
-                                            className="mem-entry-menu-backdrop"
-                                            aria-label="关闭菜单"
-                                            onClick={() => setEntryMenuId(null)}
-                                        />
-                                    )}
-                                    {boxes.length > 0 && (
-                                        <div className="mem-entry-toolbar mem-toolbar-row">
-                                            <button
-                                                className="mem-entry-add-btn"
-                                                onClick={() => setBoxDialog({ title: "", importance: 8, keywordsText: "" })}
-                                            >
-                                                <Plus size={15} strokeWidth={1.8} />
-                                                <span>新建事件盒</span>
-                                            </button>
-                                            {ungroupedCount >= 2 && (
-                                                <button
-                                                    className="mem-entry-add-btn"
-                                                    onClick={() => void handleRunSmartBoxSuggest()}
-                                                    disabled={smartBusy || batchBoxSummarizing}
-                                                    title="识别同一件事的相关记忆并推荐放入事件盒"
-                                                >
-                                                    <Sparkles size={14} strokeWidth={1.8} />
-                                                    <span>{smartBusy ? "识别中..." : `智能关联记忆(${ungroupedCount})`}</span>
-                                                </button>
-                                            )}
-                                            {pendingSummarizeBoxCount > 0 && (
-                                                <button
-                                                    className="mem-entry-add-btn"
-                                                    onClick={() => void handleBatchSummarizeBoxes()}
-                                                    disabled={batchBoxSummarizing || boxSummarizing}
-                                                    title="一键批量总结所有包含新事件的事件盒并自动向量化"
-                                                >
-                                                    <Zap size={14} strokeWidth={1.8} />
-                                                    <span>
-                                                        {batchBoxSummarizing
-                                                            ? `批量总结中(${batchBoxProgress})...`
-                                                            : `批量总结(${pendingSummarizeBoxCount})`}
-                                                    </span>
-                                                </button>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {boxes.length === 0 ? (
-                                        <div className="mem-empty-card">
-                                            <p>暂无事件盒。将围绕同一件事的记忆关联到一起，点击卡片即可展开关联事件并总结。</p>
-                                            <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-                                                <button
-                                                    className="mem-empty-add-btn"
-                                                    onClick={() => setBoxDialog({ title: "", importance: 8, keywordsText: "" })}
-                                                >
-                                                    <Plus size={14} />
-                                                    <span>新建事件盒</span>
-                                                </button>
-                                                {ungroupedCount >= 2 && (
-                                                    <button
-                                                        className="mem-empty-add-btn"
-                                                        disabled={smartBusy}
-                                                        onClick={() => void handleRunSmartBoxSuggest()}
-                                                    >
-                                                        <Sparkles size={14} />
-                                                        <span>{smartBusy ? "识别中..." : `智能关联(${ungroupedCount})`}</span>
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        boxes.map(box => {
-                                            const { digestEntry, newEntries, archivedEntries, allMemberEntries } = getBoxLayers(longTermEntries, box);
-                                            const isBoxOpen = activeBoxId === box.id;
-                                            const menuKey = `box_menu_${box.id}`;
-                                            const digestClean = digestEntry
-                                                ? (stripMemoryStructuredSections(digestEntry.content) || digestEntry.content).trim()
-                                                : "";
-                                            const boxKeywords = (box.keywords && box.keywords.length > 0)
-                                                ? box.keywords
-                                                : (digestEntry && Array.isArray(digestEntry.metadata?.keywords)
-                                                    ? (digestEntry.metadata.keywords as unknown[]).map(String)
-                                                    : []);
-                                            const boxSpan = formatBoxSpan(allMemberEntries);
-                                            const maxMemberImp = allMemberEntries.reduce(
-                                                (m, e) => Math.max(m, Number.isFinite(e.importance) ? e.importance : 0.8),
-                                                0.8,
-                                            );
-                                            const rawBoxImp = digestEntry && Number.isFinite(digestEntry.importance)
-                                                ? digestEntry.importance
-                                                : (typeof box.importance === "number" && Number.isFinite(box.importance) ? box.importance : maxMemberImp);
-                                            const boxImportanceScore = Math.max(1, Math.min(10, Math.round(rawBoxImp * 10)));
-                                            const boxAccessCount = digestEntry
-                                                ? (typeof digestEntry.accessCount === "number"
-                                                    ? digestEntry.accessCount
-                                                    : (typeof digestEntry.metadata?.accessCount === "number" ? Number(digestEntry.metadata.accessCount) : 0))
-                                                : allMemberEntries.reduce((sum, e) => {
-                                                    const c = typeof e.accessCount === "number"
-                                                        ? e.accessCount
-                                                        : (typeof e.metadata?.accessCount === "number" ? Number(e.metadata.accessCount) : 0);
-                                                    return sum + c;
-                                                }, 0);
-
-                                            return (
-                                                <div
-                                                    key={box.id}
-                                                    id={`mem-box-card-${box.id}`}
-                                                    className={`g-card memory-report-card${entryMenuId === menuKey ? " is-menu-open" : ""}${flashTargetId === box.id ? " mem-jump-flash" : ""}`}
-                                                    onClick={() => {
-                                                        if (entryMenuId) {
-                                                            setEntryMenuId(null);
-                                                            return;
-                                                        }
-                                                        setActiveBoxId(isBoxOpen ? null : box.id);
-                                                    }}
-                                                >
-                                                    {/* 头部（位于虚线分割线之上）：左侧为标题 + 紧跟其下的日期信息，右侧为操作菜单 */}
-                                                    <div className="mem-report-head" style={{ alignItems: "flex-start" }}>
-                                                        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3, minWidth: 0, flex: 1 }}>
-                                                            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                                                                <span className="ts-13 font-bold" style={{ color: "var(--c-text)" }}>
-                                                                    {box.title}
-                                                                </span>
-                                                                {newEntries.length > 0 && (
-                                                                    <span
-                                                                        className="mem-stat-pill"
-                                                                        style={{ fontWeight: 700, borderRadius: 5 }}
-                                                                        title="盒内有尚未并入总结的新事件"
-                                                                    >
-                                                                        +{newEntries.length} 条新事件
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                            <div className="ts-11 text-secondary" style={{ letterSpacing: "0.4px", textAlign: "left", lineHeight: 1.4 }}>
-                                                                {boxSpan ? `事件跨度: ${boxSpan} · ` : ""}最近更新：{formatIsoTimestamp(box.updatedAt)}
-                                                            </div>
-                                                        </div>
-                                                        <div className="mem-report-actions">
-                                                            <div className="mem-entry-menu-wrap">
-                                                                <button
-                                                                    className="mem-entry-menu-btn"
-                                                                    onClick={ev => {
-                                                                        ev.stopPropagation();
-                                                                        setEntryMenuId(prev => prev === menuKey ? null : menuKey);
-                                                                    }}
-                                                                    title="更多"
-                                                                >
-                                                                    <MoreHorizontal size={18} />
-                                                                </button>
-                                                                {entryMenuId === menuKey && (
-                                                                    <div className="mem-entry-menu" onClick={ev => ev.stopPropagation()}>
-                                                                        <button
-                                                                            disabled={boxSummarizing || batchBoxSummarizing || allMemberEntries.length === 0}
-                                                                            onClick={() => {
-                                                                                setEntryMenuId(null);
-                                                                                void handleManualSummarizeBox(box.id);
-                                                                            }}
-                                                                        >
-                                                                            <Sparkles size={13} />
-                                                                            <span>{boxSummarizing ? "总结中..." : "总结"}</span>
-                                                                        </button>
-                                                                        <button
-                                                                            onClick={() => {
-                                                                                setEntryMenuId(null);
-                                                                                setBoxDialog({
-                                                                                    boxId: box.id,
-                                                                                    title: box.title,
-                                                                                    importance: boxImportanceScore,
-                                                                                    keywordsText: boxKeywords.join("、"),
-                                                                                    summaryText: digestClean,
-                                                                                });
-                                                                            }}
-                                                                        >
-                                                                            <Edit3 size={13} />
-                                                                            <span>编辑</span>
-                                                                        </button>
-                                                                        <button
-                                                                            className="is-danger"
-                                                                            onClick={() => {
-                                                                                setEntryMenuId(null);
-                                                                                setBoxConfirm({ kind: "delete", boxId: box.id });
-                                                                            }}
-                                                                        >
-                                                                            <Trash2 size={13} />
-                                                                            <span>删除</span>
-                                                                        </button>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    {/* 第三行：总结正文内容（没有就不显示） */}
-                                                    {digestClean && (
-                                                        <div className="ts-12 leading-[1.7] mem-markdown-body chat-markdown">
-                                                            <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
-                                                                {digestClean}
-                                                            </ReactMarkdown>
-                                                        </div>
-                                                    )}
-
-                                                    {/* 第四行：重要性 + 访问次数 + 罗列检索关键词 */}
-                                                    <div className="mem-structured-footer">
-                                                        <div
-                                                            className="mem-stats-row"
-                                                            style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 10 }}
-                                                        >
-                                                            <span className="mem-stat-pill" style={{ background: "transparent", border: "none", padding: 0 }}>
-                                                                重要性 <strong>{boxImportanceScore}/10</strong>
-                                                            </span>
-                                                            <span className="mem-stat-pill" style={{ background: "transparent", border: "none", padding: 0 }}>
-                                                                访问 <strong>{boxAccessCount}</strong> 次
-                                                            </span>
-                                                        </div>
-                                                        {boxKeywords.length > 0 && (
-                                                            <div className="mem-keywords-row">
-                                                                {boxKeywords.map((kw, idx) => (
-                                                                    <span key={idx} className="mem-keyword-chip" style={{ borderRadius: 5 }}>{kw}</span>
-                                                                ))}
-                                                            </div>
-                                                        )}
-                                                    </div>
-
-                                                    {/* 第五行：点击展开/收起 {{条数}} 条关联事件（使用 ChevronRight ">" SVG 图标） */}
-                                                    <div className="mem-structured-footer" style={{ paddingTop: 2 }}>
-                                                        <div className="mem-stats-row" style={{ display: "flex", alignItems: "center", justifyContent: "flex-start" }}>
-                                                            <span
-                                                                className="mem-stat-pill"
-                                                                style={{
-                                                                    background: "transparent",
-                                                                    border: "none",
-                                                                    padding: 0,
-                                                                    display: "inline-flex",
-                                                                    alignItems: "center",
-                                                                    gap: 4,
-                                                                }}
-                                                            >
-                                                                <ChevronRight
-                                                                    size={13}
-                                                                    style={{
-                                                                        transform: isBoxOpen ? "rotate(90deg)" : "none",
-                                                                        transition: "transform 0.15s ease",
-                                                                    }}
-                                                                />
-                                                                <span>
-                                                                    {isBoxOpen ? "点击收起关联事件" : `点击展开 ${allMemberEntries.length} 条关联事件`}
-                                                                </span>
-                                                            </span>
-                                                        </div>
-                                                    </div>
-
-                                                    {/* 展开折叠区：近期事件（深色在前，行尾带「+ 添加事件」）+ 已归档事件（浅色在后） */}
-                                                    {isBoxOpen && (
-                                                        <div className="mem-box-drawer" onClick={ev => ev.stopPropagation()}>
-                                                            {/* 近期事件（深色）：标题在最左，「+ 添加事件」钉在同一行最右 */}
-                                                            <div className="mem-box-layer-label" style={{ color: "var(--c-text)", fontWeight: 600 }}>
-                                                                <span>近期事件（{newEntries.length}）</span>
-                                                                <button
-                                                                    type="button"
-                                                                    className="mem-superseded-jump"
-                                                                    style={{ marginLeft: "auto", flexShrink: 0, textDecoration: "none" }}
-                                                                    onClick={() => {
-                                                                        setBoxAddSelectedIds({});
-                                                                        setBoxAddPickerOpen(true);
-                                                                    }}
-                                                                >
-                                                                    + 添加事件
-                                                                </button>
-                                                            </div>
-                                                            {newEntries.length > 0 ? (
-                                                                <div className="mem-box-chain-list">
-                                                                    {newEntries.map(item => {
-                                                                        const itemBody = stripMemoryStructuredSections(item.content) || item.content;
-                                                                        const itemDate = formatEntryDateLines(item)[0];
-                                                                        return (
-                                                                            <div
-                                                                                key={item.id}
-                                                                                id={`mem-box-item-${item.id}`}
-                                                                                className={`mem-box-chain-item${flashTargetId === item.id ? " mem-jump-flash" : ""}`}
-                                                                            >
-                                                                                <div className="mem-box-chain-head">
-                                                                                    <span>{itemDate}</span>
-                                                                                    <div style={{ display: "flex", gap: 8 }}>
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            className="mem-superseded-jump"
-                                                                                            onClick={() => {
-                                                                                                if (searchQuery) setSearchQuery("");
-                                                                                                if (searchScoreMap) setSearchScoreMap(null);
-                                                                                                setActiveTab("long");
-                                                                                                setExpandedId(item.id);
-                                                                                                scrollToAndFlash(`mem-entry-card-${item.id}`, item.id);
-                                                                                            }}
-                                                                                        >
-                                                                                            原条目
-                                                                                        </button>
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            className="mem-superseded-jump"
-                                                                                            onClick={() => openEditMemoryEditor(item)}
-                                                                                        >
-                                                                                            编辑
-                                                                                        </button>
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            className="mem-superseded-jump"
-                                                                                            onClick={() => void handleRemoveEntryFromBox(item.id)}
-                                                                                        >
-                                                                                            移出
-                                                                                        </button>
-                                                                                    </div>
-                                                                                </div>
-                                                                                <div className="ts-12 leading-[1.6]" style={{ color: "var(--c-text)" }}>
-                                                                                    {itemBody}
-                                                                                </div>
-                                                                            </div>
-                                                                        );
-                                                                    })}
-                                                                </div>
-                                                            ) : (
-                                                                <div className="ts-11 text-secondary" style={{ paddingLeft: 2 }}>暂无近期事件</div>
-                                                            )}
-
-                                                            {/* 已归档事件（浅色，在近期事件之后） */}
-                                                            {archivedEntries.length > 0 && (
-                                                                <>
-                                                                    <div className="mem-box-layer-label">
-                                                                        <span>已归档事件（{archivedEntries.length}）</span>
-                                                                    </div>
-                                                                    <div className="mem-box-chain-list">
-                                                                        {archivedEntries.map(item => {
-                                                                            const itemBody = stripMemoryStructuredSections(item.content) || item.content;
-                                                                            const itemDate = formatEntryDateLines(item)[0];
-                                                                            return (
-                                                                                <div
-                                                                                    key={item.id}
-                                                                                    id={`mem-box-item-${item.id}`}
-                                                                                    className={`mem-box-chain-item is-archived${flashTargetId === item.id ? " mem-jump-flash" : ""}`}
-                                                                                >
-                                                                                    <div className="mem-box-chain-head">
-                                                                                        <span>{itemDate}</span>
-                                                                                        <div style={{ display: "flex", gap: 8 }}>
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                className="mem-superseded-jump"
-                                                                                                onClick={() => {
-                                                                                                    if (searchQuery) setSearchQuery("");
-                                                                                                    if (searchScoreMap) setSearchScoreMap(null);
-                                                                                                    setActiveTab("long");
-                                                                                                    setExpandedId(item.id);
-                                                                                                    scrollToAndFlash(`mem-entry-card-${item.id}`, item.id);
-                                                                                                }}
-                                                                                            >
-                                                                                                原条目
-                                                                                            </button>
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                className="mem-superseded-jump"
-                                                                                                onClick={() => void handleUnarchiveEntry(item)}
-                                                                                            >
-                                                                                                取消归档
-                                                                                            </button>
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                className="mem-superseded-jump"
-                                                                                                onClick={() => void handleRemoveEntryFromBox(item.id)}
-                                                                                            >
-                                                                                                移出
-                                                                                            </button>
-                                                                                        </div>
-                                                                                    </div>
-                                                                                    <div className="ts-12 leading-[1.6]" style={{ color: "var(--c-icon)" }}>
-                                                                                        {itemBody}
-                                                                                    </div>
-                                                                                </div>
-                                                                            );
-                                                                        })}
-                                                                    </div>
-                                                                </>
-                                                            )}
-
-                                                            {/* 「+ 添加事件」已上移到「近期事件」行尾，这里不再重复 */}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            );
-                                        })
-                                    )}
-                                </>
-                            );
-                        })()
                     ) : activeTab === "core" ? (
                         renderMemoryEntries("core", coreEntries, "暂无核心记忆。长期记忆累计到设定条数后会自动提炼，也可以手动新增。")
                     ) : activeTab === "trash" ? (
@@ -3213,55 +2340,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                                         onChange={e => setMemoryEditor(prev => prev ? { ...prev, keywordsText: e.target.value } : prev)}
                                                     />
                                                 </div>
-                                                {/* 事件盒功能已停用：编辑器里不再提供「放入事件盒」 */}
-                                                {false && !isCore && (!memoryEditor.entry || !isEntryBoxDigest(memoryEditor.entry)) && (
-                                                    <div className="mem-edit-field-row">
-                                                        <label className="mem-edit-field-label">放入事件盒</label>
-                                                        <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minWidth: 0 }}>
-                                                            {/* 第一行固定为「不放入」+「+ 新建事件盒」，不受下方列表滚动影响 */}
-                                                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                                                                <button
-                                                                    type="button"
-                                                                    className="ui-chip"
-                                                                    style={{ fontSize: 11, padding: "4px 10px" }}
-                                                                    data-selected={!memoryEditor.eventBoxId ? "" : undefined}
-                                                                    onClick={() => setMemoryEditor(prev => prev ? { ...prev, eventBoxId: "" } : prev)}
-                                                                >
-                                                                    不放入
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    className="ui-chip"
-                                                                    style={{ fontSize: 11, padding: "4px 10px" }}
-                                                                    onClick={() => setBoxDialog({ title: "", importance: 8, keywordsText: "" })}
-                                                                >
-                                                                    + 新建事件盒
-                                                                </button>
-                                                            </div>
-                                                            {/* 之后罗列全部事件盒：只露三行，超出上下滑动浏览选择 */}
-                                                            {boxes.length > 0 && (
-                                                                <div
-                                                                    ref={boxChipScrollRef}
-                                                                    className="mem-box-chip-scroll"
-                                                                    style={{ maxHeight: boxChipMaxHeight }}
-                                                                >
-                                                                    {boxes.map(b => (
-                                                                        <button
-                                                                            key={b.id}
-                                                                            type="button"
-                                                                            className="ui-chip"
-                                                                            style={{ fontSize: 11, padding: "4px 10px" }}
-                                                                            data-selected={memoryEditor.eventBoxId === b.id ? "" : undefined}
-                                                                            onClick={() => setMemoryEditor(prev => prev ? { ...prev, eventBoxId: b.id } : prev)}
-                                                                        >
-                                                                            {b.title}
-                                                                        </button>
-                                                                    ))}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                )}
                                             </div>
                                         </>
                                     )}
@@ -3380,317 +2458,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                     />
                 )}
 
-                {/* 事件盒：新建 / 编辑弹窗（支持修改事件盒标题、阶段总结正文、重要性与检索关键词） */}
-                {boxDialog && (
-                    <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => !savingBoxDialog && setBoxDialog(null)}>
-                        <div className="modal-sheet mem-edit-sheet" data-ui="modal-sheet" onClick={ev => ev.stopPropagation()}>
-                            <div className="modal-header" data-ui="modal-header">
-                                <button
-                                    className="modal-header-btn modal-header-btn-muted"
-                                    disabled={savingBoxDialog}
-                                    onClick={() => setBoxDialog(null)}
-                                >
-                                    <X size={18} />
-                                </button>
-                                <h3 className="modal-title">{boxDialog.boxId ? "编辑事件盒与总结" : "新建事件盒"}</h3>
-                                <button
-                                    className="modal-header-btn modal-header-btn-action"
-                                    disabled={savingBoxDialog || !boxDialog.title.trim()}
-                                    onClick={() => void handleSaveBoxDialog()}
-                                >
-                                    <Check size={18} />
-                                </button>
-                            </div>
-                            <div className="modal-body mem-edit-body" data-ui="modal-body">
-                                <div className="mem-edit-field-row">
-                                    <label className="mem-edit-field-label">事件盒标题</label>
-                                    <input
-                                        type="text"
-                                        className="ui-input ts-12"
-                                        placeholder="例如：筹备生日礼物、学法语的约定"
-                                        disabled={savingBoxDialog}
-                                        value={boxDialog.title}
-                                        onChange={e => setBoxDialog(prev => prev ? { ...prev, title: e.target.value } : prev)}
-                                    />
-                                </div>
-                                {boxDialog.boxId && (
-                                    <div className="mem-edit-field-row">
-                                        <label className="mem-edit-field-label">事件阶段总结</label>
-                                        <textarea
-                                            className="ui-textarea ts-12"
-                                            style={{ minHeight: 110, lineHeight: 1.65 }}
-                                            placeholder="在此直接编写或修改该事件盒的阶段总结内容（保存后将同步更新记忆条目与向量）"
-                                            disabled={savingBoxDialog}
-                                            value={boxDialog.summaryText ?? ""}
-                                            onChange={e => setBoxDialog(prev => prev ? { ...prev, summaryText: e.target.value } : prev)}
-                                        />
-                                    </div>
-                                )}
-                                <div className="mem-edit-field-row">
-                                    <label className="mem-edit-field-label">重要性：{boxDialog.importance}/10</label>
-                                    <input
-                                        type="range"
-                                        min={1}
-                                        max={10}
-                                        step={1}
-                                        value={boxDialog.importance}
-                                        disabled={savingBoxDialog}
-                                        onChange={e => setBoxDialog(prev => prev ? { ...prev, importance: Number(e.target.value) } : prev)}
-                                        className="ui-slider"
-                                    />
-                                </div>
-                                <div className="mem-edit-field-row">
-                                    <label className="mem-edit-field-label">检索关键词</label>
-                                    <input
-                                        type="text"
-                                        className="ui-input ts-12"
-                                        placeholder="用顿号或逗号分隔（生成总结时也会自动生成）"
-                                        disabled={savingBoxDialog}
-                                        value={boxDialog.keywordsText}
-                                        onChange={e => setBoxDialog(prev => prev ? { ...prev, keywordsText: e.target.value } : prev)}
-                                    />
-                                </div>
-                                <button
-                                    className="ui-btn ui-btn-primary mem-edit-save-btn"
-                                    disabled={savingBoxDialog || !boxDialog.title.trim()}
-                                    onClick={() => void handleSaveBoxDialog()}
-                                >
-                                    {savingBoxDialog ? "保存中..." : boxDialog.boxId ? "保存修改" : "创建事件盒"}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* 事件盒：单条记忆放入/更换事件盒 */}
-                {boxMoveEntryId && (() => {
-                    const targetEntry = longTermEntries.find(e => e.id === boxMoveEntryId);
-                    if (!targetEntry) return null;
-                    const currentBoxId = getEntryBoxId(targetEntry);
-                    return (
-                        <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => setBoxMoveEntryId(null)}>
-                            <div className="modal-sheet" data-ui="modal-sheet" onClick={ev => ev.stopPropagation()}>
-                                <div className="modal-header" data-ui="modal-header">
-                                    <span style={{ width: 28 }} />
-                                    <h3 className="modal-title">放入事件盒</h3>
-                                    <button className="modal-header-btn modal-header-btn-muted" onClick={() => setBoxMoveEntryId(null)}>
-                                        <X size={18} />
-                                    </button>
-                                </div>
-                                <div className="modal-body" data-ui="modal-body" style={{ paddingBottom: 20 }}>
-                                    <p className="ts-11 text-secondary mx-2" style={{ marginBottom: 8 }}>
-                                        放入事件盒后将作为该盒的「新事件」，后续可在事件盒中手动点击总结。
-                                    </p>
-                                    <div className="menu-group">
-                                        {boxes.map(box => (
-                                            <button
-                                                key={box.id}
-                                                className="menu-item"
-                                                onClick={() => void handleMoveSingleEntryToBox(box.id)}
-                                            >
-                                                <Folder size={18} />
-                                                <div className="menu-label-group">
-                                                    <span className="menu-label">{box.title}</span>
-                                                    <span className="menu-desc">{EVENT_BOX_STATUS_META[box.status].label}</span>
-                                                </div>
-                                                <div className="menu-right">
-                                                    {box.id === currentBoxId ? <span className="menu-desc">当前所属</span> : <ChevronRight size={16} />}
-                                                </div>
-                                            </button>
-                                        ))}
-                                        <button
-                                            className="menu-item"
-                                            onClick={() => {
-                                                const pid = boxMoveEntryId;
-                                                setBoxMoveEntryId(null);
-                                                setBoxDialog({ title: "", importance: 8, keywordsText: "", pendingEntryId: pid });
-                                            }}
-                                        >
-                                            <Plus size={18} />
-                                            <div className="menu-label-group">
-                                                <span className="menu-label">新建事件盒并放入</span>
-                                                <span className="menu-desc">创建一个新事件盒，直接将本条记忆作为新事件放入</span>
-                                            </div>
-                                            <div className="menu-right">
-                                                <ChevronRight size={16} />
-                                            </div>
-                                        </button>
-                                        {currentBoxId && (
-                                            <button
-                                                className="menu-item"
-                                                onClick={() => void handleRemoveEntryFromBox(targetEntry.id)}
-                                            >
-                                                <Trash2 size={18} />
-                                                <div className="menu-label-group">
-                                                    <span className="menu-label menu-label-danger">移出当前事件盒</span>
-                                                    <span className="menu-desc">恢复为未归盒的普通长期记忆</span>
-                                                </div>
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    );
-                })()}
-
-                {/* 事件盒内：从已有未归盒记忆中勾选添加 */}
-                {boxAddPickerOpen && activeBoxId && (() => {
-                    const available = longTermEntries.filter(e => !isEntryTrashed(e) && !getEntryBoxId(e) && !isEntryBoxDigest(e));
-                    const selectedCount = Object.keys(boxAddSelectedIds).filter(id => boxAddSelectedIds[id]).length;
-                    return (
-                        <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => setBoxAddPickerOpen(false)}>
-                            <div className="modal-sheet" data-ui="modal-sheet" onClick={ev => ev.stopPropagation()}>
-                                <div className="modal-header" data-ui="modal-header">
-                                    <button className="modal-header-btn modal-header-btn-muted" onClick={() => setBoxAddPickerOpen(false)}>
-                                        <X size={18} />
-                                    </button>
-                                    <h3 className="modal-title">勾选记忆加入「新事件」</h3>
-                                    <button
-                                        className="modal-header-btn modal-header-btn-action"
-                                        disabled={selectedCount === 0}
-                                        onClick={() => void handleConfirmAddEntriesToBox()}
-                                    >
-                                        <Check size={18} />
-                                    </button>
-                                </div>
-                                <div className="modal-body" data-ui="modal-body" style={{ maxHeight: "60vh", overflowY: "auto", paddingBottom: 16 }}>
-                                    {available.length === 0 ? (
-                                        <p className="ts-12 text-secondary text-center py-6">当前没有未归盒的长期记忆可供添加。</p>
-                                    ) : (
-                                        <div className="flex flex-col gap-2">
-                                            {available.map(item => {
-                                                const checked = Boolean(boxAddSelectedIds[item.id]);
-                                                const body = (stripMemoryStructuredSections(item.content) || item.content).slice(0, 120);
-                                                return (
-                                                    <div
-                                                        key={item.id}
-                                                        className="g-card"
-                                                        style={{
-                                                            padding: "10px 12px",
-                                                            cursor: "pointer",
-                                                            border: checked ? "1.5px solid var(--c-text)" : undefined,
-                                                        }}
-                                                        onClick={() => setBoxAddSelectedIds(prev => ({ ...prev, [item.id]: !prev[item.id] }))}
-                                                    >
-                                                        <div className="flex items-center justify-between">
-                                                            <span className="ts-11 text-secondary">{formatEntryDateLines(item)[0]}</span>
-                                                            <span className="ts-11 font-bold">{checked ? "✓ 已选" : "点击选择"}</span>
-                                                        </div>
-                                                        <p className="ts-12" style={{ margin: "4px 0 0" }}>{body}</p>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    )}
-                                    {available.length > 0 && (
-                                        <button
-                                            className="ui-btn ui-btn-primary mem-edit-save-btn"
-                                            style={{ marginTop: 12 }}
-                                            disabled={selectedCount === 0}
-                                            onClick={() => void handleConfirmAddEntriesToBox()}
-                                        >
-                                            加入事件盒（{selectedCount} 条）
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    );
-                })()}
-
-                {/* 事件盒：智能推荐归盒预览（仅归入事件盒，绝不自动批量总结） */}
-                {smartSuggestions.length > 0 && (() => {
-                    const chosenCount = smartSuggestions.filter(s => smartSelected[s.key]).length;
-                    return (
-                        <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => !smartBusy && setSmartSuggestions([])}>
-                            <div className="modal-sheet" data-ui="modal-sheet" onClick={ev => ev.stopPropagation()}>
-                                <div className="modal-header" data-ui="modal-header">
-                                    <span style={{ width: 28 }} />
-                                    <h3 className="modal-title">智能推荐归盒（{smartSuggestions.length} 组）</h3>
-                                    <button className="modal-header-btn modal-header-btn-muted" disabled={smartBusy} onClick={() => setSmartSuggestions([])}>
-                                        <X size={18} />
-                                    </button>
-                                </div>
-                                <div className="modal-body" data-ui="modal-body" style={{ maxHeight: "62vh", overflowY: "auto", paddingBottom: 16 }}>
-                                    <p className="ts-11 text-secondary mx-2" style={{ marginBottom: 8 }}>
-                                        确认后仅将相关记忆放入对应事件盒的「新事件」中，不会自动总结；你可以随后点进事件盒手动点击总结。
-                                    </p>
-                                    <div className="flex flex-col gap-2">
-                                        {smartSuggestions.map(group => {
-                                            const checked = Boolean(smartSelected[group.key]);
-                                            return (
-                                                <div
-                                                    key={group.key}
-                                                    className="g-card"
-                                                    style={{
-                                                        padding: "10px 12px",
-                                                        cursor: "pointer",
-                                                        opacity: checked ? 1 : 0.55,
-                                                    }}
-                                                    onClick={() => !smartBusy && setSmartSelected(prev => ({ ...prev, [group.key]: !prev[group.key] }))}
-                                                >
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="ts-13 font-bold">
-                                                            {group.targetBoxId ? `[并入已有盒] ${group.title}` : `[新建事件盒] ${group.title}`}
-                                                        </span>
-                                                        <span className="ts-11 font-bold">{checked ? "✓ 选中" : "已取消"}</span>
-                                                    </div>
-                                                    <span className="ts-11 text-secondary">
-                                                        共 {group.entries.length} 条相关记忆 · {group.earliest} ~ {group.latest}
-                                                    </span>
-                                                    <div className="flex flex-col gap-1 mt-1">
-                                                        {group.entries.slice(0, 3).map(e => (
-                                                            <p key={e.id} className="ts-11 text-secondary" style={{ margin: 0 }}>
-                                                                • {(stripMemoryStructuredSections(e.content) || e.content).slice(0, 65)}...
-                                                            </p>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                    <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                                        <button
-                                            className="ui-btn ui-btn-outline mem-edit-save-btn"
-                                            style={{ flex: 1 }}
-                                            disabled={smartBusy || batchBoxSummarizing || chosenCount === 0}
-                                            onClick={() => void handleConfirmSmartSuggestions(false)}
-                                        >
-                                            {smartBusy ? "正在放入..." : `仅放入（${chosenCount} 组）`}
-                                        </button>
-                                        <button
-                                            className="ui-btn ui-btn-primary mem-edit-save-btn"
-                                            style={{ flex: 1 }}
-                                            disabled={smartBusy || batchBoxSummarizing || chosenCount === 0}
-                                            onClick={() => void handleConfirmSmartSuggestions(true)}
-                                        >
-                                            {smartBusy || batchBoxSummarizing ? "处理中..." : `放入并批量总结（${chosenCount} 组）`}
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    );
-                })()}
-
-                {/* 事件盒：删除盒子 / 撤销总结恢复确认 */}
-                {boxConfirm && (
-                    <ConfirmDialog
-                        title={boxConfirm.kind === "delete" ? "删除这个事件盒？" : "撤销总结并恢复？"}
-                        message={
-                            boxConfirm.kind === "delete"
-                                ? "盒内的原始记忆不会被删除，将全部恢复为普通长期记忆；该盒生成的总结条目将被移除。"
-                                : "将移除该事件盒当前的「先前事件的总结」，并把下方所有「已归档事件」恢复为「新事件」重新参与独立召回。"
-                        }
-                        icon={AlertCircle}
-                        variant={boxConfirm.kind === "delete" ? "danger" : undefined}
-                        confirmLabel={boxConfirm.kind === "delete" ? "删除事件盒" : "确认恢复"}
-                        onConfirm={() => void handleConfirmBoxAction()}
-                        onCancel={() => setBoxConfirm(null)}
-                    />
-                )}
-
                 {/* Confirm clear all long-term / core entries */}
                 {confirmClearAll && (
                     <ConfirmDialog
@@ -3723,12 +2490,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         const isDefault = (config.summarizationPrompt ?? DEFAULT_SUMMARIZATION_PROMPT) === DEFAULT_SUMMARIZATION_PROMPT;
         const isCoreModified = currentCorePrompt !== (config.coreMemoryPrompt ?? DEFAULT_CORE_MEMORY_PROMPT);
         const isCoreDefault = (config.coreMemoryPrompt ?? DEFAULT_CORE_MEMORY_PROMPT) === DEFAULT_CORE_MEMORY_PROMPT;
-
-        // 空串 = 跟随内置默认，编辑框里直接显示默认全文，方便对照修改
-        const savedEventBoxPrompt = (config.eventBoxSummaryPrompt ?? "").trim();
-        const currentEventBoxPrompt = editingEventBoxPrompt ?? (savedEventBoxPrompt || DEFAULT_EVENT_BOX_SUMMARY_PROMPT);
-        const isEventBoxModified = currentEventBoxPrompt !== (savedEventBoxPrompt || DEFAULT_EVENT_BOX_SUMMARY_PROMPT);
-        const isEventBoxDefault = !savedEventBoxPrompt || savedEventBoxPrompt === DEFAULT_EVENT_BOX_SUMMARY_PROMPT;
 
         // 只有确实存在「格式待整理」的条目时才露出这个入口；自动总结的条目不会计入
         const legacyCleanupCount = selectedCharId
@@ -4143,50 +2904,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         )}
                     </div>
                 </div>
-
-                {/* 事件盒提示词编辑器：事件盒功能已停用，配置入口一并移除（旧配置值原样留在存档里，不影响任何流程） */}
-                {false && (
-                <>
-                <p className="menu-group-desc mx-2">事件盒提示词</p>
-                <div className="menu-group">
-                    <div className="menu-item">
-                        <MemorySettingsIcon icon={Folder} color={BINDING_ACCENTS.memory} />
-                        <div className="menu-label-group">
-                            <span className="menu-label">事件盒总结提示词</span>
-                            <span className="menu-desc">
-                                变量：{"{{char}}"} 角色、{"{{title}}"} 事件盒名称、{"{{earliest}}"} 起始时间、
-                                {"{{latest}}"} 结束时间、{"{{previousDigestSection}}"} 先前总结、{"{{events}}"} 本次事件记录
-                            </span>
-                        </div>
-                        {!isEventBoxDefault && (
-                            <div className="menu-right">
-                                <button onClick={handleResetEventBoxPrompt} className="menu-label menu-label-danger ts-12 underline">
-                                    恢复默认
-                                </button>
-                            </div>
-                        )}
-                    </div>
-                    <div className="px-4 pb-4 flex flex-col gap-3">
-                        <textarea
-                            value={currentEventBoxPrompt}
-                            onChange={e => setEditingEventBoxPrompt(e.target.value)}
-                            className="ui-textarea w-full min-h-[200px] ts-14 leading-relaxed resize-y"
-                        />
-                        <p className="ts-11 text-secondary" style={{ margin: 0 }}>
-                            末尾必须保留「**事件标题** / **重要性** / **检索关键词**」三行输出要求，否则总结后无法自动更新盒名、重要性与向量。
-                        </p>
-                        {isEventBoxModified && (
-                            <button
-                                onClick={handleSaveEventBoxPrompt}
-                                className="ui-btn ui-btn-primary p-2.5 w-full"
-                            >
-                                <Zap size={14} className="mr-1.5" /> 保存事件盒提词配置
-                            </button>
-                        )}
-                    </div>
-                </div>
-                </>
-                )}
 
             </div>
         );

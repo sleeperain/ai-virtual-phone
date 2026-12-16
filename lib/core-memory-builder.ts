@@ -16,7 +16,7 @@ import {
     injectCharacterProfileIntoPrompt,
 } from "./memory-summarizer";
 import { simpleLLMCall } from "./api-helpers";
-import { filterRecallableEntries, isEntryBoxDigest } from "./memory-event-boxes";
+import { filterRecallableEntries } from "./memory-entry-state";
 import { isEntryTrashed } from "./memory-trash";
 import { resolveMemoryProvenance, type ProvenanceEntry } from "./memory-provenance";
 import {
@@ -32,8 +32,6 @@ type CoreTimelineItem = {
     timestamp: string;
     eventDay: string;
     content: string;
-    isDigest: boolean;
-    boxTitle: string;
     superseded: boolean;
     sourceApp: MemoryEntry["sourceApp"];
     sourceSessionIds: string[];
@@ -59,11 +57,8 @@ function formatCoreTimelineForSummarization(
     if (entries.length === 0) return null;
     const lines = entries.map(entry => {
         const cleanBody = (stripMemoryStructuredSections(entry.content) || entry.content).replace(/\s*\n+\s*/g, " ").trim();
-        const tag = entry.isDigest
-            ? `【事件盒阶段总结${entry.boxTitle ? `：${entry.boxTitle}` : ""}】`
-            : (entry.boxTitle ? `【事件：${entry.boxTitle}】` : "");
         const stale = entry.superseded ? "（部分内容已被后续记忆更正）" : "";
-        return `- [${entry.eventDay}]${tag}${stale} ${cleanBody}`;
+        return `- [${entry.eventDay}]${stale} ${cleanBody}`;
     });
     return {
         eventsText: lines.join("\n"),
@@ -104,8 +99,6 @@ export async function runCoreMemoryPipeline(
             timestamp: entry.updatedAt > entry.createdAt ? entry.updatedAt : entry.createdAt,
             eventDay: resolveEventDay(entry),
             content: entry.content,
-            isDigest: isEntryBoxDigest(entry),
-            boxTitle: typeof entry.metadata?.eventBoxTitle === "string" ? entry.metadata.eventBoxTitle.trim() : "",
             superseded: isEntrySuperseded(entry),
             sourceApp: entry.sourceApp,
             sourceSessionIds: Array.isArray(entry.metadata?.sourceSessionIds)
@@ -146,7 +139,7 @@ export async function runCoreMemoryPipeline(
 
     // 若用户自定义提示词里没写 {{previous}} 占位符，自动把上一轮核心记忆总结拼在 {{events}} 顶部
     const eventsWithOptionalPrev = (!hasPreviousPlaceholder && previousText)
-        ? `【上一轮核心记忆总结（待增量验证与更新）】\n${previousText}\n\n【本周期新增长期记忆与事件盒总结】\n${eventsText}`
+        ? `【上一轮核心记忆总结（待增量验证与更新）】\n${previousText}\n\n【本周期新增长期记忆】\n${eventsText}`
         : eventsText;
 
     const prompt = injectCharacterProfileIntoPrompt(

@@ -9,8 +9,7 @@ import { estimateTokens } from "./token-counter";
 import { extractMemoryStructuredMeta } from "./memory-summarizer";
 import { sortMemoriesByDateThenImportance } from "./memory-injector";
 import { effectiveImportance, isEntrySuperseded } from "./memory-revision";
-// 事件盒相关：仅保留召回过滤（filterRecallableEntries），盒串联/盒上下文注入已移除
-import { filterRecallableEntries } from "./memory-event-boxes";
+import { filterRecallableEntries } from "./memory-entry-state";
 
 /**
  * Retrieve relevant long-term memories for prompt injection.
@@ -29,8 +28,8 @@ export async function retrieveMemoriesForPrompt(
     currentContext: string,
     config: MemoryConfig
 ): Promise<MemoryEntry[]> {
-    // 事件盒中「已归档」的原始条目由盒子的「先前事件总结」代表参与召回；
-    // 盒内尚未总结的「新事件」以及盒外记忆正常参与召回。
+    // 召回只排除「最近删除」里的条目。事件盒已移除，当年归档进盒子的旧记忆与那时的盒总结
+    // 都还原成普通长期记忆，照常参与打分，不再被「由盒总结代表」的规则挡在 Prompt 外面。
     const longTermEntries = filterRecallableEntries(await loadMemoryEntriesByType(characterId, "long_term"));
     if (longTermEntries.length === 0 || !currentContext.trim()) return [];
 
