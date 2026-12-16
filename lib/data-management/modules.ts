@@ -79,9 +79,6 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "chat-offline-mode:",
           "chat-theater-mode:",
           "chat_plugin_data_v1:",
-          // 语音/视频通话记录（lib/call-record-storage）：不再写进聊天室消息，
-          // 单独按会话存 KV，必须跟着「聊天数据」一起备份/导入/清空
-          "chat-call-records:",
         ],
       },
       {
