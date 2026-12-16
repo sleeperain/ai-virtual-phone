@@ -103,12 +103,12 @@ export function ReadingShelf({ onOpenBook, onDeleteBook, onClose, appearance, ba
     const [books, setBooks] = useState<Book[]>([]);
     /** bookId → 封面 objectURL；没有封面的书不在这里，走原来那种自己画的封面 */
     const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
-    /** bookId → 批注条数（仅句子批注，不含段评） */
-    const [annotationCounts, setAnnotationCounts] = useState<Record<string, number>>({});
+    /** bookId → 批注条数（仅句子批注，不含段评）。书架卡片现在不展示计数，保留状态供删除时同步清理 */
+    const [, setAnnotationCounts] = useState<Record<string, number>>({});
     /** bookId → 段评条数（与批注分别统计，书架卡片不显示） */
     const [, setCommentCounts] = useState<Record<string, number>>({});
-    /** bookId → 伴读角色名。名字一律从角色数据里取，不写死 */
-    const [companionNames, setCompanionNames] = useState<Record<string, string>>({});
+    /** bookId → 伴读角色名。书架卡片不再展示，保留状态供删除时同步清理 */
+    const [, setCompanionNames] = useState<Record<string, string>>({});
     const [progressMap, setProgressMap] = useState<Record<string, {
         chapterIndex: number;
         total: number;
@@ -680,8 +680,6 @@ export function ReadingShelf({ onOpenBook, onDeleteBook, onClose, appearance, ba
         window.requestAnimationFrame(() => onClose());
     };
 
-    const formatBadge = (f: string) => f.toUpperCase();
-
     const coverGradients = ["linen", "mist", "graphite", "sage", "cream", "parchment"] as const;
     const coverLayouts = ["layout-1", "layout-2", "layout-3", "layout-4"] as const;
 
@@ -859,20 +857,11 @@ export function ReadingShelf({ onOpenBook, onDeleteBook, onClose, appearance, ba
                     <div className="reading-book-list">
                         {filteredBooks.map(book => {
                             const prog = progressMap[book.id];
-                            const fallbackFraction = prog?.hasProgress && prog.total > 0
-                                ? Math.min(1, Math.max(0, (prog.chapterIndex + 1) / prog.total))
+                            // 已读章节数：读到第几章就算读了几章（没读过是 0），不超过总章数
+                            const totalChapters = Math.max(1, book.totalChapters || prog?.total || 1);
+                            const readChapters = prog?.hasProgress
+                                ? Math.min(totalChapters, Math.max(1, prog.chapterIndex + 1))
                                 : 0;
-                            const progressFraction = prog?.hasProgress
-                                ? Math.min(1, Math.max(0, prog.fraction ?? fallbackFraction))
-                                : 0;
-                            const progressPct = Math.round(progressFraction * 100);
-                            const progressMeta = !prog?.hasProgress
-                                ? null
-                                : prog.scope === "book" && prog.current && prog.pageTotal
-                                    ? `${prog.current}/${prog.pageTotal}`
-                                    : prog.current && prog.pageTotal
-                                        ? `第${Math.max(1, prog.chapterIndex + 1)}章 · ${prog.current}/${prog.pageTotal}`
-                                        : `第${Math.max(1, prog.chapterIndex + 1)}/${Math.max(1, prog.total)}章`;
                             const gradient = coverGradients[book.title.length % coverGradients.length];
                             const layout = coverLayouts[(book.title.length + (book.author?.length || 0)) % coverLayouts.length];
                             return (
@@ -900,6 +889,8 @@ export function ReadingShelf({ onOpenBook, onDeleteBook, onClose, appearance, ba
                                                 <span className="reading-list-cover-title">{book.title}</span>
                                             </div>
                                         )}
+                                        {/* 电子书类型角标：贴在封面右上角 */}
+                                        <span className="reading-list-format-tag">{book.format || "txt"}</span>
                                     </div>
                                     <div className="reading-list-info">
                                         <span className="reading-list-title">
@@ -909,35 +900,7 @@ export function ReadingShelf({ onOpenBook, onDeleteBook, onClose, appearance, ba
                                             ) : null}
                                         </span>
                                         {book.author && <span className="reading-list-author">{book.author}</span>}
-                                        <div className="reading-list-meta">
-                                            <span className="reading-list-badge">{formatBadge(book.format)}</span>
-                                            <span>{book.totalChapters}章</span>
-                                            {annotationCounts[book.id] ? (
-                                                <>
-                                                    <span className="reading-list-badge">批注</span>
-                                                    <span>{annotationCounts[book.id]}条</span>
-                                                </>
-                                            ) : null}
-                                            {companionNames[book.id] ? (
-                                                <>
-                                                    <span className="reading-list-badge">伴读</span>
-                                                    <span className="reading-list-meta-value">{companionNames[book.id]}</span>
-                                                </>
-                                            ) : null}
-                                        </div>
-                                        <div className="reading-list-progress-row">
-                                            <span className="reading-list-progress-label">
-                                                {prog?.hasProgress ? `阅读进度 ${progressPct}%` : "未开始阅读"}
-                                            </span>
-                                            {progressMeta && (
-                                                <span className="reading-list-progress-meta">
-                                                    {progressMeta}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="reading-list-progress-track" aria-hidden="true">
-                                            <div className="reading-list-progress-fill" style={{ width: `${prog?.hasProgress ? progressPct : 0}%` }} />
-                                        </div>
+                                        <span className="reading-list-chapters">{readChapters}章/{totalChapters}章</span>
                                     </div>
                                     <button
                                         className="reading-list-delete"
