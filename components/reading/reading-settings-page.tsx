@@ -3,7 +3,6 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import {
     BookOpenText,
-    Bookmark,
     ChevronLeft,
     ChevronRight,
     Download,
@@ -96,12 +95,10 @@ export type ReadingSettingsViewerActions = {
     autoAnnotate: boolean;
     annotateDisabled: boolean;
     summaryDisabled: boolean;
-    bookmarkCount: number;
     exportNote: string;
     onAnnotateNow: () => void;
     onAutoAnnotate: () => void;
     onSummary: () => void;
-    onBookmarks: () => void;
     onExport: () => void;
 };
 
@@ -185,13 +182,6 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
                     label: "总结内容",
                     onClick: viewer.onSummary,
                     disabled: viewer.summaryDisabled,
-                },
-                {
-                    key: "bookmarks",
-                    icon: <Bookmark size={17} strokeWidth={1.8} />,
-                    label: "书签",
-                    value: viewer.bookmarkCount > 0 ? `${viewer.bookmarkCount} 个` : "暂无",
-                    onClick: viewer.onBookmarks,
                 },
                 {
                     key: "export",

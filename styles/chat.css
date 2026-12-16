@@ -4722,72 +4722,100 @@
   from { opacity: 1; }
   to { opacity: 0; }
 }
+/* ── 目录页：从下往上弹出的底部面板，页签：目录 / 批注 / 书签 ── */
 .reading-nav-backdrop {
   position: absolute;
   inset: 0;
   z-index: 55;
-  background: rgba(0, 0, 0, 0.15);
+  background: rgba(0, 0, 0, 0.22);
 }
-.reading-nav-drawer {
+.reading-nav-sheet {
   position: absolute;
-  top: 0;
+  left: 0;
   right: 0;
   bottom: 0;
   z-index: 56;
-  width: min(270px, 72%);
+  max-height: 78%;
   display: flex;
   flex-direction: column;
+  border-radius: 20px 20px 0 0;
   background: var(--reading-warm-bg, #fffced);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  box-shadow: -6px 0 24px rgba(0, 0, 0, 0.08);
-  animation: reading-drawer-in 0.24s cubic-bezier(0.22, 0.68, 0.35, 1) both;
+  box-shadow: 0 -10px 32px rgba(30, 20, 10, 0.16);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overflow: hidden;
+  animation: reading-sheet-in 0.26s cubic-bezier(0.22, 0.68, 0.35, 1) both;
 }
-@keyframes reading-drawer-in {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
+@keyframes reading-sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
 }
-.reading-nav-header {
+.reading-nav-sheet-header {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: max(52px, env(safe-area-inset-top, 52px)) 16px 12px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  gap: 10px;
+  padding: 14px 16px 6px;
 }
-.reading-nav-title {
-  font-size: calc(18px*var(--app-text-scale,1));
-  font-weight: 400;
-  color: var(--reading-warm-ink, #111);
-}
-.reading-nav-close {
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.05);
-  color: var(--reading-warm-ink, #111);
-  display: grid;
-  place-items: center;
+.reading-nav-sheet-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 0;
+  border: 0;
+  background: none;
+  color: #252525;
+  font: inherit;
+  font-size: calc(14px * var(--app-text-scale, 1));
+  font-weight: 500;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-.reading-nav-slider-section {
+.reading-nav-sheet-back:active { opacity: 0.55; }
+.reading-nav-sheet-search {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #252525;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reading-nav-sheet-search:active { background: rgba(45, 35, 28, 0.06); }
+/* 页签行：纯文字按钮，当前页签由灰变黑（#252525） */
+.reading-nav-tabs {
   flex: 0 0 auto;
-  padding: 16px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 2px 16px 10px;
+  border-bottom: 1px solid rgba(45, 35, 28, 0.06);
 }
-.reading-nav-chapter-list {
+.reading-nav-tab {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: calc(15px * var(--app-text-scale, 1));
+  font-weight: 400;
+  color: #9a9a9a;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.14s ease;
+}
+.reading-nav-tab.is-active {
+  color: #252525;
+  font-weight: 600;
+}
+.reading-nav-sheet-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.reading-nav-chapter-list::-webkit-scrollbar { display: none; }
-.reading-nav-chapter-count {
-  padding: 12px 16px 6px;
-  font-size: calc(10.8px*var(--app-text-scale,1));
-  color: var(--reading-warm-ink-tertiary, #999);
+  -webkit-overflow-scrolling: touch;
 }
 .reading-nav-chapter-item {
   width: 100%;
@@ -4802,22 +4830,23 @@
   text-align: left;
   cursor: pointer;
   color: var(--reading-warm-ink, #111);
-  font-size: calc(13.5px*var(--app-text-scale,1));
+  font-size: calc(14px * var(--app-text-scale, 1));
   line-height: 1.45;
   transition: background 0.12s;
 }
 .reading-nav-chapter-item:active {
   background: rgba(0, 0, 0, 0.04);
 }
-.reading-nav-chapter-item.is-active {
-  background: rgba(250, 227, 137, 0.18);
+/* 当前章：底色不变，只有章节标题变橙，下面挂一行灰色小字「当前阅读」 */
+.reading-nav-chapter-item.is-current {
+  background: transparent;
 }
 .reading-nav-chapter-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 .reading-nav-chapter-name {
   font-weight: 400;
@@ -4825,16 +4854,53 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.reading-nav-chapter-meta {
-  font-size: calc(9.9px*var(--app-text-scale,1));
-  font-weight: 400;
-  color: var(--reading-warm-ink-tertiary, #999);
+.reading-nav-chapter-item.is-current .reading-nav-chapter-name {
+  color: #e07b2a;
 }
-.reading-nav-chapter-page {
-  flex-shrink: 0;
-  font-size: calc(11.7px*var(--app-text-scale,1));
+.reading-nav-chapter-current {
+  font-size: calc(11px * var(--app-text-scale, 1));
   color: var(--reading-warm-ink-tertiary, #999);
+  line-height: 1.35;
+}
+.reading-nav-chapter-meta {
+  flex-shrink: 0;
+  font-size: calc(12px * var(--app-text-scale, 1));
   font-weight: 400;
+  color: var(--reading-warm-ink-tertiary, #999);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+/* 批注页签：方形、3px 圆角的「我的批注 / Ta的批注」切换按钮 */
+.reading-nav-annotation-scopes {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 6px;
+}
+.reading-nav-scope-btn {
+  padding: 6px 12px;
+  border: 1px solid rgba(45, 35, 28, 0.12);
+  border-radius: 3px;
+  background: rgba(45, 35, 28, 0.04);
+  font: inherit;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  color: #6f6f6f;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.reading-nav-scope-btn.is-active {
+  background: rgba(45, 35, 28, 0.12);
+  border-color: rgba(45, 35, 28, 0.22);
+  color: #252525;
+  font-weight: 600;
+}
+.reading-nav-annotation-body {
+  padding: 8px 16px 24px;
+}
+.reading-nav-bookmark-body {
+  padding: 12px 16px 24px;
 }
 
 /* 外层 .phone-workspace 统一关掉了 user-select（桌面端图标拖拽需要），
