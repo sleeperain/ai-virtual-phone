@@ -5129,22 +5129,22 @@
   gap: 8px;
   padding: 12px 16px 6px;
 }
-/* 无边框、6px 圆角；底色是阅读暖色系，文字用同一色系但更深的棕，比底色深一档 */
+/* 未选中：灰色系（灰底灰字）；选中：橙色系（淡橙底 + 橙字，和目录页签「当前章」同一个橙） */
 .reading-nav-scope-btn {
   padding: 7px 13px;
   border: 0;
   border-radius: 6px;
-  background: rgba(138, 90, 43, 0.10);
+  background: rgba(45, 35, 28, 0.06);
   font: inherit;
   font-size: calc(13px * var(--app-text-scale, 1));
-  color: #8a5a2b;
+  color: #8c8c8c;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background 0.14s ease, color 0.14s ease;
 }
 .reading-nav-scope-btn.is-active {
-  background: rgba(138, 90, 43, 0.20);
-  color: #4a2e12;
+  background: rgba(224, 123, 42, 0.14);
+  color: #e07b2a;
   font-weight: 600;
 }
 .reading-nav-annotation-body {
