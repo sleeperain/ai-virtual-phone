@@ -18,12 +18,14 @@ export type RoamingActivityKind =
     | "group_chat"
     | "xiaohongshu"
     | "diary"
+    | "reading"
     | "tools";
 
 export const ALL_ROAMING_ACTIVITIES: RoamingActivityKind[] = [
     "group_chat",
     "xiaohongshu",
     "diary",
+    "reading",
     "tools",
 ];
 
@@ -32,25 +34,29 @@ export const DEFAULT_ROAMING_ACTIVITIES: RoamingActivityKind[] = [
     "group_chat",
     "xiaohongshu",
     "diary",
+    "reading",
 ];
 
 export const ROAMING_ACTIVITY_LABELS: Record<RoamingActivityKind, string> = {
     group_chat: "群聊主动发话",
     xiaohongshu: "小红书动态",
     diary: "写日记",
+    reading: "自主阅读",
     tools: "自主调用工具",
 };
 
 export const ROAMING_DEFAULT_MAX_CONSECUTIVE = 2;
 export const ROAMING_MIN_INTERVAL_MINUTES = 10;
 export const ROAMING_DEFAULT_DAILY_CAP = 8;
+/** 单次挂机连发上限的硬顶（表单里「单次挂机上限」那一项）。 */
+export const ROAMING_HARD_MAX_CONSECUTIVE = 50;
 /** 全局每日预算：所有「启用中」的角色加起来当天最多触发多少次（跨角色共用一份，
  *  防止「多角色 × 各自上限」叠乘烧额度）。 */
-export const ROAMING_GLOBAL_DAILY_CAP = 10;
+export const ROAMING_GLOBAL_DAILY_CAP = 50;
 /** 单角色每日上限的硬顶。
  *  必须 ≤ ROAMING_GLOBAL_DAILY_CAP：否则用户能把单角色设成比全局还大，
  *  那个上限永远触不到，纯属摆设。 */
-export const ROAMING_HARD_DAILY_CAP = 10;
+export const ROAMING_HARD_DAILY_CAP = 50;
 
 export type CharacterRoamingRule = {
     id: string;
@@ -114,7 +120,7 @@ function normalizeRule(value: unknown): CharacterRoamingRule | null {
 
     const maxConsecutiveRaw = Number(raw.maxConsecutive);
     const maxConsecutive = Number.isFinite(maxConsecutiveRaw) && maxConsecutiveRaw >= 1
-        ? Math.min(10, Math.round(maxConsecutiveRaw))
+        ? Math.min(ROAMING_HARD_MAX_CONSECUTIVE, Math.round(maxConsecutiveRaw))
         : ROAMING_DEFAULT_MAX_CONSECUTIVE;
 
     const consecutiveRaw = Number(raw.consecutiveCount);
@@ -147,7 +153,8 @@ function normalizeRule(value: unknown): CharacterRoamingRule | null {
     return {
         id: raw.id.trim(),
         characterId: raw.characterId.trim(),
-        enabled: raw.enabled !== false,
+        // 规则没有开关了：配置好就默认开启（老数据里存过 enabled:false 的一并拉起来）
+        enabled: true,
         intervalMinutes: Math.min(72 * 60, Math.max(ROAMING_MIN_INTERVAL_MINUTES, Math.round(intervalMinutes))),
         activities,
         maxConsecutive,

@@ -45,10 +45,10 @@ import {
     ROAMING_DEFAULT_MAX_CONSECUTIVE,
     ROAMING_GLOBAL_DAILY_CAP,
     ROAMING_HARD_DAILY_CAP,
+    ROAMING_HARD_MAX_CONSECUTIVE,
     ROAMING_MIN_INTERVAL_MINUTES,
     loadCharacterRoamingRules,
     removeCharacterRoamingRule,
-    toggleCharacterRoamingRule,
     upsertCharacterRoamingRule,
     type CharacterRoamingRule,
     type RoamingActivityKind,
@@ -1508,7 +1508,7 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
         if (rawMinutes < ROAMING_MIN_INTERVAL_MINUTES) { setRoamHint(`为保护 API 额度，活动间隔至少 ${ROAMING_MIN_INTERVAL_MINUTES} 分钟。`); return; }
         if (rawMinutes > 72 * 60) { setRoamHint("活动间隔最长 72 小时。"); return; }
         if (roamActivities.length === 0) { setRoamHint("请至少勾选一项允许的活动。"); return; }
-        const maxConsecNum = Math.max(1, Math.min(10, Math.round(Number(roamMaxConsecutive) || ROAMING_DEFAULT_MAX_CONSECUTIVE)));
+        const maxConsecNum = Math.max(1, Math.min(ROAMING_HARD_MAX_CONSECUTIVE, Math.round(Number(roamMaxConsecutive) || ROAMING_DEFAULT_MAX_CONSECUTIVE)));
         const dailyCapNum = Math.max(1, Math.min(ROAMING_HARD_DAILY_CAP, Math.round(Number(roamDailyCap) || ROAMING_DEFAULT_DAILY_CAP)));
         // 勾了「自主调用工具」却一个工具都没选，等于白跑一次请求再空手而归——直接拦住
         if (roamActivities.includes("tools") && roamAllowedTools.length === 0) {
@@ -1855,13 +1855,13 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                         <ProfileSettingsIcon icon={SlidersHorizontal} color={BINDING_ACCENTS.memory} />
                         <div className="menu-label-group">
                             <span className="menu-label">单次挂机上限</span>
-                            <span className="menu-desc">切入后台期间最多连跑几次（1~10 次）</span>
+                            <span className="menu-desc">切入后台期间最多连跑几次（1~{ROAMING_HARD_MAX_CONSECUTIVE} 次）</span>
                         </div>
                         <div className="menu-right flex items-center gap-1 ts-13">
                             <input
                                 type="number"
                                 min={1}
-                                max={10}
+                                max={ROAMING_HARD_MAX_CONSECUTIVE}
                                 className="w-[48px] text-right border-none outline-none ts-13 text-[var(--c-text)] bg-transparent"
                                 value={roamMaxConsecutive}
                                 onChange={e => setRoamMaxConsecutive(e.target.value)}
@@ -1892,7 +1892,10 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                     <div className="menu-item" style={{ alignItems: "stretch", flexDirection: "column", gap: 10 }}>
                         <div className="menu-label-group">
                             <span className="menu-label">允许去哪里活动</span>
-                            <span className="menu-desc">到点从已勾选项中随机挑一项（无可用群聊或工具时自动跳过该项）</span>
+                            <span className="menu-desc">
+                                到点从已勾选项中随机挑一项（无可用群聊或工具时自动跳过该项）。
+                                「自主阅读」会随机挑书架里的一本书读一段，随机留一条段评或批注，下次接着上次的进度往后读，不会重复评同一段。
+                            </span>
                         </div>
                         <div className="flex flex-wrap gap-2">
                             {ALL_ROAMING_ACTIVITIES.map(kind => {
@@ -1986,10 +1989,6 @@ function OfflinePushSettingsPage({ onBack }: { onBack: () => void }) {
                                                     {rule.lastSummary ? ` · 最近：${rule.lastSummary}` : ""}
                                                 </span>
                                             </div>
-                                            <Toggle
-                                                checked={rule.enabled}
-                                                onChange={checked => { toggleCharacterRoamingRule(rule.id, checked); refreshTimedSchedules(); }}
-                                            />
                                         </div>
                                         <div className="flex items-center justify-end gap-2">
                                             <button

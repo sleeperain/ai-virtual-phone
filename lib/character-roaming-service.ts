@@ -1,6 +1,6 @@
 // lib/character-roaming-service.ts
 // 角色后台自主活动调度器：不打扰私聊，按用户设定间隔让角色在群聊主动发话、
-// 发/刷小红书、写手记（日记）、自主调用白名单内的工具。
+// 发/刷小红书、写手记（日记）、自己读一段书并留下段评/批注、自主调用白名单内的工具。
 // 不含「发朋友圈」——朋友圈由 moments-engine 自己的定时服务负责。
 
 import { appToastId, showAppToast } from "./app-toast";
@@ -17,6 +17,7 @@ import {
     type ChatSession,
 } from "./chat-storage";
 import { generateDiaryEntryForCharacter } from "./diary-entry-engine";
+import { runReadingRoamingActivity } from "./reading-roaming-activity";
 import { createDiaryEntry, loadDiaryEntries } from "./diary-entry-storage";
 import { DIARY_ENTRIES_UPDATED_EVENT } from "./diary-entry-timer-service";
 import { isBackgroundReplyGenerating, parseAndSaveResponse } from "./follow-up-service";
@@ -492,6 +493,8 @@ async function executeSingleActivity(
             return runXiaohongshuRoamingActivity(character);
         case "diary":
             return runDiaryRoamingActivity(character);
+        case "reading":
+            return runReadingRoamingActivity(character);
         case "tools":
             return runAutonomousToolsActivity(character, allowedToolNames);
         default:
