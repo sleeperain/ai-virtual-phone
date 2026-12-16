@@ -5517,6 +5517,21 @@
   flex-direction: column;
   gap: 12px;
 }
+/* 平铺块（整页子页里用）：标题 + 内容直接摆出来，不做折叠 */
+.reading-settings-flat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(45, 35, 28, 0.06);
+}
+.reading-settings-flat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 /* 行内带控件的行（批注密度 / 自动批注失败重试）：不是可点进子页的按钮，不缩放 */
 .reading-settings-page-row--static {
   cursor: default;

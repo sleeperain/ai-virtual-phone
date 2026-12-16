@@ -272,6 +272,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                     <div className="reading-settings-grid">
                         <div className="reading-appearance-block" hidden={section !== "basics"}>
                 <ReadingFontTier
+                    flat
                     heading="正文样式"
                     value={draft.fontFamily}
                     inheritedCss="var(--app-font-family)"
@@ -341,6 +342,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                         </div>
                         <div className="reading-appearance-block" hidden={section !== "annotation"}>
                 <ReadingFontTier
+                    flat
                     heading="TA的批注样式"
                     value={draft.annotationFontFamily ?? "inherit"}
                     inheritLabel="跟随正文"
@@ -405,6 +407,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                 </ReadingFontTier>
 
                 <ReadingFontTier
+                    flat
                     heading="我的批注样式"
                     value={draft.userAnnotationFontFamily ?? "inherit"}
                     inheritLabel="跟随 TA 的批注"
@@ -468,7 +471,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                     </div>
                 </ReadingFontTier>
 
-                <ReadingSettingsSection icon={<Highlighter size={15} />} title="高亮与划线">
+                <ReadingSettingsSection flat icon={<Highlighter size={15} />} title="高亮与划线">
                     <p className="reading-settings-inline-note">
                         <span>自己划的和 TA 划的分开配色，一眼看得出这道线是谁划的。</span>
                     </p>
@@ -516,7 +519,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
 
                         </div>
                         <div className="reading-appearance-block" hidden={section !== "basics"}>
-                <ReadingSettingsSection icon={<Palette size={15} />} title="全屏背景">
+                <ReadingSettingsSection flat icon={<Palette size={15} />} title="全屏背景">
                     {onNight ? (
                         <div className="night-side-hint reading-look-per-set">
                             {backgroundHint}
@@ -601,7 +604,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
 
                         </div>
                         <div className="reading-appearance-block" hidden={section !== "css"}>
-                <ReadingSettingsSection icon={<Code2 size={15} />} title="自定义 CSS">
+                <ReadingSettingsSection flat icon={<Code2 size={15} />} title="自定义 CSS">
                     <p className="reading-settings-inline-note">
                         <span>只作用在阅读 app 内部。常用类名：.reading-line（正文）、.reading-annotation（批注卡片）、.reading-list-item（书架条目）。</span>
                     </p>

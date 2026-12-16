@@ -34,6 +34,8 @@ type Props = {
     onClearFont: () => void;
     /** 跟在字体控件后面的其它设置（正文档位用来放字号 / 行距 / 颜色） */
     children?: ReactNode;
+    /** 不带折叠，标题 + 内容直接平铺 */
+    flat?: boolean;
 };
 
 /** 把「这次刚选、还没保存」的字体文件临时注册进 document.fonts，
@@ -92,6 +94,7 @@ export function ReadingFontTier({
     onPickFile,
     onClearFont,
     children,
+    flat = false,
 }: Props) {
     const fileRef = useRef<HTMLInputElement>(null);
     const previewFamily = usePreviewFontFace(pendingFile);
@@ -133,7 +136,7 @@ export function ReadingFontTier({
     const pickedName = pendingFile?.name || customFontName;
 
     return (
-        <ReadingSettingsSection icon={<Type size={15} />} title={heading}>
+        <ReadingSettingsSection icon={<Type size={15} />} title={heading} flat={flat}>
             <label className="reading-settings-label reading-settings-label--bare">
                 <Select
                     value={value}
