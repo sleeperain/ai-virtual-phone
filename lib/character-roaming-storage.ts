@@ -215,15 +215,6 @@ export function upsertCharacterRoamingRule(rule: CharacterRoamingRule): void {
     saveCharacterRoamingRules([...rest, normalized]);
 }
 
-export function toggleCharacterRoamingRule(id: string, enabled: boolean): void {
-    const rules = loadCharacterRoamingRules();
-    const target = rules.find(item => item.id === id);
-    if (!target) return;
-    target.enabled = enabled;
-    if (enabled) target.consecutiveCount = 0;
-    saveCharacterRoamingRules(rules);
-}
-
 export function removeCharacterRoamingRule(id: string): void {
     saveCharacterRoamingRules(loadCharacterRoamingRules().filter(item => item.id !== id));
 }
