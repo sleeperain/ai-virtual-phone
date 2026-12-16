@@ -98,13 +98,9 @@ const SENTENCE_LONG_PRESS_MS = 500;
 //   段评（comment）= 挂在段落下面的一串评论与回复。
 // 这个组件里所有分栏、计数、提示词、记忆都只认那一个判据，不再各自推断。
 
-/** 批注与段评时间戳格式化：
- *  - 批注（kind="note"）：
- *      <1分: 刚刚 | 1~59分: X分钟前 | 今天: X小时前 | 1~7天: X天前 | 超过7天同一年: MM.DD HH:mm | 往年: YYYY.MM.DD
- *  - 段评（kind="comment"）：
- *      同一年: MM-DD | 跨年: YYYY-MM-DD
- */
-function formatCommentTimestamp(iso: string, kind: "note" | "comment" = "note"): string {
+/** 阅读里的时间戳：批注和段评共用同一套（以前段评另有一套 MM-DD / YYYY-MM-DD）。
+ *  <1分: 刚刚 | 1~59分: X分钟前 | 今天: X小时前 | 1~7天: X天前 | 超过7天同一年: MM.DD HH:mm | 往年: YYYY.MM.DD */
+function formatReadingTimestamp(iso: string): string {
     if (!iso) return "";
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return "";
@@ -114,15 +110,6 @@ function formatCommentTimestamp(iso: string, kind: "note" | "comment" = "note"):
     const month = pad(date.getMonth() + 1);
     const day = pad(date.getDate());
 
-    // 段评模式：同一年 MM-DD，往年 YYYY-MM-DD
-    if (kind === "comment") {
-        if (date.getFullYear() !== now.getFullYear()) {
-            return `${date.getFullYear()}-${month}-${day}`;
-        }
-        return `${month}-${day}`;
-    }
-
-    // 批注模式
     const diffMs = now.getTime() - date.getTime();
     const diffMin = Math.floor(diffMs / 60000);
 
@@ -5303,7 +5290,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                         const avatarUrl = isUser
                             ? userAvatarUrl
                             : (note.characterId ? characterById.get(note.characterId)?.avatar || "" : "");
-                        const stamp = formatCommentTimestamp(note.createdAt);
+                        const stamp = formatReadingTimestamp(note.createdAt);
                         // 卡片里只有一条批注时它就是操作对象；多条时看用户点了哪一条
                         const isTarget = (activeNoteId ?? floatingNote.notes[0]?.id) === note.id;
                         return (
@@ -5720,7 +5707,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                                             translationStyle={{ opacity: 0.78 }}
                                                         />
                                                         <div className="reading-comment-meta">
-                                                            <span className="reading-comment-time">{formatCommentTimestamp(comment.createdAt, "comment")}</span>
+                                                            <span className="reading-comment-time">{formatReadingTimestamp(comment.createdAt)}</span>
                                                             <button
                                                                 type="button"
                                                                 className="reading-comment-reply-btn"
@@ -5770,7 +5757,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                                                                     translationStyle={{ opacity: 0.78 }}
                                                                                 />
                                                                                 <div className="reading-comment-meta">
-                                                                                    <span className="reading-comment-time">{formatCommentTimestamp(reply.createdAt, "comment")}</span>
+                                                                                    <span className="reading-comment-time">{formatReadingTimestamp(reply.createdAt)}</span>
                                                                                     <button
                                                                                         type="button"
                                                                                         className="reading-comment-reply-btn"
