@@ -405,8 +405,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                 title={title}
                 onBack={handleBack}
                 headerStyle="native"
-                // 主页（设置列表那一屏）用居中标题 +「‹ 返回」；进子页后换成
-                // 子页那套「‹ 标题」左对齐，跟以前一样。
+                // 只有列表主页（设置这一屏）是「‹ 返回 + 标题居中」；
+                // 各子页是「‹ 主题色」那种返回键与标题并排的样式。
                 centeredTitleHeader={currentPage === "main"}
                 rightAction={currentPage !== "main" ? subpageRightActions[currentPage] : undefined}
                 bodyRef={pageBodyRef}

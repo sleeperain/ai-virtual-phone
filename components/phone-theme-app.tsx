@@ -408,9 +408,8 @@ export function PhoneThemeApp({
     <PageShell
       title={title}
       onBack={handleBack}
-      /* 外观与设置共用同一套页头，只是主页/子页分工不同：
-         主页 = 返回键「‹ 返回」在左 + 标题居中；子页 = 「‹ 主题色」贴左那一套。
-         页壳在同一个位置复用，所以这里按 section 切换。 */
+      /* 只有列表主页（外观这一屏）是「‹ 返回 + 标题居中」；
+         各子页是「‹ 主题色」那种返回键与标题并排的样式，与设置 App 一致。 */
       centeredTitleHeader={section === "menu"}
       rightAction={
         editableLookSet ? (
