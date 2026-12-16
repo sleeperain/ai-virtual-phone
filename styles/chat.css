@@ -8202,25 +8202,62 @@
   background-color: rgba(138, 90, 43, 0.14);
 }
 
+/* 行内批注笔图标：宽度记 0、图标绝对定位，不再占字宽。
+   之前它按 0.8 个字号参与断行，整段宽度比别的行少约一个字。 */
+.reading-app-surface .reading-note-feather {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  height: 1em;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: 1;
+  vertical-align: baseline;
+  overflow: visible;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reading-app-surface .reading-note-feather > svg {
+  position: absolute;
+  left: 1px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+
 .reading-sentence-menu {
-  position: fixed;
+  position: absolute;
   z-index: 65;
-  transform: translateX(-50%);
   display: flex;
   align-items: stretch;
   gap: 2px;
-  padding: 6px 8px;
+  box-sizing: border-box;
+  /* 菜单内部左右两侧预留 10px 内间距 */
+  padding: 6px 10px;
   border-radius: 12px;
   background: rgba(38, 32, 24, 0.95);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  max-width: calc(100vw - 16px);
+  max-width: calc(100% - 16px);
+  /* 按钮排不下时允许在菜单内左右滑动浏览 */
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.reading-sentence-menu--above {
-  transform: translate(-50%, -100%);
+.reading-sentence-menu::-webkit-scrollbar {
+  display: none;
 }
 .reading-sentence-menu-btn {
+  flex: 0 0 auto;
   border: 0;
   background: transparent;
   color: #fdf8ee;

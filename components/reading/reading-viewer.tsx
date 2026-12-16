@@ -73,9 +73,6 @@ type TxtPageItem =
     | { kind: "image"; image: ReadingImageRef; chapterIndex: number; paragraphIndex: number }
     | { kind: "annotation"; annotation: ReadingAnnotation; chapterIndex: number; paragraphIndex: number };
 
-/** 菜单半宽，避免贴着某个点算出来的位置把菜单顶出屏幕 */
-const MENU_HALF_WIDTH = 152;
-
 /** 段评「⋯」菜单的字号。12.5 是「比正文小一点、但不至于看不清」的折中，
  *  再往下缩（11px）手机上就确实读着吃了。 */
 const READING_MENU_FONT_SIZE = 12.5;
@@ -93,10 +90,6 @@ const READING_MENU_ESTIMATED_HEIGHT = 88;
 
 /** 正文句子/已有标记的长按时长：和批注卡片、共读消息的长按保持一致 */
 const SENTENCE_LONG_PRESS_MS = 500;
-
-function clampMenuX(centerX: number, width: number): number {
-    return Math.min(Math.max(centerX, MENU_HALF_WIDTH), Math.max(MENU_HALF_WIDTH, width - MENU_HALF_WIDTH));
-}
 
 // 「批注 / 段评」的判据统一在 lib/reading-types.ts：
 //   批注（note）= 写在某句话旁边，锚定了 quote；
@@ -470,10 +463,16 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
         start: number;
         end: number;
         text: string;
+        /** 选中句子的横向中心（相对阅读区） */
         x: number;
+        /** 末字所在行的下沿 + 间距（相对阅读区） */
         y: number;
-        placeAbove?: boolean;
+        /** 首字所在行的上沿 - 间距（相对阅读区） */
+        aboveY: number;
     } | null>(null);
+    /** 句子菜单实测宽高后算出来的最终位置（贴边夹紧、上下翻转） */
+    const [sentenceMenuPlace, setSentenceMenuPlace] = useState<{ left: number; top: number; above: boolean } | null>(null);
+    const sentenceMenuRef = useRef<HTMLDivElement | null>(null);
     /** 正在打开的「段评」（💬）弹窗定位 */
     const [activeParagraphCommentModal, setActiveParagraphCommentModal] = useState<{
         chapterIndex: number;
@@ -1034,6 +1033,78 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
         syncSentenceHandles();
     }, [syncSentenceHandles]);
 
+    /** 量出选中句子（可能跨多行）的锚点：
+     *  - x：整句横向中心
+     *  - y：末字所在行下沿 + 间距（菜单放下面时的 top）
+     *  - aboveY：首字所在行上沿 - 间距（菜单放上面时的 bottom）
+     *  坐标统一换算成「相对阅读区」的 CSS 像素，手机壳整体缩放时也对得上。 */
+    const measureSentenceAnchor = useCallback((elements: HTMLElement[], fallback: DOMRect) => {
+        const surface = surfaceRef.current;
+        const surfaceRect = surface?.getBoundingClientRect();
+        const scaleX = surface && surfaceRect && surface.offsetWidth > 0 ? surfaceRect.width / surface.offsetWidth : 1;
+        const scaleY = surface && surfaceRect && surface.offsetHeight > 0 ? surfaceRect.height / surface.offsetHeight : 1;
+        const rects: DOMRect[] = [];
+        for (const el of elements) {
+            const list = Array.from(el.getClientRects()).filter((r) => r.width > 0 || r.height > 0);
+            if (list.length > 0) rects.push(...list);
+            else {
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 || r.height > 0) rects.push(r);
+            }
+        }
+        if (rects.length === 0) rects.push(fallback);
+        let left = Number.POSITIVE_INFINITY;
+        let right = Number.NEGATIVE_INFINITY;
+        let top = Number.POSITIVE_INFINITY;
+        let bottom = Number.NEGATIVE_INFINITY;
+        for (const r of rects) {
+            left = Math.min(left, r.left);
+            right = Math.max(right, r.right);
+            top = Math.min(top, r.top);
+            bottom = Math.max(bottom, r.bottom);
+        }
+        const originX = surfaceRect?.left ?? 0;
+        const originY = surfaceRect?.top ?? 0;
+        return {
+            x: ((left + right) / 2 - originX) / scaleX,
+            y: (bottom - originY) / scaleY + 8,
+            aboveY: (top - originY) / scaleY - 8,
+        };
+    }, []);
+
+    /** 句子菜单定位：默认贴在「末字所在行」下方；下方放不下就翻到「首字所在行」上方。
+     *  横向按菜单实测宽度夹在阅读区左右边界内，绝不超出手机左右侧。 */
+    useLayoutEffect(() => {
+        if (!sentenceMenu) {
+            setSentenceMenuPlace((prev) => (prev === null ? prev : null));
+            return;
+        }
+        const el = sentenceMenuRef.current;
+        const surface = surfaceRef.current;
+        if (!el || !surface) return;
+        const boundsW = surface.clientWidth;
+        const boundsH = surface.clientHeight;
+        const edge = 8;
+        const menuW = el.offsetWidth;
+        const menuH = el.offsetHeight;
+        const fitsBelow = sentenceMenu.y + menuH <= boundsH - edge;
+        const above = !fitsBelow;
+        const rawTop = above ? sentenceMenu.aboveY - menuH : sentenceMenu.y;
+        const top = Math.min(Math.max(rawTop, edge), Math.max(edge, boundsH - edge - menuH));
+        const left = Math.min(
+            Math.max(sentenceMenu.x - menuW / 2, edge),
+            Math.max(edge, boundsW - edge - menuW),
+        );
+        setSentenceMenuPlace((prev) => (
+            prev
+            && Math.abs(prev.left - left) < 0.5
+            && Math.abs(prev.top - top) < 0.5
+            && prev.above === above
+                ? prev
+                : { left, top, above }
+        ));
+    }, [sentenceMenu, marks]);
+
     // 滚一滚、转个屏，字的位置就变了，把手跟着重新贴一次。
     // 翻页模式下 .reading-page-content 自己也是滚动区（展开批注撑高时才会滚），
     // scroll 不冒泡，所以在 surface 上用捕获阶段一并接住内部各层的滚动。
@@ -1146,22 +1217,18 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
     const openMenuFromMarkElement = (hit: HTMLElement): boolean => {
         const mark = marks.find(item => item.id === hit.dataset.markId);
         if (!mark) return false;
-        const rect = hit.getBoundingClientRect();
-        const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 375;
-        const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 812;
-        const placeAbove = rect.bottom + 84 > viewportHeight - 40;
+        const anchor = measureSentenceAnchor([hit], hit.getBoundingClientRect());
         const paragraph = chapters[mark.chapterIndex]?.paragraphs[mark.paragraphIndex] || "";
         const rawSlice = paragraph.slice(mark.start, mark.end) || mark.text;
         setMarkMenu(null);
+        setSentenceMenuPlace(null);
         setSentenceMenu({
             chapterIndex: mark.chapterIndex,
             paragraphIndex: mark.paragraphIndex,
             start: mark.start,
             end: mark.end,
             text: stripReadingInlineIconMarkers(rawSlice).trim() || mark.text,
-            x: clampMenuX(rect.left + rect.width / 2, viewportWidth),
-            y: placeAbove ? Math.max(56, rect.top - 8) : rect.bottom + 8,
-            placeAbove,
+            ...anchor,
         });
         return true;
     };
@@ -1180,11 +1247,20 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             if (Number.isFinite(cIdx) && Number.isFinite(pIdx) && Number.isFinite(start) && Number.isFinite(end) && end > start) {
                 const rawSlice = paragraph.slice(start, end);
                 const cleanText = stripReadingInlineIconMarkers(rawSlice).trim();
-                const rect = sentenceHit.getBoundingClientRect();
-                const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 375;
-                const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 812;
-                const placeAbove = rect.bottom + 84 > viewportHeight - 40;
+                // 一句话可能跨了好几行：每一行各有一个 data-sentence-* 的 span，
+                // 把它们全找出来，才知道「首字所在行」和「末字所在行」分别是哪一行。
+                const surface = surfaceRef.current;
+                const sentenceEls = surface
+                    ? Array.from(surface.querySelectorAll<HTMLElement>(
+                        `[data-sentence-chapter="${cIdx}"][data-sentence-paragraph="${pIdx}"][data-sentence-start="${start}"][data-sentence-end="${end}"]`,
+                    ))
+                    : [];
+                const anchor = measureSentenceAnchor(
+                    sentenceEls.length > 0 ? sentenceEls : [sentenceHit],
+                    sentenceHit.getBoundingClientRect(),
+                );
                 setMarkMenu(null);
+                setSentenceMenuPlace(null);
                 setSentenceMenu((prev) => {
                     if (
                         prev &&
@@ -1201,9 +1277,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                         start,
                         end,
                         text: cleanText || rawSlice,
-                        x: clampMenuX(rect.left + rect.width / 2, viewportWidth),
-                        y: placeAbove ? Math.max(56, rect.top - 8) : rect.bottom + 8,
-                        placeAbove,
+                        ...anchor,
                     };
                 });
                 return true;
@@ -3786,8 +3860,9 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             // 行内 🪶 是真的占字宽的（约 0.7 个字号 + 1px 间距）。不预留的话，带批注的那些行
             // 会在渲染时被这枚羽毛顶出新的一行，行数和分页算出来的对不上。
             // 按段落预留一次，宁可这一段的断行早一点点，也不会多折行。
-            const featherReserve = sentenceNotes.length > 0 ? Math.ceil(fontSize * 0.8) : 0;
-            const wrapWidth = Math.max(1, maxWidth - featherReserve);
+            // 行内那枚小笔图标不再占字宽（CSS 里用 width:0 + 绝对定位），
+            // 所以整段都按满宽断行，带批注的段落不会再比其他行短一个字。
+            const wrapWidth = Math.max(1, maxWidth);
             const segments = paragraph.split("\n");
             // 段落内的字符游标：wrapTextToLines 不裁剪字符，各行拼接等于原段落，
             // 所以逐行累加长度就能得到每行在段落中的起始偏移（荧光笔/划线按此定位）。
@@ -4994,10 +5069,12 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 const isMarked = hasHighlight || hasUnderline;
                 return (
                     <div
-                        className={`reading-sentence-menu${sentenceMenu.placeAbove ? " reading-sentence-menu--above" : ""}`}
+                        ref={sentenceMenuRef}
+                        className={`reading-sentence-menu${sentenceMenuPlace?.above ? " reading-sentence-menu--above" : ""}`}
                         style={{
-                            left: sentenceMenu.x,
-                            top: sentenceMenu.y,
+                            left: sentenceMenuPlace ? sentenceMenuPlace.left : sentenceMenu.x,
+                            top: sentenceMenuPlace ? sentenceMenuPlace.top : sentenceMenu.y,
+                            visibility: sentenceMenuPlace ? "visible" : "hidden",
                         }}
                         data-no-nav="true"
                         onPointerDown={(e) => e.stopPropagation()}
