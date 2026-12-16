@@ -3286,7 +3286,8 @@
 }
 .reading-list-item {
   display: flex;
-  align-items: center;
+  /* 拉伸对齐：右侧信息区撑满整条高度，书名贴封面上沿、章节数贴封面下沿 */
+  align-items: stretch;
   gap: 14px;
   padding: 14px 0;
   cursor: pointer;
@@ -3310,17 +3311,18 @@
   background: color-mix(in srgb, var(--reading-warm-accent, #fae389) 12%, transparent);
 }
 .reading-list-cover {
-  width: 76px;
-  height: 108px;
-  min-width: 76px;
-  border-radius: 6px;
+  /* 封面调小一档（原 76×108），排版和列表更轻 */
+  width: 64px;
+  height: 90px;
+  min-width: 64px;
+  border-radius: 5px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
-  gap: 5px;
-  padding: 9px 7px;
+  gap: 4px;
+  padding: 8px 6px;
   box-shadow: inset 3px 0 0 rgba(255, 255, 255, 0.36), 0 4px 10px rgba(50, 35, 16, 0.06);
   border: 1px solid rgba(45, 35, 28, 0.08);
   position: relative;
@@ -3339,14 +3341,14 @@
 .reading-list-cover--layout-2 {
   flex-direction: row-reverse;
   align-items: flex-start;
-  padding: 12px 9px 10px;
-  gap: 4px;
+  padding: 9px 7px 8px;
+  gap: 3px;
 }
 .reading-list-cover--layout-2 .reading-list-cover-title {
   display: block;
   writing-mode: vertical-rl;
   text-orientation: upright;
-  height: 72px;
+  height: 58px;
   letter-spacing: 0.08em;
   -webkit-line-clamp: initial;
   line-height: 1.1;
@@ -3355,7 +3357,7 @@
 .reading-list-cover--layout-2 .reading-list-cover-author {
   writing-mode: vertical-rl;
   text-orientation: upright;
-  height: 72px;
+  height: 58px;
   opacity: 0.62;
   white-space: normal;
   line-height: 1.05;
@@ -3366,7 +3368,7 @@
 .reading-list-cover--layout-4 .reading-list-cover-author { order: 3; margin-top: 2px; opacity: 0.62; }
 .reading-list-cover--layout-4 .reading-list-cover-title { order: 2; -webkit-line-clamp: 2; }
 .reading-list-cover-author {
-  font-size: calc(6.3px*var(--app-text-scale,1));
+  font-size: calc(6px*var(--app-text-scale,1));
   line-height: 1.15;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -3378,7 +3380,7 @@
   z-index: 1;
 }
 .reading-list-cover-title {
-  font-size: calc(9px*var(--app-text-scale,1));
+  font-size: calc(8px*var(--app-text-scale,1));
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: 0.02em;
@@ -3390,16 +3392,21 @@
   position: relative;
   z-index: 1;
 }
+/* 信息区：书名 + 作者贴顶部（距封面上沿 3px），章节进度贴底部（距封面下沿 3px），
+   中间用 margin-top:auto 拉开 */
 .reading-list-info {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  justify-content: flex-start;
   gap: 5px;
+  padding: 3px 0;
 }
 .reading-list-title {
   font-size: calc(13.5px*var(--app-text-scale,1));
   font-weight: 600;
+  line-height: 1.2;
   color: var(--reading-warm-ink, #111);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3407,7 +3414,11 @@
 }
 .reading-list-author {
   font-size: calc(10.8px*var(--app-text-scale,1));
+  line-height: 1.2;
   color: var(--reading-warm-ink-tertiary, #999);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .reading-list-meta {
   display: flex;
@@ -7682,8 +7693,8 @@
    方形、3px 圆角，压在封面右上角内侧 */
 .reading-list-format-tag {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 3px;
+  right: 3px;
   z-index: 1;
   padding: 1px 5px;
   border-radius: 3px;
@@ -7697,8 +7708,9 @@
   pointer-events: none;
 }
 
-/* 书名下面的「已读章节/全部章节」，如 6章/20章 */
+/* 书名下面的「已读章节/全部章节」，如 6章/20章；贴信息区底部（距封面下沿 3px） */
 .reading-list-chapters {
+  margin-top: auto;
   font-size: calc(10.8px * var(--app-text-scale, 1));
   color: var(--reading-warm-ink-tertiary, #999);
   line-height: 1.3;
