@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Code2, Highlighter, ImagePlus, Palette, Trash2 } from "lucide-react";
-import { ContentDialog } from "@/components/ui/modal";
+import { BookOpenText, ChevronLeft, ChevronRight, Code2, Highlighter, ImagePlus, Palette, Trash2 } from "lucide-react";
 import { ReadingSettingsSection } from "./reading-settings-section";
 import { ColorInput, Select, Slider } from "@/components/ui/form";
 import type { ReadingAnnotationFontFamilyId, ReadingAppearance, ReadingTextAlign } from "@/lib/reading-appearance";
@@ -189,19 +188,89 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
         }
     };
 
+    /** 阅读外观的分层：null = 列表页，其余是三个子页 */
+    type AppearanceSection = "basics" | "annotation" | "css";
+    const [section, setSection] = useState<AppearanceSection | null>(null);
+    const handleBack = () => {
+        if (saving) return;
+        if (section) setSection(null);
+        else onClose();
+    };
+
     return (
-        <ContentDialog
-            title="阅读外观"
-            confirmLabel={saving ? "保存中..." : "保存"}
-            cancelLabel="取消"
-            onConfirm={() => { if (!saving) void handleSave(); }}
-            onCancel={() => { if (!saving) onClose(); }}
-        >
-            <div className="reading-settings-grid" data-look-night={onNight ? "true" : undefined}>
-                <div className="night-side reading-look-side">
+        <div className="reading-app-surface reading-settings-page reading-appearance-page" data-look-night={onNight ? "true" : undefined}>
+            <header className="reading-settings-page-header">
+                <button
+                    type="button"
+                    className="page-back-btn reading-settings-page-back"
+                    onClick={handleBack}
+                    aria-label={section ? "返回上一级" : "关闭"}
+                >
+                    <ChevronLeft size={20} strokeWidth={2} />
+                </button>
+                <span className="reading-settings-page-title">
+                    {section === "basics" ? "基础样式" : section === "annotation" ? "批注样式" : section === "css" ? "自定义 CSS" : "阅读外观"}
+                </span>
+                <button
+                    type="button"
+                    className="reading-appearance-save"
+                    onClick={() => { if (!saving) void handleSave(); }}
+                    disabled={saving}
+                >
+                    {saving ? "保存中…" : "保存"}
+                </button>
+            </header>
+            <div className="reading-settings-page-body">
+                <div className="night-side reading-look-side reading-appearance-night">
                     <NightSideSwitch side={nightCss.side} onChange={nightCss.setSide} target={nightCss.target} onTarget={nightCss.setTarget} />
                     <div className="night-side-hint">文字颜色、全屏背景、自定义 CSS 按搭配分开存；其他几项所有搭配共用。</div>
                 </div>
+
+                {section === null && (
+                    <div className="reading-settings-page-groups">
+                        <section className="reading-settings-page-group">
+                            <div className="reading-settings-page-card">
+                                <button
+                                    type="button"
+                                    className="reading-settings-page-row"
+                                    onClick={() => setSection("basics")}
+                                >
+                                    <span className="reading-settings-page-row-icon"><BookOpenText size={17} strokeWidth={1.8} /></span>
+                                    <span className="reading-settings-page-row-label">基础样式</span>
+                                    <span className="reading-settings-page-row-value">
+                                        {draft.fontSize}px · 行距 {draft.lineHeight.toFixed(1)}
+                                    </span>
+                                    <ChevronRight size={16} strokeWidth={1.9} className="reading-settings-page-row-chevron" aria-hidden="true" />
+                                </button>
+                                <button
+                                    type="button"
+                                    className="reading-settings-page-row"
+                                    onClick={() => setSection("annotation")}
+                                >
+                                    <span className="reading-settings-page-row-icon"><Highlighter size={17} strokeWidth={1.8} /></span>
+                                    <span className="reading-settings-page-row-label">批注样式</span>
+                                    <span className="reading-settings-page-row-value">字体 · 颜色 · 高亮划线</span>
+                                    <ChevronRight size={16} strokeWidth={1.9} className="reading-settings-page-row-chevron" aria-hidden="true" />
+                                </button>
+                                <button
+                                    type="button"
+                                    className="reading-settings-page-row"
+                                    onClick={() => setSection("css")}
+                                >
+                                    <span className="reading-settings-page-row-icon"><Code2 size={17} strokeWidth={1.8} /></span>
+                                    <span className="reading-settings-page-row-label">自定义 CSS</span>
+                                    <span className="reading-settings-page-row-value">{cssEditing.trim() ? "已写" : "未设置"}</span>
+                                    <ChevronRight size={16} strokeWidth={1.9} className="reading-settings-page-row-chevron" aria-hidden="true" />
+                                </button>
+                            </div>
+                        </section>
+                        <ReadingFontDiagnostics appearance={appearance} loadedFonts={loadedFonts} />
+                    </div>
+                )}
+
+                <div className="reading-settings-page-panel" hidden={section === null}>
+                    <div className="reading-settings-grid">
+                        <div className="reading-appearance-block" hidden={section !== "basics"}>
                 <ReadingFontTier
                     heading="正文样式"
                     value={draft.fontFamily}
@@ -269,6 +338,8 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                     </div>
                 </ReadingFontTier>
 
+                        </div>
+                        <div className="reading-appearance-block" hidden={section !== "annotation"}>
                 <ReadingFontTier
                     heading="TA的批注样式"
                     value={draft.annotationFontFamily ?? "inherit"}
@@ -443,6 +514,8 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                     ))}
                 </ReadingSettingsSection>
 
+                        </div>
+                        <div className="reading-appearance-block" hidden={section !== "basics"}>
                 <ReadingSettingsSection icon={<Palette size={15} />} title="全屏背景">
                     {onNight ? (
                         <div className="night-side-hint reading-look-per-set">
@@ -526,6 +599,8 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                     />
                 </ReadingSettingsSection>
 
+                        </div>
+                        <div className="reading-appearance-block" hidden={section !== "css"}>
                 <ReadingSettingsSection icon={<Code2 size={15} />} title="自定义 CSS">
                     <p className="reading-settings-inline-note">
                         <span>只作用在阅读 app 内部。常用类名：.reading-line（正文）、.reading-annotation（批注卡片）、.reading-list-item（书架条目）。</span>
@@ -568,9 +643,10 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                         </button>
                     </div>
                 </ReadingSettingsSection>
-
-                <ReadingFontDiagnostics appearance={appearance} loadedFonts={loadedFonts} />
+                        </div>
+                    </div>
+                </div>
             </div>
-        </ContentDialog>
+        </div>
     );
 }

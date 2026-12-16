@@ -5483,6 +5483,40 @@
   color: var(--reading-warm-brown-light, #a39487);
   opacity: 0.7;
 }
+/* ── 阅读外观（整页）：列表页 + 三个子页。各块用 hidden 切换，
+   这些块自带 display 规则，所以 [hidden] 要 !important 才藏得住 ── */
+.reading-appearance-page [hidden] {
+  display: none !important;
+}
+.reading-appearance-save {
+  flex: 0 0 auto;
+  min-width: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font: inherit;
+  font-size: calc(14px * var(--app-text-scale, 1));
+  font-weight: 600;
+  color: var(--reading-warm-brown, #8a5a2b);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reading-appearance-save:active:not(:disabled) {
+  background: rgba(138, 90, 43, 0.10);
+}
+.reading-appearance-save:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.reading-appearance-night {
+  margin-bottom: 14px;
+}
+.reading-appearance-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 /* 行内带控件的行（批注密度 / 自动批注失败重试）：不是可点进子页的按钮，不缩放 */
 .reading-settings-page-row--static {
   cursor: default;
@@ -5528,17 +5562,17 @@
 .reading-settings-stepper {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 .reading-settings-stepper-btn {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: rgba(138, 90, 43, 0.10);
   color: var(--reading-warm-brown, #8a5a2b);
   cursor: pointer;
@@ -5552,10 +5586,14 @@
   opacity: 0.35;
   cursor: default;
 }
+.reading-settings-stepper-btn svg {
+  width: 12px;
+  height: 12px;
+}
 .reading-settings-stepper-value {
-  min-width: 46px;
+  min-width: 42px;
   text-align: center;
-  font-size: calc(13px * var(--app-text-scale, 1));
+  font-size: calc(12.5px * var(--app-text-scale, 1));
   color: var(--reading-warm-ink, #111);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
