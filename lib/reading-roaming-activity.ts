@@ -24,6 +24,7 @@ import { appendReadingAnnotationMemos } from "./reading-memory";
 import { saveReadingMark } from "./reading-marks";
 import { generateAnnotationBatch, generateParagraphCommentReply } from "./reading-engine";
 import { isCommentAnnotation, type Book, type BookChapter, type ReadingAnnotation } from "./reading-types";
+import { resolveUserIdentity } from "./settings-storage";
 import { loadRoamingReadingProgress, saveRoamingReadingProgress } from "./reading-roaming-storage";
 
 /** 太短的段落（对话碎句、分隔符）不值得批注，直接跳过 */
@@ -37,6 +38,14 @@ function chapterLabel(chapter: BookChapter): string {
 
 function makeId(prefix: string): string {
     return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** 后台阅读现在能不能跑：书架里得有书。书存在 IndexedDB 里，
+ *  没 hydrate 之前 loadBooks() 一律读成空数组，所以这里顺手确保已 hydrate，
+ *  免得调度器在还没打开过阅读 app 的会话里把「自主阅读」误判成不可用。 */
+export async function hasRoamingReadingBooks(): Promise<boolean> {
+    await hydrateReadingStorage().catch(() => undefined);
+    return loadBooks().some(book => Boolean(book && book.id));
 }
 
 function clampChapterPos(chapters: BookChapter[], chapterIndex: number): number {
@@ -158,13 +167,16 @@ async function leaveParagraphComment(
     const paragraphText = (chapter.paragraphs[paragraphIndex] || "").trim();
     if (!paragraphText) return null;
 
+    // 用户名要和提示词里那句「你正在和 XX 一起阅读」对得上（引擎取的是身份里的名字），
+    // 这里写死「用户」的话模型看到的段评作者名和任务描述会是两个称呼。
+    const userName = resolveUserIdentity()?.name?.trim() || "用户";
     const existingComments = existing
         .filter(item => isCommentAnnotation(item) && item.paragraphIndex === paragraphIndex)
         .slice()
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         .map(item => ({
             id: item.id,
-            authorName: item.authorType === "user" ? "用户" : item.characterName,
+            authorName: item.authorType === "user" ? userName : item.characterName,
             isUser: item.authorType === "user",
             content: item.content,
             replyToName: item.replyToName,
@@ -294,8 +306,9 @@ export async function runReadingRoamingActivity(character: Character): Promise<s
     const outcome = wantComment
         ? await leaveParagraphComment(character, book, target)
         : await leaveAnnotations(character, book, target);
-    if (!outcome) return null;
 
+    // 不管这次有没有产出，这一段都算「看过了」，进度照样往后推：
+    // 模型回了 [无批注] 时不推进的话，下次还会随机到同一段反复试探。
     const pointer = nextPointer(chapters, target);
     saveRoamingReadingProgress(character.id, {
         bookId: book.id,
@@ -304,5 +317,5 @@ export async function runReadingRoamingActivity(character: Character): Promise<s
         updatedAt: new Date().toISOString(),
     });
 
-    return outcome.summary;
+    return outcome ? outcome.summary : null;
 }

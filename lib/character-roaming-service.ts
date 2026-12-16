@@ -17,7 +17,7 @@ import {
     type ChatSession,
 } from "./chat-storage";
 import { generateDiaryEntryForCharacter } from "./diary-entry-engine";
-import { runReadingRoamingActivity } from "./reading-roaming-activity";
+import { hasRoamingReadingBooks, runReadingRoamingActivity } from "./reading-roaming-activity";
 import { createDiaryEntry, loadDiaryEntries } from "./diary-entry-storage";
 import { DIARY_ENTRIES_UPDATED_EVENT } from "./diary-entry-timer-service";
 import { isBackgroundReplyGenerating, parseAndSaveResponse } from "./follow-up-service";
@@ -464,11 +464,13 @@ function resolveAllowedRoamingTools(allowedToolNames: string[] | undefined) {
     return getEnabledTools("chat").filter(tool => allowed.has(tool.name));
 }
 
-function filterAvailableActivities(
+async function filterAvailableActivities(
     character: Character,
     configured: RoamingActivityKind[],
     allowedToolNames?: string[],
-): RoamingActivityKind[] {
+): Promise<RoamingActivityKind[]> {
+    // 书架是异步存在 IndexedDB 里的，用一次异步判断，避免「读还没 hydrate 好 → 误判没书」
+    const hasBooks = configured.includes("reading") ? await hasRoamingReadingBooks() : false;
     return configured.filter((kind) => {
         if (kind === "group_chat") {
             return findEligibleGroupsForCharacter(character.id).length > 0;
@@ -476,6 +478,10 @@ function filterAvailableActivities(
         if (kind === "tools") {
             // 没勾任何工具就不把「自主调用工具」放进候选池——否则会白跑一次请求再空手而归
             return resolveAllowedRoamingTools(allowedToolNames).length > 0;
+        }
+        if (kind === "reading") {
+            // 书架里一本书都没有就别把它放进候选池，免得白跑一次
+            return hasBooks;
         }
         return true;
     });
@@ -511,7 +517,7 @@ export async function runCharacterRoamingRuleNow(rule: CharacterRoamingRule, opt
         return { ok: false, error: "找不到对应角色。" };
     }
 
-    const candidates = filterAvailableActivities(character, rule.activities, rule.allowedToolNames);
+    const candidates = await filterAvailableActivities(character, rule.activities, rule.allowedToolNames);
     if (candidates.length === 0) {
         return { ok: false, error: "当前勾选的活动均不满足条件（如未加入群聊或未启用工具）。" };
     }
