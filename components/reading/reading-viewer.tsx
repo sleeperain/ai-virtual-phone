@@ -52,6 +52,7 @@ import { MessageBubble } from "@/components/chat/message-bubble";
 import { ContentDialog } from "@/components/ui/modal";
 import { Select, Toggle } from "@/components/ui/form";
 import { PdfPageRenderer } from "./reading-pdf-viewer";
+import { ReadingSettingsPage } from "./reading-settings-page";
 import { ReadingShareDialog } from "./reading-share-dialog";
 import { decodeTxtArrayBuffer, parsePdfPageRange, PDF_PAGES_PER_CHAPTER, parseTxtContent, parseEpubFile, parseMobiFile } from "@/lib/reading-parser";
 import type { Book, BookChapter, ReadingAnnotation, ReadingProgress } from "@/lib/reading-types";
@@ -541,11 +542,6 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
     const [annotationDialogMode, setAnnotationDialogMode] = useState<AnnotationDialogMode | null>(null);
     const [showReadingSettings, setShowReadingSettings] = useState(false);
     const [showTranslationDialog, setShowTranslationDialog] = useState(false);
-    const [pdfRenderDraft, setPdfRenderDraft] = useState(() => ({
-        pdfZoom: readingConfig.pdfZoom ?? 1,
-        pdfPreloadRadius: readingConfig.pdfPreloadRadius ?? 3,
-        pdfPreloadEnabled: readingConfig.pdfPreloadEnabled !== false,
-    }));
     const [showNavigationDialog, setShowNavigationDialog] = useState(false);
     const [bookmarks, setBookmarks] = useState<ReadingBookmark[]>([]);
     const [showBookmarks, setShowBookmarks] = useState(false);
@@ -4492,23 +4488,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
     };
 
     const openReadingSettings = () => {
-        setPdfRenderDraft({
-            pdfZoom: readingConfig.pdfZoom ?? 1,
-            pdfPreloadRadius: readingConfig.pdfPreloadRadius ?? 3,
-            pdfPreloadEnabled: readingConfig.pdfPreloadEnabled !== false,
-        });
         setShowReadingSettings(true);
-    };
-
-    const handleReadingSettingsConfirm = () => {
-        if (isPdf) {
-            setReadingConfig((prev) => {
-                const next = { ...prev, ...pdfRenderDraft };
-                saveReadingInteractionConfig(next);
-                return next;
-            });
-        }
-        setShowReadingSettings(false);
     };
 
     return (
@@ -6213,139 +6193,21 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 </ContentDialog>
             )}
             {showReadingSettings && (
-                <ContentDialog
-                    title="阅读设置"
-                    confirmLabel="完成"
-                    cancelLabel="关闭"
-                    onConfirm={handleReadingSettingsConfirm}
-                    onCancel={() => setShowReadingSettings(false)}
-                >
-                    <div className="reading-settings-grid">
-                        <button
-                            type="button"
-                            className="ui-btn ui-btn-outline"
-                            onClick={() => { setShowReadingSettings(false); openAnnotationDialog("manual"); }}
-                            disabled={generating || !companionId}
-                        >
-                            现在批注
-                        </button>
-                        <button
-                            type="button"
-                            className="ui-btn ui-btn-outline"
-                            onClick={() => { setShowReadingSettings(false); openAnnotationDialog("auto"); }}
-                        >
-                            {autoAnnotate ? "自动批注：已开启" : "自动批注：已关闭"}
-                        </button>
-                        <button
-                            type="button"
-                            className="ui-btn ui-btn-outline"
-                            onClick={() => { setShowReadingSettings(false); openRangeSummary(); }}
-                            disabled={!companionId}
-                        >
-                            总结内容
-                        </button>
-                        <button
-                            type="button"
-                            className="ui-btn ui-btn-outline"
-                            onClick={() => setShowBookmarks(true)}
-                        >
-                            书签{bookmarks.length > 0 ? `（${bookmarks.length}）` : ""}
-                        </button>
-                        <button
-                            type="button"
-                            className="ui-btn ui-btn-outline"
-                            onClick={() => { void exportAnnotations(); }}
-                        >
-                            导出全书批注（Markdown）
-                        </button>
-                        {exportNote && (
-                            <div className="reading-settings-inline-note"><span>{exportNote}</span></div>
-                        )}
-                        <button
-                            type="button"
-                            className="ui-btn ui-btn-outline"
-                            onClick={() => { setShowReadingSettings(false); setShowTranslationDialog(true); }}
-                        >
-                            批注翻译
-                        </button>
-                        <div className="reading-settings-inline-note">
-                            <span>批注密度</span>
-                            <span className="reading-interval-row">
-                                每
-                                <input
-                                    className="reading-interval-input"
-                                    type="number"
-                                    min={0}
-                                    max={999}
-                                    step={1}
-                                    inputMode="numeric"
-                                    value={readingConfig.annotationInterval}
-                                    onChange={(e) => {
-                                        const parsed = Math.floor(Number(e.target.value));
-                                        const next = {
-                                            ...readingConfig,
-                                            annotationInterval: Number.isFinite(parsed) ? Math.min(999, Math.max(0, parsed)) : 0,
-                                        };
-                                        setReadingConfig(next);
-                                        saveReadingInteractionConfig(next);
-                                    }}
-                                />
-                                段 1 条
-                            </span>
-                        </div>
-                        <div className="reading-settings-inline-note">
-                            <span>说明</span>
-                            <span>批注密度填 0 表示不限，由角色自己决定写多少</span>
-                        </div>
-                        {isPdf && (
-                            <section className="reading-settings-group">
-                                <div className="reading-settings-heading">
-                                    <ZoomIn size={15} />
-                                    <span>PDF 渲染</span>
-                                </div>
-                                <div className="reading-settings-toggle-row">
-                                    <span className="reading-settings-toggle-label">预加载后续页</span>
-                                    <Toggle
-                                        checked={pdfRenderDraft.pdfPreloadEnabled}
-                                        onChange={(next) => setPdfRenderDraft((prev) => ({ ...prev, pdfPreloadEnabled: next }))}
-                                    />
-                                </div>
-                                <p className="reading-settings-inline-note">
-                                    <span>开启后阅读时会提前渲染当前页之后的页面，滚动更平滑；关闭则只渲染屏幕内的页。</span>
-                                </p>
-                                <div className="reading-settings-inline-note">
-                                    <span>页面缩放率</span>
-                                    <span>{Math.round(pdfRenderDraft.pdfZoom * 100)}%</span>
-                                </div>
-                                <input
-                                    type="range"
-                                    className="w-full my-1"
-                                    min={0.5}
-                                    max={2}
-                                    step={0.05}
-                                    value={pdfRenderDraft.pdfZoom}
-                                    onChange={(e) => setPdfRenderDraft((prev) => ({ ...prev, pdfZoom: Number(e.target.value) }))}
-                                />
-                                <div className="reading-settings-inline-note">
-                                    <span>一次渲染页数（当前页前后各几页）</span>
-                                    <span>{pdfRenderDraft.pdfPreloadRadius} 页</span>
-                                </div>
-                                <input
-                                    type="range"
-                                    className="w-full my-1"
-                                    min={1}
-                                    max={8}
-                                    step={1}
-                                    value={pdfRenderDraft.pdfPreloadRadius}
-                                    onChange={(e) => setPdfRenderDraft((prev) => ({ ...prev, pdfPreloadRadius: Number(e.target.value) }))}
-                                />
-                                <p className="reading-settings-inline-note">
-                                    <span>提示：一次渲染页数过少时，滑动到未渲染的页会反复渲染，造成闪烁卡顿；调大并开启预加载可缓解。缩放率调大后一页更接近一屏。</span>
-                                </p>
-                            </section>
-                        )}
-                    </div>
-                </ContentDialog>
+                <ReadingSettingsPage
+                    onClose={() => setShowReadingSettings(false)}
+                    viewer={{
+                        autoAnnotate,
+                        annotateDisabled: generating || !companionId,
+                        summaryDisabled: !companionId,
+                        bookmarkCount: bookmarks.length,
+                        exportNote,
+                        onAnnotateNow: () => { setShowReadingSettings(false); openAnnotationDialog("manual"); },
+                        onAutoAnnotate: () => { setShowReadingSettings(false); openAnnotationDialog("auto"); },
+                        onSummary: () => { setShowReadingSettings(false); openRangeSummary(); },
+                        onBookmarks: () => { setShowReadingSettings(false); setShowBookmarks(true); },
+                        onExport: () => { void exportAnnotations(); },
+                    }}
+                />
             )}
             {showBookmarks && (
                 <ContentDialog

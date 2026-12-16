@@ -12,7 +12,7 @@ import type { Book, BookChapter } from "@/lib/reading-types";
 import type { ReadingAppearance } from "@/lib/reading-appearance";
 import { ContentDialog } from "@/components/ui/modal";
 import { ReadingAppearanceDialog, type ReadingAppearanceSaveOptions, type ReadingLoadedFonts } from "./reading-appearance-dialog";
-import { ReadingInteractionDialog } from "./reading-interaction-dialog";
+import { ReadingSettingsPage } from "./reading-settings-page";
 import { ReadingProfileDialog } from "./reading-profile-dialog";
 import { kvGet, kvSet, kvRemove } from "@/lib/kv-db";
 import { READING_COVER_MAX_SIZE, compressReadingImage } from "@/lib/reading-image";
@@ -1035,7 +1035,7 @@ export function ReadingShelf({ onOpenBook, onDeleteBook, onClose, appearance, ba
             )}
 
             {showInteractionDialog && (
-                <ReadingInteractionDialog onClose={() => setShowInteractionDialog(false)} />
+                <ReadingSettingsPage onClose={() => setShowInteractionDialog(false)} />
             )}
 
             {showProfileDialog && (
