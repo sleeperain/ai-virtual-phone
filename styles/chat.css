@@ -5183,6 +5183,158 @@
   color: var(--reading-warm-ink, #111);
 }
 
+/* 子页面（原来挤在弹窗里的那些块）字号整体放大一档：
+   弹窗时代为了塞得下，说明文字才 9.9px、提示词框才 10.8px，整页了就该按正文大小来读。 */
+.reading-settings-page-panel .reading-settings-inline-note {
+  font-size: calc(12.2px * var(--app-text-scale, 1));
+  line-height: 1.55;
+}
+.reading-settings-page-panel .reading-settings-inline-note span {
+  line-height: 1.55;
+}
+.reading-settings-page-panel .reading-settings-label {
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+}
+.reading-settings-page-panel .reading-settings-prompt-head {
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+.reading-settings-page-panel .reading-settings-prompt textarea {
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.65;
+}
+.reading-settings-page-panel .ui-input {
+  font-size: calc(13px * var(--app-text-scale, 1));
+}
+.reading-settings-page-panel .reading-option-card {
+  padding: 12px 13px;
+  gap: 4px;
+}
+.reading-settings-page-panel .reading-option-card-label {
+  font-size: calc(13.2px * var(--app-text-scale, 1));
+}
+.reading-settings-page-panel .reading-option-card-desc {
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  line-height: 1.5;
+}
+.reading-settings-page-panel .reading-reset-float-btn {
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  padding: 10px 16px;
+}
+.reading-settings-page-panel .reading-settings-prompt-head button {
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+.reading-settings-page-panel .reading-preset-select {
+  font-size: calc(13px * var(--app-text-scale, 1));
+}
+
+/* ── 书签（整页列表） ── */
+.reading-bookmarks-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(45, 35, 28, 0.06);
+}
+.reading-bookmarks-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.reading-bookmarks-row + .reading-bookmarks-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 0;
+  height: 1px;
+  background: rgba(45, 35, 28, 0.07);
+  pointer-events: none;
+}
+.reading-bookmarks-jump {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 8px 13px 14px;
+  border: 0;
+  background: none;
+  border-radius: 0;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reading-bookmarks-jump:active {
+  background: rgba(45, 35, 28, 0.05);
+}
+.reading-bookmarks-where {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: calc(14px * var(--app-text-scale, 1));
+  font-weight: 500;
+  color: var(--reading-warm-ink, #111);
+}
+.reading-bookmarks-chapter {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reading-bookmarks-at {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 400;
+  color: var(--reading-warm-ink-tertiary, #999);
+  font-variant-numeric: tabular-nums;
+}
+.reading-bookmarks-excerpt {
+  font-size: calc(12.2px * var(--app-text-scale, 1));
+  color: var(--reading-warm-ink-secondary, #666);
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reading-bookmarks-remove {
+  flex: 0 0 auto;
+  width: 44px;
+  border: 0;
+  background: none;
+  color: var(--reading-warm-ink-tertiary, #999);
+  border-radius: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reading-bookmarks-remove:active {
+  background: rgba(45, 35, 28, 0.05);
+  color: var(--c-danger, #d9483b);
+}
+.reading-bookmarks-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 56px 24px;
+  color: var(--reading-warm-ink-tertiary, #999);
+  text-align: center;
+}
+.reading-bookmarks-empty p {
+  margin: 0;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  line-height: 1.6;
+}
+.reading-bookmarks-empty p:last-child {
+  font-size: calc(12px * var(--app-text-scale, 1));
+  color: var(--reading-warm-brown-light, #a39487);
+}
+
 /* 阅读设置：选项卡片 */
 .reading-option-grid {
   display: grid;

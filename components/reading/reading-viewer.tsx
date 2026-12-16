@@ -53,6 +53,7 @@ import { ContentDialog } from "@/components/ui/modal";
 import { Select, Toggle } from "@/components/ui/form";
 import { PdfPageRenderer } from "./reading-pdf-viewer";
 import { ReadingSettingsPage } from "./reading-settings-page";
+import { ReadingBookmarksPage } from "./reading-bookmarks-page";
 import { ReadingShareDialog } from "./reading-share-dialog";
 import { decodeTxtArrayBuffer, parsePdfPageRange, PDF_PAGES_PER_CHAPTER, parseTxtContent, parseEpubFile, parseMobiFile } from "@/lib/reading-parser";
 import type { Book, BookChapter, ReadingAnnotation, ReadingProgress } from "@/lib/reading-types";
@@ -6210,47 +6211,22 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 />
             )}
             {showBookmarks && (
-                <ContentDialog
-                    title="书签"
-                    confirmLabel=""
-                    cancelLabel="关闭"
-                    onConfirm={() => setShowBookmarks(false)}
-                    onCancel={() => setShowBookmarks(false)}
-                >
-                    {bookmarks.length === 0 ? (
-                        <p className="reading-bookmark-empty">还没有书签。读到想记住的地方，点右上角的书签图标。</p>
-                    ) : (
-                        <div className="reading-bookmark-list">
-                            {bookmarks.map((bookmark) => (
-                                <div key={bookmark.id} className="reading-bookmark-row">
-                                    <button
-                                        type="button"
-                                        className="reading-bookmark-jump"
-                                        onClick={() => jumpToBookmark(bookmark)}
-                                    >
-                                        <span className="reading-bookmark-where">
-                                            {bookmark.chapterTitle}
-                                            <span className="reading-bookmark-at">
-                                                {bookmark.pdfPage ? `第${bookmark.pdfPage}页` : `${Math.round(toBookFraction(bookmark.chapterIndex, bookmark.fraction) * 100)}%`}
-                                            </span>
-                                        </span>
-                                        {bookmark.excerpt && (
-                                            <span className="reading-bookmark-excerpt">{bookmark.excerpt}</span>
-                                        )}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="reading-bookmark-remove"
-                                        onClick={() => { void removeBookmark(bookmark.id); }}
-                                        aria-label={`删除书签 ${bookmark.chapterTitle}`}
-                                    >
-                                        <X size={15} strokeWidth={2} />
-                                    </button>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </ContentDialog>
+                <ReadingBookmarksPage
+                    items={bookmarks.map((bookmark) => ({
+                        id: bookmark.id,
+                        chapterTitle: bookmark.chapterTitle,
+                        where: bookmark.pdfPage
+                            ? `第${bookmark.pdfPage}页`
+                            : `${Math.round(toBookFraction(bookmark.chapterIndex, bookmark.fraction) * 100)}%`,
+                        excerpt: bookmark.excerpt || "",
+                    }))}
+                    onJump={(id) => {
+                        const target = bookmarks.find((item) => item.id === id);
+                        if (target) jumpToBookmark(target);
+                    }}
+                    onRemove={(id) => { void removeBookmark(id); }}
+                    onClose={() => setShowBookmarks(false)}
+                />
             )}
 
             {showNavigationDialog && (
