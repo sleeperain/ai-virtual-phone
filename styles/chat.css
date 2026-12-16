@@ -5418,10 +5418,10 @@
 .reading-settings-page-card {
   border-radius: 14px;
   overflow: hidden;
-  /* 底色变白以后白卡和页面拉不开，这里提高不透明度 + 加深描边 */
+  /* 不描边：靠白底和轻微投影和米白底分层，看着更干净 */
   background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(45, 35, 28, 0.09);
-  box-shadow: 0 1px 3px rgba(60, 45, 20, 0.05);
+  border: 0;
+  box-shadow: 0 1px 4px rgba(60, 45, 20, 0.06);
 }
 .reading-settings-page-row {
   position: relative;
@@ -5625,8 +5625,8 @@
   border-radius: 14px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(45, 35, 28, 0.09);
-  box-shadow: 0 1px 3px rgba(60, 45, 20, 0.05);
+  border: 0;
+  box-shadow: 0 1px 4px rgba(60, 45, 20, 0.06);
 }
 .reading-companion-row {
   position: relative;
@@ -5721,8 +5721,8 @@
   padding: 11px 14px;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(45, 35, 28, 0.09);
-  box-shadow: 0 1px 3px rgba(60, 45, 20, 0.05);
+  border: 0;
+  box-shadow: 0 1px 4px rgba(60, 45, 20, 0.06);
   font-size: calc(13px * var(--app-text-scale, 1));
   color: var(--reading-warm-ink, #111);
 }
@@ -5778,8 +5778,8 @@
   border-radius: 14px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(45, 35, 28, 0.09);
-  box-shadow: 0 1px 3px rgba(60, 45, 20, 0.05);
+  border: 0;
+  box-shadow: 0 1px 4px rgba(60, 45, 20, 0.06);
 }
 .reading-bookmarks-row {
   position: relative;
