@@ -102,7 +102,10 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const _initUi = resolveUserIdentity(session.contactId, "chat");
     const userNameRef = useRef<string>(_initUi?.name || "你");
 
-    // ── 通话记录（不再写进聊天室，单独存：lib/call-record-storage） ──
+    // ── 通话记录（额外存一份，供「通话记录」弹窗回看：lib/call-record-storage） ──
+    // 注意：这是**额外**的一份。通话里的对话照旧 pushChatMessage 落进聊天记录，
+    // 因为短期记忆的时间线（lib/short-term-assembler）读的是聊天消息 ——
+    // 不写进去，记忆总结就看不到通话内容了。
     // id 在这一通电话里固定：StrictMode 重挂、缩小悬浮窗再恢复都算同一条记录
     const callRecordIdRef = useRef<string>(`call-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     const callRecordFinishedRef = useRef(false);
@@ -110,17 +113,6 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
     const subtitlesRef = useRef<SubtitleEntry[]>([]);
     useEffect(() => { callDurationRef.current = callDuration; }, [callDuration]);
     useEffect(() => { subtitlesRef.current = subtitles; }, [subtitles]);
-    /**
-     * 通话里说的话只留在通话记录里，不再写进聊天室（pushChatMessage）。
-     * 这些对象只进 messagesRef，给后续请求当上下文用。
-     */
-    const makeCallMessage = useCallback((partial: Pick<ChatMessage, "role" | "content"> & Partial<ChatMessage>): ChatMessage => ({
-        id: `call-msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        sessionId: session.id,
-        status: "sent",
-        createdAt: new Date().toISOString(),
-        ...partial,
-    }), [session.id]);
     /** 收尾这笔通话记录（同一通电话只记一次） */
     const finishCall = useCallback((outcome: "connected" | "declined" | "cancelled") => {
         if (callRecordFinishedRef.current) return;
@@ -263,8 +255,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
         // Load existing messages for context
         messagesRef.current = loadChatMessages(session.id);
 
-        // 聊天室里只留系统提示（发起了…），通话过程正文不写进聊天室。
-        // 原来这段带「最后一条是不是已发过」的去重（StrictMode 挂载会被跑两遍）。
+        // 照旧写「发起了语音通话」的系统提示进聊天记录（记忆时间线要用）。
+        // 带「最后一条是不是已发过」的去重（StrictMode 挂载会被跑两遍）。
         const lastMsg = messagesRef.current[messagesRef.current.length - 1];
         const initRole = initiator === "character" ? "assistant" : "user";
         if (!lastMsg || !(lastMsg.content.includes("发起了语音通话"))) {
@@ -279,8 +271,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             messagesRef.current = [...messagesRef.current, sysMsg];
         }
 
-        // 通话记录（状态 / 时长 / 对话过程）单独记到 lib/call-record-storage：
-        // 聊天室里的系统提示不受影响，但过程正文只在这儿回顾。同 id 幂等。
+        // 另外在 lib/call-record-storage 记一份结构化记录（状态 / 时长 / 对话过程），
+        // 供「通话记录」弹窗集中回看。只是多存一份，不动聊天记录那条链路。同 id 幂等。
         callRecordFinishedRef.current = false;
         beginCallRecord({
             id: callRecordIdRef.current,
@@ -353,9 +345,11 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             !p.mediaType || !["voice_call", "video_call", "poke", "accept_red_packet", "decline_red_packet", "accept_transfer", "decline_transfer", "accept_payment_request", "decline_payment_request"].includes(p.mediaType)
         );
 
-        // 通话内容不再落聊天室（pushChatMessage），只留在上下文与通话记录里
+        // 照旧写进聊天记录（记忆总结 / 时间线读的就是这些消息），
+        // 另外「通话记录」弹窗那份由 finishCall 的 transcript 单独存
         if (chatParts.length === 0 && (statusPanel || innerMonologue)) {
-            const aiMsg = makeCallMessage({
+            const aiMsg = pushChatMessage({
+                sessionId: session.id,
                 role: "assistant",
                 content: "",
                 statusPanel,
@@ -367,7 +361,8 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             messagesRef.current = [...messagesRef.current, aiMsg];
         } else {
             const newMsgs = chatParts.map((part, idx) =>
-                makeCallMessage({
+                pushChatMessage({
+                    sessionId: session.id,
                     role: "assistant",
                     content: part.content,
                     mediaType: part.mediaType,
@@ -388,14 +383,15 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
             .map(p => p.content);
 
         return { cleanParts, stateValues };
-    }, [session.id, session.contactId, makeCallMessage]);
+    }, [session.id, session.contactId]);
 
     // ── Full conversation turn ──────────────────────
 
     const runConversationTurn = useCallback(async (userText?: string) => {
         // 1. Save user message (skip for initial greeting)
         if (userText) {
-            const userMsg = makeCallMessage({
+            const userMsg = pushChatMessage({
+                sessionId: session.id,
                 role: "user",
                 content: userText,
             });
@@ -472,7 +468,7 @@ export function VoiceCallScreen({ session, character, onEnd, onConnect, initiato
                 setCallState("IDLE");
             }
         }
-    }, [session, processAIResponse, playCallAudio, makeCallMessage]);
+    }, [session, processAIResponse, playCallAudio]);
 
     // ── Auto-listen: 进入 IDLE 自动开始监听 ────────
 
