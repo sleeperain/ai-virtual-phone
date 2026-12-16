@@ -4682,21 +4682,31 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 5px;
+  padding: 2px 4px;
   background: transparent;
   border: none;
   color: var(--reading-warm-ink, #111);
   cursor: pointer;
-  transition: color 0.15s;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s, opacity 0.15s;
 }
+/* 底部栏图标统一 22px、线宽 1.8（和各处线性图标同一套观感，不再被压到 18px） */
 .reading-footer-icon-btn svg {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
 }
 .reading-footer-icon-btn span {
-  font-size: calc(9.9px*var(--app-text-scale,1));
-  letter-spacing: 0.5px;
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
   color: var(--reading-warm-ink, #111);
+}
+.reading-footer-icon-btn:active {
+  opacity: 0.55;
 }
 .reading-footer-icon-btn.is-active,
 .reading-footer-icon-btn:active {
@@ -4826,7 +4836,7 @@
   color: var(--reading-warm-ink-tertiary, #999);
   line-height: 1.4;
 }
-/* 顶部栏菜单按钮弹出的底部小面板：现在批注 / 自动批注 / 总结内容 三个按钮横排 */
+/* 顶部栏菜单按钮弹出的底部小面板：现在批注 / 自动批注 / 总结内容 三个按钮横排靠左 */
 .reading-action-sheet {
   position: absolute;
   left: 0;
@@ -4834,34 +4844,51 @@
   bottom: 0;
   z-index: 56;
   display: flex;
+  flex-direction: column;
   align-items: stretch;
-  gap: 10px;
-  padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
   border-radius: 20px 20px 0 0;
   background: var(--reading-warm-bg, #fffced);
   box-shadow: 0 -10px 32px rgba(30, 20, 10, 0.16);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   animation: reading-sheet-in 0.24s cubic-bezier(0.22, 0.68, 0.35, 1) both;
 }
+/* 把手：没有返回键的面板靠它提示能往下滑收起 */
+.reading-action-sheet-handle {
+  align-self: center;
+  width: 38px;
+  height: 4px;
+  margin: 9px 0 4px;
+  border-radius: 999px;
+  background: rgba(45, 35, 28, 0.18);
+  pointer-events: none;
+}
+.reading-action-sheet-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 18px;
+  padding: 10px 20px 20px;
+}
+/* 方形按钮：无底色、无边框，只靠图标与文字 */
 .reading-action-sheet-btn {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 14px 6px;
+  padding: 6px 2px;
   border: 0;
-  border-radius: 12px;
-  background: rgba(138, 90, 43, 0.08);
+  border-radius: 0;
+  background: transparent;
   color: var(--reading-warm-ink, #111);
   font: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background 0.14s ease, opacity 0.14s ease;
+  transition: opacity 0.14s ease, color 0.14s ease;
 }
 .reading-action-sheet-btn:active:not(:disabled) {
-  background: rgba(138, 90, 43, 0.18);
+  opacity: 0.5;
 }
 .reading-action-sheet-btn:disabled {
   opacity: 0.4;
@@ -4871,9 +4898,122 @@
   color: var(--reading-warm-brown, #8a5a2b);
 }
 .reading-action-sheet-btn span {
-  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-size: calc(12px * var(--app-text-scale, 1));
   line-height: 1.2;
   white-space: nowrap;
+}
+
+/* ── 目录弹层 · 批注页签：按章折叠 + 批注卡片 ── */
+.reading-nav-anno-chapter {
+  display: flex;
+  flex-direction: column;
+}
+.reading-nav-anno-chapter-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 4px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reading-nav-anno-chapter-head:active {
+  opacity: 0.6;
+}
+.reading-nav-anno-chapter-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: calc(14.5px * var(--app-text-scale, 1));
+  color: #252525;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reading-nav-anno-chapter-count {
+  flex: 0 0 auto;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  color: var(--reading-warm-ink-tertiary, #999);
+  font-variant-numeric: tabular-nums;
+}
+.reading-nav-anno-chapter-chevron {
+  flex: 0 0 auto;
+  color: var(--reading-warm-ink-tertiary, #999);
+  transition: transform 0.18s ease;
+}
+.reading-nav-anno-chapter-head.is-open .reading-nav-anno-chapter-chevron {
+  transform: rotate(90deg);
+}
+.reading-nav-anno-chapter-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 0 18px;
+}
+/* 批注卡片：无边框，靠下阴影分层 */
+.reading-nav-note-card {
+  display: flex;
+  flex-direction: column;
+  padding: 13px 14px 11px;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 2px 10px rgba(60, 45, 20, 0.08), 0 1px 2px rgba(60, 45, 20, 0.05);
+}
+.reading-nav-note-quote {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.55;
+  color: var(--reading-warm-ink-secondary, #666);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reading-nav-note-quote:active {
+  opacity: 0.65;
+}
+/* 分割线：宽度与批注文字区域一致（同宽容器内 100%） */
+.reading-nav-note-divider {
+  display: block;
+  width: 100%;
+  height: 1px;
+  margin: 9px 0 8px;
+  background: rgba(45, 35, 28, 0.08);
+}
+.reading-nav-note-text {
+  margin: 0;
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  line-height: 1.6;
+  color: var(--reading-warm-ink, #111);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.reading-nav-note-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.reading-nav-note-time {
+  font-size: calc(11px * var(--app-text-scale, 1));
+  color: var(--reading-warm-ink-tertiary, #999);
+}
+.reading-nav-note-delete {
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  color: rgba(180, 70, 50, 0.85);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .reading-nav-chapter-item {
   width: 100%;

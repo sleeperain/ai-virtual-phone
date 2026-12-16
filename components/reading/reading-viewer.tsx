@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState, useEffect, useRef, useCallback, useMemo, useLayoutEffect, type CSSProperties } from "react";
-import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, Highlighter, Languages, List, Menu, Minus, Moon, MoreHorizontal, PenLine, Rocket, ScrollText, SendHorizontal, Sun, Trash2, X, ZoomIn } from "lucide-react";
+import { Bookmark, ChevronDown, ChevronLeft, ChevronRight, Highlighter, Languages, List, Menu, Minus, Moon, MoreHorizontal, PenLine, Rocket, ScrollText, SendHorizontal, Settings, Sun, Trash2, X, ZoomIn } from "lucide-react";
 import { DAY_SET_ID, NIGHT_SET_ID, setActiveLookSet, useNightActive } from "@/lib/night-mode";
 import {
     loadChapters,
@@ -548,6 +548,8 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
     const [navTab, setNavTab] = useState<"toc" | "annotations" | "bookmarks">("toc");
     /** 批注页签里的两档：我的批注 / Ta的批注 */
     const [navAnnotationScope, setNavAnnotationScope] = useState<"mine" | "theirs">("mine");
+    /** 批注页签里展开的章节：key = `${scope}:${chapterIndex}` */
+    const [navExpandedChapters, setNavExpandedChapters] = useState<Record<string, boolean>>({});
     const [bookmarks, setBookmarks] = useState<ReadingBookmark[]>([]);
     const [pdfJumpPage, setPdfJumpPage] = useState<number | undefined>(undefined);
     /** PDF 手动预批注对话框：自定义起始页/结束页，确认后立即预解析并预生成该范围批注 */
@@ -2876,6 +2878,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
         setShowNavigationDialog(true);
         setNavTab("toc");
         setNavAnnotationScope("mine");
+        setNavExpandedChapters({});
         // 批注页签要看全书批注：打开时按章整体读一遍（和批注面板用的是同一份数据）
         void (async () => {
             const groups = await Promise.all(chapters.map((chapter) => loadAnnotations(book.id, chapter.index)));
@@ -4793,7 +4796,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             className="reading-footer-icon-btn"
                             onClick={openNavigationDialog}
                         >
-                            <List size={22} strokeWidth={1.7} />
+                            <List size={22} strokeWidth={1.8} />
                             <span>目录</span>
                         </button>
                         <button
@@ -4802,9 +4805,9 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             onClick={toggleDayNight}
                         >
                             {nightActive ? (
-                                <Moon size={22} strokeWidth={1.7} />
+                                <Moon size={22} strokeWidth={1.8} />
                             ) : (
-                                <Sun size={22} strokeWidth={1.7} />
+                                <Sun size={22} strokeWidth={1.8} />
                             )}
                             <span>{nightActive ? "夜间" : "日间"}</span>
                         </button>
@@ -4815,7 +4818,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                 onClick={openPdfPrefetchDialog}
                                 disabled={generating || !companionId}
                             >
-                                <Rocket size={22} strokeWidth={1.7} />
+                                <Rocket size={22} strokeWidth={1.8} />
                                 <span>预批注</span>
                             </button>
                         )}
@@ -4824,7 +4827,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             className="reading-footer-icon-btn"
                             onClick={openReadingSettings}
                         >
-                            <Languages size={22} strokeWidth={1.7} />
+                            <Settings size={22} strokeWidth={1.8} />
                             <span>设置</span>
                         </button>
                     </div>
@@ -6110,6 +6113,8 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 <>
                     <div className="reading-nav-backdrop" onClick={() => setShowActionSheet(false)} />
                     <div className="reading-action-sheet" role="menu" data-no-nav="true" onClick={(e) => e.stopPropagation()}>
+                        <span className="reading-action-sheet-handle" aria-hidden="true" />
+                        <div className="reading-action-sheet-row">
                         <button
                             type="button"
                             role="menuitem"
@@ -6139,6 +6144,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             <ScrollText size={20} strokeWidth={1.7} />
                             <span>总结内容</span>
                         </button>
+                        </div>
                     </div>
                 </>
             )}
@@ -6246,86 +6252,140 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                     </button>
                                 </div>
                                 <div className="reading-nav-sheet-body reading-nav-annotation-body">
-                                    {navAnnotationScope === "mine" ? (() => {
-                                        const indexes = Array.from(new Set([
-                                            ...panelAnnotations.filter(a => isUserAnnotation(a) && isNoteAnnotation(a)).map(a => a.chapterIndex),
-                                            ...marks.map(m => m.chapterIndex),
-                                        ])).sort((a, b) => a - b);
+                                    {(() => {
+                                        // 一张批注卡片：划线句子在上、批注文字在下，中间一条细分割线
+                                        // （分割线跟批注文字同宽，左右对齐文本区）；没有边框，靠下阴影分层。
+                                        const renderNoteCard = (annotation: ReadingAnnotation) => {
+                                            const quote = annotationQuotePreview(annotation);
+                                            return (
+                                                <article key={annotation.id} className="reading-nav-note-card">
+                                                    {quote && (
+                                                        <button
+                                                            type="button"
+                                                            className="reading-nav-note-quote"
+                                                            onClick={() => jumpToSavedLine(annotation.chapterIndex, annotation.paragraphIndex)}
+                                                        >
+                                                            {quote}
+                                                        </button>
+                                                    )}
+                                                    <span className="reading-nav-note-divider" aria-hidden="true" />
+                                                    <p className="reading-nav-note-text">{annotation.content}</p>
+                                                    <div className="reading-nav-note-foot">
+                                                        <span className="reading-nav-note-time">
+                                                            {formatCommentTimestamp(annotation.createdAt)}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            className="reading-nav-note-delete"
+                                                            onClick={() => { void removeAnnotationEverywhere(annotation.id); }}
+                                                        >
+                                                            删除
+                                                        </button>
+                                                    </div>
+                                                </article>
+                                            );
+                                        };
 
-                                        const sections = indexes.map(index => {
-                                            // 同上：段评不进批注列表，只留写在句子旁边的批注
-                                            const mine = panelAnnotations
-                                                .filter(a => a.chapterIndex === index && isUserAnnotation(a) && isNoteAnnotation(a))
-                                                .sort((a, b) => a.paragraphIndex - b.paragraphIndex);
-                                            // 跨段划选出来的几条是一次划选，这里按组合成一行，
-                                            // 否则一次跨三段的高亮会在列表里排成三条，看着像划了三次
+                                        const scope = navAnnotationScope;
+                                        // 按章归组：我的批注 = 自己写的批注 + 自己划的标记；Ta的批注 = 角色的批注
+                                        const groups = new Map<number, { notes: ReadingAnnotation[]; marks: ReadingMark[][] }>();
+                                        if (scope === "mine") {
+                                            for (const a of panelAnnotations) {
+                                                if (!isUserAnnotation(a) || !isNoteAnnotation(a)) continue;
+                                                if (!groups.has(a.chapterIndex)) groups.set(a.chapterIndex, { notes: [], marks: [] });
+                                                groups.get(a.chapterIndex)!.notes.push(a);
+                                            }
                                             const groupedMarks = new Map<string, ReadingMark[]>();
-                                            for (const mark of marks.filter(m => m.chapterIndex === index)) {
+                                            for (const mark of marks) {
                                                 const key = readingMarkGroupId(mark);
                                                 const bucket = groupedMarks.get(key);
                                                 if (bucket) bucket.push(mark);
                                                 else groupedMarks.set(key, [mark]);
                                             }
-                                            // 已经写了批注的标记不再单独列一条：批注那条里就带着这段原文
-                                            const annotatedQuotes = new Set(mine.map(a => (a.quote ?? "").replace(/\s+/g, "")));
-                                            const chapterMarks = [...groupedMarks.values()]
-                                                .map(group => group.sort((a, b) => a.paragraphIndex - b.paragraphIndex || a.start - b.start))
-                                                .filter(group => !annotatedQuotes.has(group.map(m => m.text).join("").replace(/\s+/g, "")))
-                                                .sort((a, b) => a[0].paragraphIndex - b[0].paragraphIndex || a[0].start - b[0].start);
-                                            return {
-                                                index,
-                                                count: mine.length + chapterMarks.length,
-                                                rows: (
-                                                    <>
-                                                        {mine.map(annotation => renderAnnotationRow(
-                                                            annotation,
-                                                            () => { void removeAnnotationEverywhere(annotation.id); },
-                                                        ))}
-                                                        {chapterMarks.map(group => (
-                                                            <div key={group[0].id} className="reading-mark-row">
-                                                                {renderJumpableQuote(
-                                                                    group.map(mark => mark.text).join("").slice(0, 40),
-                                                                    group[0].chapterIndex,
-                                                                    group[0].paragraphIndex,
-                                                                    "reading-mark",
-                                                                    group[0].style,
-                                                                )}
-                                                                <button type="button" onClick={() => {
-                                                                    const ids = new Set(group.map(mark => mark.id));
-                                                                    group.forEach(mark => deleteReadingMark(book.id, mark.id));
-                                                                    setMarks(prev => prev.filter(item => !ids.has(item.id)));
-                                                                }}>删除</button>
-                                                            </div>
-                                                        ))}
-                                                    </>
-                                                ),
-                                            };
-                                        }).filter(section => section.count > 0);
+                                            for (const group of groupedMarks.values()) {
+                                                const sorted = group.sort((a, b) => a.paragraphIndex - b.paragraphIndex || a.start - b.start);
+                                                const idx = sorted[0].chapterIndex;
+                                                if (!groups.has(idx)) groups.set(idx, { notes: [], marks: [] });
+                                                groups.get(idx)!.marks.push(sorted);
+                                            }
+                                        } else {
+                                            for (const a of panelAnnotations) {
+                                                if (isUserAnnotation(a) || !isNoteAnnotation(a)) continue;
+                                                if (!groups.has(a.chapterIndex)) groups.set(a.chapterIndex, { notes: [], marks: [] });
+                                                groups.get(a.chapterIndex)!.notes.push(a);
+                                            }
+                                        }
+                                        const chapterIndexes = [...groups.keys()].sort((a, b) => a - b);
 
-                                        return renderChapterFoldList(sections, "这本书还没有你的批注或标记");
-                                    })() : (() => {
-                                        // 这里是「批注」列表：只列写在句子旁边的批注。
-                                        // 段评是段落下面那串评论与回复，只在段末 💬 弹窗里出现，不进这里。
-                                        const theirs = panelAnnotations.filter(a => !isUserAnnotation(a) && isNoteAnnotation(a));
-                                        const indexes = Array.from(new Set(theirs.map(a => a.chapterIndex))).sort((a, b) => a - b);
-                                        const sections = indexes.map(index => {
-                                            const rows = theirs
-                                                .filter(a => a.chapterIndex === index)
-                                                .sort((a, b) => a.paragraphIndex - b.paragraphIndex);
-                                            return {
-                                                index,
-                                                count: rows.length,
-                                                rows: (
-                                                    <>
-                                                        {rows.map(annotation => renderAnnotationRow(
-                                                            annotation,
-                                                            () => { void removeAnnotationEverywhere(annotation.id); },
-                                                        ))}
-                                                    </>
-                                                ),
-                                            };
+                                        if (chapterIndexes.length === 0) {
+                                            return (
+                                                <div className="reading-settings-inline-note">
+                                                    <span>{scope === "mine" ? "这本书还没有你的批注或标记" : "TA 还没有在这本书上写批注"}</span>
+                                                </div>
+                                            );
+                                        }
+
+                                        return chapterIndexes.map((idx) => {
+                                            const group = groups.get(idx)!;
+                                            group.notes.sort((a, b) => a.paragraphIndex - b.paragraphIndex);
+                                            const key = `${scope}:${idx}`;
+                                            const expanded = navExpandedChapters[key] === true;
+                                            const count = group.notes.length + group.marks.length;
+                                            const title = chapters.find((chapter) => chapter.index === idx)?.title?.trim() || `第${idx + 1}章`;
+                                            return (
+                                                <section key={key} className="reading-nav-anno-chapter">
+                                                    <button
+                                                        type="button"
+                                                        className={`reading-nav-anno-chapter-head${expanded ? " is-open" : ""}`}
+                                                        aria-expanded={expanded}
+                                                        onClick={() => setNavExpandedChapters((prev) => ({ ...prev, [key]: !prev[key] }))}
+                                                    >
+                                                        <span className="reading-nav-anno-chapter-title">{title}</span>
+                                                        <span className="reading-nav-anno-chapter-count">{count}</span>
+                                                        <ChevronRight
+                                                            size={16}
+                                                            strokeWidth={2}
+                                                            className="reading-nav-anno-chapter-chevron"
+                                                            aria-hidden="true"
+                                                        />
+                                                    </button>
+                                                    {expanded && (
+                                                        <div className="reading-nav-anno-chapter-body">
+                                                            {group.notes.map((annotation) => renderNoteCard(annotation))}
+                                                            {group.marks.map((groupMarks) => (
+                                                                <article key={groupMarks[0].id} className="reading-nav-note-card">
+                                                                    <button
+                                                                        type="button"
+                                                                        className="reading-nav-note-quote"
+                                                                        data-style={groupMarks[0].style}
+                                                                        onClick={() => jumpToSavedLine(groupMarks[0].chapterIndex, groupMarks[0].paragraphIndex)}
+                                                                    >
+                                                                        {groupMarks.map((mark) => mark.text).join("").slice(0, 60)}
+                                                                    </button>
+                                                                    <span className="reading-nav-note-divider" aria-hidden="true" />
+                                                                    <div className="reading-nav-note-foot">
+                                                                        <span className="reading-nav-note-time">
+                                                                            {groupMarks[0].style === "underline" ? "划线" : "高亮"}
+                                                                        </span>
+                                                                        <button
+                                                                            type="button"
+                                                                            className="reading-nav-note-delete"
+                                                                            onClick={() => {
+                                                                                const ids = new Set(groupMarks.map((mark) => mark.id));
+                                                                                groupMarks.forEach((mark) => deleteReadingMark(book.id, mark.id));
+                                                                                setMarks((prev) => prev.filter((item) => !ids.has(item.id)));
+                                                                            }}
+                                                                        >
+                                                                            删除
+                                                                        </button>
+                                                                    </div>
+                                                                </article>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </section>
+                                            );
                                         });
-                                        return renderChapterFoldList(sections, "TA 还没有在这本书上写批注");
                                     })()}
                                 </div>
                             </>
