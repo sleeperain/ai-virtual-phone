@@ -408,10 +408,10 @@ export function PhoneThemeApp({
     <PageShell
       title={title}
       onBack={handleBack}
-      /* 外观主页与它的各子页统一用同一套页头：系统蓝的「‹ 外观」「‹ 主题色」，
-         与设置 App 的各子页一致。子页内部布局仍保持各自原有风格。 */
-      headerStyle="native"
-      largeTitleHeader
+      /* 外观与设置共用同一套页头，只是主页/子页分工不同：
+         主页 = 返回键「‹ 返回」在左 + 标题居中；子页 = 「‹ 主题色」贴左那一套。
+         页壳在同一个位置复用，所以这里按 section 切换。 */
+      centeredTitleHeader={section === "menu"}
       rightAction={
         editableLookSet ? (
           <button type="button" className="look-set-edit-btn" onClick={() => setEditingLookSet(true)}>编辑</button>
@@ -441,8 +441,6 @@ export function PhoneThemeApp({
         {editingLookSet ? <LookSetEditSheet setId={lookSetId} onClose={() => setEditingLookSet(false)} /> : null}
         {section === "menu" ? (
           <div className="page-menu appearance-main-menu nv-menu">
-            {/* 大标题：顶部栏同名标题在大标题滚出去之前一直隐藏（见 page-shell.tsx） */}
-            <h2 className="nv-large-title">外观</h2>
             {/* 搭配：日间、夜间、自己建的 */}
             <div>
               <div className="look-display-head">
