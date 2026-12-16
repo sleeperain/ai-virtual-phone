@@ -511,13 +511,6 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
     /** 阅读账号自定义头像 objectURL */
     const [readingProfileAvatarUrl, setReadingProfileAvatarUrl] = useState<string>("");
     const [immersive, setImmersive] = useState(true);
-    const [showCharPicker, setShowCharPicker] = useState(false);
-    const [charPickerClosing, setCharPickerClosing] = useState(false);
-    const closeCharPicker = useCallback(() => {
-        if (!showCharPicker || charPickerClosing) return;
-        setCharPickerClosing(true);
-        setTimeout(() => { setShowCharPicker(false); setCharPickerClosing(false); }, 180);
-    }, [showCharPicker, charPickerClosing]);
     const [showChat, setShowChat] = useState(false);
     const [chatExpanded, setChatExpanded] = useState(false);
     const [chatOffset, setChatOffset] = useState<{ x: number; y: number }>(() => {
@@ -2326,7 +2319,6 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
         () => chapters.reduce((sum, chapter) => sum + chapter.paragraphs.length, 0),
         [chapters],
     );
-    const charPickerBottom = showChat ? (chatExpanded ? 284 : 76) : 64;
     const paragraphRefs = useMemo(() => buildParagraphRefsFromChapters(chapters), [chapters]);
     const pdfRenderAnnotations = useMemo(() => {
         if (!isPdf) return annotations;
@@ -2456,9 +2448,10 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                     setTxtPage(Math.max(0, progress.scrollPosition || 0));
                 }
             }
-            // Default companion: first contact
-            if (!progress?.companionCharacterId && enrichedContacts.length > 0) {
-                setCompanionId(enrichedContacts[0].characterId);
+            // 默认「自己读」：不主动给一本书配共读角色。用户要在阅读设置 → 当前这本书 → 共读角色里
+            // 选过之后，才显示聊天悬浮球。
+            if (!progress?.companionCharacterId) {
+                setCompanionId(null);
             }
             if (!progress && !isPdf) setTxtPage(0);
             setBookmarks(await loadBookmarks(book.id).catch(() => []));
@@ -3605,7 +3598,17 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
     const handleOpenChat = () => {
         setShowChat(true);
         setChatExpanded(false);
-        closeCharPicker();
+    };
+
+    /** 换共读角色：null = 自己读（没有悬浮球）。换了角色就收起聊天窗，下次从头开。 */
+    const handleCompanionChange = (nextId: string | null) => {
+        setCompanionId(nextId || null);
+        generatedBatchesRef.current.clear();
+        prefetchedBatchStartRef.current = -1;
+        if (!nextId) {
+            setShowChat(false);
+            setChatExpanded(false);
+        }
     };
 
     const [chatClosing, setChatClosing] = useState(false);
@@ -4569,36 +4572,6 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 </div>
             )}
 
-            {/* Character picker dropdown — above bottom avatar */}
-            {showCharPicker && (
-                <div className="absolute inset-0 z-40" onClick={closeCharPicker} />
-            )}
-            {showCharPicker && (
-                <div
-                    className={`absolute left-3 z-50 g-card reading-char-picker ${charPickerClosing ? "reading-char-picker--closing" : ""}`}
-                    style={{ minWidth: 160, bottom: `${charPickerBottom}px`, ...chatFloatingStyle, padding: "16px 16px 16px 24px" }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    <div className="chat-contact-list" style={{ padding: "4px 6px" }}>
-                        {enrichedContacts.map(c => (
-                            <div
-                                key={c.characterId}
-                                className="chat-contact-item"
-                                onClick={() => { setCompanionId(c.characterId); closeCharPicker(); generatedBatchesRef.current.clear(); prefetchedBatchStartRef.current = -1; }}
-                            >
-                                <div className="chat-contact-avatar"
-                                    style={companionId === c.characterId ? { outline: "3px solid var(--c-success)", outlineOffset: "2px" } : undefined}
-                                >
-                                    {c.char.avatar ? <img src={c.char.avatar} alt="" /> : <span className="chat-contact-avatar-fallback">{c.char.name[0]}</span>}
-                                </div>
-                                <span className="chat-contact-name">{c.char.name}</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
             {/* Reading content */}
             <div
                 ref={scrollRef}
@@ -4834,7 +4807,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 </div>
             </footer>
 
-            {!showChat && (
+            {companionId && !showChat && (
                 <button
                     onClick={handleChatLaunchClick}
                     className="reading-chat-launch"
@@ -4854,7 +4827,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 </button>
             )}
 
-            {showChat && (
+            {companionId && showChat && (
                 <div
                     className={`reading-chat-float ${chatExpanded ? "reading-chat-float-expanded" : ""}${chatClosing ? " reading-chat-float--closing" : ""}`}
                     style={chatFloatingStyle}
@@ -4865,21 +4838,18 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 >
                     {!chatExpanded ? (
                         <div className="reading-chat-float-compact">
-                            <button
-                                type="button"
-                                onClick={() => { if (shouldIgnoreChatAction()) return; setShowCharPicker(!showCharPicker); }}
-                                className="reading-bottom-avatar"
-                            >
+                            {/* 头像只做展示：换共读角色统一走 阅读设置 → 当前这本书 → 共读角色 */}
+                            <div className="reading-bottom-avatar">
                                 {companion?.avatar ? (
                                     <img src={companion.avatar} alt="" className="w-full h-full object-cover rounded-full" />
                                 ) : (
                                     <span className="ts-12">{companion?.name?.[0] || "?"}</span>
                                 )}
-                            </button>
+                            </div>
                             <button
                                 type="button"
                                 className="reading-chat-float-trigger"
-                                onClick={() => { if (shouldIgnoreChatAction()) return; setChatExpanded(true); closeCharPicker(); }}
+                                onClick={() => { if (shouldIgnoreChatAction()) return; setChatExpanded(true); }}
                                 disabled={!companionId}
                             >
                                 {companion ? `和${companion.name}讨论该章节...` : "选择陪读角色"}
@@ -6105,6 +6075,13 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                     viewer={{
                         exportNote,
                         onExport: () => { void exportAnnotations(); },
+                        companionId,
+                        companionOptions: enrichedContacts.map((item) => ({
+                            characterId: item.characterId,
+                            name: item.char.name,
+                            avatar: item.char.avatar || undefined,
+                        })),
+                        onCompanionChange: handleCompanionChange,
                     }}
                 />
             )}

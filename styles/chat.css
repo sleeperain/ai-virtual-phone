@@ -5532,6 +5532,88 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* 共读角色选择列表 */
+.reading-companion-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(45, 35, 28, 0.06);
+}
+.reading-companion-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reading-companion-row + .reading-companion-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 0;
+  height: 1px;
+  background: rgba(45, 35, 28, 0.07);
+  pointer-events: none;
+}
+.reading-companion-row:active {
+  background: rgba(45, 35, 28, 0.05);
+}
+.reading-companion-avatar {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(138, 90, 43, 0.12);
+  color: var(--reading-warm-brown, #8a5a2b);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 600;
+}
+.reading-companion-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.reading-companion-avatar--self {
+  background: rgba(45, 35, 28, 0.08);
+  color: var(--reading-warm-ink, #111);
+}
+.reading-companion-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  color: var(--reading-warm-ink, #111);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reading-companion-row.is-active .reading-companion-name {
+  font-weight: 600;
+  color: var(--reading-warm-brown, #8a5a2b);
+}
+/* 选中项右侧的小圆点 */
+.reading-companion-check {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--reading-warm-brown, #8a5a2b);
+}
 /* 「i」弹窗里的功能说明：灰色小字 */
 .reading-settings-info-text {
   margin: 0;

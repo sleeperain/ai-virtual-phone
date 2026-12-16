@@ -19,6 +19,7 @@ import {
     RotateCcw,
     ScrollText,
     Settings,
+    Users,
 } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
 import { ContentDialog } from "@/components/ui/modal";
@@ -63,6 +64,7 @@ const RETRY_MIN = 0;
 const RETRY_MAX = 5;
 
 type SectionKey =
+    | "companion"
     | "reading-mode"
     | "chat-float"
     | "pdf"
@@ -75,6 +77,7 @@ type SectionKey =
     | "txt-encoding";
 
 const SECTION_TITLES: Record<SectionKey, string> = {
+    companion: "共读角色",
     "reading-mode": "阅读模式",
     "chat-float": "悬浮聊天窗",
     pdf: "PDF 渲染",
@@ -91,10 +94,22 @@ const SECTION_TITLES: Record<SectionKey, string> = {
 const DENSITY_STEP = 5;
 const DENSITY_MAX = 999;
 
+/** 共读角色选项（来自聊天联系人里的角色） */
+export type ReadingCompanionOption = {
+    characterId: string;
+    name: string;
+    avatar?: string;
+};
+
 /** 阅读器里打开设置页时带的「当前这本书」操作 */
 export type ReadingSettingsViewerActions = {
     exportNote: string;
     onExport: () => void;
+    /** 当前共读角色；null = 自己读（不显示悬浮球） */
+    companionId: string | null;
+    companionOptions: ReadingCompanionOption[];
+    /** 换共读角色：null 表示回到「自己读」 */
+    onCompanionChange: (characterId: string | null) => void;
 };
 
 type Props = {
@@ -194,9 +209,19 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
     const groups: Array<{ label: string; items: ListRowItem[] }> = [];
 
     if (viewer) {
+        const companionName = viewer.companionId
+            ? (viewer.companionOptions.find((item) => item.characterId === viewer.companionId)?.name || "已选角色")
+            : "自己读";
         groups.push({
             label: "当前这本书",
             items: [
+                {
+                    key: "companion",
+                    icon: <Users size={17} strokeWidth={1.8} />,
+                    label: "共读角色",
+                    value: companionName,
+                    onClick: () => openSection("companion"),
+                },
                 {
                     key: "export",
                     icon: <Download size={17} strokeWidth={1.8} />,
@@ -328,6 +353,59 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
 
     const renderSectionBody = (key: SectionKey) => {
         switch (key) {
+            case "companion": {
+                const options = viewer?.companionOptions || [];
+                const current = viewer?.companionId || null;
+                return (
+                    <>
+                        <p className="reading-settings-inline-note">
+                            <span>选一位角色陪你一起读这本书：会显示聊天悬浮球、由 TA 在这里写批注和段评。选「自己读」则不显示悬浮球。</span>
+                        </p>
+                        <div className="reading-companion-list">
+                            <button
+                                type="button"
+                                className={`reading-companion-row${current === null ? " is-active" : ""}`}
+                                onClick={() => {
+                                    viewer?.onCompanionChange(null);
+                                    setSection(null);
+                                }}
+                            >
+                                <span className="reading-companion-avatar reading-companion-avatar--self" aria-hidden="true">我</span>
+                                <span className="reading-companion-name">自己读</span>
+                                {current === null && <span className="reading-companion-check" aria-hidden="true" />}
+                            </button>
+                            {options.map((option) => (
+                                <button
+                                    key={option.characterId}
+                                    type="button"
+                                    className={`reading-companion-row${current === option.characterId ? " is-active" : ""}`}
+                                    onClick={() => {
+                                        viewer?.onCompanionChange(option.characterId);
+                                        setSection(null);
+                                    }}
+                                >
+                                    <span className="reading-companion-avatar">
+                                        {option.avatar
+                                            ? (
+                                                // eslint-disable-next-line @next/next/no-img-element
+                                                <img src={option.avatar} alt="" />
+                                            )
+                                            : option.name.slice(0, 1)}
+                                    </span>
+                                    <span className="reading-companion-name">{option.name}</span>
+                                    {current === option.characterId && <span className="reading-companion-check" aria-hidden="true" />}
+                                </button>
+                            ))}
+                        </div>
+                        {options.length === 0 && (
+                            <p className="reading-settings-inline-note">
+                                <span>还没有聊天联系人。先去聊天里加一位角色，这里才能选。</span>
+                            </p>
+                        )}
+                    </>
+                );
+            }
+
             case "reading-mode":
                 return (
                     <>
