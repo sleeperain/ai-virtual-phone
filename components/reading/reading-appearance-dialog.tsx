@@ -604,7 +604,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
 
                         </div>
                         <div className="reading-appearance-block" hidden={section !== "css"}>
-                <ReadingSettingsSection flat icon={<Code2 size={15} />} title="自定义 CSS">
+                <ReadingSettingsSection flat hideHeading icon={<Code2 size={15} />} title="自定义 CSS">
                     <p className="reading-settings-inline-note">
                         <span>只作用在阅读 app 内部。常用类名：.reading-line（正文）、.reading-annotation（批注卡片）、.reading-list-item（书架条目）。</span>
                     </p>
