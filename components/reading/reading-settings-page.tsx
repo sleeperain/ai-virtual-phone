@@ -19,6 +19,7 @@ import {
     RotateCcw,
     ScrollText,
     Settings,
+    Sparkles,
     Users,
 } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
@@ -110,6 +111,10 @@ export type ReadingSettingsViewerActions = {
     companionOptions: ReadingCompanionOption[];
     /** 换共读角色：null 表示回到「自己读」 */
     onCompanionChange: (characterId: string | null) => void;
+    /** 自动批注是否已开启（只在选了共读角色后才显示这一行） */
+    autoAnnotate: boolean;
+    /** 点「自动批注」：关掉设置页并弹出自动批注对话框（开/关、批次大小） */
+    onAutoAnnotate: () => void;
 };
 
 type Props = {
@@ -222,6 +227,14 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
                     value: companionName,
                     onClick: () => openSection("companion"),
                 },
+                // 自动批注属于「和共读角色一起读」的功能：自己读的时候不出现这一行
+                ...(viewer.companionId ? [{
+                    key: "auto-annotate",
+                    icon: <Sparkles size={17} strokeWidth={1.8} />,
+                    label: "自动批注",
+                    value: viewer.autoAnnotate ? "已开启" : "已关闭",
+                    onClick: viewer.onAutoAnnotate,
+                }] : []),
                 {
                     key: "export",
                     icon: <Download size={17} strokeWidth={1.8} />,

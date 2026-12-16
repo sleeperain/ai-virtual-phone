@@ -4535,29 +4535,34 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             {/* Header — chapter name + page info */}
             <header ref={headerRef} className={`reading-header ${immersive ? "reading-header--immersive" : "reading-header--revealed"}`} data-ui="header">
                 <div className="reading-header-top">
-                    <button onClick={onBack} className="page-back-btn reading-header-back" aria-label="返回书架">
-                        {/* 用统一的 ChevronLeft 图标（和目录弹层「‹ 返回阅读」同一个），
-                            不再手写 polyline：线宽、端点和其它 SVG 对不上 */}
-                        <ChevronLeft size={22} strokeWidth={2} aria-hidden="true" />
+                    {/* 顶部栏三个按钮统一走 .reading-header-icon-btn：34×34 圆形、图标 21px 居中 */}
+                    <button onClick={onBack} className="page-back-btn reading-header-back reading-header-icon-btn" aria-label="返回书架">
+                        <ChevronLeft size={21} strokeWidth={1.9} aria-hidden="true" />
                     </button>
                     <span className="reading-header-title">{isPdf ? book.title : (currentChapter?.title || book.title)}</span>
                     <div className="reading-header-right-group">
                         <button
                             type="button"
-                            className="page-back-btn"
+                            className="page-back-btn reading-header-icon-btn"
                             onClick={() => { void toggleBookmark(); }}
                             aria-label={bookmarkHere() ? "取消书签" : "加书签"}
                             aria-pressed={Boolean(bookmarkHere())}
                         >
-                            <span className="reading-bookmark-icon" data-on={bookmarkHere() ? "" : undefined} aria-hidden="true" />
+                            {/* 书签图标改用 lucide Bookmark：未加书签是空心，加了填实 */}
+                            <Bookmark
+                                size={21}
+                                strokeWidth={1.9}
+                                fill={bookmarkHere() ? "currentColor" : "none"}
+                                aria-hidden="true"
+                            />
                         </button>
                         <button
                             type="button"
-                            className="page-back-btn"
+                            className="page-back-btn reading-header-icon-btn"
                             onClick={() => setShowActionSheet(true)}
                             aria-label="更多操作"
                         >
-                            <Menu size={20} strokeWidth={1.9} />
+                            <Menu size={21} strokeWidth={1.9} aria-hidden="true" />
                         </button>
                     </div>
                 </div>
@@ -6082,6 +6087,11 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             avatar: item.char.avatar || undefined,
                         })),
                         onCompanionChange: handleCompanionChange,
+                        autoAnnotate,
+                        onAutoAnnotate: () => {
+                            setShowReadingSettings(false);
+                            openAnnotationDialog("auto");
+                        },
                     }}
                 />
             )}

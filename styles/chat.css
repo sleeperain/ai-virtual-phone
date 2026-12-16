@@ -4152,27 +4152,35 @@
   /* 返回图标和标题挨近一点，原来 8px + 按钮自身内边距看着离得很远 */
   gap: 4px;
 }
-/* 返回键：收成 26px 的正方形，图标居中，和标题行在同一条中心线上 */
-.reading-header-top .reading-header-back {
+/* 顶部栏三个按钮（返回 / 书签 / 菜单）：统一成 34×34 圆形按钮，
+   图标 lucide 21px、线宽 1.9、居中，三处观感完全一致 */
+.reading-header-top .reading-header-icon-btn {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
   padding: 0;
   margin: 0;
   border: 0;
+  border-radius: 50%;
   background: transparent;
+  color: var(--reading-text-color, var(--reading-warm-ink, #111));
   line-height: 1;
-  vertical-align: middle;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.14s ease;
 }
-.reading-header-top .reading-header-back svg {
+.reading-header-top .reading-header-icon-btn svg {
   display: block;
-  width: 20px;
-  height: 20px;
+  width: 21px;
+  height: 21px;
   flex-shrink: 0;
+}
+.reading-header-top .reading-header-icon-btn:active {
+  background: rgba(45, 35, 28, 0.06);
 }
 .reading-header-title {
   flex: 1;
