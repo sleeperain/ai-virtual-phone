@@ -73,21 +73,22 @@ export function PageShell({
   const hasTitle = !(title === undefined || title === null || title === "" || title === false);
 
   // ── 大标题页头 ──
-  // 页面主体是独立滚动容器（.page-body），顶部栏不跟着滚。按「大字标题的底边
-  // 被滚到了什么位置」算出一个 0→1 的进度，直接写进 --nv-header-progress：
-  //   0 = 大字标题还在顶部 → 顶部栏整条透明，也不占那 42px 高度；
-  //   1 = 大字标题已经滚出去 → 顶部栏完全显示，42px 也留出来。
+  // 页面主体是独立滚动容器（.page-body），顶部栏不跟着滚。按「大字标题被滚到了
+  // 什么位置」算出一个 0→1 的进度，直接写进 --nv-header-progress：
+  //   0 = 大字标题还在顶部 → 顶部栏透明（但它的高度一直是预留的）；
+  //   1 = 大字标题已经滚出去 → 顶部栏完全显示。
   //
-  // 进度是跟着滚动逐帧算出来的，CSS 侧不再有 transition。之前用「0/1 两挡 +
-  // CSS 过渡」的写法有个副作用：点进子页时进度要从 0 过渡到 1，于是先看到
-  // 「子页内容置顶 → 顶部栏淡入 → 内容又被 padding 推下去」。现在切页那一次
-  // 计算直接把进度落在正确值上，瞬时完成，只有滚动才有连续变化。
+  // 只有 opacity 跟着进度变，布局一动不动：顶部栏那 42px 的空间从一开始就
+  // 预留在 .page-body 的 padding-top 里（见 phone-native-ui.css）。
+  // 早先版本让 padding-top 也随进度收放（0→42px）：滚动时那 42px 的增速比滚动量
+  // 还快（1.17 倍），内容会出现「越滚越往下」的反向微移，就是那种卡一下的感觉；
+  // 点进子页时同一条 padding 又会从 0 长到 42px，内容被推下去。
+  // 现在 padding 恒定，两个毛病一起没了。
+  //
+  // 进度跟滚动逐帧算，CSS 侧没有 transition：切页那一次计算直接把进度落在正确值上，
+  // 瞬时完成，只有滚动才有连续变化。
   const shellNodeRef = useRef<HTMLDivElement | null>(null);
   const bodyNodeRef = useRef<HTMLDivElement | null>(null);
-  // 顶部栏那 42px 是固定量：挂载时读一次记下来（getComputedStyle 会强制样式
-  // 重算 + 布局，绝不能放进滚动回调里）
-  const headerContentHeightRef = useRef(42);
-  const headerProgressRef = useRef(1);
 
   // 外部传进来的 ref 还要照常赋值（设置页要用它 scrollTo）
   const setBodyNode = useCallback((node: HTMLDivElement | null) => {
@@ -104,12 +105,12 @@ export function PageShell({
 
     let progress = 1;
     if (large) {
-      const headerHeight = headerContentHeightRef.current;
       const scrollTop = body.scrollTop;
       const gap = large.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
-      // 归一到「进度 = 1」时的内容坐标：padding-top 里那 headerHeight × 进度 是会
-      // 变的，减掉它，base 才是与当前进度无关的定值（否则会自激来回翻）。
-      const base = gap + scrollTop - headerProgressRef.current * headerHeight;
+      // 顶部栏的空间是「一直预留」的（.page-body 的 padding-top 恒为
+      // 安全区 + 顶部栏高度，不随进度变），所以 base 就等于大字标题在内容里的
+      // 偏移量，与当前进度无关、也不用减去什么补偿项：gap + scrollTop 是个定值。
+      const base = gap + scrollTop;
       // EARLY：提前量 —— 不等大字完全滚没就开始淡入，两件事重叠着发生，
       // 看起来是「大字往上走、顶栏顺着淡进来」，而不是先消失再蹦出来。
       const EARLY = 24;
@@ -122,7 +123,6 @@ export function PageShell({
       else progress = (scrollTop - start) / (end - start);
     }
 
-    headerProgressRef.current = progress;
     shell.style.setProperty("--nv-header-progress", String(progress));
     // 顶部栏完全看不见时让它不接收点击（不然会挡住下面的大字标题）
     if (progress <= 0) shell.setAttribute("data-large-title", "expanded");
@@ -133,11 +133,6 @@ export function PageShell({
     if (!largeTitleHeader) return;
     const body = bodyNodeRef.current;
     if (!body) return;
-    const measured = parseFloat(
-      getComputedStyle(body).getPropertyValue("--page-header-content-height"),
-    );
-    if (Number.isFinite(measured) && measured > 0) headerContentHeightRef.current = measured;
-
     let raf = 0;
     const onScroll = () => {
       if (raf) return;

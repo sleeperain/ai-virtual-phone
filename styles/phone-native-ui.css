@@ -1040,15 +1040,14 @@
        > .page-menu.nv-menu
            > h2.nv-large-title                         大字标题「设置」/「外观」
 
-   data-large-title 由 page-shell.tsx 实时切换，两种情况：
-     expanded  = 大字标题还在视口里 → 顶部栏整条不显示（连那 42px 也不占），
-                 大字标题直接顶到安全区下面；
-     collapsed = 大字标题已经滚出去 → 顶部栏出现（就是原来那套）。
-   没有 .nv-large-title 的子页永远是 collapsed，顶部栏常驻，行为和以前一样。
+   顶部栏那 42px 的高度始终预留着，滚动时只有它的透明度在变（--nv-header-progress
+   由 page-shell.tsx 逐帧写入）；大字标题的起始位置从头到尾不动。
+   JS 在进度归零时给页壳挂上 data-large-title="expanded"，只用来让隐身的顶部栏
+   不收点击。没有 .nv-large-title 的子页进度恒为 1，顶部栏常驻，行为和以前一样。
 
    大字标题同时是「返回」：整块可点，点它和点返回键是同一个动作
-   （事件委托挂在 .page-body 上，见 page-shell.tsx）。顶部栏在 expanded 时
-   整条都让位了，这块大字就是那一屏唯一的返回入口。
+   （事件委托挂在 .page-body 上，见 page-shell.tsx）。顶部栏隐身时那一屏的返回
+   入口就是这块大字（连同它上方整条预留空白都算命中区，见下面的 ::before）。
    ══════════════════════════════════════════════════════════════ */
 /* 大字标题上方留白：保持 .page-menu.nv-menu 原本的 padding-top（20px），
    不再单独收紧 —— 之前那条 `:has(> .nv-large-title) { padding-top: 6px }`
@@ -1088,32 +1087,34 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(-1 * (var(--page-header-safe-top, 48px) + 8px));
+  /* 往上铺满整条「预留给顶部栏的空白 + 安全区」，一直到屏幕顶：
+     顶部栏隐身时那块地方是空的，用户照样会往那儿点。
+     20px 是 .page-menu.nv-menu 的 padding-top（大字标题到预留区下沿的距离）。 */
+  top: calc(-1 * (var(--page-header-safe-top, 48px) + var(--page-header-content-height, 42px) + 20px));
   bottom: -6px;
   /* 不影响文字选中与滚动，只是把命中区域放大 */
   -webkit-tap-highlight-color: transparent;
 }
 
-/* ── 顶部栏的显隐：走一个 0→1 的进度变量，而不是开/关硬切 ──
-   以前是 display:none / display:flex 二选一：大字标题彻底滚出去之后顶部栏
+/* ── 顶部栏的显隐：只换透明度，布局一动不动 ──
+   早先是 display:none / display:flex 二选一：大字标题彻底滚出去之后顶部栏
    一下蹦出来，连同 .page-body 的 padding-top 一起瞬间 +42px，内容跟着跳一下。
    现在改成 --nv-header-progress（0 = 只有大字标题，1 = 顶部栏完全显示）：
-     · 顶部栏透明度 = 进度；
-     · .page-body 的 padding-top = 安全区 + 进度 × 42px，跟着进度让出/收回
-       那 42px —— 内容是被「平滑推下来」的，不再跳。
-   进度=1 时正好等于基类的 calc(safe-top + content-height)，所以「顶部栏常驻」
-   （各子页、以及 collapsed 状态）的排版与改造前逐像素一致。
+     · 顶部栏透明度 = 进度（0→1，随滚动逐帧变）；
+     · 顶部栏那 42px 的高度从头到尾都预留在 .page-body 的 padding-top 里
+       （见下面那条规则），滚动时内容零位移，只有顶部栏自己在淡入淡出。
 
    进度由 page-shell.tsx 的 applyHeaderProgress 按滚动位置逐帧算出来，直接以内联
    style 写在页壳上 —— 所以这里没有 @property、也没有 transition：进度本身就是连续
    的，不需要浏览器再补插值；而一旦挂了 transition，点进子页那一下（进度 0 → 1）就
-   会播动画，表现为「子页先置顶 → 顶部栏刷出 → 内容又被推下去」。
-   旧浏览器对自定义属性在 calc 里的用法与这里一致，取值照常生效。 */
+   会播动画，表现为「子页先置顶 → 顶部栏刷出 → 内容又被推下去」。 */
 
 /* .page-header 在基类里是 absolute（components.css 的 Page Shell Framework），
-   所以让它淡出不引发任何回流。 */
+   所以让它淡出不引发任何回流。will-change 提示浏览器把这一层单独合成：
+   它带 backdrop-filter，不单独成层的话滚动中改 opacity 会每帧重算模糊。 */
 .page-shell.nv-shell[data-large-title-mode] > .page-header {
   opacity: var(--nv-header-progress, 1);
+  will-change: opacity;
 }
 
 /* 顶部栏完全看不见时（JS 在进度归零时挂上 data-large-title="expanded"）不收点击，
@@ -1122,21 +1123,17 @@
   pointer-events: none;
 }
 
-/* ⚠️ 这里必须是「安全区 + progress × 42px」，不能写成 (1 - progress)：
-   进度 1 = 顶部栏在（要留出它的 42px，跟基类的
-   calc(safe-top + content-height) 完全一致）；进度 0 = 顶部栏让位（那 42px 归零）。
-   写反了的后果很实在：进度 1 时（各子页常驻顶部栏）padding-top 只剩安全区 48px，
-   内容整体上移 42px，第一行直接钻到顶部栏底下被盖住。 */
+/* ⚠️ 顶部栏的空间「始终预留」，绝不随进度收放。
+   这里必须恒等于基类的 calc(安全区 + 顶部栏高度)：大字标题的起始位置因此从头到尾
+   一动不动，滚动时只换顶部栏的透明度，页面内容不会有一丝位移。
+
+   早先版本写成「安全区 + 进度 × 42px」：滚动时 padding 每帧长一点，而且它长得比
+   滚动量还快（42 / 36 ≈ 1.17 倍），于是内容反向微移，手感就是卡一下；切子页时
+   进度 0→1 又把内容整体推下去 42px。改成定值后两个毛病一起消失。
+   （另外也再踩不到「写反成 (1 - progress) → 子页内容上移 42px 被顶部栏盖住」。） */
 .page-shell.nv-shell[data-large-title-mode] > .page-body {
   padding-top: calc(
     var(--page-header-safe-top, 48px)
-    + var(--nv-header-progress, 1) * var(--page-header-content-height, 42px)
+    + var(--page-header-content-height, 42px)
   );
-}
-
-/* 进度是靠 scrollTop 算出来、padding-top 又随进度变的：padding 一变，浏览器默认的
-   「滚动锚定」会偷偷改 scrollTop 来稳住画面，把算进度的输入值也改掉 → 在阈值附近
-   反复翻。这里关掉锚定。 */
-.page-shell.nv-shell > .page-body {
-  overflow-anchor: none;
 }
