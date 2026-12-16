@@ -4708,8 +4708,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 2px 4px;
+  gap: 4px;
+  padding: 1px 4px;
   background: transparent;
   border: none;
   color: var(--reading-warm-ink, #111);
@@ -4717,14 +4717,14 @@
   -webkit-tap-highlight-color: transparent;
   transition: color 0.15s, opacity 0.15s;
 }
-/* 底部栏图标统一 22px、线宽 1.8（和各处线性图标同一套观感，不再被压到 18px） */
+/* 底部栏图标 20px、线宽 1.7：上一版放大到 22px 之后整体偏沉，回调一档 */
 .reading-footer-icon-btn svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
 }
 .reading-footer-icon-btn span {
-  font-size: calc(11.5px * var(--app-text-scale, 1));
+  font-size: calc(11px * var(--app-text-scale, 1));
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0.02em;

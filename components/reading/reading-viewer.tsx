@@ -4769,7 +4769,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             className="reading-footer-icon-btn"
                             onClick={openNavigationDialog}
                         >
-                            <List size={22} strokeWidth={1.8} />
+                            <List size={20} strokeWidth={1.7} />
                             <span>目录</span>
                         </button>
                         <button
@@ -4778,9 +4778,9 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             onClick={toggleDayNight}
                         >
                             {nightActive ? (
-                                <Moon size={22} strokeWidth={1.8} />
+                                <Moon size={20} strokeWidth={1.7} />
                             ) : (
-                                <Sun size={22} strokeWidth={1.8} />
+                                <Sun size={20} strokeWidth={1.7} />
                             )}
                             <span>{nightActive ? "夜间" : "日间"}</span>
                         </button>
@@ -4791,7 +4791,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                 onClick={openPdfPrefetchDialog}
                                 disabled={generating || !companionId}
                             >
-                                <Rocket size={22} strokeWidth={1.8} />
+                                <Rocket size={20} strokeWidth={1.7} />
                                 <span>预批注</span>
                             </button>
                         )}
@@ -4800,7 +4800,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             className="reading-footer-icon-btn"
                             onClick={openReadingSettings}
                         >
-                            <Settings size={22} strokeWidth={1.8} />
+                            <Settings size={20} strokeWidth={1.7} />
                             <span>设置</span>
                         </button>
                     </div>
