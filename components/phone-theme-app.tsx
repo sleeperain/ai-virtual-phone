@@ -408,6 +408,11 @@ export function PhoneThemeApp({
     <PageShell
       title={title}
       onBack={handleBack}
+      /* 外层 nv-shell 页壳和设置 App 共用一套（见 styles/phone-native-ui.css）：
+         headerStyle="native" 才会挂上 .nv-shell，返回键「‹ 标题」并排、
+         图标 20px、顶栏墨色、右侧按钮 34×34 全靠它。之前漏了这个属性，
+         外观子页就退回默认页头（箭头方钮 + 标题居中），跟设置子页长得不一样。 */
+      headerStyle="native"
       /* 只有列表主页（外观这一屏）是「‹ 返回 + 标题居中」；
          各子页是「‹ 主题色」那种返回键与标题并排的样式，与设置 App 一致。 */
       centeredTitleHeader={section === "menu"}
