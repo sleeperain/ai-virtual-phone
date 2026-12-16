@@ -4826,6 +4826,55 @@
   color: var(--reading-warm-ink-tertiary, #999);
   line-height: 1.4;
 }
+/* 顶部栏菜单按钮弹出的底部小面板：现在批注 / 自动批注 / 总结内容 三个按钮横排 */
+.reading-action-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 56;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  border-radius: 20px 20px 0 0;
+  background: var(--reading-warm-bg, #fffced);
+  box-shadow: 0 -10px 32px rgba(30, 20, 10, 0.16);
+  animation: reading-sheet-in 0.24s cubic-bezier(0.22, 0.68, 0.35, 1) both;
+}
+.reading-action-sheet-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 6px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(138, 90, 43, 0.08);
+  color: var(--reading-warm-ink, #111);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease, opacity 0.14s ease;
+}
+.reading-action-sheet-btn:active:not(:disabled) {
+  background: rgba(138, 90, 43, 0.18);
+}
+.reading-action-sheet-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.reading-action-sheet-btn.is-active {
+  color: var(--reading-warm-brown, #8a5a2b);
+}
+.reading-action-sheet-btn span {
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.2;
+  white-space: nowrap;
+}
 .reading-nav-chapter-item {
   width: 100%;
   display: flex;
@@ -5240,6 +5289,90 @@
   flex: 0 0 auto;
   color: var(--reading-warm-brown-light, #a39487);
   opacity: 0.7;
+}
+/* 行内带控件的行（批注密度 / 自动批注失败重试）：不是可点进子页的按钮，不缩放 */
+.reading-settings-page-row--static {
+  cursor: default;
+}
+.reading-settings-page-row--static:active {
+  background: transparent;
+}
+.reading-settings-page-row-label-group {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.reading-settings-page-row-label-group .reading-settings-page-row-label {
+  flex: 0 1 auto;
+}
+/* 标签右侧的「i」说明按钮 */
+.reading-settings-info-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--reading-warm-ink-tertiary, #999);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reading-settings-info-btn:active {
+  background: rgba(45, 35, 28, 0.07);
+}
+.reading-settings-page-row-control {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+/* 「− 3次 ＋」步进器 */
+.reading-settings-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.reading-settings-stepper-btn {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(138, 90, 43, 0.10);
+  color: var(--reading-warm-brown, #8a5a2b);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease, opacity 0.14s ease;
+}
+.reading-settings-stepper-btn:active:not(:disabled) {
+  background: rgba(138, 90, 43, 0.20);
+}
+.reading-settings-stepper-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.reading-settings-stepper-value {
+  min-width: 46px;
+  text-align: center;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  color: var(--reading-warm-ink, #111);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* 「i」弹窗里的功能说明：灰色小字 */
+.reading-settings-info-text {
+  margin: 0;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.65;
+  color: var(--reading-warm-ink-tertiary, #999);
 }
 .reading-settings-page-panel {
   display: flex;

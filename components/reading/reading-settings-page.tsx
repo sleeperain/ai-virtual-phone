@@ -7,6 +7,7 @@ import {
     ChevronRight,
     Download,
     FileType2,
+    Info,
     Languages,
     LocateFixed,
     MessageCircle,
@@ -18,9 +19,9 @@ import {
     RotateCcw,
     ScrollText,
     Settings,
-    Sparkles,
 } from "lucide-react";
 import { Toggle } from "@/components/ui/form";
+import { ContentDialog } from "@/components/ui/modal";
 import { ReadingPresetBar } from "./reading-preset-bar";
 import {
     DEFAULT_READING_ANNOTATION_GUIDANCE,
@@ -68,10 +69,8 @@ type SectionKey =
     | "annotation-guidance"
     | "comment-guidance"
     | "summary-guidance"
-    | "annotation-density"
     | "annotation-translation"
     | "prefetch"
-    | "retry"
     | "paragraph-mode"
     | "txt-encoding";
 
@@ -82,23 +81,19 @@ const SECTION_TITLES: Record<SectionKey, string> = {
     "annotation-guidance": "批注要求",
     "comment-guidance": "段评要求",
     "summary-guidance": "总结要求",
-    "annotation-density": "批注密度",
     "annotation-translation": "批注翻译",
     prefetch: "批注预生成",
-    retry: "自动批注失败重试",
     "paragraph-mode": "导入段落划分",
     "txt-encoding": "导入 TXT 编码",
 };
 
+/** 批注密度步进一次加 / 减多少段 */
+const DENSITY_STEP = 5;
+const DENSITY_MAX = 999;
+
 /** 阅读器里打开设置页时带的「当前这本书」操作 */
 export type ReadingSettingsViewerActions = {
-    autoAnnotate: boolean;
-    annotateDisabled: boolean;
-    summaryDisabled: boolean;
     exportNote: string;
-    onAnnotateNow: () => void;
-    onAutoAnnotate: () => void;
-    onSummary: () => void;
     onExport: () => void;
 };
 
@@ -112,8 +107,12 @@ type ListRowItem = {
     icon: ReactNode;
     label: string;
     value?: string;
-    onClick: () => void;
+    onClick?: () => void;
     disabled?: boolean;
+    /** 行右侧直接放的控件（步进器等）；有它在，这一行就不是可点进子页的按钮了 */
+    control?: ReactNode;
+    /** 标签右边「i」按钮点开的功能说明；不给就不显示 i */
+    info?: string;
 };
 
 /** 阅读设置（整页）。
@@ -124,6 +123,8 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
     const configRef = useRef(config);
     configRef.current = config;
     const [section, setSection] = useState<SectionKey | null>(null);
+    /** 「i」按钮点开的功能说明文案（null = 没开） */
+    const [infoText, setInfoText] = useState<string | null>(null);
 
     /** 改一项就立刻落库；阅读器那边等整页关闭时再统一刷新（避免每敲一个字就重渲染整本书） */
     const update = useCallback((patch: Partial<ReadingInteractionConfig>) => {
@@ -154,6 +155,40 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
         });
     };
 
+    const setDensity = (delta: number) => {
+        const current = config.annotationInterval || 0;
+        // 0 表示不限：从「不限」往上加一次就直接落到一个步长
+        const next = current === 0 && delta > 0
+            ? DENSITY_STEP
+            : Math.max(0, Math.min(DENSITY_MAX, current + delta));
+        update({ annotationInterval: next });
+    };
+
+    /** 行右侧的「− 值 ＋」步进器 */
+    const renderStepper = (valueText: string, onMinus: () => void, onPlus: () => void, minusDisabled: boolean, plusDisabled: boolean, ariaLabel: string) => (
+        <span className="reading-settings-stepper" role="group" aria-label={ariaLabel}>
+            <button
+                type="button"
+                className="reading-settings-stepper-btn"
+                onClick={onMinus}
+                disabled={minusDisabled}
+                aria-label="减少"
+            >
+                <Minus size={14} strokeWidth={2.2} />
+            </button>
+            <span className="reading-settings-stepper-value">{valueText}</span>
+            <button
+                type="button"
+                className="reading-settings-stepper-btn"
+                onClick={onPlus}
+                disabled={plusDisabled}
+                aria-label="增加"
+            >
+                <Plus size={14} strokeWidth={2.2} />
+            </button>
+        </span>
+    );
+
     const openSection = (key: SectionKey) => setSection(key);
 
     const groups: Array<{ label: string; items: ListRowItem[] }> = [];
@@ -162,27 +197,6 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
         groups.push({
             label: "当前这本书",
             items: [
-                {
-                    key: "annotate-now",
-                    icon: <PenLine size={17} strokeWidth={1.8} />,
-                    label: "现在批注",
-                    onClick: viewer.onAnnotateNow,
-                    disabled: viewer.annotateDisabled,
-                },
-                {
-                    key: "auto-annotate",
-                    icon: <Sparkles size={17} strokeWidth={1.8} />,
-                    label: "自动批注",
-                    value: viewer.autoAnnotate ? "已开启" : "已关闭",
-                    onClick: viewer.onAutoAnnotate,
-                },
-                {
-                    key: "summary",
-                    icon: <ScrollText size={17} strokeWidth={1.8} />,
-                    label: "总结内容",
-                    onClick: viewer.onSummary,
-                    disabled: viewer.summaryDisabled,
-                },
                 {
                     key: "export",
                     icon: <Download size={17} strokeWidth={1.8} />,
@@ -233,29 +247,33 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
                 key: "annotation-guidance",
                 icon: <PenLine size={17} strokeWidth={1.8} />,
                 label: "批注要求",
-                value: "提示词",
                 onClick: () => openSection("annotation-guidance"),
             },
             {
                 key: "comment-guidance",
                 icon: <MessageCircle size={17} strokeWidth={1.8} />,
                 label: "段评要求",
-                value: "提示词",
                 onClick: () => openSection("comment-guidance"),
             },
             {
                 key: "summary-guidance",
                 icon: <ScrollText size={17} strokeWidth={1.8} />,
                 label: "总结要求",
-                value: "提示词",
                 onClick: () => openSection("summary-guidance"),
             },
             {
                 key: "annotation-density",
                 icon: <Settings size={17} strokeWidth={1.8} />,
                 label: "批注密度",
-                value: config.annotationInterval > 0 ? `每 ${config.annotationInterval} 段 1 条` : "不限",
-                onClick: () => openSection("annotation-density"),
+                info: "每读多少段让角色写 1 条批注，例如设成 30 就是每 30 段 1 条。调到「不限」（0）则由角色自己决定写多少。",
+                control: renderStepper(
+                    config.annotationInterval > 0 ? `${config.annotationInterval}段1条` : "不限",
+                    () => setDensity(-DENSITY_STEP),
+                    () => setDensity(DENSITY_STEP),
+                    config.annotationInterval <= 0,
+                    config.annotationInterval >= DENSITY_MAX,
+                    "批注密度",
+                ),
             },
             {
                 key: "annotation-translation",
@@ -275,8 +293,15 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
                 key: "retry",
                 icon: <Repeat2 size={17} strokeWidth={1.8} />,
                 label: "自动批注失败重试",
-                value: `${config.annotationRetryCount} 次`,
-                onClick: () => openSection("retry"),
+                info: "生成失败时静默重试的次数，全部失败后才提示错误。",
+                control: renderStepper(
+                    `${config.annotationRetryCount}次`,
+                    () => setRetry(-1),
+                    () => setRetry(1),
+                    config.annotationRetryCount <= RETRY_MIN,
+                    config.annotationRetryCount >= RETRY_MAX,
+                    "自动批注失败重试次数",
+                ),
             },
         ],
     });
@@ -498,37 +523,6 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
                     </>
                 );
 
-            case "annotation-density":
-                return (
-                    <>
-                        <div className="reading-settings-inline-note">
-                            <span>批注密度</span>
-                            <span className="reading-interval-row">
-                                每
-                                <input
-                                    className="reading-interval-input"
-                                    type="number"
-                                    min={0}
-                                    max={999}
-                                    step={1}
-                                    inputMode="numeric"
-                                    value={config.annotationInterval}
-                                    onChange={(e) => {
-                                        const parsed = Math.floor(Number(e.target.value));
-                                        update({
-                                            annotationInterval: Number.isFinite(parsed) ? Math.min(999, Math.max(0, parsed)) : 0,
-                                        });
-                                    }}
-                                />
-                                段 1 条
-                            </span>
-                        </div>
-                        <p className="reading-settings-inline-note">
-                            <span>批注密度填 0 表示不限，由角色自己决定写多少。</span>
-                        </p>
-                    </>
-                );
-
             case "annotation-translation":
                 return (
                     <>
@@ -616,39 +610,6 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
                     </>
                 );
 
-            case "retry":
-                return (
-                    <>
-                        <p className="reading-settings-inline-note">
-                            <span>生成失败时静默重试的次数，全部失败后才提示错误。</span>
-                        </p>
-                        <div className="reading-retry-row">
-                            <button
-                                type="button"
-                                className="reading-retry-btn"
-                                onClick={() => setRetry(-1)}
-                                disabled={config.annotationRetryCount <= RETRY_MIN}
-                                aria-label="减少重试次数"
-                            >
-                                <Minus size={15} strokeWidth={2} />
-                            </button>
-                            <span className="reading-retry-value">
-                                {config.annotationRetryCount}
-                                <em>次</em>
-                            </span>
-                            <button
-                                type="button"
-                                className="reading-retry-btn"
-                                onClick={() => setRetry(1)}
-                                disabled={config.annotationRetryCount >= RETRY_MAX}
-                                aria-label="增加重试次数"
-                            >
-                                <Plus size={15} strokeWidth={2} />
-                            </button>
-                        </div>
-                    </>
-                );
-
             case "paragraph-mode":
                 return (
                     <>
@@ -719,22 +680,58 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
                             <section key={group.label} className="reading-settings-page-group">
                                 <div className="reading-settings-page-group-label">{group.label}</div>
                                 <div className="reading-settings-page-card">
-                                    {group.items.map((item) => (
-                                        <button
-                                            key={item.key}
-                                            type="button"
-                                            className="reading-settings-page-row"
-                                            onClick={item.onClick}
-                                            disabled={item.disabled}
-                                        >
-                                            <span className="reading-settings-page-row-icon">{item.icon}</span>
-                                            <span className="reading-settings-page-row-label">{item.label}</span>
-                                            {item.value && (
-                                                <span className="reading-settings-page-row-value">{item.value}</span>
-                                            )}
-                                            <ChevronRight size={16} strokeWidth={1.9} className="reading-settings-page-row-chevron" aria-hidden="true" />
-                                        </button>
-                                    ))}
+                                    {group.items.map((item) => {
+                                        // 带右侧控件（步进器）的行不是「点进子页」的按钮，用 div 铺出来
+                                        if (item.control) {
+                                            return (
+                                                <div key={item.key} className="reading-settings-page-row reading-settings-page-row--static">
+                                                    <span className="reading-settings-page-row-icon">{item.icon}</span>
+                                                    <span className="reading-settings-page-row-label-group">
+                                                        <span className="reading-settings-page-row-label">{item.label}</span>
+                                                        {item.info && (
+                                                            <button
+                                                                type="button"
+                                                                className="reading-settings-info-btn"
+                                                                aria-label={`${item.label}说明`}
+                                                                onClick={() => setInfoText(item.info || null)}
+                                                            >
+                                                                <Info size={13} strokeWidth={2} aria-hidden="true" />
+                                                            </button>
+                                                        )}
+                                                    </span>
+                                                    <span className="reading-settings-page-row-control">{item.control}</span>
+                                                </div>
+                                            );
+                                        }
+                                        return (
+                                            <button
+                                                key={item.key}
+                                                type="button"
+                                                className="reading-settings-page-row"
+                                                onClick={item.onClick}
+                                                disabled={item.disabled}
+                                            >
+                                                <span className="reading-settings-page-row-icon">{item.icon}</span>
+                                                <span className="reading-settings-page-row-label-group">
+                                                    <span className="reading-settings-page-row-label">{item.label}</span>
+                                                    {item.info && (
+                                                        <button
+                                                            type="button"
+                                                            className="reading-settings-info-btn"
+                                                            aria-label={`${item.label}说明`}
+                                                            onClick={(e) => { e.stopPropagation(); setInfoText(item.info || null); }}
+                                                        >
+                                                            <Info size={13} strokeWidth={2} aria-hidden="true" />
+                                                        </button>
+                                                    )}
+                                                </span>
+                                                {item.value && (
+                                                    <span className="reading-settings-page-row-value">{item.value}</span>
+                                                )}
+                                                <ChevronRight size={16} strokeWidth={1.9} className="reading-settings-page-row-chevron" aria-hidden="true" />
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             </section>
                         ))}
@@ -745,6 +742,18 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
                     </div>
                 )}
             </div>
+
+            {infoText && (
+                <ContentDialog
+                    title="说明"
+                    confirmLabel="知道了"
+                    cancelLabel=""
+                    onConfirm={() => setInfoText(null)}
+                    onCancel={() => setInfoText(null)}
+                >
+                    <p className="reading-settings-info-text">{infoText}</p>
+                </ContentDialog>
+            )}
         </div>
     );
 }
