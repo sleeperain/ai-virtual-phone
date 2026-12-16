@@ -2044,18 +2044,22 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 data-no-nav="true"
                 aria-label={open ? "收起这条批注" : "展开这条批注"}
                 aria-expanded={open}
-                // 内联兜底：这枚图标绝不能占字宽，否则带批注的段落整行会被顶掉约一个字
+                // 内联兜底：固定 1em 宽的行内小方块（分页断行按同一宽度计账），图标在框内居中；
+                // 宽度不吃香也不会被压成 0，不会和后面的字叠在一起
                 style={{
                     display: "inline-block",
-                    width: 0,
+                    width: "1em",
+                    height: "1em",
                     minWidth: 0,
                     padding: 0,
                     margin: 0,
                     border: 0,
                     background: "none",
                     position: "relative",
-                    verticalAlign: "baseline",
+                    verticalAlign: "-0.12em",
                     lineHeight: 1,
+                    fontSize: "inherit",
+                    boxSizing: "border-box",
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
                 onPointerUp={(e) => e.stopPropagation()}
@@ -2124,9 +2128,9 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                     aria-hidden="true"
                     style={{
                         position: "absolute",
-                        left: 1,
+                        left: "50%",
                         top: "50%",
-                        transform: "translateY(-50%)",
+                        transform: "translate(-50%, -50%)",
                         pointerEvents: "auto",
                     }}
                 >
@@ -3868,17 +3872,52 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             measureEl.style.width = prevMeasureWidth;
             measureEl.textContent = "测";
         };
-        /** 量 [from, to) 这几个单元在真实排版里占多宽 */
-        const measureUnitsWidth = (units: string[], from: number, to: number): number => {
-            const raw = units.slice(from, to).join("");
+        /** 量一段纯文本在真实排版里占多宽（行内小图标标记按一个「注」字估） */
+        const measurePlainTextWidth = (raw: string): number => {
+            if (!raw) return 0;
             wrapMeasureText.data = raw.includes("\uFFFCico:") ? raw.replace(/\uFFFCico:\d+\uFFFC/g, "注") : raw;
             wrapRange.selectNodeContents(wrapMeasureText);
             return wrapRange.getBoundingClientRect().width;
         };
-        /** 按真实 DOM 宽度把一段文本折成行（和原 wrapTextToLines 一样，逐原子贪心装填） */
-        const wrapTextByDom = (text: string, firstLineOffset: number, limitWidth: number): string[] => {
+        /** 行内那枚笔图标是定死 1em 宽的（见 CSS .reading-note-feather），
+         *  断行时按同样宽度计进去：只有带笔的那一行少放一个字，其余行不受影响。
+         *  多给 0.5px 余量：inline-block 取整后的实测宽度偶尔会略大于 1em，
+         *  按紧算会把最后一个字挤到下一行，又变回「满行 + 孤字」。 */
+        const featherInlineWidth = fontSize + 0.5;
+        /** 按真实 DOM 宽度把一段文本折成行（逐原子贪心装填）。
+         *  anchors 是这一段里会出现笔图标的段落字符偏移（笔插在该偏移之前）。 */
+        const wrapTextByDom = (
+            text: string,
+            firstLineOffset: number,
+            limitWidth: number,
+            segmentStartChar: number,
+            anchors: number[],
+        ): string[] => {
             const units = tokenizeLineUnits(text);
             if (units.length === 0) return [""];
+            // 每个单元在段落里的起止字符偏移
+            const starts: number[] = new Array(units.length);
+            const ends: number[] = new Array(units.length);
+            let cursor = segmentStartChar;
+            for (let i = 0; i < units.length; i += 1) {
+                starts[i] = cursor;
+                cursor += units[i].length;
+                ends[i] = cursor;
+            }
+            /** [from, to) 这几个单元里会插入几枚笔图标 */
+            const iconCount = (from: number, to: number): number => {
+                if (anchors.length === 0) return 0;
+                const lo = starts[from];
+                const hi = ends[to - 1];
+                let count = 0;
+                for (const a of anchors) {
+                    if (a > lo && a <= hi) count += 1;
+                }
+                return count;
+            };
+            const measureUnitsWidth = (from: number, to: number): number =>
+                measurePlainTextWidth(units.slice(from, to).join("")) + iconCount(from, to) * featherInlineWidth;
+
             const lines: string[] = [];
             let start = 0;
             let lineIndex = 0;
@@ -3890,7 +3929,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 let best = start + 1;
                 while (lo <= hi) {
                     const mid = (lo + hi) >> 1;
-                    if (measureUnitsWidth(units, start, mid) <= limit + 0.01) {
+                    if (measureUnitsWidth(start, mid) <= limit + 0.01) {
                         best = mid;
                         lo = mid + 1;
                     } else {
@@ -3924,17 +3963,20 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             const sentenceNotes = paragraphAnnotations.filter(isNoteAnnotation);
             const paragraphComments = paragraphAnnotations.filter((a) => !isNoteAnnotation(a));
             const insertedNoteIds = new Set<string>();
-            // 行内那枚小笔图标不占字宽（width:0 + 图标绝对定位），
-            // 所以整段都按满宽断行，带批注的段落不会再比其他行短一个字。
+            // 笔图标占 1em 宽、按行算（见 wrapTextByDom 的 iconCount），
+            // 不再整段预留：带批注的段落不再比其他行短一个字。
             const wrapWidth = Math.max(1, maxWidth);
+            // 这一段里笔图标会插在哪些字符偏移上（= 各条句子批注的锚点）
+            const paragraphAnchors = sentenceNotes.map((note) => noteAnchorOffset(note, paragraph.length));
             const segments = paragraph.split("\n");
             // 段落内的字符游标：wrapTextToLines 不裁剪字符，各行拼接等于原段落，
             // 所以逐行累加长度就能得到每行在段落中的起始偏移（荧光笔/划线按此定位）。
             let charCursor = 0;
             segments.forEach((segment, segmentIndex) => {
+                const segmentStartChar = charCursor;
                 const shouldIndent = segmentIndex === 0;
                 const isLastSegment = segmentIndex === segments.length - 1;
-                const wrappedLines = wrapTextByDom(segment, shouldIndent ? indentWidth : 0, wrapWidth);
+                const wrappedLines = wrapTextByDom(segment, shouldIndent ? indentWidth : 0, wrapWidth, segmentStartChar, paragraphAnchors);
                 wrappedLines.forEach((line, lineIndex) => {
                     const isLastLine = isLastSegment && lineIndex === wrappedLines.length - 1;
                     const lineStart = charCursor;

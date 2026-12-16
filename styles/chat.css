@@ -8224,12 +8224,15 @@
   background-color: rgba(138, 90, 43, 0.14);
 }
 
-/* 行内批注笔图标：宽度记 0、图标绝对定位，不再占字宽。
-   之前它按 0.8 个字号参与断行，整段宽度比别的行少约一个字。 */
+/* 行内批注笔图标：占满 1em 宽的小方块（图标在框内居中），
+   和正文排在同一条行里、不压字。
+   分页断行按同一个 1em 宽度计账（见 reading-viewer.tsx 的 featherInlineWidth），
+   所以只有带笔的那一行少放一个字，段落其余行仍是满宽，不会再整段窄一个字。 */
 .reading-app-surface .reading-note-feather {
   position: relative;
   display: inline-block;
-  width: 0;
+  box-sizing: border-box;
+  width: 1em;
   height: 1em;
   min-width: 0;
   padding: 0;
@@ -8239,16 +8242,16 @@
   color: inherit;
   font-size: inherit;
   line-height: 1;
-  vertical-align: baseline;
+  vertical-align: -0.12em;
   overflow: visible;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 .reading-app-surface .reading-note-feather > svg {
   position: absolute;
-  left: 1px;
+  left: 50%;
   top: 50%;
-  transform: translateY(-50%);
+  transform: translate(-50%, -50%);
   pointer-events: auto;
 }
 
