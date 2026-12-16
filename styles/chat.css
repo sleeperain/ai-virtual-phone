@@ -3289,7 +3289,8 @@
   /* 拉伸对齐：右侧信息区撑满整条高度，书名贴封面上沿、章节数贴封面下沿 */
   align-items: stretch;
   gap: 14px;
-  padding: 14px 0;
+  /* 每行左右内边距加大：内容离屏幕边缘更远，不再贴着边读 */
+  padding: 15px 10px;
   cursor: pointer;
   transition: background 0.15s;
   border-radius: 0;
