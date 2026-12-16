@@ -4170,8 +4170,9 @@
 }
 .reading-header-top .reading-header-back svg {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
 }
 .reading-header-title {
   flex: 1;

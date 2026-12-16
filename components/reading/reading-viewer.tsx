@@ -4535,10 +4535,10 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             {/* Header — chapter name + page info */}
             <header ref={headerRef} className={`reading-header ${immersive ? "reading-header--immersive" : "reading-header--revealed"}`} data-ui="header">
                 <div className="reading-header-top">
-                    <button onClick={onBack} className="page-back-btn reading-header-back">
-                        <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="15 18 9 12 15 6" />
-                        </svg>
+                    <button onClick={onBack} className="page-back-btn reading-header-back" aria-label="返回书架">
+                        {/* 用统一的 ChevronLeft 图标（和目录弹层「‹ 返回阅读」同一个），
+                            不再手写 polyline：线宽、端点和其它 SVG 对不上 */}
+                        <ChevronLeft size={22} strokeWidth={2} aria-hidden="true" />
                     </button>
                     <span className="reading-header-title">{isPdf ? book.title : (currentChapter?.title || book.title)}</span>
                     <div className="reading-header-right-group">
@@ -4557,7 +4557,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             onClick={() => setShowActionSheet(true)}
                             aria-label="更多操作"
                         >
-                            <Menu size={18} strokeWidth={1.7} />
+                            <Menu size={20} strokeWidth={1.9} />
                         </button>
                     </div>
                 </div>
