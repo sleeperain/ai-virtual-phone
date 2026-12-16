@@ -6221,8 +6221,6 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 <>
                     <div className="reading-nav-backdrop" onClick={() => setShowNavigationDialog(false)} />
                     <aside className="reading-nav-sheet" data-no-nav="true" onClick={(e) => e.stopPropagation()}>
-                        {/* 顶部拖拽把手：提示可以往下滑收起 */}
-                        <span className="reading-nav-sheet-handle" aria-hidden="true" />
                         <header className="reading-nav-sheet-header">
                             <button
                                 type="button"
