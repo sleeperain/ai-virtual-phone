@@ -6230,69 +6230,126 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                 </div>
                                 <div className="reading-nav-sheet-body reading-nav-annotation-body">
                                     {(() => {
-                                        // 一张批注卡片：划线句子在上、批注文字在下，中间一条细分割线
-                                        // （分割线跟批注文字同宽，左右对齐文本区）；没有边框，靠下阴影分层。
-                                        const renderNoteCard = (annotation: ReadingAnnotation) => {
-                                            const quote = annotationQuotePreview(annotation);
-                                            return (
-                                                <article key={annotation.id} className="reading-nav-note-card">
-                                                    {quote && (
-                                                        <button
-                                                            type="button"
-                                                            className="reading-nav-note-quote"
-                                                            onClick={() => jumpToSavedLine(annotation.chapterIndex, annotation.paragraphIndex)}
-                                                        >
-                                                            {quote}
-                                                        </button>
-                                                    )}
-                                                    <span className="reading-nav-note-divider" aria-hidden="true" />
-                                                    <p className="reading-nav-note-text">{annotation.content}</p>
-                                                    <div className="reading-nav-note-foot">
-                                                        <span className="reading-nav-note-time">
-                                                            {formatCommentTimestamp(annotation.createdAt)}
-                                                        </span>
-                                                        <button
-                                                            type="button"
-                                                            className="reading-nav-note-delete"
-                                                            onClick={() => { void removeAnnotationEverywhere(annotation.id); }}
-                                                        >
-                                                            删除
-                                                        </button>
-                                                    </div>
-                                                </article>
-                                            );
+                                        const scope = navAnnotationScope;
+                                        const normalize = (s: string) => (s || "").replace(/\s+/g, "");
+                                        /** 卡片日期：yyyy-mm-dd（本地日期） */
+                                        const toDate = (iso: string) => {
+                                            if (!iso) return "";
+                                            const d = new Date(iso);
+                                            if (Number.isNaN(d.getTime())) return "";
+                                            const pad = (n: number) => String(n).padStart(2, "0");
+                                            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
                                         };
 
-                                        const scope = navAnnotationScope;
-                                        // 按章归组：我的批注 = 自己写的批注 + 自己划的标记；Ta的批注 = 角色的批注
-                                        const groups = new Map<number, { notes: ReadingAnnotation[]; marks: ReadingMark[][] }>();
-                                        if (scope === "mine") {
-                                            for (const a of panelAnnotations) {
-                                                if (!isUserAnnotation(a) || !isNoteAnnotation(a)) continue;
-                                                if (!groups.has(a.chapterIndex)) groups.set(a.chapterIndex, { notes: [], marks: [] });
-                                                groups.get(a.chapterIndex)!.notes.push(a);
-                                            }
-                                            const groupedMarks = new Map<string, ReadingMark[]>();
+                                        /** 一张卡：被划线的句子 + 落在它上面的批注文字（可能多条的）合在一起 */
+                                        type Card = {
+                                            key: string;
+                                            chapterIndex: number;
+                                            paragraphIndex: number;
+                                            quote: string;
+                                            quoteStyle?: ReadingMark["style"];
+                                            notes: ReadingAnnotation[];
+                                            marks: ReadingMark[];
+                                            createdAt: string;
+                                        };
+
+                                        // 标记先按「跨段划选」分组（我的看用户划的，Ta的看角色划的）
+                                        const markGroups: ReadingMark[][] = [];
+                                        {
+                                            const grouped = new Map<string, ReadingMark[]>();
                                             for (const mark of marks) {
+                                                const isCharMark = mark.authorType === "character";
+                                                if (scope === "mine" ? isCharMark : !isCharMark) continue;
                                                 const key = readingMarkGroupId(mark);
-                                                const bucket = groupedMarks.get(key);
+                                                const bucket = grouped.get(key);
                                                 if (bucket) bucket.push(mark);
-                                                else groupedMarks.set(key, [mark]);
+                                                else grouped.set(key, [mark]);
                                             }
-                                            for (const group of groupedMarks.values()) {
-                                                const sorted = group.sort((a, b) => a.paragraphIndex - b.paragraphIndex || a.start - b.start);
-                                                const idx = sorted[0].chapterIndex;
-                                                if (!groups.has(idx)) groups.set(idx, { notes: [], marks: [] });
-                                                groups.get(idx)!.marks.push(sorted);
-                                            }
-                                        } else {
-                                            for (const a of panelAnnotations) {
-                                                if (isUserAnnotation(a) || !isNoteAnnotation(a)) continue;
-                                                if (!groups.has(a.chapterIndex)) groups.set(a.chapterIndex, { notes: [], marks: [] });
-                                                groups.get(a.chapterIndex)!.notes.push(a);
+                                            for (const group of grouped.values()) {
+                                                markGroups.push(group.sort((a, b) => a.paragraphIndex - b.paragraphIndex || a.start - b.start));
                                             }
                                         }
-                                        const chapterIndexes = [...groups.keys()].sort((a, b) => a - b);
+
+                                        const notes = panelAnnotations.filter((a) =>
+                                            isNoteAnnotation(a) && (scope === "mine" ? isUserAnnotation(a) : !isUserAnnotation(a)),
+                                        );
+
+                                        const cards: Card[] = [];
+                                        const markCardByKey = new Map<string, Card>();
+                                        const noteCardByKey = new Map<string, Card>();
+
+                                        for (const note of notes) {
+                                            // 找和这条批注同一句话的标记（同章同段、区间重合；老数据没有区间就比文字）
+                                            let matched: ReadingMark[] | undefined;
+                                            for (const group of markGroups) {
+                                                const head = group[0];
+                                                if (head.chapterIndex !== note.chapterIndex || head.paragraphIndex !== note.paragraphIndex) continue;
+                                                const gStart = Math.min(...group.map((m) => m.start));
+                                                const gEnd = Math.max(...group.map((m) => m.end));
+                                                const hasRange = typeof note.quoteStart === "number"
+                                                    && typeof note.quoteEnd === "number"
+                                                    && note.quoteEnd > note.quoteStart;
+                                                if (hasRange) {
+                                                    if ((note.quoteStart as number) < gEnd && (note.quoteEnd as number) > gStart) { matched = group; break; }
+                                                } else {
+                                                    const gText = normalize(group.map((m) => m.text).join(""));
+                                                    if (gText && normalize(note.quote || "") === gText) { matched = group; break; }
+                                                }
+                                            }
+                                            const quoteText = matched
+                                                ? matched.map((m) => m.text).join("")
+                                                : annotationQuotePreview(note);
+                                            const cardKey = matched
+                                                ? `mark:${matched[0].id}`
+                                                : `note:${note.chapterIndex}:${note.paragraphIndex}:${normalize(quoteText)}`;
+                                            let card = matched ? markCardByKey.get(cardKey) : noteCardByKey.get(cardKey);
+                                            if (!card) {
+                                                card = {
+                                                    key: cardKey,
+                                                    chapterIndex: note.chapterIndex,
+                                                    paragraphIndex: note.paragraphIndex,
+                                                    quote: quoteText,
+                                                    ...(matched ? { quoteStyle: matched[0].style } : {}),
+                                                    notes: [],
+                                                    marks: matched ? matched : [],
+                                                    createdAt: matched?.[0]?.createdAt || note.createdAt,
+                                                };
+                                                cards.push(card);
+                                                if (matched) markCardByKey.set(cardKey, card);
+                                                else noteCardByKey.set(cardKey, card);
+                                            }
+                                            card.notes.push(note);
+                                            if (note.createdAt && (!card.createdAt || note.createdAt < card.createdAt)) {
+                                                card.createdAt = note.createdAt;
+                                            }
+                                        }
+
+                                        // 没配到批注的标记：单独成一张卡
+                                        for (const group of markGroups) {
+                                            const key = `mark:${group[0].id}`;
+                                            if (markCardByKey.has(key)) continue;
+                                            cards.push({
+                                                key,
+                                                chapterIndex: group[0].chapterIndex,
+                                                paragraphIndex: group[0].paragraphIndex,
+                                                quote: group.map((m) => m.text).join("").slice(0, 80),
+                                                quoteStyle: group[0].style,
+                                                notes: [],
+                                                marks: group,
+                                                createdAt: group[0].createdAt || "",
+                                            });
+                                        }
+
+                                        // 按章分组、章内按段落顺序排
+                                        const byChapter = new Map<number, Card[]>();
+                                        for (const card of cards) {
+                                            if (!byChapter.has(card.chapterIndex)) byChapter.set(card.chapterIndex, []);
+                                            byChapter.get(card.chapterIndex)!.push(card);
+                                        }
+                                        for (const list of byChapter.values()) {
+                                            list.sort((a, b) => a.paragraphIndex - b.paragraphIndex || (a.createdAt || "").localeCompare(b.createdAt || ""));
+                                        }
+                                        const chapterIndexes = [...byChapter.keys()].sort((a, b) => a - b);
 
                                         if (chapterIndexes.length === 0) {
                                             return (
@@ -6302,12 +6359,53 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                             );
                                         }
 
+                                        /** 删掉一整张卡：批注和它对应的标记一起删 */
+                                        const removeCard = (card: Card) => {
+                                            if (card.marks.length > 0) {
+                                                const ids = new Set(card.marks.map((mark) => mark.id));
+                                                card.marks.forEach((mark) => deleteReadingMark(book.id, mark.id));
+                                                setMarks((prev) => prev.filter((item) => !ids.has(item.id)));
+                                            }
+                                            card.notes.forEach((note) => { void removeAnnotationEverywhere(note.id); });
+                                        };
+
+                                        const renderCard = (card: Card) => (
+                                            <article key={card.key} className="reading-nav-note-card">
+                                                <div className="reading-nav-note-head">
+                                                    <span className="reading-nav-note-date">{toDate(card.createdAt)}</span>
+                                                    <button
+                                                        type="button"
+                                                        className="reading-nav-note-delete"
+                                                        onClick={() => removeCard(card)}
+                                                    >
+                                                        删除
+                                                    </button>
+                                                </div>
+                                                {card.quote && (
+                                                    <button
+                                                        type="button"
+                                                        className="reading-nav-note-quote"
+                                                        {...(card.quoteStyle ? { "data-style": card.quoteStyle } : {})}
+                                                        onClick={() => jumpToSavedLine(card.chapterIndex, card.paragraphIndex)}
+                                                    >
+                                                        {card.quote}
+                                                    </button>
+                                                )}
+                                                {card.notes.length > 0 && (
+                                                    <>
+                                                        <span className="reading-nav-note-divider" aria-hidden="true" />
+                                                        {card.notes.map((note) => (
+                                                            <p key={note.id} className="reading-nav-note-text">{note.content}</p>
+                                                        ))}
+                                                    </>
+                                                )}
+                                            </article>
+                                        );
+
                                         return chapterIndexes.map((idx) => {
-                                            const group = groups.get(idx)!;
-                                            group.notes.sort((a, b) => a.paragraphIndex - b.paragraphIndex);
+                                            const list = byChapter.get(idx)!;
                                             const key = `${scope}:${idx}`;
                                             const expanded = navExpandedChapters[key] === true;
-                                            const count = group.notes.length + group.marks.length;
                                             const title = chapters.find((chapter) => chapter.index === idx)?.title?.trim() || `第${idx + 1}章`;
                                             return (
                                                 <section key={key} className="reading-nav-anno-chapter">
@@ -6318,7 +6416,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                                         onClick={() => setNavExpandedChapters((prev) => ({ ...prev, [key]: !prev[key] }))}
                                                     >
                                                         <span className="reading-nav-anno-chapter-title">{title}</span>
-                                                        <span className="reading-nav-anno-chapter-count">{count}</span>
+                                                        <span className="reading-nav-anno-chapter-count">{list.length}</span>
                                                         <ChevronRight
                                                             size={16}
                                                             strokeWidth={2}
@@ -6328,36 +6426,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                                     </button>
                                                     {expanded && (
                                                         <div className="reading-nav-anno-chapter-body">
-                                                            {group.notes.map((annotation) => renderNoteCard(annotation))}
-                                                            {group.marks.map((groupMarks) => (
-                                                                <article key={groupMarks[0].id} className="reading-nav-note-card">
-                                                                    <button
-                                                                        type="button"
-                                                                        className="reading-nav-note-quote"
-                                                                        data-style={groupMarks[0].style}
-                                                                        onClick={() => jumpToSavedLine(groupMarks[0].chapterIndex, groupMarks[0].paragraphIndex)}
-                                                                    >
-                                                                        {groupMarks.map((mark) => mark.text).join("").slice(0, 60)}
-                                                                    </button>
-                                                                    <span className="reading-nav-note-divider" aria-hidden="true" />
-                                                                    <div className="reading-nav-note-foot">
-                                                                        <span className="reading-nav-note-time">
-                                                                            {groupMarks[0].style === "underline" ? "划线" : "高亮"}
-                                                                        </span>
-                                                                        <button
-                                                                            type="button"
-                                                                            className="reading-nav-note-delete"
-                                                                            onClick={() => {
-                                                                                const ids = new Set(groupMarks.map((mark) => mark.id));
-                                                                                groupMarks.forEach((mark) => deleteReadingMark(book.id, mark.id));
-                                                                                setMarks((prev) => prev.filter((item) => !ids.has(item.id)));
-                                                                            }}
-                                                                        >
-                                                                            删除
-                                                                        </button>
-                                                                    </div>
-                                                                </article>
-                                                            ))}
+                                                            {list.map(renderCard)}
                                                         </div>
                                                     )}
                                                 </section>

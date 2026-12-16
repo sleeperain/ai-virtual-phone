@@ -4986,6 +4986,21 @@
   background: #ffffff;
   box-shadow: 0 2px 10px rgba(60, 45, 20, 0.08), 0 1px 2px rgba(60, 45, 20, 0.05);
 }
+/* 卡片第一行：日期（灰色小字 yyyy-mm-dd）+ 右侧删除 */
+.reading-nav-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.reading-nav-note-date {
+  font-size: calc(11px * var(--app-text-scale, 1));
+  line-height: 1.2;
+  color: var(--reading-warm-ink-tertiary, #999);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
 .reading-nav-note-quote {
   display: block;
   width: 100%;
@@ -4999,6 +5014,20 @@
   color: var(--reading-warm-ink-secondary, #666);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+/* 这张卡的句子是被高亮 / 划线的，角标跟着样式走 */
+.reading-nav-note-quote[data-style="highlight"] {
+  background: rgba(255, 226, 120, 0.42);
+  border-radius: 3px;
+  padding: 1px 3px;
+  margin: -1px -3px;
+  width: calc(100% + 6px);
+}
+.reading-nav-note-quote[data-style="underline"] {
+  text-decoration: underline;
+  text-decoration-color: rgba(190, 140, 60, 0.85);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
 }
 .reading-nav-note-quote:active {
   opacity: 0.65;
@@ -5019,18 +5048,8 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
-.reading-nav-note-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 8px;
-}
-.reading-nav-note-time {
-  font-size: calc(11px * var(--app-text-scale, 1));
-  color: var(--reading-warm-ink-tertiary, #999);
-}
 .reading-nav-note-delete {
+  flex-shrink: 0;
   padding: 2px 4px;
   border: 0;
   background: transparent;
