@@ -10,7 +10,7 @@
 
 import type { MemoryEntry } from "./memory-types";
 import { kvGet, kvSet, registerDynamicPrefix } from "./kv-db";
-import { loadNativeTimeline } from "./short-term-assembler";
+import { loadNativeTimeline, type NativeTimelineEntry } from "./short-term-assembler";
 
 export const PROVENANCE_KV_PREFIX = "ai_phone_memory_provenance_";
 registerDynamicPrefix(PROVENANCE_KV_PREFIX);
@@ -189,10 +189,14 @@ function parseIsoSpan(rawSpan: unknown): { startIso: string; endIso: string } | 
  * 2. 若无快照（例如此前总结的旧记忆，或快照已轮转过期），自动从手机原生时间线（loadNativeTimeline）
  *    中按 metadata.timeSpan（精确起止时间戳）或 eventDate（所属本地自然日）回溯原始对话与事件；
  * 3. 若快照与本地原生记录均已被清空、找不到任何对应原文，返回 null。
+ *
+ * preloadedTimeline：调用方已经组装过本角色的时间线时直接传进来，省掉一次
+ * 动辄几百毫秒的全 App 组装（记忆库详情页会把它缓存在页面级的 ref 里）。
  */
 export function resolveMemoryProvenance(
     characterId: string,
     entry: MemoryEntry,
+    preloadedTimeline?: NativeTimelineEntry[],
 ): ResolvedProvenance | null {
     if (!characterId || !entry) return null;
 
@@ -220,9 +224,9 @@ export function resolveMemoryProvenance(
         ? eventDateRaw
         : toLocalDayKey(entry.createdAt);
 
-    let timelineEntries: ReturnType<typeof loadNativeTimeline> = [];
+    let timelineEntries: NativeTimelineEntry[] = [];
     try {
-        timelineEntries = loadNativeTimeline(characterId);
+        timelineEntries = preloadedTimeline ?? loadNativeTimeline(characterId);
     } catch {
         return null;
     }

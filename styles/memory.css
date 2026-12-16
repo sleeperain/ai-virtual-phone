@@ -404,3 +404,25 @@
   text-align: center;
 }
 
+/* ══════════════════════════════════════════
+   记忆列表分页（条目多时先渲染一屏，点「显示更多」接着渲染）
+   ══════════════════════════════════════════ */
+
+.mem-pager {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 12px;
+}
+
+.mem-pager-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mem-pager .mem-superseded-jump {
+  font-size: 11px;
+}
+

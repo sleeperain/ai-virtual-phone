@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, useState, useEffect, useCallback, useRef, type CSSProperties, type ReactNode } from "react";
+import { Component, memo, useState, useEffect, useCallback, useRef, type CSSProperties, type ReactNode } from "react";
 import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Edit3, X, Check, ChevronLeft, ChevronRight, ChevronDown, Filter, SlidersHorizontal, Sparkles, RotateCcw, RotateCw, History, type LucideIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { MemoryTimeline } from "./memory-timeline";
@@ -69,6 +69,7 @@ import {
 } from "@/lib/memory-revision";
 import {
     resolveMemoryProvenance,
+    type ResolvedProvenance,
 } from "@/lib/memory-provenance";
 import {
     TRASH_RETENTION_DAYS,
@@ -104,6 +105,102 @@ const MANUAL_MEMORY_CONTENT_LIMIT = 3000;
 // 详情页时间线最多解析渲染的条数：全量历史可能有几万条，
 // 一次性解析+渲染会把 iOS Safari 的单页内存顶爆（灰屏杀页）
 const MEMORY_TIMELINE_ENTRY_CAP = 2000;
+
+// 记忆卡片一次渲染的条数：长期记忆可能有几百上千条，全量渲染 + 每条正文过一遍
+// Markdown 解析会把主线程钉死好几秒（表现就是「点了没反应」）。
+// 先渲染一屏，剩下的点「显示更多」再接着渲染。
+const MEMORY_CARD_PAGE_SIZE = 60;
+
+const MEMORY_REMARK_PLUGINS = [remarkGfm, remarkBreaks];
+
+/**
+ * 卡片正文的 Markdown 渲染：正文没变就整段跳过重新解析。
+ * 展开卡片、开合「…」菜单、在搜索框里打字都会触发整页重渲染；
+ * 没有这层 memo，每敲一个字几十上百条正文就要重新解析一遍。
+ */
+const MemoryMarkdown = memo(function MemoryMarkdown({ text }: { text: string }) {
+    return <ReactMarkdown remarkPlugins={MEMORY_REMARK_PLUGINS}>{text}</ReactMarkdown>;
+});
+
+type MemoryCardDerived = {
+    keywords: string[];
+    cleanBody: string;
+    supersededSpans: ReturnType<typeof readSupersededSpans>;
+    isSuperseded: boolean;
+    revisionRatio?: number;
+    revisionWeight: number;
+    revisionSourceId: string;
+    importanceScore: number;
+    accessCount: number;
+    isManual: boolean;
+    isLegacyUnorganized: boolean;
+    isLegacyFragment: boolean;
+};
+
+/**
+ * 卡片上那些「只由条目内容决定」的字段：关键词/日期解析、剥离结构化段落、
+ * 被改写字句的划线段落、修订权重……每一样都要把整段正文过一遍。
+ * 条目对象是不可变的（改一条记忆＝换一个新对象），所以用 WeakMap 按对象缓存：
+ * 同一次列表里每条只算一次，之后的重渲染直接命中。
+ */
+const memoryCardDerivedCache = new WeakMap<MemoryEntry, MemoryCardDerived>();
+
+function deriveMemoryCard(entry: MemoryEntry): MemoryCardDerived {
+    const cached = memoryCardDerivedCache.get(entry);
+    if (cached) return cached;
+
+    const parsedMeta = extractMemoryStructuredMeta(entry.content);
+    const keywords = Array.isArray(entry.metadata?.keywords) && (entry.metadata.keywords as unknown[]).length > 0
+        ? (entry.metadata.keywords as unknown[]).map(String)
+        : parsedMeta.keywords;
+    const accessCount = typeof entry.accessCount === "number"
+        ? entry.accessCount
+        : (typeof entry.metadata?.accessCount === "number" ? Number(entry.metadata.accessCount) : 0);
+    const importanceVal = Number.isFinite(entry.importance) ? entry.importance : (parsedMeta.importance ?? 0.8);
+    const importanceScore = Math.max(1, Math.min(10, Math.round(importanceVal * 10)));
+    const cleanBody = stripMemoryStructuredSections(entry.content) || entry.content;
+    const supersededSpans = readSupersededSpans(entry);
+    const isSuperseded = isEntrySuperseded(entry);
+    const revisionRatioRaw = entry.metadata?.[REVISION_META_KEYS.ratio];
+    const revisionRatio = typeof revisionRatioRaw === "number" ? revisionRatioRaw : undefined;
+    const revisionWeight = getRevisionWeight(entry);
+    const revisionSourceId = typeof entry.metadata?.[REVISION_META_KEYS.by] === "string"
+        ? String(entry.metadata[REVISION_META_KEYS.by])
+        : "";
+    const origin = String(entry.metadata?.origin ?? "");
+    const isManual = origin === "user_manual" || origin === "user_edited" || entry.id.includes("_manual_");
+
+    const derived: MemoryCardDerived = {
+        keywords,
+        cleanBody,
+        supersededSpans,
+        isSuperseded,
+        revisionRatio,
+        revisionWeight,
+        revisionSourceId,
+        importanceScore,
+        accessCount,
+        isManual,
+        isLegacyUnorganized: isLegacyUnorganizedMemory(entry),
+        isLegacyFragment: isLegacyResplitFragment(entry),
+    };
+    memoryCardDerivedCache.set(entry, derived);
+    return derived;
+}
+
+/** 让出一帧：优先用 requestIdleCallback，让「统计短期条数」这类重活只在浏览器空闲时做 */
+function yieldToIdle(): Promise<void> {
+    return new Promise(resolve => {
+        const ric = (globalThis as {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        }).requestIdleCallback;
+        if (typeof ric === "function") {
+            ric(() => resolve(), { timeout: 400 });
+        } else {
+            setTimeout(resolve, 16);
+        }
+    });
+}
 
 /** 详情页兜底：时间线渲染抛错时显示提示，而不是整页白屏 */
 class MemoryDetailBoundary extends Component<{ children?: ReactNode }, { failed: boolean }> {
@@ -336,6 +433,16 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     const [longTermEntries, setLongTermEntries] = useState<MemoryEntry[]>([]);
     const [shortTermEvents, setShortTermEvents] = useState<NativeTimelineEntry[]>([]);
     const [sharedEvents, setSharedEvents] = useState<NativeTimelineEntry[]>([]);
+    /** 已为哪个角色组装好时间线：null=还没好。短期/共享事件页与原文溯源都依赖它 */
+    const [timelineReadyChar, setTimelineReadyChar] = useState<string | null>(null);
+    /** 详情数据（记忆条目读取 + 聊天缓存 hydrate）是否已就绪：就绪后才允许组装时间线 */
+    const [detailHydrated, setDetailHydrated] = useState(false);
+    /** 长期记忆展开时的原文溯源结果：由 Effect 异步算好放这里，绝不在 render 里现算 */
+    const [longTermProvenance, setLongTermProvenance] = useState<{ entryId: string; result: ResolvedProvenance | null } | null>(null);
+    /** 记忆卡片当前渲染到第几条（分页，见 MEMORY_CARD_PAGE_SIZE） */
+    const [visibleCardCount, setVisibleCardCount] = useState(MEMORY_CARD_PAGE_SIZE);
+    /** 时间线缓存：一次详情会话里同一角色只组装一次（组装要扫遍全 App 数据，很重） */
+    const timelineCacheRef = useRef<{ charId: string; entries: NativeTimelineEntry[] } | null>(null);
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [summarizing, setSummarizing] = useState(false);
@@ -434,9 +541,10 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         setCharacters(infos);
 
         // 短期计数逐个异步补齐：loadNativeTimeline 是全量组装，重数据账号
-        // 在循环里同步跑完会长时间卡死主线程、瞬时吃掉大量内存
+        // 在循环里同步跑完会长时间卡死主线程、瞬时吃掉大量内存。
+        // 这里改成只在浏览器空闲时才算下一个角色，别和用户点卡片抢主线程
         for (const info of infos) {
-            await new Promise(resolve => setTimeout(resolve, 0));
+            await yieldToIdle();
             if (isCancelled?.()) return;
             let stCount = 0;
             try { stCount = loadNativeTimeline(info.character.id).length; } catch { /* ignore */ }
@@ -451,6 +559,18 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         void loadCharacterList(() => cancelled);
         return () => { cancelled = true; };
     }, [loadCharacterList]);
+
+    /**
+     * 取某角色的原生时间线（全 App 事件组装 + 排序，很重）。
+     * 一次详情会话里同一角色只组装一次，之后页面里任何地方都走这份缓存：
+     * 以前「进详情 / 删一条 / 存一条 / 展开一张卡」都会重新组装一遍，次次卡住。
+     */
+    const readTimeline = useCallback((charId: string): NativeTimelineEntry[] => {
+        if (timelineCacheRef.current?.charId === charId) return timelineCacheRef.current.entries;
+        const entries = loadNativeTimeline(charId);
+        timelineCacheRef.current = { charId, entries };
+        return entries;
+    }, []);
 
     // Load detail data when entering detail view
     const loadDetailData = useCallback(async (charId: string) => {
@@ -471,20 +591,13 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         } catch {
             setCoreEntries([]);
             setLongTermEntries([]);
+        } finally {
+            // 记忆条目读完了，聊天/事件缓存也 hydrate 过了，时间线可以按需组装了。
+            // 注意：时间线不在这里组装 —— 它只在真的要看「短期/共享事件」或做溯源时才组装
+            // （见下面那个 effect），否则每删一条长期记忆都要陪跑一次全 App 组装。
+            setDetailHydrated(true);
+            setLoading(false);
         }
-        // Native timeline is sync (localStorage) — no await needed.
-        // 只取最近一段（全量可能几万条），防止解析+渲染把 iOS Safari 内存顶爆
-        const timeline = loadNativeTimeline(charId).slice(-MEMORY_TIMELINE_ENTRY_CAP);
-        setShortTermEvents(timeline.filter(e =>
-            !(e.sourceApp === "moments" && e.postAuthorType === "user")
-            && !(e.sourceApp === "interview_magazine" && e.sourceDetail === "interview_shared_issue")
-        ));
-        setSharedEvents(timeline.filter(e =>
-            (e.sourceApp === "moments" && e.postAuthorType === "user") ||
-            (e.sourceApp === "chat" && e.sourceDetail === "group") ||
-            (e.sourceApp === "interview_magazine" && e.sourceDetail === "interview_shared_issue")
-        ));
-        setLoading(false);
     }, []);
 
     // Reload detail data when view changes to detail
@@ -494,9 +607,79 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             setExpandedId(null);
             setSearchQuery("");
             setSearchScoreMap(null);
+            setVisibleCardCount(MEMORY_CARD_PAGE_SIZE);
+            setLongTermProvenance(null);
+            setDetailHydrated(false);
+            setTimelineReadyChar(null);
+            // 换了角色（或重新进详情）就作废上一次的时间线缓存，保证看到的是最新的聊天/事件
+            timelineCacheRef.current = null;
             loadDetailData(selectedCharId);
         }
     }, [view, selectedCharId, loadDetailData]);
+
+    /**
+     * 短期 / 共享事件页用到的原生时间线：按需组装。
+     * - 只有停在这两个页签上才组装（停在「长期」「核心」「最近删除」时一点都不碰）；
+     * - 推迟到下一个宏任务，先把「正在整理时间线…」画出来，别让点击反馈卡在组装后面。
+     */
+    useEffect(() => {
+        if (view !== "detail" || !selectedCharId || !detailHydrated) return;
+        if (activeTab !== "short" && activeTab !== "shared") return;
+        if (timelineReadyChar === selectedCharId) return;
+        let cancelled = false;
+        const timer = setTimeout(() => {
+            if (cancelled) return;
+            // 只取最近一段（全量可能几万条），防止解析+渲染把 iOS Safari 内存顶爆
+            let timeline: NativeTimelineEntry[] = [];
+            try {
+                timeline = readTimeline(selectedCharId).slice(-MEMORY_TIMELINE_ENTRY_CAP);
+            } catch { /* 组装失败就当没有事件，不影响记忆条目本身 */ }
+            if (cancelled) return;
+            setShortTermEvents(timeline.filter(e =>
+                !(e.sourceApp === "moments" && e.postAuthorType === "user")
+                && !(e.sourceApp === "interview_magazine" && e.sourceDetail === "interview_shared_issue")
+            ));
+            setSharedEvents(timeline.filter(e =>
+                (e.sourceApp === "moments" && e.postAuthorType === "user") ||
+                (e.sourceApp === "chat" && e.sourceDetail === "group") ||
+                (e.sourceApp === "interview_magazine" && e.sourceDetail === "interview_shared_issue")
+            ));
+            setTimelineReadyChar(selectedCharId);
+        }, 0);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [view, selectedCharId, detailHydrated, activeTab, timelineReadyChar, readTimeline]);
+
+    /**
+     * 长期记忆展开时的原文溯源。
+     * 以前这段是写在 render 里的 IIFE（resolveMemoryProvenance 同步跑），
+     * 展开着卡片时任何一次重渲染（打字、开合菜单、切换高亮）都会把全 App 时间线
+     * 重新组装一遍，页面因此卡死、按钮点不动。现在改为展开时算一次、结果存 state。
+     */
+    useEffect(() => {
+        setLongTermProvenance(null);
+        if (view !== "detail" || !selectedCharId || !detailHydrated || !expandedId) return;
+        if (activeTab !== "long") return;
+        const target = longTermEntries.find(e => e.id === expandedId);
+        if (!target) return;
+        let cancelled = false;
+        const timer = setTimeout(() => {
+            if (cancelled) return;
+            let result: ResolvedProvenance | null = null;
+            try {
+                result = resolveMemoryProvenance(selectedCharId, target, readTimeline(selectedCharId));
+            } catch {
+                result = null;
+            }
+            if (!cancelled) setLongTermProvenance({ entryId: target.id, result });
+        }, 0);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [view, selectedCharId, detailHydrated, expandedId, activeTab, longTermEntries, readTimeline]);
 
     // Reset editing prompt when leaving settings
     useEffect(() => {
@@ -1390,15 +1573,20 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         const label = type === "core" ? "核心记忆" : "长期记忆";
         // 已删除的记忆只在「最近删除」里出现；已移除的角色反思旧条目不再在核心记忆页展示
         const entries = allEntries.filter(e => !isEntryTrashed(e) && e.metadata?.origin !== "character_reflection");
-        const missingVectorCount = type === "long_term"
-            ? entries.filter(e => !isEntryVectorValid(e)).length
-            : 0;
-        const legacyUnorganizedCount = type === "long_term"
-            ? entries.filter(isLegacyUnorganizedMemory).length
-            : 0;
-        const legacyFragmentCount = type === "long_term"
-            ? entries.filter(isLegacyResplitFragment).length
-            : 0;
+        // 下面的计数与卡片展示共用 deriveMemoryCard 的缓存结果，整表只解析一遍
+        let missingVectorCount = 0;
+        let legacyUnorganizedCount = 0;
+        let legacyFragmentCount = 0;
+        if (type === "long_term") {
+            for (const item of entries) {
+                const meta = deriveMemoryCard(item);
+                if (!isEntryVectorValid(item)) missingVectorCount += 1;
+                if (meta.isLegacyUnorganized) legacyUnorganizedCount += 1;
+                if (meta.isLegacyFragment) legacyFragmentCount += 1;
+            }
+        }
+        // 被改写的旧条目要能跳到新版本：用 Set 查，别在每条卡片里 entries.some()（那是 O(n²)）
+        const entryIdSet = new Set(entries.map(e => e.id));
 
         // Filter or rank entries when search query is active
         const trimmedQ = searchQuery.trim().toLowerCase();
@@ -1547,37 +1735,29 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         <p>未找到匹配的{label}</p>
                     </div>
                 ) : (
-                    displayEntries.map(entry => {
-                        const parsedMeta = extractMemoryStructuredMeta(entry.content);
-                        const keywords = Array.isArray(entry.metadata?.keywords) && (entry.metadata.keywords as unknown[]).length > 0
-                            ? (entry.metadata.keywords as unknown[]).map(String)
-                            : parsedMeta.keywords;
-                        const accessCount = typeof entry.accessCount === "number"
-                            ? entry.accessCount
-                            : (typeof entry.metadata?.accessCount === "number" ? Number(entry.metadata.accessCount) : 0);
-                        const importanceVal = Number.isFinite(entry.importance) ? entry.importance : (parsedMeta.importance ?? 0.8);
-                        const importanceScore = Math.max(1, Math.min(10, Math.round(importanceVal * 10)));
+                    displayEntries.slice(0, visibleCardCount).map(entry => {
+                        // 关键词/日期解析、剥离结构化段落、划线段落、修订权重都按条目对象缓存过
+                        // （见 deriveMemoryCard），重渲染时不再逐条重算
+                        const derived = deriveMemoryCard(entry);
+                        const keywords = derived.keywords;
+                        const accessCount = derived.accessCount;
+                        const importanceScore = derived.importanceScore;
                         const rawHasVector = Array.isArray(entry.embedding) && entry.embedding.length > 0;
                         const vectorValid = isEntryVectorValid(entry);
                         const dimMismatch = rawHasVector && !vectorValid;
                         const matchScore = searchScoreMap ? searchScoreMap[entry.id] : undefined;
                         const isExpanded = expandedId === entry.id;
-                        const cleanBody = stripMemoryStructuredSections(entry.content) || entry.content;
+                        const cleanBody = derived.cleanBody;
                         const displayMarkdown = isExpanded || cleanBody.length <= 180
                             ? cleanBody
                             : cleanBody.slice(0, 180) + "...";
                         // 被后来的记忆改写过：把被改掉的字句划掉显示，其余部分照旧
-                        const supersededSpans = readSupersededSpans(entry);
-                        const isSuperseded = isEntrySuperseded(entry);
-                        const revisionRatioRaw = entry.metadata?.[REVISION_META_KEYS.ratio];
-                        const revisionRatio = typeof revisionRatioRaw === "number" ? revisionRatioRaw : undefined;
-                        const revisionWeight = getRevisionWeight(entry);
-                        const revisionSourceId = typeof entry.metadata?.[REVISION_META_KEYS.by] === "string"
-                            ? String(entry.metadata[REVISION_META_KEYS.by])
-                            : "";
-                        const hasRevisionSource = revisionSourceId
-                            ? entries.some(item => item.id === revisionSourceId)
-                            : false;
+                        const supersededSpans = derived.supersededSpans;
+                        const isSuperseded = derived.isSuperseded;
+                        const revisionRatio = derived.revisionRatio;
+                        const revisionWeight = derived.revisionWeight;
+                        const revisionSourceId = derived.revisionSourceId;
+                        const hasRevisionSource = revisionSourceId ? entryIdSet.has(revisionSourceId) : false;
 
                         return (
                             <div
@@ -1699,9 +1879,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                             )}
                                         </span>
                                     ) : (
-                                        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
-                                            {displayMarkdown}
-                                        </ReactMarkdown>
+                                        /* 正文没变就整段跳过 Markdown 解析（见 MemoryMarkdown） */
+                                        <MemoryMarkdown text={displayMarkdown} />
                                     )}
                                 </div>
                                 {isSuperseded && (
@@ -1820,9 +1999,17 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                         )}
                                     </div>
                                 )}
-                                {/* 长期记忆的原文溯源：仅在展开时渲染，同时兼容批次快照与手机原生历史时间线回溯 */}
+                                {/* 长期记忆的原文溯源：仅在展开时渲染。
+                                    结果由上面的 effect 异步算好（不在 render 里现算全 App 时间线） */}
                                 {isExpanded && type === "long_term" && (() => {
-                                    const provenance = resolveMemoryProvenance(selectedCharId!, entry);
+                                    if (!longTermProvenance || longTermProvenance.entryId !== entry.id) {
+                                        return (
+                                            <div className="mem-superseded-note" style={{ display: "block" }} onClick={ev => ev.stopPropagation()}>
+                                                <div className="ts-11 text-secondary">正在追溯原文…</div>
+                                            </div>
+                                        );
+                                    }
+                                    const provenance = longTermProvenance.result;
                                     if (!provenance || provenance.entries.length === 0) {
                                         return (
                                             <div className="mem-superseded-note" style={{ display: "block" }} onClick={ev => ev.stopPropagation()}>
@@ -1858,6 +2045,29 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             </div>
                         );
                     })
+                )}
+                {/* 条目多的时候先渲染一屏，剩下的点这里接着渲染，别一次性铺满整页 */}
+                {displayEntries.length > visibleCardCount && (
+                    <div className="mem-pager">
+                        <button
+                            type="button"
+                            className="mem-entry-add-btn mem-pager-more"
+                            onClick={() => setVisibleCardCount(prev => prev + MEMORY_CARD_PAGE_SIZE)}
+                        >
+                            <ChevronDown size={15} strokeWidth={1.8} />
+                            <span>
+                                显示更多（还有 {displayEntries.length - visibleCardCount} 条 /
+                                已显示 {visibleCardCount} 条）
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            className="mem-superseded-jump"
+                            onClick={() => setVisibleCardCount(displayEntries.length)}
+                        >
+                            全部展开加载
+                        </button>
+                    </div>
                 )}
             </>
         );
@@ -2020,19 +2230,32 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                 </>
                             )}
                         </div>
+                        {/* 回收站同样先渲染一屏：「全部移入最近删除」之后可能有几百条 */}
                         {trashed.length > 0 && (
                             <>
                                 <p className="menu-group-desc mx-2">
                                     已删除（不再参与记忆注入，{trashed.length} 条；删除满 {TRASH_RETENTION_DAYS} 天自动清理）
                                 </p>
-                                {trashed.map(entry => renderCard(entry, "trashed"))}
+                                {trashed.slice(0, visibleCardCount).map(entry => renderCard(entry, "trashed"))}
                             </>
                         )}
                         {edited.length > 0 && (
                             <>
                                 <p className="menu-group-desc mx-2">被角色修改过（新内容仍在生效，{edited.length} 条）</p>
-                                {edited.map(entry => renderCard(entry, "edited"))}
+                                {edited.slice(0, visibleCardCount).map(entry => renderCard(entry, "edited"))}
                             </>
+                        )}
+                        {total > visibleCardCount && (
+                            <div className="mem-pager">
+                                <button
+                                    type="button"
+                                    className="mem-entry-add-btn mem-pager-more"
+                                    onClick={() => setVisibleCardCount(prev => prev + MEMORY_CARD_PAGE_SIZE)}
+                                >
+                                    <ChevronDown size={15} strokeWidth={1.8} />
+                                    <span>显示更多（还有 {total - visibleCardCount} 条 / 已显示 {visibleCardCount} 条）</span>
+                                </button>
+                            </div>
                         )}
                     </>
                 )}
@@ -2054,15 +2277,23 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         </p>
                     ) : activeTab === "short" ? (
                         /* ── Short-term: card view ── */
-                        <>
+                        timelineReadyChar !== selectedCharId ? (
+                            <p className="text-center ts-14 mt-10 text-secondary">
+                                正在整理时间线…
+                            </p>
+                        ) : (
                             <MemoryTimeline
                                 events={shortTermEvents}
                                 userName={resolveUserIdentity(selectedCharId!)?.name || "用户"}
                             />
-                        </>
+                        )
                     ) : activeTab === "shared" ? (
                         /* ── Shared events: card view ── */
-                        sharedEvents.length === 0 ? (
+                        timelineReadyChar !== selectedCharId ? (
+                            <p className="text-center ts-14 mt-10 text-secondary">
+                                正在整理时间线…
+                            </p>
+                        ) : sharedEvents.length === 0 ? (
                             <p className="text-center ts-14 mt-10 text-secondary">
                                 暂无共享事件。用户发朋友圈或参与群聊后会自动显示。
                             </p>
@@ -2099,6 +2330,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                 setActiveTab(tab.key);
                                 setEntryMenuId(null);
                                 setSearchScoreMap(null);
+                                // 切页签回到第一屏，不要把上一页「已加载全部」的状态带过来
+                                setVisibleCardCount(MEMORY_CARD_PAGE_SIZE);
                             }}
                         >
                             <tab.icon size={18} />
