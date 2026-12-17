@@ -757,8 +757,9 @@ function ProfileCardWidget({ config, widgetId, onConfigChange, preview }: any) {
 //   纪念日 · 双人头像 Widget (2x2)
 //   排版照作者给的组件：左右各一格，头像上方是白色气泡文字、
 //   下方是一行小字，底部中间「名称 + 已经/还有」+ 蓝色天数 + 「天」。
-//   头像：点一下自己上传（leftAvatar / rightAvatar 存 data URL）；
-//   没传过就用「用户身份头像 / 置顶纪念日绑定的角色头像」，都没有用白灰占位图。
+//   头像：点组件任意位置打开编辑弹窗，弹窗里「左侧头像 / 右侧头像」两行选图
+//   （leftAvatar / rightAvatar 存 data URL，选完立刻落盘）；没传过就用
+//   「用户身份头像 / 置顶纪念日绑定的角色头像」，都没有用白灰占位图。
 //   传过的头像优先于那两者，所以日历里置顶了纪念日也不会被顶掉。
 //   底部那行（天数）只在日历里**置顶了一条纪念日**时才出现；没有置顶就整块不显示，
 //   只剩头像和上下的文字，和别的普通组件一样。
@@ -905,6 +906,12 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
     setShowEdit(false);
   }
 
+  /** 清掉自己传的头像：回到「身份 / 角色头像 → 占位图」的自动取值。
+   *  头像不放在 draft 里、选了即刻落盘，所以这里直接写 config（不走保存按钮）。 */
+  function clearAvatar(key: "leftAvatar" | "rightAvatar") {
+    onConfigChange?.(widgetId, { ...config, [key]: "" });
+  }
+
   const editFieldLabel = {
     fontSize: "calc(13px*var(--app-text-scale,1))",
     color: "var(--c-text)",
@@ -942,10 +949,10 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
           </div>
           <div
             className="wg-ap-ava"
-            onClick={preview ? undefined : (e) => { e.stopPropagation(); leftUp.triggerUpload(); }}
+            onClick={openEdit}
             role={editable}
             tabIndex={preview ? undefined : 0}
-            title={preview ? undefined : "点击上传头像"}
+            title={preview ? undefined : "点击编辑文字 / 头像"}
           >
             <img src={leftSrc} alt="" className="wg-ap-ava-img" />
           </div>
@@ -972,10 +979,10 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
           </div>
           <div
             className="wg-ap-ava"
-            onClick={preview ? undefined : (e) => { e.stopPropagation(); rightUp.triggerUpload(); }}
+            onClick={openEdit}
             role={editable}
             tabIndex={preview ? undefined : 0}
-            title={preview ? undefined : "点击上传头像"}
+            title={preview ? undefined : "点击编辑文字 / 头像"}
           >
             <img src={rightSrc} alt="" className="wg-ap-ava-img" />
           </div>
@@ -1037,6 +1044,58 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
             placeholder="比如：一直在"
             style={{ width: "100%" }}
           />
+
+          {/* 头像：点左边的按钮选图，选完立刻落盘（不等「保存」），
+              缩略图就是当前生效的那张（自己传的 > 身份/角色头像 > 占位图） */}
+          <label style={editFieldLabel}>左侧头像</label>
+          <div className="wg-ap-avatar-row">
+            <span className="wg-ap-avatar-thumb">
+              <img src={leftSrc} alt="" />
+            </span>
+            <button
+              type="button"
+              className="ui-btn ui-btn-outline"
+              onClick={() => leftUp.triggerUpload()}
+              style={{ flex: "0 0 auto", padding: "0 12px" }}
+            >
+              {leftAvatar ? "更换图片" : "选择图片"}
+            </button>
+            {leftAvatar && (
+              <button
+                type="button"
+                className="ui-btn ui-btn-ghost"
+                onClick={() => clearAvatar("leftAvatar")}
+                style={{ flex: "0 0 auto", padding: "0 10px" }}
+              >
+                恢复默认
+              </button>
+            )}
+          </div>
+
+          <label style={editFieldLabel}>右侧头像</label>
+          <div className="wg-ap-avatar-row">
+            <span className="wg-ap-avatar-thumb">
+              <img src={rightSrc} alt="" />
+            </span>
+            <button
+              type="button"
+              className="ui-btn ui-btn-outline"
+              onClick={() => rightUp.triggerUpload()}
+              style={{ flex: "0 0 auto", padding: "0 12px" }}
+            >
+              {rightAvatar ? "更换图片" : "选择图片"}
+            </button>
+            {rightAvatar && (
+              <button
+                type="button"
+                className="ui-btn ui-btn-ghost"
+                onClick={() => clearAvatar("rightAvatar")}
+                style={{ flex: "0 0 auto", padding: "0 10px" }}
+              >
+                恢复默认
+              </button>
+            )}
+          </div>
         </ContentDialog>,
         document.querySelector(".phone-shell") ?? document.body
       )}
