@@ -8,8 +8,18 @@
   inset: 0;
   z-index: 20;
   overflow: hidden;
-  /* 默认底换成亮色蓝渐变 → 文字跟着用深墨色（原来深色底上的白字在亮底上看不清） */
-  color: #16222e;
+  /* ── 前景配色由 data-tone 决定 ──
+     默认（没设壁纸 / 壁纸是亮色）= 深墨字 + 浅色柔光；
+     [data-tone="dark"]（壁纸是深色）= 白字 + 黑影。
+     lock-screen.tsx 用 lib/bg-tone.ts 的 detectImageBrightness 采样壁纸后设置这个属性，
+     所以换壁纸不用手动调配色。 */
+  --lock-fg: #16222e;
+  --lock-shadow-date: 0 1px 5px rgba(255, 255, 255, 0.55);
+  --lock-shadow-time: 0 2px 16px rgba(255, 255, 255, 0.6);
+  --lock-shadow-hint: 0 1px 6px rgba(255, 255, 255, 0.5);
+  --lock-grabber-bg: rgba(22, 34, 46, 0.55);
+  --lock-grabber-shadow: 0 1px 6px rgba(255, 255, 255, 0.45);
+  color: var(--lock-fg);
   background-color: #c2e2f0;
   /* 没设锁屏壁纸时的默认底：与桌面初始壁纸同一套（phone-shell.css 的 .phone-wallpaper）。
      锁屏解锁后露出的就是桌面，两处底色一致，解锁时才不会「底色跳一下」。 */
@@ -28,6 +38,16 @@
   transition:
     transform 0.33s cubic-bezier(0.32, 0.72, 0, 1),
     opacity 0.33s ease;
+}
+
+/* 深色锁屏壁纸：文字翻白，阴影也从「浅色柔光」换回「黑影」 */
+.lock-screen[data-tone="dark"] {
+  --lock-fg: #ffffff;
+  --lock-shadow-date: 0 1px 8px rgba(0, 0, 0, 0.45);
+  --lock-shadow-time: 0 2px 20px rgba(0, 0, 0, 0.45);
+  --lock-shadow-hint: 0 1px 8px rgba(0, 0, 0, 0.4);
+  --lock-grabber-bg: rgba(255, 255, 255, 0.8);
+  --lock-grabber-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
 }
 
 /* 解锁退场：只淡出，不做任何位移。
@@ -84,7 +104,7 @@
   background: none !important;
   border: none !important;
   box-shadow: none !important;
-  color: #fff;
+  color: var(--lock-fg, #16222e);
   text-align: center;
   white-space: normal;
 }
@@ -103,12 +123,12 @@
   letter-spacing: 0.04em;
   line-height: 1.2;
   opacity: 0.96;
-  color: #16222e !important;
+  color: var(--lock-fg, #16222e) !important;
   /* 不用 antialiased：它会让字变细。subpixel 更实，接近 iOS 观感 */
   -webkit-font-smoothing: subpixel-antialiased;
   -moz-osx-font-smoothing: auto;
-  /* 亮底上用浅色柔光代替原来的黑影：换成深色自定义壁纸时字也不至于糊进去 */
-  text-shadow: 0 1px 5px rgba(255, 255, 255, 0.55);
+  /* 阴影/柔光随底色自动换档（见 .lock-screen 里的 --lock-shadow-*） */
+  text-shadow: var(--lock-shadow-date);
 }
 
 /* 第二行：大字时间，居中。
@@ -134,13 +154,13 @@
   font-synthesis: none !important;
   letter-spacing: -0.02em;
   line-height: 1.02;
-  color: #16222e !important;
+  color: var(--lock-fg, #16222e) !important;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
   /* 不用 antialiased：那会让字变细，正是之前"看着太瘦"的一大原因 */
   -webkit-font-smoothing: subpixel-antialiased;
   -moz-osx-font-smoothing: auto;
-  text-shadow: 0 2px 16px rgba(255, 255, 255, 0.6);
+  text-shadow: var(--lock-shadow-time);
 }
 
 /* 上滑跟手层：只负责位移与淡出，内部组件区仍然绝对定位在它里面 */
@@ -420,7 +440,7 @@
   font-weight: 500;
   letter-spacing: 0.16em;
   opacity: 0.74;
-  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.5);
+  text-shadow: var(--lock-shadow-hint);
   animation: lockScreenHint 2.6s ease-in-out infinite;
   transition: opacity 0.2s ease;
 }
@@ -458,8 +478,8 @@
   height: 4.5px;
   transform: translateY(-50%);
   border-radius: 999px;
-  background: rgba(22, 34, 46, 0.55);
-  box-shadow: 0 1px 6px rgba(255, 255, 255, 0.45);
+  background: var(--lock-grabber-bg, rgba(22, 34, 46, 0.55));
+  box-shadow: var(--lock-grabber-shadow, 0 1px 6px rgba(255, 255, 255, 0.45));
 }
 
 .lock-screen-grabber:active {

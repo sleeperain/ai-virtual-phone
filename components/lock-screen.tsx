@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getThemeAssetMap } from "@/lib/theme-storage";
+import { detectImageBrightness } from "@/lib/bg-tone";
 import { PhoneStatusBar } from "@/components/phone-status-bar";
 import { LockWidgetArea, type LockWidgetAreaHandle } from "@/components/lock-widgets";
 
@@ -29,6 +30,9 @@ export function LockScreen({
   const [wallpaper, setWallpaper] = useState<string | null>(null);
   // 壁纸解码完成才允许它淡入：src 一设就 opacity 过渡，图还没解码完会先空一下再蹦出来
   const [wallpaperReady, setWallpaperReady] = useState(false);
+  /** 当前背景是亮底还是暗底：决定文字/阴影/小白条的配色（data-tone）。
+   *  没设壁纸时的默认蓝渐变是亮底，所以默认 "light"。 */
+  const [bgTone, setBgTone] = useState<"light" | "dark">("light");
   const [dragY, setDragY] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [hintDismissed, setHintDismissed] = useState(false);
@@ -57,6 +61,27 @@ export function LockScreen({
       cancelled = true;
     };
   }, [wallpaperAssetId]);
+
+  // ── 前景配色跟随壁纸亮度 ──
+  // 换成深色壁纸时白字才读得清，换成浅色壁纸（或没设壁纸的默认蓝渐变）就该用深墨字。
+  // 亮度检测复用 lib/bg-tone.ts（状态栏按背景自动换色用的同一套），不用两边各写一份。
+  useEffect(() => {
+    if (!wallpaper) {
+      setBgTone("light");
+      return;
+    }
+    let cancelled = false;
+    detectImageBrightness(wallpaper)
+      .then((tone) => {
+        if (!cancelled) setBgTone(tone === "dark" ? "dark" : "light");
+      })
+      .catch(() => {
+        if (!cancelled) setBgTone("light");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wallpaper]);
 
   /** 真正放行：整层原地淡出（位置不动），帘子在外面同步淡出 */
   const finishUnlock = useCallback(() => {
@@ -106,6 +131,7 @@ export function LockScreen({
   return (
     <div
       className="lock-screen"
+      data-tone={bgTone === "dark" ? "dark" : undefined}
       data-leaving={leaving ? "1" : undefined}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -127,9 +153,9 @@ export function LockScreen({
         />
       ) : null}
 
-      {/* 顶部状态栏：跟桌面同一套（时间/信号/WiFi/电池）。默认底换成亮色蓝渐变后
-          不再用 tone="light"（白字 + 黑影），直接吃桌面那套深墨色。 */}
-      <PhoneStatusBar />
+      {/* 顶部状态栏：跟桌面同一套（时间/信号/WiFi/电池）。
+          深色壁纸才转白字（tone="light"），亮底吃桌面那套深墨色。 */}
+      <PhoneStatusBar tone={bgTone === "dark" ? "light" : undefined} />
 
       {/* 组件区：从状态栏下方铺到屏幕中部，4 列 × 4 行。
           时间不再是内置样式，而是默认放在这里的一个「极简大号时间」组件；
