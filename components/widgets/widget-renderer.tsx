@@ -746,7 +746,7 @@ const AP_EMPTY_AVATAR =
   "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20fill='%23f1f1f4'/%3E%3Ccircle%20cx='32'%20cy='24'%20r='11'%20fill='%23b9b9c4'/%3E%3Cpath%20d='M11,62c0-12,9-19,21-19s21,7,21,19z'%20fill='%23b9b9c4'/%3E%3C/svg%3E";
 
 /* ══════════════════════════════════════════
-   桌面组件「前景配色跟随背景」
+   组件「前景配色跟随背景」
 
    透明底的组件（文字直接压在壁纸上）原本写死了深字或白字，
    换成明暗相反的壁纸就会糊掉。这里统一采样当前壁纸亮度：
@@ -754,23 +754,33 @@ const AP_EMPTY_AVATAR =
 
    亮度判据复用 lib/bg-tone.ts —— 状态栏自动换色、锁屏文字换色都是同一套，
    三处不会各判各的。
-   - 放在锁屏上时没有桌面壁纸：直接读锁屏自己的 data-tone（见 lock-screen.tsx）
-   - 管理器里的缩略预览固定浅色档（预览背后没有真壁纸）
-   - 每分钟复查一次：换了壁纸不用重挂组件也能跟上；背景串没变就跳过采样，
-     免得每分钟白解一次图 + 画一次 canvas。 */
+
+   三个要点，缺一个就会「不变色」：
+   1. 先判锁屏，再判 preview。锁屏上的组件一律用 preview 模式渲染
+      （见 components/lock-widgets.tsx：怕组件吃掉 pointerdown、长按进不了编辑态），
+      所以「preview 就跳过」那条不能放在最前面——否则锁屏永远停在浅色档。
+      锁屏没有桌面壁纸，直接读锁屏自己那份 data-tone（lock-screen.tsx 按壁纸亮度设的）。
+   2. 管理器里的缩略预览（.wm-cat-item 那些）背后没有真壁纸，固定浅色档。
+   3. 属性观察 + 60 秒复查：锁屏的 data-tone 是壁纸解码完才设上的（异步），
+      桌面换壁纸是运行时改 style；两条都靠 MutationObserver 即时跟上，
+      不用等下一次轮询。背景串没变就跳过采样，免得白解一次图 + 画一次 canvas。 */
 function useWallpaperTone(preview?: boolean): "light" | "dark" {
   const [tone, setTone] = useState<"light" | "dark">("light");
   const lastBgKeyRef = useRef("");
   useEffect(() => {
-    if (preview) return;
     let cancelled = false;
+
     const sync = () => {
+      // ① 锁屏：没有桌面壁纸，跟锁屏自己的 data-tone
       const lock = document.querySelector(".lock-screen") as HTMLElement | null;
       if (lock) {
         lastBgKeyRef.current = "";
         setTone(lock.getAttribute("data-tone") === "dark" ? "dark" : "light");
         return;
       }
+      // ② 管理器缩略预览：背后没有真壁纸，保持浅色档
+      if (preview) return;
+      // ③ 桌面：采样壁纸亮度
       const wallpaper = document.querySelector(".phone-wallpaper") as HTMLElement | null;
       if (!wallpaper) return;
       const style = getComputedStyle(wallpaper);
@@ -783,10 +793,20 @@ function useWallpaperTone(preview?: boolean): "light" | "dark" {
         })
         .catch(() => undefined);
     };
+
     sync();
+
+    // 锁屏壁纸解码完成后才设 data-tone、桌面换壁纸是改 style：都靠观察即时跟上
+    const observer = new MutationObserver(() => sync());
+    const lock = document.querySelector(".lock-screen");
+    if (lock) observer.observe(lock, { attributes: true, attributeFilter: ["data-tone"] });
+    const wallpaper = document.querySelector(".phone-wallpaper");
+    if (wallpaper) observer.observe(wallpaper, { attributes: true, attributeFilter: ["style", "class"] });
+
     const timer = window.setInterval(sync, 60 * 1000);
     return () => {
       cancelled = true;
+      observer.disconnect();
       window.clearInterval(timer);
     };
   }, [preview]);
