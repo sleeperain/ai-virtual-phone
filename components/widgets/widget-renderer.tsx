@@ -44,7 +44,7 @@ export function WidgetRenderer({ widget, preview, onConfigChange }: WidgetRender
   const [rows, cols] = WIDGET_SIZE_CELLS[widget.size];
   const sizeClass = `widget-${widget.size}`;
   const isKawaii = ["kawaiiCat", "kawaiiBubble", "kawaiiWeather", "kawaiiDate", "kawaiiBattery", "kawaiiMusicIcon"].includes(widget.type);
-  const isFullBleed = ["kawaiiMusicPlayer", "iosMenu", "mySpace", "socialPost", "photoViewer", "largeTime", "moodPill", "anniversaryPair"].includes(widget.type);
+  const isFullBleed = ["kawaiiMusicPlayer", "iosMenu", "mySpace", "socialPost", "photoViewer", "largeTime", "moodPill", "anniversaryPair", "textClock", "captionNote"].includes(widget.type);
 
   const catalogEntry = WIDGET_CATALOG.find((e) => e.type === widget.type);
   const isFreestyle = catalogEntry?.track === "freestyle" || widget.type.startsWith("diy-");
@@ -175,6 +175,10 @@ function WidgetContent({
       return <ProfileCardWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} />;
     case "anniversaryPair":
       return <AnniversaryPairWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} />;
+    case "textClock":
+      return <TextClockWidget preview={preview} />;
+    case "captionNote":
+      return <CaptionNoteWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} />;
     default:
       return null;
   }
@@ -741,6 +745,54 @@ function ProfileCardWidget({ config, widgetId, onConfigChange, preview }: any) {
 const AP_EMPTY_AVATAR =
   "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20fill='%23f1f1f4'/%3E%3Ccircle%20cx='32'%20cy='24'%20r='11'%20fill='%23b9b9c4'/%3E%3Cpath%20d='M11,62c0-12,9-19,21-19s21,7,21,19z'%20fill='%23b9b9c4'/%3E%3C/svg%3E";
 
+/* ══════════════════════════════════════════
+   桌面组件「前景配色跟随背景」
+
+   透明底的组件（文字直接压在壁纸上）原本写死了深字或白字，
+   换成明暗相反的壁纸就会糊掉。这里统一采样当前壁纸亮度：
+   返回 "dark" = 背景是深色、文字该用白字；"light" = 用深字。
+
+   亮度判据复用 lib/bg-tone.ts —— 状态栏自动换色、锁屏文字换色都是同一套，
+   三处不会各判各的。
+   - 放在锁屏上时没有桌面壁纸：直接读锁屏自己的 data-tone（见 lock-screen.tsx）
+   - 管理器里的缩略预览固定浅色档（预览背后没有真壁纸）
+   - 每分钟复查一次：换了壁纸不用重挂组件也能跟上；背景串没变就跳过采样，
+     免得每分钟白解一次图 + 画一次 canvas。 */
+function useWallpaperTone(preview?: boolean): "light" | "dark" {
+  const [tone, setTone] = useState<"light" | "dark">("light");
+  const lastBgKeyRef = useRef("");
+  useEffect(() => {
+    if (preview) return;
+    let cancelled = false;
+    const sync = () => {
+      const lock = document.querySelector(".lock-screen") as HTMLElement | null;
+      if (lock) {
+        lastBgKeyRef.current = "";
+        setTone(lock.getAttribute("data-tone") === "dark" ? "dark" : "light");
+        return;
+      }
+      const wallpaper = document.querySelector(".phone-wallpaper") as HTMLElement | null;
+      if (!wallpaper) return;
+      const style = getComputedStyle(wallpaper);
+      const bgKey = `${style.backgroundImage}|${style.backgroundColor}`;
+      if (bgKey === lastBgKeyRef.current) return;
+      lastBgKeyRef.current = bgKey;
+      detectElementTone(wallpaper)
+        .then((next) => {
+          if (!cancelled) setTone(next === "dark" ? "dark" : "light");
+        })
+        .catch(() => undefined);
+    };
+    sync();
+    const timer = window.setInterval(sync, 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [preview]);
+  return tone;
+}
+
 function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: any) {
   const topLeft = typeof config?.topLeft === "string" ? config.topLeft : "";
   const topRight = typeof config?.topRight === "string" ? config.topRight : "";
@@ -766,43 +818,10 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
     return () => window.clearInterval(timer);
   }, []);
 
-  // ── 前景配色跟随背景亮度 ──
-  // 这个组件的卡片底是半透明的（.wg-ap 的底色来自 --c-home-card，
-  // 桌面开「玻璃」效果时更透），换成深色壁纸后写死的 #252525 会糊进背景里。
-  // 这里采样壁纸亮度切「深字 / 白字」两档，用的是状态栏那一套（lib/bg-tone.ts），
-  // 锁屏也走同一判据。每分钟跟着上面那个定时器复查一次（换壁纸后无需重挂组件）。
-  const [bgTone, setBgTone] = useState<"light" | "dark">("light");
-  const lastBgKeyRef = useRef("");
-  useEffect(() => {
-    // 管理器里的缩略预览不采样真实背景，固定用浅色档
-    if (preview) return;
-    let cancelled = false;
-    const sync = () => {
-      // 放在锁屏上时没有桌面壁纸：直接吃锁屏自己的 data-tone（见 lock-screen.tsx）
-      const lock = document.querySelector(".lock-screen") as HTMLElement | null;
-      if (lock) {
-        lastBgKeyRef.current = "";
-        setBgTone(lock.getAttribute("data-tone") === "dark" ? "dark" : "light");
-        return;
-      }
-      const wallpaper = document.querySelector(".phone-wallpaper") as HTMLElement | null;
-      if (!wallpaper) return;
-      const style = getComputedStyle(wallpaper);
-      const bgKey = `${style.backgroundImage}|${style.backgroundColor}`;
-      // 背景没变就不重复采样（采样要解图 + 画 canvas，别每分钟白做一次）
-      if (bgKey === lastBgKeyRef.current) return;
-      lastBgKeyRef.current = bgKey;
-      detectElementTone(wallpaper)
-        .then((tone) => {
-          if (!cancelled) setBgTone(tone === "dark" ? "dark" : "light");
-        })
-        .catch(() => undefined);
-    };
-    sync();
-    return () => {
-      cancelled = true;
-    };
-  }, [now, preview]);
+  // 前景配色跟随背景亮度：这个组件没有自己的卡片底，字直接压在壁纸上
+  // （widgets.css 里 .wg-ap 被强制设成透明），换成深色壁纸后写死的 #252525 会糊进去。
+  // 判据见 useWallpaperTone。
+  const bgTone = useWallpaperTone(preview);
 
   const summary = pinned ? describeAnniversary(pinned, now) : null;
 
@@ -953,6 +972,124 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
         document.querySelector(".phone-shell") ?? document.body
       )}
     </div>
+  );
+}
+
+/* ══════════════════════════════════════════
+   透明 · 时间日期条 (1×4)
+   由 DIY 的 HTML 组件转成原生组件：透明底，字直接压在壁纸上，
+   左下时间、右下周几与月日。字色跟着壁纸明暗走（useWallpaperTone）。
+   ══════════════════════════════════════════ */
+const TCL_WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
+function padTwo(value: number): string {
+  return value < 10 ? `0${value}` : String(value);
+}
+
+function TextClockWidget({ preview }: { preview?: boolean }) {
+  const [now, setNow] = useState(() => new Date());
+  const tone = useWallpaperTone(preview);
+
+  useEffect(() => {
+    // 只显示「时:分」，15 秒查一次就够——不必像秒表那样每秒重绘
+    const timer = window.setInterval(() => setNow(new Date()), 15 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="wg-tcl" data-tone={tone === "dark" ? "dark" : undefined}>
+      <span className="wg-tcl-time">{padTwo(now.getHours())}:{padTwo(now.getMinutes())}</span>
+      <span className="wg-tcl-date">{`${padTwo(now.getMonth() + 1)}月${padTwo(now.getDate())}日 周${TCL_WEEKDAYS[now.getDay()]}`}</span>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════
+   透明 · 表情 + 年份 + 一句文案 (1×4)
+   同样由 DIY 的 HTML 组件转来：左边表情和年份，右边一句文案（最多三行）。
+   点整块弹 ContentDialog 改字（表情和文案一起改），不走就地编辑。
+   字色跟着壁纸明暗走（useWallpaperTone）。
+   ══════════════════════════════════════════ */
+const CAPTION_DEFAULT_EMOJI = "💙";
+const CAPTION_DEFAULT_TEXT = "太平洋最大，可世界的中心在你的眼睛里";
+
+const captionFieldLabel = {
+  fontSize: "calc(13px*var(--app-text-scale,1))",
+  color: "var(--c-text)",
+  marginBottom: 4,
+  display: "block",
+} as React.CSSProperties;
+
+function CaptionNoteWidget({ config, widgetId, onConfigChange, preview }: any) {
+  const emoji = typeof config?.emoji === "string" && config.emoji.trim() ? config.emoji : CAPTION_DEFAULT_EMOJI;
+  const text = typeof config?.text === "string" && config.text.trim() ? config.text : CAPTION_DEFAULT_TEXT;
+  const tone = useWallpaperTone(preview);
+
+  const [showEdit, setShowEdit] = useState(false);
+  const [draftEmoji, setDraftEmoji] = useState(emoji);
+  const [draftText, setDraftText] = useState(text);
+
+  function openEdit(e: React.MouseEvent) {
+    if (preview) return;
+    e.stopPropagation();
+    setDraftEmoji(emoji);
+    setDraftText(text);
+    setShowEdit(true);
+  }
+
+  function handleSave() {
+    onConfigChange?.(widgetId, {
+      ...config,
+      emoji: draftEmoji.trim() || CAPTION_DEFAULT_EMOJI,
+      text: draftText.trim() || CAPTION_DEFAULT_TEXT,
+    });
+    setShowEdit(false);
+  }
+
+  return (
+    <>
+      <div
+        className="wg-cap"
+        data-tone={tone === "dark" ? "dark" : undefined}
+        onClick={openEdit}
+        role={preview ? undefined : "button"}
+        tabIndex={preview ? undefined : 0}
+        title={preview ? undefined : "点击编辑"}
+      >
+        <span className="wg-cap-left">
+          <span className="wg-cap-emoji">{emoji}</span>
+          <span>{new Date().getFullYear()}</span>
+        </span>
+        <span className="wg-cap-right">{text}</span>
+      </div>
+
+      {showEdit && !preview && createPortal(
+        <ContentDialog
+          title="编辑文案"
+          onConfirm={handleSave}
+          onCancel={() => setShowEdit(false)}
+        >
+          <label style={{ ...captionFieldLabel, marginTop: 0 }}>表情</label>
+          <input
+            className="ui-input"
+            value={draftEmoji}
+            onChange={(e) => setDraftEmoji(e.target.value)}
+            placeholder={CAPTION_DEFAULT_EMOJI}
+            maxLength={4}
+            style={{ width: "100%", marginBottom: 10 }}
+          />
+          <label style={captionFieldLabel}>文案</label>
+          <input
+            className="ui-input"
+            value={draftText}
+            onChange={(e) => setDraftText(e.target.value)}
+            placeholder={CAPTION_DEFAULT_TEXT}
+            style={{ width: "100%" }}
+          />
+        </ContentDialog>,
+        document.querySelector(".phone-shell") ?? document.body
+      )}
+    </>
   );
 }
 
