@@ -4946,9 +4946,17 @@
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
-/* 目录页签最上面那行：全书章节数小字 */
+/* 目录页签最上面那行：全书章节数小字。
+   吸顶占着列表第一行——打开目录时会把当前章滚到它正下方（第二行），
+   吸住之后那一行才真的「一直在第二行」，不会滚着滚着跑到屏幕外面去。 */
 .reading-nav-chapter-count {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   padding: 10px 16px 4px;
+  /* 吸顶要自己带底色，不然底下的章节名会从字缝里透出来。
+     颜色跟 .reading-nav-sheet 的底保持一致。 */
+  background: var(--reading-warm-bg, #fffced);
   font-size: calc(11.5px * var(--app-text-scale, 1));
   color: var(--reading-warm-ink-tertiary, #999);
   line-height: 1.4;

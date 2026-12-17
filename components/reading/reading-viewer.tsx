@@ -2933,6 +2933,26 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
         })();
     };
 
+    /** 目录页签的滚动容器 + 当前正在读的那一章那一行。
+     *  打开目录时要把当前章滚到「共 N 章」那一行正下方——也就是列表第二行，
+     *  不然读到大半本时点开目录，眼前全是别的章节，得自己翻半天。 */
+    const navTocBodyRef = useRef<HTMLDivElement | null>(null);
+    const navCurrentChapterRef = useRef<HTMLButtonElement | null>(null);
+    useEffect(() => {
+        if (!showNavigationDialog || navTab !== "toc") return;
+        const body = navTocBodyRef.current;
+        const target = navCurrentChapterRef.current;
+        if (!body || !target) return;
+        // 「共 N 章」那行改成吸顶（固定在列表第一行），当前章就落在它下面
+        const sticky = body.querySelector<HTMLElement>(".reading-nav-chapter-count");
+        const stickyHeight = sticky ? sticky.offsetHeight : 0;
+        const bodyRect = body.getBoundingClientRect();
+        // 手机壳整体 scale 过，rect 拿到的是缩放后的尺寸；换算回布局像素再拿去改 scrollTop
+        const scale = body.offsetHeight > 0 ? bodyRect.height / body.offsetHeight : 1;
+        const delta = (target.getBoundingClientRect().top - bodyRect.top) / (scale || 1) + body.scrollTop - stickyHeight;
+        body.scrollTop = Math.max(0, delta);
+    }, [showNavigationDialog, navTab, chapterIndex, chapters.length]);
+
     /** 现在是夜间那套搭配吗（底部「日间/夜间」按钮的状态） */
     const nightActive = useNightActive();
     /** 日间 ↔ 夜间：在自带的日间 / 夜间两套搭配之间切换（和其他入口改的是同一份状态） */
@@ -6282,7 +6302,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                         </div>
 
                         {navTab === "toc" && (
-                            <div className="reading-nav-sheet-body reading-nav-chapter-list">
+                            <div ref={navTocBodyRef} className="reading-nav-sheet-body reading-nav-chapter-list">
                                 <div className="reading-nav-chapter-count">共 {chapters.length} 章</div>
                                 {chapters.map((chapter, index) => {
                                     const charCount = chapter.paragraphs.reduce((sum, p) => sum + p.replace(/\s+/g, "").length, 0);
@@ -6295,6 +6315,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                         <button
                                             key={chapter.id}
                                             type="button"
+                                            ref={isCurrent ? navCurrentChapterRef : undefined}
                                             className={`reading-nav-chapter-item${isCurrent ? " is-current" : ""}`}
                                             onClick={() => handleNavChapterClick(index)}
                                             style={navIndent}
