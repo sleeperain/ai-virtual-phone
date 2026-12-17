@@ -4184,6 +4184,60 @@
 .reading-header-top .reading-header-icon-btn:active {
   background: rgba(45, 35, 28, 0.06);
 }
+/* 章节标题行最右侧的「与某某共读 X」胶囊：灰色底、无边框、圆角胶囊。
+   左边圆形头像，右边一行文字（超长就省略，别把标题挤没）。
+   故意不放进 .reading-header-right-group——那组在沉浸态下会隐身，这枚要一直看得见。 */
+.reading-companion-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 3px 10px 3px 3px;
+  margin-left: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(45, 35, 28, 0.07);
+  color: var(--reading-text-color, var(--reading-warm-ink, #111));
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.14s ease;
+}
+.reading-companion-pill:active {
+  background: rgba(45, 35, 28, 0.13);
+}
+.reading-companion-pill-avatar {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(138, 90, 43, 0.16);
+  color: var(--reading-warm-brown, #8a5a2b);
+  font-size: calc(10px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1;
+}
+.reading-companion-pill-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.reading-companion-pill-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .reading-header-title {
   flex: 1;
   display: flex;

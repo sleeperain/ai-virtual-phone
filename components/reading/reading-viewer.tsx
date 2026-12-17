@@ -68,6 +68,7 @@ import {
     type ReadingImageRef,
 } from "@/lib/reading-inline-image";
 import { loadReadingAsset } from "@/lib/reading-appearance";
+import { addReadingCompanionSeconds, loadReadingCompanionSeconds, readingCompanionLabel } from "@/lib/reading-time";
 
 type TxtPageItem =
     | { kind: "line"; text: string; chapterIndex: number; paragraphIndex: number; indent?: boolean; segEnd?: boolean; charStart?: number; annotationCount?: number; notes?: ReadingAnnotation[] }
@@ -500,6 +501,11 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
     const [immersive, setImmersive] = useState(true);
     const [showChat, setShowChat] = useState(false);
     const [chatExpanded, setChatExpanded] = useState(false);
+    /** 共读悬浮球（角色头像那颗球）要不要显示。默认显示，
+     *  由章节标题那一行右侧的共读胶囊按钮切换。 */
+    const [showCompanionFloat, setShowCompanionFloat] = useState(true);
+    /** 和当前共读角色一起读的累计时长（秒），跨书累加，按角色分开记 */
+    const [companionSeconds, setCompanionSeconds] = useState(0);
     const [chatOffset, setChatOffset] = useState<{ x: number; y: number }>(() => {
         try {
             const raw = localStorage.getItem(CHAT_FLOAT_POS_KEY);
@@ -656,6 +662,47 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
     }, [book.id]);
 
     const companion = companionId ? (enrichedContacts.find(c => c.characterId === companionId)?.char || loadCharacters().find(c => c.id === companionId)) : null;
+
+    // 共读时长：换角色就先读这个角色的累计时长；阅读器开着时每 15 秒落一次账。
+    // 页面在后台（document.hidden）时不计时，免得挂着不管也一直涨。
+    useEffect(() => {
+        if (!companionId) {
+            setCompanionSeconds(0);
+            return;
+        }
+        setCompanionSeconds(loadReadingCompanionSeconds(companionId));
+        let last = Date.now();
+        const tick = () => {
+            if (typeof document !== "undefined" && document.hidden) {
+                last = Date.now();
+                return;
+            }
+            const now = Date.now();
+            const delta = Math.floor((now - last) / 1000);
+            last = now;
+            if (delta <= 0) return;
+            setCompanionSeconds(addReadingCompanionSeconds(companionId, delta));
+        };
+        const timer = window.setInterval(tick, 15000);
+        const onVisibility = () => { tick(); last = Date.now(); };
+        document.addEventListener("visibilitychange", onVisibility);
+        window.addEventListener("pagehide", tick);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", onVisibility);
+            window.removeEventListener("pagehide", tick);
+            // 离开阅读器时把最后这一小段还没落账的时间记上（卸载后不再 setState）
+            if (!(typeof document !== "undefined" && document.hidden)) {
+                const delta = Math.floor((Date.now() - last) / 1000);
+                if (delta > 0) addReadingCompanionSeconds(companionId, delta);
+            }
+        };
+    }, [companionId]);
+
+    // 换了共读角色（或者回到「自己读」）：悬浮球回到默认显示
+    useEffect(() => {
+        setShowCompanionFloat(true);
+    }, [companionId]);
     const bilingualTranslationEnabled = readingConfig.bilingualTranslationEnabled === true;
     /** 翻页动画；老配置里没有这个字段时默认开着，和加开关之前的表现一致 */
     const flipAnimationEnabled = readingConfig.pageFlipAnimation !== false;
@@ -3587,6 +3634,17 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
         setChatExpanded(false);
     };
 
+    /** 章节标题那一行最右侧的共读胶囊：点一下收起共读悬浮球，再点一下放出来。
+     *  收起时如果悬浮聊天窗正开着，一并收掉——不然球没了窗口还挂着，状态就对不上了。 */
+    const toggleCompanionFloat = () => {
+        const next = !showCompanionFloat;
+        setShowCompanionFloat(next);
+        if (!next) {
+            setShowChat(false);
+            setChatExpanded(false);
+        }
+    };
+
     /** 换共读角色：null = 自己读（没有悬浮球）。换了角色就收起聊天窗，下次从头开。 */
     const handleCompanionChange = (nextId: string | null) => {
         setCompanionId(nextId || null);
@@ -4552,6 +4610,30 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             <Menu size={21} strokeWidth={1.9} aria-hidden="true" />
                         </button>
                     </div>
+                    {/* 章节标题这一行最右侧的共读胶囊：头像 + 「与某某共读 X」。
+                        故意放在 .reading-header-right-group 外面——沉浸模式下右边那组
+                        （书签/菜单）是隐身的，这枚胶囊要一直看得见。 */}
+                    {companionId && companion && (
+                        <button
+                            type="button"
+                            className="reading-companion-pill"
+                            onClick={toggleCompanionFloat}
+                            aria-pressed={showCompanionFloat}
+                            title={showCompanionFloat ? "隐藏共读悬浮球" : "显示共读悬浮球"}
+                        >
+                            <span className="reading-companion-pill-avatar" aria-hidden="true">
+                                {companion.avatar ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={companion.avatar} alt="" />
+                                ) : (
+                                    <span>{companion.name?.[0] || "?"}</span>
+                                )}
+                            </span>
+                            <span className="reading-companion-pill-text">
+                                {readingCompanionLabel(companion.name, companionSeconds)}
+                            </span>
+                        </button>
+                    )}
                 </div>
                 {annotationError && (
                     <div className="reading-header-status" style={{ color: "var(--c-danger)" }}>{annotationError}</div>
@@ -4799,7 +4881,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 </div>
             </footer>
 
-            {companionId && !showChat && (
+            {companionId && showCompanionFloat && !showChat && (
                 <button
                     onClick={handleChatLaunchClick}
                     className="reading-chat-launch"
@@ -4819,7 +4901,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                 </button>
             )}
 
-            {companionId && showChat && (
+            {companionId && showCompanionFloat && showChat && (
                 <div
                     className={`reading-chat-float ${chatExpanded ? "reading-chat-float-expanded" : ""}${chatClosing ? " reading-chat-float--closing" : ""}`}
                     style={chatFloatingStyle}
