@@ -2933,17 +2933,21 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
         })();
     };
 
-    /** 目录页签的滚动容器 + 当前正在读的那一章那一行。
-     *  打开目录时要把当前章滚到「共 N 章」那一行正下方——也就是列表第二行，
-     *  不然读到大半本时点开目录，眼前全是别的章节，得自己翻半天。 */
+    /** 目录页签的滚动容器 + 当前正在读的那一章那一行、以及它前面那一章。
+     *  打开目录时把「当前章的上一章」滚到「共 N 章」正下方：吸顶那行占第一行、
+     *  露一行上一章，当前章就落在第二行。不然读到大半本时点开目录，
+     *  眼前全是别的章节，得自己翻半天。第一章没有上一章，就自己顶到第二行。 */
     const navTocBodyRef = useRef<HTMLDivElement | null>(null);
     const navCurrentChapterRef = useRef<HTMLButtonElement | null>(null);
+    const navPrevChapterRef = useRef<HTMLButtonElement | null>(null);
     useEffect(() => {
         if (!showNavigationDialog || navTab !== "toc") return;
         const body = navTocBodyRef.current;
-        const target = navCurrentChapterRef.current;
+        // 有上一章就把上一章顶到吸顶行下面（当前章跟着落到第二行）；
+        // 读的是第一章（没有上一章）时退回用当前章自己。
+        const target = navPrevChapterRef.current || navCurrentChapterRef.current;
         if (!body || !target) return;
-        // 「共 N 章」那行改成吸顶（固定在列表第一行），当前章就落在它下面
+        // 「共 N 章」那行是吸顶的（固定在列表第一行），滚到它下面才算露出来
         const sticky = body.querySelector<HTMLElement>(".reading-nav-chapter-count");
         const stickyHeight = sticky ? sticky.offsetHeight : 0;
         const bodyRect = body.getBoundingClientRect();
@@ -6315,7 +6319,9 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                         <button
                                             key={chapter.id}
                                             type="button"
-                                            ref={isCurrent ? navCurrentChapterRef : undefined}
+                                            ref={isCurrent
+                                                ? navCurrentChapterRef
+                                                : (index === chapterIndex - 1 ? navPrevChapterRef : undefined)}
                                             className={`reading-nav-chapter-item${isCurrent ? " is-current" : ""}`}
                                             onClick={() => handleNavChapterClick(index)}
                                             style={navIndent}
