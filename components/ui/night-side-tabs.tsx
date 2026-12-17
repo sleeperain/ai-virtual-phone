@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { findScheme } from "@/lib/css-scheme-storage";
 import {
@@ -113,21 +113,29 @@ export function NightSideTabs({ state, dayValue, nightNote, hideSwitch }: {
 }
 
 /** 「日间模式 | 某套 ▾」这一条：右边那个在另一侧时点一下切过来，已经在它这侧时点开挑别的搭配 */
-export function NightSideSwitch({ side, onChange, target, onTarget }: {
+export function NightSideSwitch({ side, onChange, target, onTarget, dayAction }: {
     side: NightSide;
     onChange: (side: NightSide) => void;
     target: string;
     onTarget: (setId: string) => void;
+    /** 紧跟在「日间模式」这个标签右边的附加元素（阅读外观里放那枚说明「i」）。
+     *  传了它，两个标签就不再平分整行，改成按文字宽度排，图标才真的贴着「日间模式」。 */
+    dayAction?: ReactNode;
 }) {
     useNightRevision();
     const [menuOpen, setMenuOpen] = useState(false);
     const sets = listLookSets().filter((set) => set.id !== DAY_SET_ID);
     const canPick = sets.length > 1;
     return (
-        <div className="night-side-tabs" role="tablist" aria-label="编辑日间还是哪套搭配那份">
+        <div
+            className={`night-side-tabs${dayAction ? " night-side-tabs--action" : ""}`}
+            role="tablist"
+            aria-label="编辑日间还是哪套搭配那份"
+        >
             <button type="button" role="tab" aria-selected={side === "day"} data-on={side === "day" ? "true" : undefined} onClick={() => onChange("day")}>
                 日间模式
             </button>
+            {dayAction}
             <button
                 type="button"
                 role="tab"

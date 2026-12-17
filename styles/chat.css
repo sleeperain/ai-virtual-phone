@@ -4808,7 +4808,8 @@
 .reading-nav-sheet-back {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  /* 文字在前、箭头在后：左边不缩进，和页面左边线对齐 */
+  gap: 3px;
   padding: 4px 4px 4px 0;
   border: 0;
   background: none;
@@ -10170,34 +10171,23 @@
 }
 
 /* ── 顶上「各套搭配」的说明 ──
-   原来是行内一行小字，现在收进右边的「i」按钮，点开弹窗看；
+   原来是行内一行小字，现在收进「i」按钮（挨在「日间模式」文字右边），点开弹窗看；
    那一行文字原本占的高度留成空占位，间距才不会被压紧。 */
-.reading-appearance-page .reading-appearance-night-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.reading-appearance-page .reading-appearance-night-row > .night-side-tabs {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.reading-appearance-page .reading-appearance-info-btn {
+.reading-appearance-page .night-side-tabs > .reading-appearance-info-btn {
   flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  border: 0;
+  margin: 0 2px;
   border-radius: 50%;
   background: transparent;
-  color: var(--reading-warm-ink-tertiary, #999);
+  color: var(--reading-warm-ink-secondary, #666);
+  opacity: 0.75;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.reading-appearance-page .reading-appearance-info-btn:active {
-  background: rgba(45, 35, 28, 0.06);
+.reading-appearance-page .night-side-tabs > .reading-appearance-info-btn:active {
+  background: rgba(45, 35, 28, 0.08);
 }
 .reading-appearance-page .reading-appearance-night-spacer {
   min-height: calc(17px * var(--app-text-scale, 1));

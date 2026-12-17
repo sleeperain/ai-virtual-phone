@@ -6132,8 +6132,9 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                                 className="reading-nav-sheet-back"
                                 onClick={() => setShowNavigationDialog(false)}
                             >
-                                <ChevronLeft size={18} strokeWidth={2} aria-hidden="true" />
                                 <span>返回阅读</span>
+                                {/* 箭头朝下：这个面板是往下收回去的，朝下的箭头比朝左的更贴近实际动作 */}
+                                <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
                             </button>
                             {/* 占位按钮：搜索还没做，先摆在这里 */}
                             <button

@@ -225,17 +225,22 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
             </header>
             <div className="reading-settings-page-body">
                 <div className="night-side reading-look-side reading-appearance-night">
-                    <div className="reading-appearance-night-row">
-                        <NightSideSwitch side={nightCss.side} onChange={nightCss.setSide} target={nightCss.target} onTarget={nightCss.setTarget} />
-                        <button
-                            type="button"
-                            className="reading-appearance-info-btn"
-                            aria-label="各套搭配的说明"
-                            onClick={() => setLookInfoOpen(true)}
-                        >
-                            <Info size={15} strokeWidth={2} aria-hidden="true" />
-                        </button>
-                    </div>
+                    <NightSideSwitch
+                        side={nightCss.side}
+                        onChange={nightCss.setSide}
+                        target={nightCss.target}
+                        onTarget={nightCss.setTarget}
+                        dayAction={(
+                            <button
+                                type="button"
+                                className="reading-appearance-info-btn"
+                                aria-label="各套搭配的说明"
+                                onClick={() => setLookInfoOpen(true)}
+                            >
+                                <Info size={15} strokeWidth={2} aria-hidden="true" />
+                            </button>
+                        )}
+                    />
                     {/* 原来是那行提示小字；说明收进「i」按钮后留个空占位，间距和以前一样不挤 */}
                     <div className="night-side-hint reading-appearance-night-spacer" aria-hidden="true" />
                 </div>

@@ -19,6 +19,18 @@
   background: color-mix(in srgb, currentColor 8%, transparent);
 }
 
+/* 标签右边还挂了别的东西时（阅读外观里的说明「i」）：两个标签不再平分整行，
+   改成按文字宽度排，多出来的那个才能紧贴着标签文字 */
+.night-side-tabs--action {
+  align-items: center;
+}
+
+.night-side-tabs--action > button[role="tab"] {
+  flex: 0 0 auto;
+  padding-left: 11px;
+  padding-right: 11px;
+}
+
 .night-side-tabs button {
   flex: 1;
   display: inline-flex;
