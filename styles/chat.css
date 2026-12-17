@@ -4239,7 +4239,10 @@
   text-overflow: ellipsis;
 }
 .reading-header-title {
-  flex: 1;
+  /* 不再吃满整行：标题按自己的文字宽度占位，后面的共读胶囊才能贴着它，
+     而不是被顶到书签那一侧去。右侧那组靠自身的 margin-left:auto 贴右。 */
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   text-align: left;
@@ -4400,6 +4403,18 @@
 }
 .reading-header--revealed .reading-header-title {
   opacity: 0;
+}
+/* 共读胶囊跟着标题走：沉浸态（标题淡显）时看得见；
+   点开顶栏、书签/菜单那一组出来时，胶囊跟着标题一起隐掉——那一行是工具条，不摆它。 */
+.reading-header--immersive .reading-companion-pill {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.2s;
+}
+.reading-header--revealed .reading-companion-pill {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
 }
 .reading-header--revealed .reading-header-right-group {
   opacity: 1;

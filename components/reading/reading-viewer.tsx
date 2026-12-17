@@ -4605,6 +4605,30 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                         <ChevronLeft size={21} strokeWidth={1.9} aria-hidden="true" />
                     </button>
                     <span className="reading-header-title">{isPdf ? book.title : (currentChapter?.title || book.title)}</span>
+                    {/* 共读胶囊跟在章节标题后面，和标题同显隐：沉浸态（标题淡显）时看得见，
+                        点开顶栏（书签/菜单那一组出现）时跟着标题一起隐掉——那一行是工具条，不摆它。
+                        只有选了共读角色才有。 */}
+                    {companionId && companion && (
+                        <button
+                            type="button"
+                            className="reading-companion-pill"
+                            onClick={toggleCompanionFloat}
+                            aria-pressed={showCompanionFloat}
+                            title={showCompanionFloat ? "隐藏共读悬浮球" : "显示共读悬浮球"}
+                        >
+                            <span className="reading-companion-pill-avatar" aria-hidden="true">
+                                {companion.avatar ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={companion.avatar} alt="" />
+                                ) : (
+                                    <span>{companion.name?.[0] || "?"}</span>
+                                )}
+                            </span>
+                            <span className="reading-companion-pill-text">
+                                {readingCompanionLabel(companion.name, companionSeconds)}
+                            </span>
+                        </button>
+                    )}
                     <div className="reading-header-right-group">
                         <button
                             type="button"
@@ -4630,30 +4654,6 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
                             <Menu size={21} strokeWidth={1.9} aria-hidden="true" />
                         </button>
                     </div>
-                    {/* 章节标题这一行最右侧的共读胶囊：头像 + 「与某某共读 X」。
-                        故意放在 .reading-header-right-group 外面——沉浸模式下右边那组
-                        （书签/菜单）是隐身的，这枚胶囊要一直看得见。 */}
-                    {companionId && companion && (
-                        <button
-                            type="button"
-                            className="reading-companion-pill"
-                            onClick={toggleCompanionFloat}
-                            aria-pressed={showCompanionFloat}
-                            title={showCompanionFloat ? "隐藏共读悬浮球" : "显示共读悬浮球"}
-                        >
-                            <span className="reading-companion-pill-avatar" aria-hidden="true">
-                                {companion.avatar ? (
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img src={companion.avatar} alt="" />
-                                ) : (
-                                    <span>{companion.name?.[0] || "?"}</span>
-                                )}
-                            </span>
-                            <span className="reading-companion-pill-text">
-                                {readingCompanionLabel(companion.name, companionSeconds)}
-                            </span>
-                        </button>
-                    )}
                 </div>
                 {annotationError && (
                     <div className="reading-header-status" style={{ color: "var(--c-danger)" }}>{annotationError}</div>
