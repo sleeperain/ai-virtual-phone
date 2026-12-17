@@ -53,6 +53,12 @@ const DEFAULT_ENTRIES: LockWidgetEntry[] = [
   { id: "lock_default_large_time", type: "largeTime" as WidgetType, size: "2x4" as WidgetSize, row: 1, col: 1 },
 ];
 
+/** 默认摆法的一份副本（给「恢复默认」用）：清掉全部自定义摆放，
+    只留那条「极简大号时钟」。返回新数组，调用方直接存。 */
+export function createDefaultLockWidgetEntries(): LockWidgetEntry[] {
+  return DEFAULT_ENTRIES.map((entry) => ({ ...entry }));
+}
+
 /** 取尺寸占的格数 [rows, cols]；放不进锁屏网格的返回 null */
 function cellsOf(size: WidgetSize): [number, number] | null {
   const cells = WIDGET_SIZE_CELLS[size];

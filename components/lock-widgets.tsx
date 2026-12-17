@@ -10,6 +10,7 @@ import {
   addLockWidget,
   canAddLockWidget,
   canPlaceAt,
+  createDefaultLockWidgetEntries,
   getLockDiyCatalog,
   getLockWidgetCatalog,
   loadLockWidgetEntries,
@@ -61,6 +62,8 @@ type DragState = {
 /** 编辑态下由外面的「添加组件」按钮调用 openPicker 打开选择器 */
 export type LockWidgetAreaHandle = {
   openPicker: () => void;
+  /** 恢复默认：清掉全部自定义摆放，只留出厂那条「极简大号时钟」 */
+  resetToDefault: () => void;
 };
 
 export const LockWidgetArea = forwardRef<
@@ -330,7 +333,16 @@ export const LockWidgetArea = forwardRef<
     setPickerOpen(true);
   }, []);
 
-  useImperativeHandle(ref, () => ({ openPicker }), [openPicker]);
+  /** 恢复默认：DEFAULT_ENTRIES 一份副本存回去。
+      这是给「某些组件点不到、删不掉」（比如 DIY 的 iframe 吃掉点击）准备的兜底：
+      不用选中，一按就整份重置。 */
+  const resetToDefault = useCallback(() => {
+    commit(createDefaultLockWidgetEntries());
+    setSelectedId(null);
+    setPickerOpen(false);
+  }, [commit]);
+
+  useImperativeHandle(ref, () => ({ openPicker, resetToDefault }), [openPicker, resetToDefault]);
 
   /** 选择器里的一行：内置组件和用户自定义组件共用同一套外观 */
   const renderPickerItem = (type: string, size: WidgetSize, name: string, key: string) => {

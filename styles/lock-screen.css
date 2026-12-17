@@ -243,6 +243,15 @@
    虚线框和 × 都挂在 slot 的 data-selected 上（见 lock-widgets.tsx）。
    默认底（亮色蓝渐变）用深色虚线，深色壁纸下换白虚线，
    跟 --lock-fg 一个道理：跟着预览背景明暗走。 */
+
+/* 编辑态里「还没选中」的组件：内容层不吃指针事件。
+   不这么做，DIY 组件的 iframe（独立文档，内部点击不冒泡到父页面）
+   会把整块盖住，槽位收不到点击 → 选不中 → × 永远出不来，删不掉。
+   选中之后（data-selected="1"）指针事件恢复，组件自己的点击才生效（弹窗改文案）。 */
+.lock-widget-area[data-editing="1"] .lock-widget-slot:not([data-selected="1"]) > .widget-wrap {
+  pointer-events: none;
+}
+
 .lock-widget-area[data-editing="1"] .lock-widget-slot[data-selected="1"]::after {
   content: "";
   position: absolute;
@@ -698,6 +707,28 @@
   background: var(--c-card, rgba(255, 255, 255, 0.7));
   color: var(--c-text-title, #2c3440);
   border: 1px solid var(--c-card-border, #e0e0e0);
+}
+
+/* 「恢复默认」：纯文字按钮（无底色、无边框），右对齐在动作条下面 */
+.lock-widgets-reset-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.lock-widgets-reset {
+  padding: 4px 2px;
+  border: none;
+  background: none;
+  color: var(--c-icon, #a0a3a8);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.2;
+  cursor: pointer;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+
+.lock-widgets-reset:active {
+  opacity: 0.6;
+  color: var(--c-danger, #ff3b30);
 }
 
 @media (prefers-reduced-motion: reduce) {

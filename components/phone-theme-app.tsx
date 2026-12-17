@@ -1742,6 +1742,14 @@ function LockWidgetsSettingsPage({
     areaRef.current?.openPicker();
   }, []);
 
+  // 「恢复默认」：某些组件（DIY 的 iframe 之类）点不到、删不掉，给个不用选中的兜底
+  const [confirmReset, setConfirmReset] = useState(false);
+  const handleReset = useCallback(() => {
+    setConfirmReset(false);
+    areaRef.current?.resetToDefault();
+    onNotice("已恢复默认锁屏组件");
+  }, [onNotice]);
+
   return (
     <div className="theme-section-page lock-widgets-page" data-bottom-reserve style={{ gap: 14 }}>
       {/* 预览舞台：外层是「未缩放的容器」，内层 .lock-widgets-preview 才做 scale；
@@ -1784,10 +1792,35 @@ function LockWidgetsSettingsPage({
       <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>
         {"点一下组件选中它（出虚线框和 × 按钮）；再点一次就是改它的内容（纪念日·双人头像、表情·一句话会弹窗改文案，照片/名片类会弹出选图）；点空白处取消选中，按住拖动换位置，点 × 移除。锁屏本身只看不改，上滑解锁。"}
       </p>
+
+      {/* 纯文字按钮：不选中也能按的兜底（DIY 组件的 iframe 会盖住整块，选不中） */}
+      <div className="lock-widgets-reset-row">
+        <button
+          type="button"
+          className="lock-widgets-reset"
+          onClick={() => setConfirmReset(true)}
+        >
+          {"恢复默认"}
+        </button>
+      </div>
+
       {!lockWallpaperId && (
         <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>
           {"当前是默认背景（蓝色渐变）。想换背景点上面的「换锁屏壁纸」。"}
         </p>
+      )}
+
+      {confirmReset && (
+        <ConfirmDialog
+          title="恢复默认锁屏组件？"
+          message="会把锁屏上的组件清空，只留下起初那个「极简大号时钟」，位置也回到默认。桌面组件不受影响。"
+          icon={AlertCircle}
+          variant="danger"
+          confirmLabel="恢复默认"
+          cancelLabel="取消"
+          onConfirm={handleReset}
+          onCancel={() => setConfirmReset(false)}
+        />
       )}
     </div>
   );
