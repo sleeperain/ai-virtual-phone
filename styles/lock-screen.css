@@ -8,13 +8,14 @@
   inset: 0;
   z-index: 20;
   overflow: hidden;
-  color: #fff;
-  background-color: #10131f;
-  /* 没设锁屏壁纸时的默认底：深蓝紫渐变，接近 iOS 深色壁纸 */
+  /* 默认底换成亮色蓝渐变 → 文字跟着用深墨色（原来深色底上的白字在亮底上看不清） */
+  color: #16222e;
+  background-color: #c2e2f0;
+  /* 没设锁屏壁纸时的默认底：与桌面初始壁纸同一套（phone-shell.css 的 .phone-wallpaper）。
+     锁屏解锁后露出的就是桌面，两处底色一致，解锁时才不会「底色跳一下」。 */
   background-image:
-    radial-gradient(120% 90% at 22% 8%, #3a4a8c 0%, rgba(58, 74, 140, 0) 62%),
-    radial-gradient(120% 100% at 84% 100%, #7a3f6d 0%, rgba(122, 63, 109, 0) 58%),
-    linear-gradient(168deg, #1b2140 0%, #131726 52%, #0c0e18 100%);
+    radial-gradient(ellipse 160% 140% at 90% 0%, rgba(60, 130, 210, 0.75) 0%, rgba(90, 160, 225, 0.35) 40%, transparent 80%),
+    radial-gradient(ellipse 160% 140% at 5% 100%, rgba(100, 218, 195, 0.4) 0%, rgba(150, 235, 218, 0.15) 40%, transparent 80%);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -60,17 +61,8 @@
   opacity: 1;
 }
 
-/* 上下压暗一点，保证浅色壁纸上白字也读得清 */
-.lock-screen-scrim {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(180deg,
-    rgba(0, 0, 0, 0.26) 0%,
-    rgba(0, 0, 0, 0.02) 30%,
-    rgba(0, 0, 0, 0) 56%,
-    rgba(0, 0, 0, 0.34) 100%);
-}
+/* 原来这里有一层上下压暗的遮罩（.lock-screen-scrim）：它在屏幕上下两条边各压一层黑影，
+   默认底换成亮色蓝渐变之后就成了脏东西。遮罩连同 lock-screen.tsx 里的元素一起删掉了。 */
 
 /* ── 锁屏上的「极简大号时间」 ──
    时间不再是锁屏内置的排版，而是默认放进去的一个桌面组件（2×4 占满顶上两行）。
@@ -111,11 +103,12 @@
   letter-spacing: 0.04em;
   line-height: 1.2;
   opacity: 0.96;
-  color: #fff !important;
-  /* 不用 antialiased：它会让深底白字变细。subpixel 更实，接近 iOS 观感 */
+  color: #16222e !important;
+  /* 不用 antialiased：它会让字变细。subpixel 更实，接近 iOS 观感 */
   -webkit-font-smoothing: subpixel-antialiased;
   -moz-osx-font-smoothing: auto;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+  /* 亮底上用浅色柔光代替原来的黑影：换成深色自定义壁纸时字也不至于糊进去 */
+  text-shadow: 0 1px 5px rgba(255, 255, 255, 0.55);
 }
 
 /* 第二行：大字时间，居中。
@@ -141,13 +134,13 @@
   font-synthesis: none !important;
   letter-spacing: -0.02em;
   line-height: 1.02;
-  color: #fff !important;
+  color: #16222e !important;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
-  /* 不用 antialiased：那会让深底白字变细，正是之前"看着太瘦"的一大原因 */
+  /* 不用 antialiased：那会让字变细，正是之前"看着太瘦"的一大原因 */
   -webkit-font-smoothing: subpixel-antialiased;
   -moz-osx-font-smoothing: auto;
-  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 2px 16px rgba(255, 255, 255, 0.6);
 }
 
 /* 上滑跟手层：只负责位移与淡出，内部组件区仍然绝对定位在它里面 */
@@ -427,7 +420,7 @@
   font-weight: 500;
   letter-spacing: 0.16em;
   opacity: 0.74;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+  text-shadow: 0 1px 6px rgba(255, 255, 255, 0.5);
   animation: lockScreenHint 2.6s ease-in-out infinite;
   transition: opacity 0.2s ease;
 }
@@ -465,8 +458,8 @@
   height: 4.5px;
   transform: translateY(-50%);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.8);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
+  background: rgba(22, 34, 46, 0.55);
+  box-shadow: 0 1px 6px rgba(255, 255, 255, 0.45);
 }
 
 .lock-screen-grabber:active {
@@ -475,10 +468,11 @@
 
 /* 设置页里「默认壁纸」那个色块：与锁屏默认底一致 */
 .lock-wallpaper-default {
+  /* 必须与 .lock-screen 的默认底一致（现为桌面初始那套蓝色渐变） */
+  background-color: #c2e2f0;
   background-image:
-    radial-gradient(120% 90% at 22% 8%, #3a4a8c 0%, rgba(58, 74, 140, 0) 62%),
-    radial-gradient(120% 100% at 84% 100%, #7a3f6d 0%, rgba(122, 63, 109, 0) 58%),
-    linear-gradient(168deg, #1b2140 0%, #131726 52%, #0c0e18 100%);
+    radial-gradient(ellipse 160% 140% at 90% 0%, rgba(60, 130, 210, 0.75) 0%, rgba(90, 160, 225, 0.35) 40%, transparent 80%),
+    radial-gradient(ellipse 160% 140% at 5% 100%, rgba(100, 218, 195, 0.4) 0%, rgba(150, 235, 218, 0.15) 40%, transparent 80%);
   background-size: cover;
   background-position: center;
 }
@@ -509,7 +503,8 @@
   pointer-events: none;
 }
 
-/* 锁屏上的状态栏：深色底上用白字，加一点阴影保证浅色壁纸下也读得清 */
+/* 深色背景上的状态栏：白字 + 一点阴影保证可读。
+   锁屏默认底已换成亮色蓝渐变，不再走这档（用桌面那套深墨色），此处留给深色背景场景。 */
 .phone-status-bar[data-tone="light"] {
   --status-bar-color: #ffffff;
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.38));

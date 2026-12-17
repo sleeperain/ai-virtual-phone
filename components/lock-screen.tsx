@@ -127,10 +127,9 @@ export function LockScreen({
         />
       ) : null}
 
-      <div className="lock-screen-scrim" aria-hidden />
-
-      {/* 顶部状态栏：跟桌面同一套（时间/信号/WiFi/电池），深色底上转白字 */}
-      <PhoneStatusBar tone="light" />
+      {/* 顶部状态栏：跟桌面同一套（时间/信号/WiFi/电池）。默认底换成亮色蓝渐变后
+          不再用 tone="light"（白字 + 黑影），直接吃桌面那套深墨色。 */}
+      <PhoneStatusBar />
 
       {/* 组件区：从状态栏下方铺到屏幕中部，4 列 × 4 行。
           时间不再是内置样式，而是默认放在这里的一个「极简大号时间」组件；
