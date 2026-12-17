@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpenText, ChevronLeft, ChevronRight, Code2, Highlighter, ImagePlus, Palette, Trash2 } from "lucide-react";
+import { BookOpenText, ChevronLeft, ChevronRight, Code2, Highlighter, ImagePlus, Info, Palette, Trash2 } from "lucide-react";
 import { ReadingSettingsSection } from "./reading-settings-section";
+import { ContentDialog } from "@/components/ui/modal";
 import { ColorInput, Select, Slider } from "@/components/ui/form";
 import type { ReadingAnnotationFontFamilyId, ReadingAppearance, ReadingTextAlign } from "@/lib/reading-appearance";
 import {
@@ -191,6 +192,8 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
     /** 阅读外观的分层：null = 列表页，其余是三个子页 */
     type AppearanceSection = "basics" | "annotation" | "css";
     const [section, setSection] = useState<AppearanceSection | null>(null);
+    /** 顶上「各套搭配」的说明：本来是行内小字，收进「i」按钮里点开看 */
+    const [lookInfoOpen, setLookInfoOpen] = useState(false);
     const handleBack = () => {
         if (saving) return;
         if (section) setSection(null);
@@ -222,8 +225,19 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
             </header>
             <div className="reading-settings-page-body">
                 <div className="night-side reading-look-side reading-appearance-night">
-                    <NightSideSwitch side={nightCss.side} onChange={nightCss.setSide} target={nightCss.target} onTarget={nightCss.setTarget} />
-                    <div className="night-side-hint">文字颜色、全屏背景、自定义 CSS 按搭配分开存；其他几项所有搭配共用。</div>
+                    <div className="reading-appearance-night-row">
+                        <NightSideSwitch side={nightCss.side} onChange={nightCss.setSide} target={nightCss.target} onTarget={nightCss.setTarget} />
+                        <button
+                            type="button"
+                            className="reading-appearance-info-btn"
+                            aria-label="各套搭配的说明"
+                            onClick={() => setLookInfoOpen(true)}
+                        >
+                            <Info size={15} strokeWidth={2} aria-hidden="true" />
+                        </button>
+                    </div>
+                    {/* 原来是那行提示小字；说明收进「i」按钮后留个空占位，间距和以前一样不挤 */}
+                    <div className="night-side-hint reading-appearance-night-spacer" aria-hidden="true" />
                 </div>
 
                 {section === null && (
@@ -603,7 +617,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                 </ReadingSettingsSection>
 
                         </div>
-                        <div className="reading-appearance-block" hidden={section !== "css"}>
+                        <div className="reading-appearance-block reading-appearance-block--plain" hidden={section !== "css"}>
                 <ReadingSettingsSection flat hideHeading icon={<Code2 size={15} />} title="自定义 CSS">
                     <p className="reading-settings-inline-note">
                         <span>只作用在阅读 app 内部。常用类名：.reading-line（正文）、.reading-annotation（批注卡片）、.reading-list-item（书架条目）。</span>
@@ -621,7 +635,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                         autoCorrect="off"
                         disabled={saving}
                     />
-                    <div className="reading-settings-actions">
+                    <div className="reading-settings-actions reading-css-actions">
                         <CSSSchemeBar
                             target={READING_CSS_SCHEME_TARGET}
                             currentCSS={cssEditing}
@@ -637,7 +651,7 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                         />
                         <button
                             type="button"
-                            className="ui-btn ui-btn-ghost"
+                            className="ui-btn ui-btn-ghost reading-css-clear-btn"
                             onClick={() => setCssEditing("")}
                             disabled={saving || !cssEditing}
                         >
@@ -650,6 +664,20 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                     </div>
                 </div>
             </div>
+
+            {lookInfoOpen && (
+                <ContentDialog
+                    title="各套搭配"
+                    confirmLabel="知道了"
+                    cancelLabel=""
+                    onConfirm={() => setLookInfoOpen(false)}
+                    onCancel={() => setLookInfoOpen(false)}
+                >
+                    <p className="reading-settings-info-text">
+                        文字颜色、全屏背景、自定义 CSS 按搭配分开存；其他几项所有搭配共用。
+                    </p>
+                </ContentDialog>
+            )}
         </div>
     );
 }

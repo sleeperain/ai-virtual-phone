@@ -10143,3 +10143,62 @@
 .reading-appearance-page .reading-custom-css-input:focus {
   border-color: rgba(138, 90, 43, 0.4);
 }
+
+/* ── 自定义 CSS 子页不套卡片 ──
+   这一页整屏就是一块输入区，再拿白卡片把它框起来反而突兀，所以退回页面底色。 */
+.reading-appearance-page .reading-appearance-block--plain .reading-settings-flat {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+/* 「清空」靠到这一行的最右边：红色文字 + 红色图标，和左边那排方案按钮分开，
+   也跟右上角棕色的「保存」区分开，别让人误点。 */
+.reading-appearance-page .reading-css-actions {
+  align-items: center;
+}
+.reading-appearance-page .reading-css-actions .ui-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.reading-appearance-page .reading-css-actions .reading-css-clear-btn {
+  color: var(--c-danger, #d9483b);
+}
+.reading-appearance-page .reading-css-actions .reading-css-clear-btn svg {
+  color: inherit;
+  stroke: currentColor;
+}
+
+/* ── 顶上「各套搭配」的说明 ──
+   原来是行内一行小字，现在收进右边的「i」按钮，点开弹窗看；
+   那一行文字原本占的高度留成空占位，间距才不会被压紧。 */
+.reading-appearance-page .reading-appearance-night-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reading-appearance-page .reading-appearance-night-row > .night-side-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.reading-appearance-page .reading-appearance-info-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--reading-warm-ink-tertiary, #999);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.reading-appearance-page .reading-appearance-info-btn:active {
+  background: rgba(45, 35, 28, 0.06);
+}
+.reading-appearance-page .reading-appearance-night-spacer {
+  min-height: calc(17px * var(--app-text-scale, 1));
+}
