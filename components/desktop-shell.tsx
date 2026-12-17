@@ -185,7 +185,9 @@ function loadHiddenIconIds(): Set<DesktopIconId> {
     if (!raw) return new Set();
     const parsed = JSON.parse(raw);
     const ids = Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
-    return new Set(ids) as Set<DesktopIconId>;
+    // 老版本可能把设置/主题 也记进了「主动删除」名单——这两个不允许删，
+    // 读名单时一律剔除，于是 normalizeLayout 的兜底会把它们摆回桌面（见下方 hydrate）
+    return new Set(ids.filter((id) => !STICKY_DESKTOP_ICONS.has(id))) as Set<DesktopIconId>;
   } catch {
     return new Set<DesktopIconId>();
   }
@@ -193,6 +195,17 @@ function loadHiddenIconIds(): Set<DesktopIconId> {
 
 function writeHiddenIconIds(ids: Set<DesktopIconId>): void {
   kvSet(HIDDEN_ICONS_STORAGE_KEY, JSON.stringify([...ids]));
+}
+
+/** 不允许从桌面移除的图标。
+ *  「设置」和「主题」是唯一两个常驻入口：把设置删了用户就再也进不去外观/主题里把它加回来
+ *  （移除只在编辑态发生，而「添加应用」的入口又藏在编辑态里，等于把自己锁在门外）。
+ *  所以这两个图标：编辑态不出「×」、removeDesktopIcon 直接拦截、
+ *  老的「主动删除」名单里若有它们也一律作废（重载/水合时自动补回桌面）。 */
+const STICKY_DESKTOP_ICONS: ReadonlySet<string> = new Set<string>(["settings", "theme"]);
+
+function isStickyDesktopIcon(iconId: DesktopIconId): boolean {
+  return STICKY_DESKTOP_ICONS.has(iconId);
 }
 // Sentinel "page" used by the drag engine to mean "the dock". getDesktopPageNumber
 // returns 0 for it and getDesktopPageKeys filters it out, so page iteration never
@@ -566,8 +579,9 @@ function normalizeLayout(raw: unknown, widgets: WidgetInstance[], dockIds: Set<D
 
   for (const id of allDefaults) {
     if (allPlaced.has(id) || dockIds.has(id)) continue;
-    // 用户主动删掉的图标不再兜底摆回（否则每次重载都会复活）
-    if (hiddenIds.has(id)) continue;
+    // 用户主动删掉的图标不再兜底摆回（否则每次重载都会复活）。
+    // 设置/主题 例外：它们不允许被移除，就算旧存档的名单里有，也要摆回来
+    if (hiddenIds.has(id) && !STICKY_DESKTOP_ICONS.has(id)) continue;
     const primaryPage = PAGE_1_DEFAULT.includes(id) ? 1 : PAGE_2_DEFAULT.includes(id) ? 2 : PAGE_3_DEFAULT.includes(id) ? 3 : 1;
     // placeIconOnAvailablePage 页满会顺延到下一页乃至新开一页——
     // 曾经这里只在现有页里找空格，页面被图标和组件占满时就静默放弃，
@@ -1790,6 +1804,9 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
       // 先取「用户删掉的图标」名单，兜底循环才不会把它们又摆回来
       const hiddenIds = loadHiddenIconIds();
       hiddenIconIdsRef.current = hiddenIds;
+      // 顺手回写：loadHiddenIconIds 已把设置/主题 这类不可移除的从名单里剔掉，
+      // 不写回去的话下次还得再剔一遍
+      writeHiddenIconIds(hiddenIds);
       const rawV2 = kvGet(ICON_LAYOUT_STORAGE_KEY);
       if (rawV2) {
         try {
@@ -2619,6 +2636,11 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
 
   /** 把图标从桌面三处（页面 / dock / 文件夹）一起摘掉，并收拾空页与空文件夹 */
   function removeDesktopIcon(iconId: DesktopIconId, label: string): void {
+    // 设置 / 主题 不给删（按钮也不显示，这里再兜一层，防别的入口误调）
+    if (isStickyDesktopIcon(iconId)) {
+      setNotice(`「${label}」是常驻入口，不能从桌面移除`);
+      return;
+    }
     const currentWidgets = widgetsRef.current;
     const pageKeysNow = getDesktopPageKeysForState(layoutRef.current, currentWidgets);
     const nextLayout = cloneDesktopLayout(layoutRef.current, currentWidgets);
@@ -5237,8 +5259,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                   </span>
                                   <span className="icon-label">{icon.label}</span>
                                 </button>
-                                {/* 与组件一致的「×」：只在编辑态出现，同一格右上角叠放 */}
-                                {editMode && (
+                                {/* 与组件一致的「×」：只在编辑态出现，同一格右上角叠放。
+                                    设置 / 主题 是常驻入口，不给移除按钮 */}
+                                {editMode && !isStickyDesktopIcon(iconId) && (
                                   <button
                                     type="button"
                                     className="icon-delete-btn"
@@ -5397,7 +5420,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                         </span>
                         <span className="icon-label">{icon.label}</span>
                       </button>
-                      {editMode && (
+                      {editMode && !isStickyDesktopIcon(iconId) && (
                         <button
                           type="button"
                           className="icon-delete-btn dock-delete-btn"
