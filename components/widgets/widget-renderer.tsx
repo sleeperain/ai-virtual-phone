@@ -16,6 +16,7 @@ import {
   getPinnedAnniversary,
   type CalendarAnniversary,
 } from "@/lib/calendar-anniversary";
+import { detectElementTone } from "@/lib/bg-tone";
 import { loadCharacters } from "@/lib/character-storage";
 import { getWidgetDisplaySettings, subscribeWidgetDisplaySettings } from "@/lib/widget-display-settings";
 import { DIYWidgetRenderer } from "@/components/widgets/diy-widget-renderer";
@@ -765,6 +766,44 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
     return () => window.clearInterval(timer);
   }, []);
 
+  // ── 前景配色跟随背景亮度 ──
+  // 这个组件的卡片底是半透明的（.wg-ap 的底色来自 --c-home-card，
+  // 桌面开「玻璃」效果时更透），换成深色壁纸后写死的 #252525 会糊进背景里。
+  // 这里采样壁纸亮度切「深字 / 白字」两档，用的是状态栏那一套（lib/bg-tone.ts），
+  // 锁屏也走同一判据。每分钟跟着上面那个定时器复查一次（换壁纸后无需重挂组件）。
+  const [bgTone, setBgTone] = useState<"light" | "dark">("light");
+  const lastBgKeyRef = useRef("");
+  useEffect(() => {
+    // 管理器里的缩略预览不采样真实背景，固定用浅色档
+    if (preview) return;
+    let cancelled = false;
+    const sync = () => {
+      // 放在锁屏上时没有桌面壁纸：直接吃锁屏自己的 data-tone（见 lock-screen.tsx）
+      const lock = document.querySelector(".lock-screen") as HTMLElement | null;
+      if (lock) {
+        lastBgKeyRef.current = "";
+        setBgTone(lock.getAttribute("data-tone") === "dark" ? "dark" : "light");
+        return;
+      }
+      const wallpaper = document.querySelector(".phone-wallpaper") as HTMLElement | null;
+      if (!wallpaper) return;
+      const style = getComputedStyle(wallpaper);
+      const bgKey = `${style.backgroundImage}|${style.backgroundColor}`;
+      // 背景没变就不重复采样（采样要解图 + 画 canvas，别每分钟白做一次）
+      if (bgKey === lastBgKeyRef.current) return;
+      lastBgKeyRef.current = bgKey;
+      detectElementTone(wallpaper)
+        .then((tone) => {
+          if (!cancelled) setBgTone(tone === "dark" ? "dark" : "light");
+        })
+        .catch(() => undefined);
+    };
+    sync();
+    return () => {
+      cancelled = true;
+    };
+  }, [now, preview]);
+
   const summary = pinned ? describeAnniversary(pinned, now) : null;
 
   // 左边是用户自己（走角色身份绑定，没绑定就是当前账号）
@@ -801,7 +840,7 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
   const editable = preview ? undefined : "button";
 
   return (
-    <div className="wg-ap">
+    <div className="wg-ap" data-tone={bgTone === "dark" ? "dark" : undefined}>
       <div className="wg-ap-row">
         <div className="wg-ap-cell">
           <div

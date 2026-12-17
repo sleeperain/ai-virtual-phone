@@ -3606,6 +3606,20 @@
   justify-content: space-between;
   gap: 6px;
   font-family: var(--app-font-family);
+  /* ── 前景配色跟着背景亮度走 ──
+     默认（浅底）= 原来的深墨字。widget-renderer.tsx 的 AnniversaryPairWidget 会
+     采样壁纸亮度给 .wg-ap 挂 data-tone="dark"，下面那组变量随之切到白字。
+     气泡文字不参与：气泡自己永远是白底，深字一直清楚。 */
+  --wg-ap-fg: #252525;
+  --wg-ap-num: #8FB2C8;
+  --wg-ap-hint: #9a9aa2;
+}
+
+.wg-ap[data-tone="dark"] {
+  --wg-ap-fg: #ffffff;
+  /* 原来的 #8FB2C8 深底上偏暗，提亮一档 */
+  --wg-ap-num: #A6C9DF;
+  --wg-ap-hint: rgba(255, 255, 255, 0.72);
 }
 
 .wg-ap-row {
@@ -3702,7 +3716,7 @@
   margin-top: 2px;
   font-size: calc(13px * var(--app-text-scale, 1));
   line-height: 1.3;
-  color: #252525;
+  color: var(--wg-ap-fg, #252525);
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -3729,7 +3743,7 @@
   display: inline;
   font-size: calc(14px * var(--app-text-scale, 1));
   font-weight: 500;
-  color: #252525;
+  color: var(--wg-ap-fg, #252525);
   line-height: 1.35;
   /* 跟着这一行一起流动换行，长名字显示完整 */
   white-space: normal;
@@ -3741,7 +3755,7 @@
   display: inline;
   font-size: calc(20px * var(--app-text-scale, 1));
   font-weight: 700;
-  color: #8FB2C8;
+  color: var(--wg-ap-num, #8FB2C8);
   line-height: 1.1;
   letter-spacing: 0.5px;
   padding: 0 2px;
@@ -3753,7 +3767,7 @@
 /* 没置顶任何纪念日时的提示（不是错误，只是还没选） */
 .wg-ap-hint {
   font-size: calc(11px * var(--app-text-scale, 1));
-  color: #9a9aa2;
+  color: var(--wg-ap-hint, #9a9aa2);
   line-height: 1.3;
   text-align: center;
 }
