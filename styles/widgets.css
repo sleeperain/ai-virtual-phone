@@ -3894,11 +3894,21 @@
   justify-content: space-between;
   overflow: hidden;
   font-family: var(--app-font-family);
-  color: var(--c-home-text);
+  /* ── 字色跟着背景自己走 ──
+     浅底（默认）：用主题给组件定的字色 --c-home-text，和别的组件一致；
+     深底：widget-renderer.tsx 的 useCardBackgroundTone 会在根节点挂 data-tone="dark"，
+     下面那条规则把字色换成白色。图标、定位针全是 currentColor，一起跟着变，
+     不需要第二处配色。 */
+  --wg-wx-fg: var(--c-home-text, rgba(0, 0, 0, 0.65));
+  color: var(--wg-wx-fg);
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
-  transition: opacity 0.15s ease;
+  transition: opacity 0.15s ease, color 0.25s ease;
+}
+
+.wg-wx[data-tone="dark"] {
+  --wg-wx-fg: #ffffff;
 }
 
 .wg-wx:active {
@@ -3950,6 +3960,13 @@
   flex: 0 0 auto;
   display: block;
   overflow: visible;
+  /* 点它在几套画风之间轮换 */
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.wg-wx-ico:active {
+  transform: scale(0.9);
 }
 
 .wg-wx-mid {

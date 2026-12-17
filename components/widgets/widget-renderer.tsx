@@ -22,6 +22,14 @@ import { getWidgetDisplaySettings, subscribeWidgetDisplaySettings } from "@/lib/
 import { DIYWidgetRenderer } from "@/components/widgets/diy-widget-renderer";
 import { LargeTimeDisplay } from "@/components/widgets/large-time-display";
 import { fetchWeather, geocodePlace, msUntilNextMidnight, todayKey } from "@/lib/weather-widget";
+import {
+  WEATHER_ICON_SETS,
+  WeatherIconGlyph,
+  resolveWeatherIconSet,
+  weatherKindFromText,
+  type WeatherIconSetId,
+} from "@/components/widgets/weather-icons";
+import { appToastId, showAppToast } from "@/lib/app-toast";
 
 const DEFAULT_WHITE_IMAGE =
   'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="transparent"/></svg>';
@@ -1129,66 +1137,87 @@ function CaptionNoteWidget({ config, widgetId, onConfigChange, preview }: any) {
    - 卡片底不自己画：交给全局主题给组件底的那条通用规则
      （.widget-glass:not(.widget-freestyle) > div { background: var(--c-home-card) }），
      所以换主题/换套件/开玻璃特效时它和其它组件一起变，不会像原来的 HTML 那样写死白底；
-   - 文字用 --c-home-text、图标用 currentColor，深浅主题都能读；
+   - 字色/图标色不写死：跟着「字后面真正衬着什么」自动切深浅（见 useCardBackgroundTone），
+     图标画法有多套（components/widgets/weather-icons.tsx），按天气文字自动选形；
    - 点整块弹窗填地址 → 地理编码拿经纬度 → 拉当天天气，结果写进组件 config 落盘；
    - 只在「已存数据的日期 ≠ 今天」时才联网：定时器卡到零点 + 每 30 秒对一次表兜底
      （后台挂起、设备休眠把定时器吞掉时，靠对表补上）。
    ══════════════════════════════════════════ */
-const WX_CLOUD_PATH = "M14 30a7 7 0 0 1 .6-14 10 10 0 0 1 18.8 2.4A6.4 6.4 0 0 1 32.5 30z";
+/* ── 文字颜色跟着「字后面真正衬着什么」走 ──
+   默认的 --c-home-card 几乎是全透明的，字其实是压在壁纸上，所以判据和那些
+   透明组件一样用 useWallpaperTone（采样 .phone-wallpaper，锁屏/预览走外层传的档位）；
+   但主题把组件底设成实色、或者开了玻璃特效时，字压在卡片上，这时候再采壁纸就不对了，
+   得采卡片自己（detectElementTone 那一套，和状态栏自动换色同源）。
+   判据：卡片底色不透明度 ≥ 0.5 或有 backdrop-filter（玻璃特效）= 有真衬底 → 采卡片；
+   否则 → 用壁纸那一档。 */
+function parseColorAlpha(value: string): number {
+  const v = (value || "").trim();
+  if (!v || v === "transparent") return 0;
+  const m = v.match(/rgba?\(([^)]+)\)/i);
+  if (!m) return 1;
+  const parts = m[1].split(/[\s,/]+/).filter(Boolean);
+  if (parts.length < 4) return 1;
+  const raw = parts[3];
+  const a = raw.endsWith("%") ? Number(raw.slice(0, -1)) / 100 : Number(raw);
+  return Number.isFinite(a) ? Math.max(0, Math.min(1, a)) : 1;
+}
 
-function WeatherIconGlyph({ text }: { text: string }) {
-  if (/雪/.test(text)) {
-    return (
-      <>
-        <path d={WX_CLOUD_PATH} fill="currentColor" />
-        <g fill="currentColor">
-          <circle cx="18" cy="37" r="2" />
-          <circle cx="25" cy="39.5" r="2" />
-          <circle cx="32" cy="37" r="2" />
-        </g>
-      </>
-    );
-  }
-  if (/雨/.test(text)) {
-    return (
-      <>
-        <path d={WX_CLOUD_PATH} fill="currentColor" />
-        <g stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-          <path d="M18 35.5l-1.5 5M25 35.5l-1.5 5M32 35.5l-1.5 5" />
-        </g>
-      </>
-    );
-  }
-  if (/雷/.test(text)) {
-    return (
-      <>
-        <path d={WX_CLOUD_PATH} fill="currentColor" />
-        <path d="M26 30l-6 9h4.4l-1.4 6 6.6-10h-4.6z" fill="currentColor" />
-      </>
-    );
-  }
-  if (/多云/.test(text)) {
-    return (
-      <>
-        <circle cx="32" cy="17" r="6.4" fill="currentColor" />
-        <path d="M9 36a7 7 0 0 1 .6-13.9 9.8 9.8 0 0 1 18.4 2.3A6.4 6.4 0 0 1 27.5 36z" fill="currentColor" />
-      </>
-    );
-  }
-  if (/晴/.test(text)) {
-    return (
-      <>
-        <circle cx="24" cy="24" r="8.5" fill="currentColor" />
-        <g className="wg-wx-spin" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-          <path d="M24 4.6V9M24 39v4.4M4.6 24H9M39 24h4.4M10.3 10.3l3.1 3.1M34.6 34.6l3.1 3.1M37.7 10.3l-3.1 3.1M13.4 34.6l-3.1 3.1" />
-        </g>
-      </>
-    );
-  }
-  if (/阴|云|雾|霾/.test(text)) {
-    return <path d="M15 34a7.6 7.6 0 0 1 .7-15.1 10.6 10.6 0 0 1 19.9 2.5A6.9 6.9 0 0 1 34.5 34z" fill="currentColor" />;
-  }
-  return <circle cx="24" cy="24" r="9" fill="currentColor" />;
+function useCardBackgroundTone(
+  ref: React.RefObject<HTMLDivElement | null>,
+  preview?: boolean,
+): "light" | "dark" {
+  const override = useContext(WidgetToneContext);
+  const wallpaperTone = useWallpaperTone(preview);
+  const [cardTone, setCardTone] = useState<"light" | "dark" | null>(null);
+
+  useEffect(() => {
+    if (override || preview) {
+      setCardTone(null);
+      return;
+    }
+    let cancelled = false;
+    const sync = () => {
+      const el = ref.current;
+      if (!el) return;
+      const style = getComputedStyle(el);
+      const alpha = parseColorAlpha(style.backgroundColor);
+      // 玻璃特效是在组件根节点上挂 backdrop-filter，用它判断「有没有真衬底」。
+      // 走 getPropertyValue 而不是 style.backdropFilter：WebKit/TS 的类型支持各版本不一。
+      const blur = style.getPropertyValue("backdrop-filter") || style.getPropertyValue("-webkit-backdrop-filter");
+      const frosted = !!blur && blur !== "none";
+      if (alpha < 0.5 && !frosted) {
+        // 卡片近乎透明：字其实压在壁纸上，交给壁纸那一档
+        setCardTone(null);
+        return;
+      }
+      detectElementTone(el)
+        .then((next) => {
+          if (!cancelled) setCardTone(next === "dark" ? "dark" : "light");
+        })
+        .catch(() => undefined);
+    };
+
+    sync();
+    // 换主题改的是 CSS 变量（inline style / class 都可能动），玻璃特效挂在 .phone-shell 的
+    // data-widget-effect 上——两处都盯着，变了立刻重算
+    const observer = new MutationObserver(() => sync());
+    const shell = document.querySelector(".phone-shell");
+    if (shell) {
+      observer.observe(shell, {
+        attributes: true,
+        attributeFilter: ["data-widget-effect", "data-glass-busy", "style", "class"],
+      });
+    }
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
+    const timer = window.setInterval(sync, 30 * 1000);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+      window.clearInterval(timer);
+    };
+  }, [override, preview, ref]);
+
+  return override ?? cardTone ?? wallpaperTone;
 }
 
 function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
@@ -1201,6 +1230,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const tmax = typeof cfg.tmax === "number" ? cfg.tmax : null;
   const tmin = typeof cfg.tmin === "number" ? cfg.tmin : null;
   const dayKey = typeof cfg.dayKey === "string" ? cfg.dayKey : "";
+  const iconSet = resolveWeatherIconSet(cfg.iconSet);
 
   // 配置和回调每次渲染都可能是新对象：用 ref 抓最新的，
   // 免得拉取回来写回时把用户刚改的字段盖掉
@@ -1213,13 +1243,22 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const [error, setError] = useState("");
   const [showEdit, setShowEdit] = useState(false);
   const [draft, setDraft] = useState(place);
+  const [draftSet, setDraftSet] = useState<WeatherIconSetId>(iconSet);
   const [today, setToday] = useState(() => todayKey());
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  // 字色跟着衬底明暗自动切：深底转白字，浅底用主题的字色
+  const tone = useCardBackgroundTone(cardRef, preview);
 
-  const pull = useCallback(async (targetLat: number, targetLon: number, targetPlace: string) => {
+  const pull = useCallback(async (
+    targetLat: number,
+    targetLon: number,
+    targetPlace: string,
+    patch?: Record<string, unknown>,
+  ) => {
     setBusy(true);
     try {
       const snap = await fetchWeather(targetLat, targetLon, targetPlace);
-      changeRef.current?.(widgetId, { ...cfgRef.current, ...snap });
+      changeRef.current?.(widgetId, { ...cfgRef.current, ...(patch ?? {}), ...snap });
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "天气获取失败");
@@ -1257,32 +1296,51 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
     if (preview) return;
     e.stopPropagation();
     setDraft(place);
+    setDraftSet(iconSet);
     setShowEdit(true);
+  }
+
+  // 点右上角图标：不弹窗，直接在几套画风里轮换（换完落盘 + 弹条提示说换了哪套）
+  function cycleIconSet(e: React.MouseEvent) {
+    e.stopPropagation();
+    const idx = WEATHER_ICON_SETS.findIndex((s) => s.id === iconSet);
+    const next = WEATHER_ICON_SETS[(idx + 1) % WEATHER_ICON_SETS.length];
+    changeRef.current?.(widgetId, { ...cfgRef.current, iconSet: next.id });
+    showAppToast({ id: appToastId("wx-set"), text: `天气图标：${next.name}` });
   }
 
   async function handleSave() {
     const q = draft.trim();
     setShowEdit(false);
-    if (!q) return;
+    // 只换了画风、没动地址：直接落盘，不必白跑一趟接口
+    const setPatch: Record<string, unknown> = draftSet !== iconSet ? { iconSet: draftSet } : {};
+    if (!q) {
+      if (Object.keys(setPatch).length) changeRef.current?.(widgetId, { ...cfgRef.current, ...setPatch });
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       const geo = await geocodePlace(q);
-      await pull(geo.lat, geo.lon, geo.name);
+      await pull(geo.lat, geo.lon, geo.name, setPatch);
     } catch (err) {
       setError(err instanceof Error ? err.message : "地址解析失败");
       setBusy(false);
+      if (Object.keys(setPatch).length) changeRef.current?.(widgetId, { ...cfgRef.current, ...setPatch });
     }
   }
 
   const hasData = temp !== null;
   const placeLabel = busy ? "更新中…" : place || "未设置";
   const bottomText = error || (hasData ? wxText : place ? "--" : "点我设置地址");
+  const wxKind = weatherKindFromText(wxText);
 
   return (
     <>
       <div
         className="wg-wx"
+        ref={cardRef}
+        data-tone={tone === "dark" ? "dark" : undefined}
         onClick={openEdit}
         role={preview ? undefined : "button"}
         tabIndex={preview ? undefined : 0}
@@ -1290,18 +1348,29 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
       >
         <div className="wg-wx-top">
           <span className="wg-wx-loc">
-            <svg className="wg-wx-pin" viewBox="0 0 24 24" aria-hidden="true">
+            {/* 定位针用描边 + 实心内点画，中间不留「挖空」——
+                挖空得填个和底色一样的颜色，而底色是透明/玻璃时没法定 */}
+            <svg className="wg-wx-pin" viewBox="0 0 24 24" aria-hidden="true" fill="none">
               <path
                 d="M12 2.2c-3.6 0-6.5 2.9-6.5 6.5 0 4.7 5.9 11.1 6.2 11.4a.4.4 0 0 0 .6 0c.3-.3 6.2-6.7 6.2-11.4 0-3.6-2.9-6.5-6.5-6.5z"
-                fill="currentColor"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinejoin="round"
               />
-              <circle cx="12" cy="8.7" r="2.4" fill="var(--c-home-card, #ffffff)" />
+              <circle cx="12" cy="8.7" r="2.3" fill="currentColor" />
             </svg>
             <span className="wg-wx-place">{placeLabel}</span>
           </span>
-          <svg className="wg-wx-ico" viewBox="0 0 48 48" aria-label={wxText || "weather"}>
+          <svg
+            className="wg-wx-ico"
+            viewBox="0 0 48 48"
+            aria-label={wxText || "weather"}
+            onClick={preview ? undefined : cycleIconSet}
+            role={preview ? undefined : "button"}
+            tabIndex={preview ? undefined : 0}
+          >
             <g className="wg-wx-float">
-              <WeatherIconGlyph text={hasData ? wxText : ""} />
+              <WeatherIconGlyph kind={hasData ? wxKind : "clear"} setId={iconSet} />
             </g>
           </svg>
         </div>
@@ -1345,15 +1414,52 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
             placeholder="比如：上海 / 杭州 / Tokyo"
             style={{ width: "100%" }}
           />
+          <label
+            style={{
+              fontSize: "calc(13px*var(--app-text-scale,1))",
+              color: "var(--c-text)",
+              margin: "12px 0 6px",
+              display: "block",
+            }}
+          >
+            图标画风
+          </label>
+          <div style={{ display: "flex", gap: 6, width: "100%" }}>
+            {WEATHER_ICON_SETS.map((s) => {
+              const active = draftSet === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setDraftSet(s.id)}
+                  style={{
+                    flex: 1,
+                    padding: "7px 0",
+                    borderRadius: 10,
+                    fontSize: "calc(12px*var(--app-text-scale,1))",
+                    border: active
+                      ? "1px solid var(--c-icon-active, #5b8fb9)"
+                      : "1px solid var(--c-card-border, #e0e0e0)",
+                    background: active ? "var(--c-icon-active, #5b8fb9)" : "transparent",
+                    color: active ? "#ffffff" : "var(--c-text, #797e85)",
+                    cursor: "pointer",
+                  }}
+                >
+                  {s.name}
+                </button>
+              );
+            })}
+          </div>
           <p
             style={{
               fontSize: "calc(11px*var(--app-text-scale,1))",
               color: "var(--c-icon, #a0a3a8)",
-              marginTop: 8,
+              marginTop: 10,
               lineHeight: 1.5,
             }}
           >
-            保存后立刻拉一次当天天气，之后每天零点自动更新。
+            保存后立刻拉一次当天天气，之后每天零点自动更新。图标会跟着天气文字自动换形；
+            桌面上直接点右上角那枚图标可以在几套画风之间轮换。
           </p>
         </ContentDialog>,
         document.querySelector(".phone-shell") ?? document.body
