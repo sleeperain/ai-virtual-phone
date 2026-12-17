@@ -1392,6 +1392,10 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
         tabIndex={preview ? undefined : 0}
         title={preview ? undefined : `点击设置地址${region ? ` · ${region}` : ""}`}
       >
+        {/* 地名行和温度行必须包在同一个 .wg-wx-head 里：
+            根节点是 space-between 的三段布局，若 top / mid / bot 都当直接子元素，
+            空隙会在地名和温度之间均分，中间被撑开一大段（原版是 head + bot 两块） */}
+        <div className="wg-wx-head">
         <div className="wg-wx-top">
           <span className="wg-wx-loc">
             <MapPin className="wg-wx-pin" weight="fill" size={48} color="currentColor" aria-hidden="true" />
@@ -1412,6 +1416,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
         <div className="wg-wx-mid">
           <span className="wg-wx-temp">{hasData ? temp : "--"}</span>
           <span className="wg-wx-unit">°</span>
+        </div>
         </div>
 
         <div className="wg-wx-bot">

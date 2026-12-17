@@ -3915,6 +3915,19 @@
   opacity: 0.82;
 }
 
+/* ── 上半区：地名行 + 温度行 ──
+   根节点是 space-between 的三段布局（顶部 / 中间 / 底部）。地名和温度必须包在这
+   同一个 head 里、用 6px 的小间距连着（原版 .head 就是 gap:6px），
+   否则三段直接平铺，space-between 会把空隙均分到「地名 ↔ 温度」中间，
+   中间被撑开一大段，看着和原版完全不一样。 */
+.wg-wx-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .wg-wx-top,
 .wg-wx-mid,
 .wg-wx-bot {
