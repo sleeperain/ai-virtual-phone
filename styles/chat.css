@@ -4186,7 +4186,8 @@
 }
 /* 章节标题行最右侧的「与某某共读 X」胶囊：灰色底、无边框、圆角胶囊。
    左边圆形头像，右边一行文字（超长就省略，别把标题挤没）。
-   故意不放进 .reading-header-right-group——那组在沉浸态下会隐身，这枚要一直看得见。 */
+   位置就是这一行的最右边，和书签/菜单那一组占同一个位置——
+   沉浸态在这头摆胶囊（那组收起来不占位），点开顶栏后换成那组（胶囊收起来不占位）。 */
 .reading-companion-pill {
   flex: 0 1 auto;
   min-width: 0;
@@ -4195,7 +4196,8 @@
   gap: 6px;
   height: 26px;
   padding: 3px 10px 3px 3px;
-  margin-left: 4px;
+  /* 贴到行尾：标题按自身宽度占位，剩下的空白都归它 */
+  margin-left: auto;
   border: 0;
   border-radius: 999px;
   background: rgba(45, 35, 28, 0.07);
@@ -4393,6 +4395,11 @@
   pointer-events: none;
   transform: translateY(-100%);
   transition: opacity 0.2s, transform 0.2s;
+  /* 沉浸态下它不占位：那块地方要让给共读胶囊，不然胶囊会被顶到书签左侧去。
+     绝对定位了仍在原处（自己靠 right/top 摆），显隐动画还是那套 opacity/transform。 */
+  position: absolute;
+  top: 8px;
+  right: 12px;
 }
 .reading-header--revealed {
   border-bottom-color: rgba(45, 35, 28, 0.06);
@@ -4415,6 +4422,10 @@
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s;
+  /* 顶栏点开后这块地方归书签/菜单那一组，胶囊同样不占位（绝对定位 + 透明） */
+  position: absolute;
+  top: 8px;
+  right: 12px;
 }
 .reading-header--revealed .reading-header-right-group {
   opacity: 1;
