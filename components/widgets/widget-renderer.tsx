@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { WidgetInstance, WidgetType } from "@/lib/widget-types";
 import { WIDGET_SIZE_CELLS, WIDGET_CATALOG } from "@/lib/widget-types";
@@ -21,6 +21,7 @@ import { loadCharacters } from "@/lib/character-storage";
 import { getWidgetDisplaySettings, subscribeWidgetDisplaySettings } from "@/lib/widget-display-settings";
 import { DIYWidgetRenderer } from "@/components/widgets/diy-widget-renderer";
 import { LargeTimeDisplay } from "@/components/widgets/large-time-display";
+import { fetchWeather, geocodePlace, msUntilNextMidnight, todayKey } from "@/lib/weather-widget";
 
 const DEFAULT_WHITE_IMAGE =
   'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="transparent"/></svg>';
@@ -179,6 +180,8 @@ function WidgetContent({
       return <TextClockWidget preview={preview} />;
     case "captionNote":
       return <CaptionNoteWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} />;
+    case "weatherCard":
+      return <WeatherCardWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} />;
     default:
       return null;
   }
@@ -1112,6 +1115,246 @@ function CaptionNoteWidget({ config, widgetId, onConfigChange, preview }: any) {
             placeholder={CAPTION_DEFAULT_TEXT}
             style={{ width: "100%" }}
           />
+        </ContentDialog>,
+        document.querySelector(".phone-shell") ?? document.body
+      )}
+    </>
+  );
+}
+
+/* ══════════════════════════════════════════
+   原生 · 天气卡片 (2×2)
+   由 DIY 的 HTML 组件搬成原生组件，取数逻辑见 lib/weather-widget.ts。
+
+   - 卡片底不自己画：交给全局主题给组件底的那条通用规则
+     （.widget-glass:not(.widget-freestyle) > div { background: var(--c-home-card) }），
+     所以换主题/换套件/开玻璃特效时它和其它组件一起变，不会像原来的 HTML 那样写死白底；
+   - 文字用 --c-home-text、图标用 currentColor，深浅主题都能读；
+   - 点整块弹窗填地址 → 地理编码拿经纬度 → 拉当天天气，结果写进组件 config 落盘；
+   - 只在「已存数据的日期 ≠ 今天」时才联网：定时器卡到零点 + 每 30 秒对一次表兜底
+     （后台挂起、设备休眠把定时器吞掉时，靠对表补上）。
+   ══════════════════════════════════════════ */
+const WX_CLOUD_PATH = "M14 30a7 7 0 0 1 .6-14 10 10 0 0 1 18.8 2.4A6.4 6.4 0 0 1 32.5 30z";
+
+function WeatherIconGlyph({ text }: { text: string }) {
+  if (/雪/.test(text)) {
+    return (
+      <>
+        <path d={WX_CLOUD_PATH} fill="currentColor" />
+        <g fill="currentColor">
+          <circle cx="18" cy="37" r="2" />
+          <circle cx="25" cy="39.5" r="2" />
+          <circle cx="32" cy="37" r="2" />
+        </g>
+      </>
+    );
+  }
+  if (/雨/.test(text)) {
+    return (
+      <>
+        <path d={WX_CLOUD_PATH} fill="currentColor" />
+        <g stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+          <path d="M18 35.5l-1.5 5M25 35.5l-1.5 5M32 35.5l-1.5 5" />
+        </g>
+      </>
+    );
+  }
+  if (/雷/.test(text)) {
+    return (
+      <>
+        <path d={WX_CLOUD_PATH} fill="currentColor" />
+        <path d="M26 30l-6 9h4.4l-1.4 6 6.6-10h-4.6z" fill="currentColor" />
+      </>
+    );
+  }
+  if (/多云/.test(text)) {
+    return (
+      <>
+        <circle cx="32" cy="17" r="6.4" fill="currentColor" />
+        <path d="M9 36a7 7 0 0 1 .6-13.9 9.8 9.8 0 0 1 18.4 2.3A6.4 6.4 0 0 1 27.5 36z" fill="currentColor" />
+      </>
+    );
+  }
+  if (/晴/.test(text)) {
+    return (
+      <>
+        <circle cx="24" cy="24" r="8.5" fill="currentColor" />
+        <g className="wg-wx-spin" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+          <path d="M24 4.6V9M24 39v4.4M4.6 24H9M39 24h4.4M10.3 10.3l3.1 3.1M34.6 34.6l3.1 3.1M37.7 10.3l-3.1 3.1M13.4 34.6l-3.1 3.1" />
+        </g>
+      </>
+    );
+  }
+  if (/阴|云|雾|霾/.test(text)) {
+    return <path d="M15 34a7.6 7.6 0 0 1 .7-15.1 10.6 10.6 0 0 1 19.9 2.5A6.9 6.9 0 0 1 34.5 34z" fill="currentColor" />;
+  }
+  return <circle cx="24" cy="24" r="9" fill="currentColor" />;
+}
+
+function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
+  const cfg = (config ?? {}) as Record<string, unknown>;
+  const place = typeof cfg.place === "string" ? cfg.place : "";
+  const lat = typeof cfg.lat === "number" ? cfg.lat : null;
+  const lon = typeof cfg.lon === "number" ? cfg.lon : null;
+  const wxText = typeof cfg.wx === "string" ? cfg.wx : "";
+  const temp = typeof cfg.temp === "number" ? cfg.temp : null;
+  const tmax = typeof cfg.tmax === "number" ? cfg.tmax : null;
+  const tmin = typeof cfg.tmin === "number" ? cfg.tmin : null;
+  const dayKey = typeof cfg.dayKey === "string" ? cfg.dayKey : "";
+
+  // 配置和回调每次渲染都可能是新对象：用 ref 抓最新的，
+  // 免得拉取回来写回时把用户刚改的字段盖掉
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
+  const changeRef = useRef(onConfigChange);
+  changeRef.current = onConfigChange;
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [showEdit, setShowEdit] = useState(false);
+  const [draft, setDraft] = useState(place);
+  const [today, setToday] = useState(() => todayKey());
+
+  const pull = useCallback(async (targetLat: number, targetLon: number, targetPlace: string) => {
+    setBusy(true);
+    try {
+      const snap = await fetchWeather(targetLat, targetLon, targetPlace);
+      changeRef.current?.(widgetId, { ...cfgRef.current, ...snap });
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "天气获取失败");
+    } finally {
+      setBusy(false);
+    }
+  }, [widgetId]);
+
+  // 跨零点：定时器卡到下一个本地零点，另加每 30 秒对一次表兜底
+  useEffect(() => {
+    if (preview || lat === null || lon === null || !place) return;
+    let timer = 0;
+    const arm = () => {
+      timer = window.setTimeout(() => {
+        setToday(todayKey());
+        arm();
+      }, msUntilNextMidnight());
+    };
+    arm();
+    const tick = window.setInterval(() => setToday(todayKey()), 30 * 1000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(tick);
+    };
+  }, [preview, lat, lon, place]);
+
+  // 存的是昨天的数据（或刚填完地址还没数据）→ 拉一次
+  useEffect(() => {
+    if (preview || lat === null || lon === null || !place) return;
+    if (dayKey === today) return;
+    void pull(lat, lon, place);
+  }, [preview, lat, lon, place, dayKey, today, pull]);
+
+  function openEdit(e: React.MouseEvent) {
+    if (preview) return;
+    e.stopPropagation();
+    setDraft(place);
+    setShowEdit(true);
+  }
+
+  async function handleSave() {
+    const q = draft.trim();
+    setShowEdit(false);
+    if (!q) return;
+    setBusy(true);
+    setError("");
+    try {
+      const geo = await geocodePlace(q);
+      await pull(geo.lat, geo.lon, geo.name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "地址解析失败");
+      setBusy(false);
+    }
+  }
+
+  const hasData = temp !== null;
+  const placeLabel = busy ? "更新中…" : place || "未设置";
+  const bottomText = error || (hasData ? wxText : place ? "--" : "点我设置地址");
+
+  return (
+    <>
+      <div
+        className="wg-wx"
+        onClick={openEdit}
+        role={preview ? undefined : "button"}
+        tabIndex={preview ? undefined : 0}
+        title={preview ? undefined : "点击设置地址"}
+      >
+        <div className="wg-wx-top">
+          <span className="wg-wx-loc">
+            <svg className="wg-wx-pin" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 2.2c-3.6 0-6.5 2.9-6.5 6.5 0 4.7 5.9 11.1 6.2 11.4a.4.4 0 0 0 .6 0c.3-.3 6.2-6.7 6.2-11.4 0-3.6-2.9-6.5-6.5-6.5z"
+                fill="currentColor"
+              />
+              <circle cx="12" cy="8.7" r="2.4" fill="var(--c-home-card, #ffffff)" />
+            </svg>
+            <span className="wg-wx-place">{placeLabel}</span>
+          </span>
+          <svg className="wg-wx-ico" viewBox="0 0 48 48" aria-label={wxText || "weather"}>
+            <g className="wg-wx-float">
+              <WeatherIconGlyph text={hasData ? wxText : ""} />
+            </g>
+          </svg>
+        </div>
+
+        <div className="wg-wx-mid">
+          <span className="wg-wx-temp">{hasData ? temp : "--"}</span>
+          <span className="wg-wx-unit">°</span>
+        </div>
+
+        <div className="wg-wx-bot">
+          <div className="wg-wx-txt">{bottomText}</div>
+          <div className="wg-wx-rng">
+            {tmax === null || tmin === null ? "--°/--°" : `${tmin}°/${tmax}°`}
+          </div>
+        </div>
+      </div>
+
+      {showEdit && !preview && createPortal(
+        <ContentDialog
+          title="设置天气地址"
+          onConfirm={handleSave}
+          onCancel={() => setShowEdit(false)}
+        >
+          <label
+            style={{
+              fontSize: "calc(13px*var(--app-text-scale,1))",
+              color: "var(--c-text)",
+              marginBottom: 4,
+              display: "block",
+            }}
+          >
+            城市 / 地名
+          </label>
+          <input
+            className="ui-input"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleSave();
+            }}
+            placeholder="比如：上海 / 杭州 / Tokyo"
+            style={{ width: "100%" }}
+          />
+          <p
+            style={{
+              fontSize: "calc(11px*var(--app-text-scale,1))",
+              color: "var(--c-icon, #a0a3a8)",
+              marginTop: 8,
+              lineHeight: 1.5,
+            }}
+          >
+            保存后立刻拉一次当天天气，之后每天零点自动更新。
+          </p>
         </ContentDialog>,
         document.querySelector(".phone-shell") ?? document.body
       )}

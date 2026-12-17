@@ -3874,3 +3874,150 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* ----------------------------------------------------
+   原生 · 天气卡片 (2×2)
+
+   卡片底**故意不写**：外层那条
+   `.widget-glass:not(.widget-freestyle) > div { background: var(--c-home-card); border-radius: 20px }`
+   （以及玻璃特效那条）本来就作用在组件根节点上，天气卡片要的就是「背景跟着全局
+   主题/套件的组件底色走」——写死 #fff 反而会在深色主题、玻璃特效下变成一块白砖。
+   文字同理用 --c-home-text，图标用 currentColor，深浅主题都读得清。
+---------------------------------------------------- */
+.wg-wx {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 13px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  font-family: var(--app-font-family);
+  color: var(--c-home-text);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: opacity 0.15s ease;
+}
+
+.wg-wx:active {
+  opacity: 0.82;
+}
+
+.wg-wx-top,
+.wg-wx-mid,
+.wg-wx-bot {
+  position: relative;
+  z-index: 1;
+}
+
+.wg-wx-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.wg-wx-loc {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.wg-wx-pin {
+  width: calc(15px * var(--app-text-scale, 1));
+  height: calc(15px * var(--app-text-scale, 1));
+  flex: 0 0 auto;
+  display: block;
+}
+
+.wg-wx-place {
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  line-height: 1.15;
+  font-weight: 600;
+  opacity: 0.88;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-wx-ico {
+  width: calc(22px * var(--app-text-scale, 1));
+  height: calc(22px * var(--app-text-scale, 1));
+  flex: 0 0 auto;
+  display: block;
+  overflow: visible;
+}
+
+.wg-wx-mid {
+  display: flex;
+  align-items: flex-start;
+  line-height: 0.92;
+}
+
+.wg-wx-temp {
+  font-size: calc(38px * var(--app-text-scale, 1));
+  font-weight: 600;
+  letter-spacing: -1.5px;
+  line-height: 0.92;
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-wx-unit {
+  font-size: calc(38px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 0.92;
+  opacity: 0.9;
+}
+
+.wg-wx-bot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wg-wx-txt {
+  font-size: calc(13px * var(--app-text-scale, 1));
+  font-weight: 500;
+  line-height: 1.15;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-wx-rng {
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  letter-spacing: 0.2px;
+  line-height: 1.15;
+  opacity: 0.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.wg-wx-spin {
+  animation: wgWxSpin 14s linear infinite;
+  transform-origin: 24px 24px;
+}
+
+@keyframes wgWxSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.wg-wx-float {
+  animation: wgWxFloat 3.6s ease-in-out infinite;
+}
+
+@keyframes wgWxFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
