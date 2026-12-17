@@ -23,9 +23,32 @@ export type WeatherSnapshot = {
   tmin: number;
   /** 天气文字，例如「晴」「多云」「小雨」 */
   wx: string;
-  /** 数据所属的本地日期 YYYY-MM-DD，用来判断是否需要重新拉取 */
+  /** 数据所属的本地日期 YYYY-MM-DD（最高/最低温是跟着日期走的，跨天就作废） */
   dayKey: string;
+  /** 这次成功取数的时刻（epoch ms）：组件据此判断「多久没更新了」 */
+  fetchedAt: number;
 };
+
+/** 自动刷新间隔：6 小时。
+ *  原来只在零点刷一次——白天会一直挂着早上的数字（早上 7 点看 8 点还是它）。
+ *  改成 6 小时一刷；跨天仍然会立刻刷（当日最高/最低温属于「今天」）。 */
+export const WEATHER_REFRESH_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * 是否该重新拉一次：从没取过 / 超过 6 小时 / 已经跨天。
+ * 组件每次收到这个判定为 true 才会联网，所以平时（6 小时内）是不发请求的。
+ */
+export function weatherNeedsRefresh(
+  fetchedAt: unknown,
+  dayKey: unknown,
+  now: number = Date.now(),
+): boolean {
+  const at = typeof fetchedAt === "number" && Number.isFinite(fetchedAt) ? fetchedAt : 0;
+  if (at <= 0) return true; // 老存档没有 fetchedAt：当作没取过，补一次
+  if (now - at >= WEATHER_REFRESH_MS) return true;
+  if (typeof dayKey === "string" && dayKey !== todayKey(new Date(now))) return true;
+  return false;
+}
 
 /** 本地日期的 YYYY-MM-DD（零点切天用本地时区，不是 UTC）。 */
 export function todayKey(now: Date = new Date()): string {
@@ -35,11 +58,9 @@ export function todayKey(now: Date = new Date()): string {
   return `${y}-${m < 10 ? "0" : ""}${m}-${d < 10 ? "0" : ""}${d}`;
 }
 
-/** 距离下一个本地零点还有多少毫秒（+300ms 缓冲，避免卡在整点上取到昨天的数据）。 */
-export function msUntilNextMidnight(now: Date = new Date()): number {
-  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
-  return Math.max(0, next.getTime() - now.getTime()) + 300;
-}
+/* 原来这里是 msUntilNextMidnight()：组件卡一个定时器到零点整点去刷。
+   改成「6 小时一刷 + 跨天刷」之后不再需要它——组件那边统一每 30 秒问一次
+   weatherNeedsRefresh()，到点了才真的发请求。 */
 
 /* ── WMO 天气代码 → 中文天气文字 ──
    Open-Meteo 返回的是 WMO 4677 代码。组件的取图规则按「雷 / 雪 / 雾 / 雨 / 多云 / 晴 / 阴」
@@ -209,5 +230,6 @@ export async function fetchWeather(lat: number, lon: number, place: string): Pro
     tmin: Math.round(tminRaw),
     wx: weatherTextFromCode(code),
     dayKey: todayKey(),
+    fetchedAt: Date.now(),
   };
 }

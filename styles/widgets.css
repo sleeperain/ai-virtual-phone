@@ -3809,6 +3809,35 @@
   display: block;
 }
 
+/* 头像那一行的按钮：方形 + 3px 圆角 + 只靠底色区分（不要胶囊描边）。
+   弹窗本身是圆角卡片，这里做成方角小块比胶囊更贴。 */
+.wg-ap-avatar-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  height: calc(30px * var(--app-text-scale, 1));
+  padding: 0 calc(11px * var(--app-text-scale, 1));
+  border: none;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--c-icon-active, #5b8fb9) 13%, transparent);
+  color: var(--c-icon-active, #5b8fb9);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.wg-ap-avatar-btn:active {
+  opacity: 0.7;
+}
+
+/* 「恢复默认」：次要动作，同形状但只给中性灰底，不抢主按钮的颜色 */
+.wg-ap-avatar-btn-ghost {
+  background: color-mix(in srgb, var(--c-text, #797e85) 12%, transparent);
+  color: var(--c-text, #797e85);
+}
+
 /* ----------------------------------------------------
    自由 · 文字时间 (1×4) / 自由 · 表情一话 (1×4) / 纪念日 · 双人头像 (2×2)
 

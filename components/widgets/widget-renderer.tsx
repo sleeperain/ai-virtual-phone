@@ -23,10 +23,9 @@ import { DIYWidgetRenderer } from "@/components/widgets/diy-widget-renderer";
 import { LargeTimeDisplay } from "@/components/widgets/large-time-display";
 import {
   fetchWeather,
-  msUntilNextMidnight,
   placeSubtitle,
   searchPlaces,
-  todayKey,
+  weatherNeedsRefresh,
   type PlaceCandidate,
 } from "@/lib/weather-widget";
 import {
@@ -1054,18 +1053,16 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
             </span>
             <button
               type="button"
-              className="ui-btn ui-btn-outline"
+              className="wg-ap-avatar-btn"
               onClick={() => leftUp.triggerUpload()}
-              style={{ flex: "0 0 auto", padding: "0 12px" }}
             >
-              {leftAvatar ? "更换图片" : "选择图片"}
+              {leftAvatar ? "更换图片" : "上传图片"}
             </button>
             {leftAvatar && (
               <button
                 type="button"
-                className="ui-btn ui-btn-ghost"
+                className="wg-ap-avatar-btn wg-ap-avatar-btn-ghost"
                 onClick={() => clearAvatar("leftAvatar")}
-                style={{ flex: "0 0 auto", padding: "0 10px" }}
               >
                 恢复默认
               </button>
@@ -1079,18 +1076,16 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
             </span>
             <button
               type="button"
-              className="ui-btn ui-btn-outline"
+              className="wg-ap-avatar-btn"
               onClick={() => rightUp.triggerUpload()}
-              style={{ flex: "0 0 auto", padding: "0 12px" }}
             >
-              {rightAvatar ? "更换图片" : "选择图片"}
+              {rightAvatar ? "更换图片" : "上传图片"}
             </button>
             {rightAvatar && (
               <button
                 type="button"
-                className="ui-btn ui-btn-ghost"
+                className="wg-ap-avatar-btn wg-ap-avatar-btn-ghost"
                 onClick={() => clearAvatar("rightAvatar")}
-                style={{ flex: "0 0 auto", padding: "0 10px" }}
               >
                 恢复默认
               </button>
@@ -1232,9 +1227,10 @@ function CaptionNoteWidget({ config, widgetId, onConfigChange, preview }: any) {
      图标用 Phosphor Icons 这套标准图标库（components/widgets/weather-icons.tsx），
      按天气文字自动选形、在几套笔画重量之间轮换，定位针也是同一个库的 MapPin；
    - 地址先搜、再从候选列表里点一条：同名地名（朝阳、鼓楼…）不会取错第一条；
-   - 点整块弹窗填地址 → 地理编码拿经纬度 → 拉当天天气，结果写进组件 config 落盘；
-   - 只在「已存数据的日期 ≠ 今天」时才联网：定时器卡到零点 + 每 30 秒对一次表兜底
-     （后台挂起、设备休眠把定时器吞掉时，靠对表补上）。
+   - 点整块弹窗选地址 → 从候选里拿到经纬度 → 拉当日天气，结果写进组件 config 落盘；
+   - 自动刷新：每 6 小时一刷 + 跨天必刷（判定在 lib/weather-widget.ts 的
+     weatherNeedsRefresh）。组件每 30 秒对一次表，到点了才真的联网；
+     拉取失败有 5 分钟冷却，不会每 30 秒锤一次接口。
    ══════════════════════════════════════════ */
 /* ── 文字颜色跟着「字后面真正衬着什么」走 ──
    默认的 --c-home-card 几乎是全透明的，字其实是压在壁纸上，所以判据和那些
@@ -1323,6 +1319,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const tmax = typeof cfg.tmax === "number" ? cfg.tmax : null;
   const tmin = typeof cfg.tmin === "number" ? cfg.tmin : null;
   const dayKey = typeof cfg.dayKey === "string" ? cfg.dayKey : "";
+  const fetchedAt = typeof cfg.fetchedAt === "number" ? cfg.fetchedAt : 0;
   const region = typeof cfg.region === "string" ? cfg.region : "";
   const iconSet = resolveWeatherIconSet(cfg.iconSet);
 
@@ -1342,7 +1339,10 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const [picked, setPicked] = useState<PlaceCandidate | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchMsg, setSearchMsg] = useState("");
-  const [today, setToday] = useState(() => todayKey());
+  // 当前时刻：每 30 秒走一格，用来判断「是不是该刷新了」
+  const [clock, setClock] = useState(() => Date.now());
+  // 上次自动尝试的时刻：拉取失败时别每 30 秒锤一次接口，冷却 5 分钟再试
+  const lastAutoTryRef = useRef(0);
   const cardRef = useRef<HTMLDivElement | null>(null);
   // 字色跟着衬底明暗自动切：深底转白字，浅底用主题的字色
   const tone = useCardBackgroundTone(cardRef, preview);
@@ -1365,30 +1365,23 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
     }
   }, [widgetId]);
 
-  // 跨零点：定时器卡到下一个本地零点，另加每 30 秒对一次表兜底
+  // 每 30 秒走一次表。到期判断（6 小时 / 跨天）由下面的 effect 负责，
+  // 这里只负责把「现在几点」这个 state 推下去 —— 不联网。
   useEffect(() => {
     if (preview || lat === null || lon === null || !place) return;
-    let timer = 0;
-    const arm = () => {
-      timer = window.setTimeout(() => {
-        setToday(todayKey());
-        arm();
-      }, msUntilNextMidnight());
-    };
-    arm();
-    const tick = window.setInterval(() => setToday(todayKey()), 30 * 1000);
-    return () => {
-      window.clearTimeout(timer);
-      window.clearInterval(tick);
-    };
+    const tick = window.setInterval(() => setClock(Date.now()), 30 * 1000);
+    return () => window.clearInterval(tick);
   }, [preview, lat, lon, place]);
 
-  // 存的是昨天的数据（或刚填完地址还没数据）→ 拉一次
+  // 到点了（从没取过 / 超 6 小时 / 跨天）才真的发请求。
+  // 失败时 fetchedAt 不会变，所以这里加个 5 分钟冷却，免得每 30 秒锤一次接口。
   useEffect(() => {
     if (preview || lat === null || lon === null || !place) return;
-    if (dayKey === today) return;
+    if (!weatherNeedsRefresh(fetchedAt, dayKey, clock)) return;
+    if (clock - lastAutoTryRef.current < 5 * 60 * 1000) return;
+    lastAutoTryRef.current = clock;
     void pull(lat, lon, place);
-  }, [preview, lat, lon, place, dayKey, today, pull]);
+  }, [preview, lat, lon, place, fetchedAt, dayKey, clock, pull]);
 
   function openEdit(e: React.MouseEvent) {
     if (preview) return;
@@ -1628,8 +1621,8 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
               lineHeight: 1.5,
             }}
           >
-            保存后立刻拉一次当天天气，之后每天零点自动更新。图标会跟着天气文字自动换形（晴 / 云 / 雨 /
-            雪 / 雷 / 雾各有对应）；桌面上点右上角那枚图标可以在几套笔画粗细之间轮换。
+            保存后立刻拉一次天气，之后每 6 小时自动更新（跨天也会刷）。图标会跟着天气文字自动换形
+            （晴 / 云 / 雨 / 雪 / 雷 / 雾各有对应）；桌面上点右上角那枚图标可以在几套笔画粗细之间轮换。
           </p>
         </ContentDialog>,
         document.querySelector(".phone-shell") ?? document.body
