@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getThemeAssetMap } from "@/lib/theme-storage";
 import { detectImageBrightness } from "@/lib/bg-tone";
 import { PhoneStatusBar } from "@/components/phone-status-bar";
-import { LockWidgetArea, type LockWidgetAreaHandle } from "@/components/lock-widgets";
+import { LockWidgetArea } from "@/components/lock-widgets";
 
 /* ══════════════════════════════════════════
    锁屏（参考 iOS）
@@ -38,9 +38,6 @@ export function LockScreen({
   const [hintDismissed, setHintDismissed] = useState(false);
   const dragStartY = useRef<number | null>(null);
   const unlockedRef = useRef(false);
-  // 正在编辑锁屏组件：此时整屏不响应上滑解锁，免得摆弄组件时把屏幕滑走
-  const [widgetEditing, setWidgetEditing] = useState(false);
-  const widgetApiRef = useRef<LockWidgetAreaHandle | null>(null);
 
   // ── 锁屏壁纸 ──
   useEffect(() => {
@@ -98,7 +95,7 @@ export function LockScreen({
   }, [finishUnlock, leaving]);
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (leaving || unlockedRef.current || widgetEditing) return;
+    if (leaving || unlockedRef.current) return;
     dragStartY.current = event.clientY;
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -108,7 +105,7 @@ export function LockScreen({
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (dragStartY.current === null || leaving || unlockedRef.current || widgetEditing) return;
+    if (dragStartY.current === null || leaving || unlockedRef.current) return;
     const delta = event.clientY - dragStartY.current;
     // 往上跟手；往下给一点回弹阻尼，不做整屏下拉
     setDragY(delta < 0 ? delta : delta * 0.16);
@@ -158,10 +155,10 @@ export function LockScreen({
       <PhoneStatusBar tone={bgTone === "dark" ? "light" : undefined} />
 
       {/* 组件区：从状态栏下方铺到屏幕中部，4 列 × 4 行。
-          时间不再是内置样式，而是默认放在这里的一个「极简大号时间」组件；
-          长按进入编辑态，「取消」退出、「添加」打开选择器。
+          时间不再是内置样式，而是默认放在这里的一个「极简大号时间」组件。
+          锁屏上只看不改（mode="view"）——摆放组件、改文字都在
+          「外观 → 开屏动画 → 设置锁屏组件」那一页做，免得和上滑解锁抢手势。
           上滑时跟着手指轻微上移并淡出，给一点跟手反馈。 */}
-      {/* 组件区：上滑时跟着手指轻微上移并淡出，给一点跟手反馈。 */}
       <div
         className="lock-widget-drag-layer"
         style={{
@@ -169,36 +166,12 @@ export function LockScreen({
           opacity: Math.max(0, 1 - lift / 320),
         }}
       >
-        <LockWidgetArea ref={widgetApiRef} onEditingChange={setWidgetEditing} />
+        <LockWidgetArea mode="view" />
       </div>
 
-      {/* 编辑态工具栏：直接复用桌面「编辑桌面」的两个按钮类，
-          位置和观感跟桌面完全一致（左上「添加」、右上「取消」） */}
-      {widgetEditing && (
-        <>
-          <button
-            type="button"
-            className="edit-mode-edit"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => widgetApiRef.current?.openPicker()}
-          >
-            添加
-          </button>
-          <button
-            type="button"
-            className="edit-mode-done"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => widgetApiRef.current?.exitEditing()}
-          >
-            取消
-          </button>
-        </>
-      )}
-
-      {/* 编辑态时把「上滑解锁」藏起来：这时候不响应上滑，留着会误导 */}
       <div
         className="lock-screen-bottom"
-        style={{ opacity: widgetEditing ? 0 : Math.max(0, 1 - lift / 140) }}
+        style={{ opacity: Math.max(0, 1 - lift / 140) }}
       >
         <div className={hintDismissed ? "lock-screen-hint lock-screen-hint-hidden" : "lock-screen-hint"}>
           上滑解锁

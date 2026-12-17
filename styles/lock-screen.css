@@ -3,7 +3,12 @@
    关闭「开屏动画」后启动落在这一屏；上滑解锁进桌面。
    ══════════════════════════════════════════ */
 
-.lock-screen {
+/* .lock-widgets-preview-screen 是「设置锁屏组件」页里那张缩小预览的屏，
+   和正式锁屏共用同一套底色/前景变量；但类名必须分开——组件判断
+   「我是不是在锁屏上」靠的是 querySelector(".lock-screen")，预览若也叫这个名字，
+   桌面那边挂着的组件就会误以为自己在锁屏上（见 widget-renderer.tsx 的 useWallpaperTone）。 */
+.lock-screen,
+.lock-widgets-preview-screen {
   position: absolute;
   inset: 0;
   z-index: 20;
@@ -41,7 +46,8 @@
 }
 
 /* 深色锁屏壁纸：文字翻白，阴影也从「浅色柔光」换回「黑影」 */
-.lock-screen[data-tone="dark"] {
+.lock-screen[data-tone="dark"],
+.lock-widgets-preview-screen[data-tone="dark"] {
   --lock-fg: #ffffff;
   --lock-shadow-date: 0 1px 8px rgba(0, 0, 0, 0.45);
   --lock-shadow-time: 0 2px 20px rgba(0, 0, 0, 0.45);
@@ -312,9 +318,8 @@
   transform: scale(0.9);
 }
 
-/* 编辑态工具栏不再在这里定义：直接复用 phone-shell.css 里的
-   .edit-mode-edit（左上「添加」）/ .edit-mode-done（右上「取消」），
-   与桌面进入编辑状态时的那两个按钮完全同一套样式和位置。 */
+/* 编辑态工具栏不再在锁屏上出现：摆组件、改文字都挪到了
+   「外观 → 开屏动画 → 设置锁屏组件」那一页（见 .lock-widgets-* 那节）。 */
 
 /* 组件选择器：贴着锁屏底部弹出的面板 */
 .lock-widget-picker {
@@ -324,6 +329,17 @@
   display: flex;
   align-items: flex-end;
   background: rgba(0, 0, 0, 0.38);
+}
+
+/* 挂在设置页宿主节点上时（pickerHost）：盖住那一块而不是整个视口。
+   宿主是 position: relative 的 .lock-widgets-host，所以 absolute 就够了；
+   fixed 在这里会跑到整个窗口上（还会被预览的 scale 缩坏）。 */
+.lock-widget-picker-hosted {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  border-radius: 22px;
+  overflow: hidden;
 }
 
 .lock-widget-picker-sheet {
@@ -576,6 +592,108 @@
 
 .lock-phone-screen::before {
   display: none;
+}
+
+/* ══════════════════════════════════════════
+   设置锁屏组件（外观 → 开屏动画 → 设置锁屏组件）
+
+   一块按真实锁屏比例缩小的预览：壁纸 + 状态栏 + 组件区，交互全在预览里做。
+   用 transform: scale 整体缩小 —— 里面的 px 会跟着缩，所以直接复用锁屏那套
+   class（.lock-screen / .lock-widget-area …），不必再抄一份样式。
+
+   层级：stage（未缩放，定尺寸）→ host（继承锁屏真实尺寸 + 缩放，同时是
+   pickerHost：选择器 portal 到这里就不会被 scale 缩坏）
+   ══════════════════════════════════════════ */
+.lock-widgets-page {
+  /* 页面本身不滚动：预览要占满剩下的高度（比例由 --lock-preview-scale 控） */
+  align-items: stretch;
+}
+
+.lock-widgets-stage {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.lock-widgets-host {
+  /* 宿主真实尺寸：按锁屏屏宽高来缩，等效于一张等比缩小的「手机屏」。
+     尺寸用屏幕真实宽高 × 缩放比算，是因为里面所有 px 都是按真机尺寸写的。 */
+  --lock-preview-scale: 0.78;
+  position: relative;
+  width: calc(var(--phone-screen-width, 390px) * var(--lock-preview-scale));
+  /* 预览取锁屏 4 列 × 4 行那一块的高度（组件区止于屏幕中部），
+     再留一点底部给拖影/选择器盖住，比例接近真机锁屏的上半截 */
+  height: calc(var(--phone-screen-height, 844px) * var(--lock-preview-scale) * 0.62);
+  border-radius: 22px;
+  overflow: hidden;
+  background: #10131f;
+  box-shadow: 0 10px 30px rgb(0 0 0 / calc(0.22 * var(--desktop-shadow-strength, 1)));
+}
+
+/* 里面那张「手机屏」：真实尺寸，整体缩小填进 host */
+.lock-widgets-preview {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--phone-screen-width, 390px);
+  height: var(--phone-screen-height, 844px);
+  transform: scale(var(--lock-preview-scale));
+  transform-origin: top left;
+  /* 鼠标/手指坐标会被浏览器自动换算回缩放前的坐标，
+     所以拖拽那一套（getBoundingClientRect / clientX）不用改 */
+}
+
+/* 预览里的锁屏本体：铺满这张「手机屏」，不吃解锁手势（解锁是正式锁屏那边的事） */
+.lock-widgets-preview-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 0;
+  /* 上面那条规则里的 transition 是给解锁淡出用的，预览里不需要 */
+  transition: none;
+  touch-action: auto;
+}
+
+.lock-widgets-preview-screen .lock-widget-drag-layer {
+  /* 预览里不需要跟随手指位移的那层（父级没给 transform，保持原样） */
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 预览下方的两个动作按钮 */
+.lock-widgets-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lock-widgets-action {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 20px;
+  background: #000;
+  color: #fff;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.lock-widgets-action:active {
+  transform: scale(0.96);
+  opacity: 0.88;
+}
+
+.lock-widgets-action-ghost {
+  background: var(--c-card, rgba(255, 255, 255, 0.7));
+  color: var(--c-text-title, #2c3440);
+  border: 1px solid var(--c-card-border, #e0e0e0);
 }
 
 @media (prefers-reduced-motion: reduce) {

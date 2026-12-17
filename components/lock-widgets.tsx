@@ -1,9 +1,10 @@
 "use client";
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Plus } from "lucide-react";
 
-import { WidgetRenderer } from "@/components/widgets/widget-renderer";
+import { WidgetRenderer, WidgetToneProvider } from "@/components/widgets/widget-renderer";
 import { WIDGET_SIZE_CELLS, type WidgetSize } from "@/lib/widget-types";
 import {
   addLockWidget,
@@ -23,16 +24,20 @@ import {
 /* ══════════════════════════════════════════
    锁屏上的组件区（4 列 × 4 行）
 
-   交互对齐桌面那套：
-   - 长按空白处 → 进编辑态（组件抖动 + 虚线框 + 删除按钮 + 「取消」「添加」）
+   两个用法（mode）：
+   - "view"（默认）= 锁屏正式态：只看不能改。不响应长按、不可拖拽、
+     组件内容是惰性的（不吃点击），手指划过就是上滑解锁。
+   - "edit" = 外观 → 开屏动画 → 设置锁屏组件 的预览页：一直处于编辑态，
+     可拖动换位置 / 增删，组件内容可点击（比如点文字组件弹窗改文案）。
+
+   编辑交互：
    - 编辑态下按住组件拖动 → 拖影跟随手指，落到哪个格就在哪个格显示落点框
    - 松手合法就落位，兄弟组件用 FLIP 平滑让位（grid 行列本身不可过渡）
 
-   组件渲染复用桌面 WidgetRenderer（preview 模式跳过桌面网格定位），
+   组件渲染复用桌面 WidgetRenderer（view 态用 preview 跳过桌面网格定位），
    尺寸由外层 grid 的格子决定，不依赖桌面的 --slot-* 变量。
    ══════════════════════════════════════════ */
 
-const LONG_PRESS_MS = 420;
 /** 超过这个位移才算"在拖"，避免轻点误触 */
 const DRAG_THRESHOLD = 6;
 
@@ -51,22 +56,35 @@ type DragState = {
   targetCol: number;
 };
 
-/** 工具栏按钮由锁屏自己渲染（好复用桌面 .edit-mode-edit / .edit-mode-done 的定位），
-    这里只暴露两个动作给它调用 */
+/** 编辑态下由外面的「添加组件」按钮调用 openPicker 打开选择器 */
 export type LockWidgetAreaHandle = {
   openPicker: () => void;
-  exitEditing: () => void;
 };
 
 export const LockWidgetArea = forwardRef<
   LockWidgetAreaHandle,
   {
-    /** 通知父级：编辑态时锁屏不该响应上滑解锁；同时决定工具栏显不显示 */
-    onEditingChange?: (editing: boolean) => void;
+    /**
+     * "view"（默认）= 锁屏正式态：只看不能改。
+     * "edit" = 设置页的预览：一直编辑态，可拖动/增删，组件内容可点开编辑文字。
+     */
+    mode?: "view" | "edit";
+    /**
+     * 选择器挂到哪个节点里。预览是缩放渲染的（见 LockWidgetsSettingsPage），
+     * 选择器留在里面会跟着缩小、位置也不对，所以传一个页面级的宿主节点，
+     * 由它用 position:absolute 盖住整页。不传就原地渲染（固定定位，盖住整屏）。
+     */
+    pickerHost?: HTMLElement | null;
+    /**
+     * 预览页填当前预览背景的明暗（light/dark）。预览里没有桌面壁纸，
+     * 组件靠采样 DOM 判不准，所以由外层直接告诉它。
+     * 不填 = 组件自己判断（真实锁屏读锁屏的 data-tone，桌面采样壁纸）。
+     */
+    tone?: "light" | "dark";
   }
->(function LockWidgetArea({ onEditingChange }, ref) {
+>(function LockWidgetArea({ mode = "view", pickerHost, tone }, ref) {
+  const editing = mode === "edit";
   const [entries, setEntries] = useState<LockWidgetEntry[]>([]);
-  const [editing, setEditing] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [diyCatalog, setDiyCatalog] = useState<LockDiyCatalogEntry[]>([]);
   const [dropTarget, setDropTarget] = useState<{ row: number; col: number; rows: number; cols: number } | null>(null);
@@ -74,7 +92,6 @@ export const LockWidgetArea = forwardRef<
 
   const gridRef = useRef<HTMLDivElement | null>(null);
   const ghostRef = useRef<HTMLDivElement | null>(null);
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dragRef = useRef<DragState | null>(null);
   const entriesRef = useRef<LockWidgetEntry[]>([]);
 
@@ -88,12 +105,6 @@ export const LockWidgetArea = forwardRef<
     entriesRef.current = entries;
   }, [entries]);
 
-  useEffect(() => {
-    onEditingChange?.(editing);
-  }, [editing, onEditingChange]);
-
-  useEffect(() => () => clearTimeout(longPressTimer.current), []);
-
   const widgets = useMemo(() => toWidgetInstances(entries), [entries]);
 
   const commit = useCallback((next: LockWidgetEntry[]) => {
@@ -101,6 +112,14 @@ export const LockWidgetArea = forwardRef<
     entriesRef.current = next;
     saveLockWidgetEntries(next);
   }, []);
+
+  /** 编辑态里组件自己改配置（文字组件弹窗点保存）就落库，和桌面同一套 onConfigChange */
+  const handleWidgetConfigChange = useCallback((widgetId: string, config: Record<string, unknown>) => {
+    const next = entriesRef.current.map((entry) => (
+      entry.id === widgetId ? { ...entry, config } : entry
+    ));
+    commit(next);
+  }, [commit]);
 
   /* ── FLIP：让位平滑。grid 行列不可过渡，靠 transform 补一段 ── */
   const flipRectsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
@@ -211,11 +230,9 @@ export const LockWidgetArea = forwardRef<
       targetRow: entry.row,
       targetCol: entry.col,
     };
-    try {
-      element.setPointerCapture(event.pointerId);
-    } catch {
-      // 老浏览器没有 pointer capture，window 上的监听兜底
-    }
+    // 这里不抓指针：一按下就 setPointerCapture 会把随后的 click 重定向到槽位本身，
+    // 组件内部「点文字弹编辑框」就收不到了（编辑预览页要靠它改文字）。
+    // 抓指针推迟到真的拖动起来那一刻（见 onMove），轻点不受影响。
     event.stopPropagation();
   }, [editing]);
 
@@ -229,6 +246,12 @@ export const LockWidgetArea = forwardRef<
       if (!drag.active) {
         if (Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
         drag.active = true;
+        // 真拖起来了才抓指针：拖出组件范围（甚至拖到 iframe 上）也还能收到 move/up
+        try {
+          drag.element.setPointerCapture(drag.pointerId);
+        } catch {
+          // 老浏览器没有 pointer capture，window 上的监听兜底
+        }
         setDraggingId(drag.id);
         const ghost = ghostRef.current;
         if (ghost) {
@@ -284,39 +307,11 @@ export const LockWidgetArea = forwardRef<
     };
   }, [endDrag, pointerToCell]);
 
-  /* ── 长按进编辑 ── */
-  const startLongPress = useCallback(() => {
-    clearTimeout(longPressTimer.current);
-    if (editing) return;
-    longPressTimer.current = setTimeout(() => setEditing(true), LONG_PRESS_MS);
-  }, [editing]);
-
-  const cancelLongPress = useCallback(() => {
-    clearTimeout(longPressTimer.current);
-  }, []);
-
-  useEffect(() => {
-    // 指针可能被上层 setPointerCapture 截走，收不到 pointerup；
-    // 挂 window 保证"一松手就不算长按"，避免快速上滑后又莫名进编辑态
-    const cancel = () => clearTimeout(longPressTimer.current);
-    window.addEventListener("pointerup", cancel);
-    window.addEventListener("pointercancel", cancel);
-    return () => {
-      window.removeEventListener("pointerup", cancel);
-      window.removeEventListener("pointercancel", cancel);
-    };
-  }, []);
-
   const handleAdd = useCallback((type: string, size: WidgetSize) => {
     const next = addLockWidget(entriesRef.current, type, size);
     if (next) commit(next);
     setPickerOpen(false);
   }, [commit]);
-
-  const exitEditing = useCallback(() => {
-    setEditing(false);
-    setPickerOpen(false);
-  }, []);
 
   /** DIY 模板是用户随时在桌面那边增删的，每次打开选择器都重读一遍，别用启动时的快照 */
   const openPicker = useCallback(() => {
@@ -324,10 +319,7 @@ export const LockWidgetArea = forwardRef<
     setPickerOpen(true);
   }, []);
 
-  useImperativeHandle(ref, () => ({
-    openPicker,
-    exitEditing,
-  }), [openPicker, exitEditing]);
+  useImperativeHandle(ref, () => ({ openPicker }), [openPicker]);
 
   /** 选择器里的一行：内置组件和用户自定义组件共用同一套外观 */
   const renderPickerItem = (type: string, size: WidgetSize, name: string, key: string) => {
@@ -349,19 +341,58 @@ export const LockWidgetArea = forwardRef<
     );
   };
 
-  return (
+  /** 组件选择器（底部弹出）。有 pickerHost 就挂到它里面——设置页的预览是缩放渲染的，
+      留在原位会被一起缩小、位置也对不上；宿主给的是页面级节点（position:relative）。 */
+  const renderPicker = () => {
+    const sheet = (
+      <div
+        className={`lock-widget-picker${pickerHost ? " lock-widget-picker-hosted" : ""}`}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={() => setPickerOpen(false)}
+      >
+        <div className="lock-widget-picker-sheet" onClick={(event) => event.stopPropagation()}>
+          <div className="lock-widget-picker-head">
+            <span>添加组件</span>
+            <button
+              type="button"
+              className="lock-widget-picker-close"
+              onClick={() => setPickerOpen(false)}
+              aria-label="关闭"
+            >
+              ×
+            </button>
+          </div>
+          <div className="lock-widget-picker-list">
+            {/* 用户自己 DIY 的组件排在前面：锁屏上能直接用自己做的，才是这次加的初衷 */}
+            {diyCatalog.length > 0 && (
+              <>
+                <div className="lock-widget-picker-group">我的自定义组件</div>
+                {diyCatalog.map((entry) =>
+                  renderPickerItem(entry.type, entry.size, entry.name, `diy-${entry.type}`)
+                )}
+              </>
+            )}
+            <div className="lock-widget-picker-group">内置组件</div>
+            {lockedCatalog().map((entry) =>
+              renderPickerItem(entry.type, entry.size, entry.name, `${entry.type}-${entry.size}`)
+            )}
+          </div>
+        </div>
+      </div>
+    );
+    return pickerHost ? createPortal(sheet, pickerHost) : sheet;
+  };
+
+  /** 拖动时的拖影（克隆）。有 pickerHost 就挂到它下面，避免被预览的 scale 缩坏 */
+  const ghostNode = (() => {
+    const ghost = <div ref={ghostRef} className="lock-widget-ghost" aria-hidden />;
+    return pickerHost ? createPortal(ghost, pickerHost) : ghost;
+  })();
+
+  const area = (
     <div
       className="lock-widget-area"
       data-editing={editing ? "1" : undefined}
-      onPointerDown={(event) => {
-        // 按在组件上时由组件自己处理拖动，这里只管空白处的"长按进编辑"
-        if ((event.target as HTMLElement).closest(".lock-widget-slot")) return;
-        if (editing || entries.length > 0) event.stopPropagation();
-        startLongPress();
-      }}
-      onPointerMove={cancelLongPress}
-      onPointerUp={cancelLongPress}
-      onPointerLeave={cancelLongPress}
     >
       <div className="lock-widget-grid" ref={gridRef}>
         {widgets.map((widget) => {
@@ -378,25 +409,21 @@ export const LockWidgetArea = forwardRef<
                 gridColumn: `${widget.col} / span ${cols}`,
               }}
               onPointerDown={(event) => {
+                if (!editing) return; // 锁屏正式态：不拖、不改，手指划过就是上滑解锁
                 const entry = entries.find((item) => item.id === widget.id);
                 if (!entry) return;
-                if (!editing) {
-                  // 未进编辑态时按住组件：同样可以长按进编辑
-                  startLongPress();
-                  return;
-                }
                 handleWidgetPointerDown(event, entry);
               }}
-              onPointerMove={cancelLongPress}
-              onPointerUp={cancelLongPress}
             >
-              {/* 锁屏上的组件一律走 preview 渲染（内容惰性、不吃指针事件）。
-                  这条很关键：组件内容若是可交互的（图片槽位的换图点击、代码组件的 iframe），
-                  按在组件上的 pointerdown 就到不了这个 slot，长按计时器不会启动，
-                  用户就再也进不了编辑态。iframe 尤其如此——它是独立文档，
-                  内部事件根本不会冒泡到父页面，靠 CSS 或事件委托都救不回来。
-                  要改 DIY 组件的内容，请在桌面那边改（桌面才是正式态）。 */}
-              <WidgetRenderer widget={widget} preview />
+              {/* view（锁屏正式态）走 preview 渲染：内容惰性、不吃指针事件，
+                  手指划过组件也能上滑解锁。
+                  edit（外观 → 开屏动画 → 设置锁屏组件）是正式渲染：组件内容可点，
+                  比如点文字组件弹窗改文案——配置改完通过 onConfigChange 直接落库。 */}
+              {editing ? (
+                <WidgetRenderer widget={widget} onConfigChange={handleWidgetConfigChange} />
+              ) : (
+                <WidgetRenderer widget={widget} preview />
+              )}
               {editing && (
                 <button
                   type="button"
@@ -427,50 +454,16 @@ export const LockWidgetArea = forwardRef<
         )}
       </div>
 
-      {/* 拖影：跟着手指走的克隆 */}
-      <div ref={ghostRef} className="lock-widget-ghost" aria-hidden />
+      {/* 拖影：跟着手指走的克隆。
+          预览页（有 pickerHost）里挂到宿主上：预览整体是 scale 缩过的，
+          拖影留在里面会跟着缩、位置也对不上（它按视口坐标跟着指针走）。 */}
+      {ghostNode}
 
-      {pickerOpen && (
-        <div
-          className="lock-widget-picker"
-          onPointerDown={(event) => {
-            event.stopPropagation();
-            cancelLongPress();
-          }}
-          onClick={() => setPickerOpen(false)}
-        >
-          <div className="lock-widget-picker-sheet" onClick={(event) => event.stopPropagation()}>
-            <div className="lock-widget-picker-head">
-              <span>添加组件</span>
-              <button
-                type="button"
-                className="lock-widget-picker-close"
-                onClick={() => setPickerOpen(false)}
-                aria-label="关闭"
-              >
-                ×
-              </button>
-            </div>
-            <div className="lock-widget-picker-list">
-              {/* 用户自己 DIY 的组件排在前面：锁屏上能直接用自己做的，才是这次加的初衷 */}
-              {diyCatalog.length > 0 && (
-                <>
-                  <div className="lock-widget-picker-group">我的自定义组件</div>
-                  {diyCatalog.map((entry) =>
-                    renderPickerItem(entry.type, entry.size, entry.name, `diy-${entry.type}`)
-                  )}
-                </>
-              )}
-              <div className="lock-widget-picker-group">内置组件</div>
-              {lockedCatalog().map((entry) =>
-                renderPickerItem(entry.type, entry.size, entry.name, `${entry.type}-${entry.size}`)
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {pickerOpen && renderPicker()}
     </div>
   );
+
+  return tone ? <WidgetToneProvider tone={tone}>{area}</WidgetToneProvider> : area;
 });
 
 /* 目录是纯静态的，取一次就够（避免每次渲染重建数组） */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { WidgetInstance, WidgetType } from "@/lib/widget-types";
 import { WIDGET_SIZE_CELLS, WIDGET_CATALOG } from "@/lib/widget-types";
@@ -764,10 +764,26 @@ const AP_EMPTY_AVATAR =
    3. 属性观察 + 60 秒复查：锁屏的 data-tone 是壁纸解码完才设上的（异步），
       桌面换壁纸是运行时改 style；两条都靠 MutationObserver 即时跟上，
       不用等下一次轮询。背景串没变就跳过采样，免得白解一次图 + 画一次 canvas。 */
+/** 外层显式指定的明暗档（设置锁屏组件页的预览用）：
+    预览里的背景是锁屏壁纸而不是桌面壁纸，DOM 采样采不准，直接由外层告诉组件。 */
+const WidgetToneContext = createContext<"light" | "dark" | null>(null);
+
+export function WidgetToneProvider({
+  tone,
+  children,
+}: {
+  tone: "light" | "dark";
+  children: React.ReactNode;
+}) {
+  return <WidgetToneContext.Provider value={tone}>{children}</WidgetToneContext.Provider>;
+}
+
 function useWallpaperTone(preview?: boolean): "light" | "dark" {
+  const override = useContext(WidgetToneContext);
   const [tone, setTone] = useState<"light" | "dark">("light");
   const lastBgKeyRef = useRef("");
   useEffect(() => {
+    if (override) return;
     let cancelled = false;
 
     const sync = () => {
@@ -809,8 +825,9 @@ function useWallpaperTone(preview?: boolean): "light" | "dark" {
       observer.disconnect();
       window.clearInterval(timer);
     };
-  }, [preview]);
-  return tone;
+  }, [preview, override]);
+  // 外层指定了就用它（预览页）；否则用采样结果
+  return override ?? tone;
 }
 
 function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: any) {

@@ -54,6 +54,9 @@ import {
   saveDIYTemplates,
 } from "@/lib/widget-storage";
 import { WidgetRenderer } from "@/components/widgets/widget-renderer";
+import { LockWidgetArea, type LockWidgetAreaHandle } from "@/components/lock-widgets";
+import { PhoneStatusBar } from "@/components/phone-status-bar";
+import { detectImageBrightness } from "@/lib/bg-tone";
 import { IconGlyph } from "@/components/icon-glyph";
 import {
   saveThemeAssetFromBlob,
@@ -87,6 +90,8 @@ type ThemeSection =
   | "widgetSettings"
   | "splash"
   | "splashLockWallpaper"
+  /** 开屏动画页里的「设置锁屏组件」：锁屏预览 + 组件增删/拖动/改文字 */
+  | "lockWidgets"
   | "case"
   | "text"
   | "css"
@@ -203,6 +208,7 @@ const ROW_ICONS: Record<ThemeMenuItemSection, LucideIcon> = {
   widgetSettings: LayoutGrid,
   splash: Sparkles,
   splashLockWallpaper: Wallpaper,
+  lockWidgets: AppWindow,
   case: Smartphone,
   text: Type,
   css: Code2,
@@ -218,6 +224,7 @@ const SECTION_TITLES: Record<Exclude<ThemeSection, "menu">, string> = {
   widgetSettings: "\u7EC4\u4EF6\u8BBE\u7F6E",
   splash: "\u5F00\u5C4F\u52A8\u753B",
   splashLockWallpaper: "\u9501\u5C4F\u58C1\u7EB8",
+  lockWidgets: "\u9501\u5C4F\u7EC4\u4EF6",
   case: "\u624B\u673A\u58F3",
   text: "\u6587\u5B57",
   css: "CSS \u53D8\u91CF",
@@ -226,7 +233,7 @@ const SECTION_TITLES: Record<Exclude<ThemeSection, "menu">, string> = {
   lookSets: "管理搭配",
 };
 
-const THEME_SECTIONS = new Set<string>(["menu", "palette", "wallpaper", "icons", "widgets", "widgetSettings", "splash", "splashLockWallpaper", "case", "text", "css", "nightSet", "lookSets"]);
+const THEME_SECTIONS = new Set<string>(["menu", "palette", "wallpaper", "icons", "widgets", "widgetSettings", "splash", "splashLockWallpaper", "lockWidgets", "case", "text", "css", "nightSet", "lookSets"]);
 
 function isThemeSection(value: string): value is ThemeSection {
   return THEME_SECTIONS.has(value);
@@ -382,7 +389,7 @@ export function PhoneThemeApp({
       setSection("nightSet");
     } else if (section === "nightSet") {
       setSection(lookSetBack);
-    } else if (section === "splashLockWallpaper") {
+    } else if (section === "splashLockWallpaper" || section === "lockWidgets") {
       // 从「开屏动画」进来的，返回时回那一页而不是直接回菜单
       setSection("splash");
     } else if (section === "widgetSettings") {
@@ -563,6 +570,12 @@ export function PhoneThemeApp({
             onApply={onApply}
             onNotice={onNotice}
           />
+        ) : section === "lockWidgets" ? (
+          <LockWidgetsSettingsPage
+            draft={draft}
+            onNotice={onNotice}
+            onOpenLockWallpaper={() => setSection("splashLockWallpaper")}
+          />
         ) : section === "splash" ? (
           <SplashSettingsPage
             draft={draft}
@@ -570,6 +583,7 @@ export function PhoneThemeApp({
             onApply={onApply}
             onNotice={onNotice}
             onOpenLockWallpaper={() => setSection("splashLockWallpaper")}
+            onOpenLockWidgets={() => setSection("lockWidgets")}
           />
         ) : section === "wallpaper" ? (
           <WallpaperPage
@@ -1416,6 +1430,7 @@ function SplashSettingsPage({
   onApply,
   onNotice,
   onOpenLockWallpaper,
+  onOpenLockWidgets,
 }: {
   draft: ThemeProfile;
   onDraftChange: (next: ThemeProfile) => void;
@@ -1423,6 +1438,8 @@ function SplashSettingsPage({
   onNotice: (text: string) => void;
   /** 跳到「锁屏壁纸」子页面（和壁纸页同一套 UI，不再开弹窗） */
   onOpenLockWallpaper: () => void;
+  /** 跳到「设置锁屏组件」子页面（锁屏预览 + 组件增删/拖动/改文字） */
+  onOpenLockWidgets: () => void;
 }) {
   const enabled = draft.splashAnimationEnabled;
   const lockWallpaperId = draft.lockWallpaperAssetId;
@@ -1473,28 +1490,40 @@ function SplashSettingsPage({
           </label>
         </div>
 
-        {/* 关掉开屏动画后，才出现锁屏壁纸入口 */}
+        {/* 关掉开屏动画后，才出现锁屏壁纸 / 锁屏组件入口 */}
         {!enabled && (
-          <button
-            type="button"
-            className="menu-item"
-            onClick={onOpenLockWallpaper}
-          >
-            <span className="menu-label appearance-menu-item-label">{"设置锁屏壁纸"}</span>
-            <span className="menu-right">
-              <span className="ts-11" style={{ color: "var(--c-icon)" }}>
-                {lockWallpaperId ? "已设置" : "默认"}
+          <>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={onOpenLockWallpaper}
+            >
+              <span className="menu-label appearance-menu-item-label">{"设置锁屏壁纸"}</span>
+              <span className="menu-right">
+                <span className="ts-11" style={{ color: "var(--c-icon)" }}>
+                  {lockWallpaperId ? "已设置" : "默认"}
+                </span>
+                <IconChevronRight />
               </span>
-              <IconChevronRight />
-            </span>
-          </button>
+            </button>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={onOpenLockWidgets}
+            >
+              <span className="menu-label appearance-menu-item-label">{"设置锁屏组件"}</span>
+              <span className="menu-right">
+                <IconChevronRight />
+              </span>
+            </button>
+          </>
         )}
       </div>
 
       <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>
         {enabled
           ? "启动时先播放开屏动画，点进入按钮后进桌面。"
-          : "已关闭开屏动画：启动直接落在锁屏，上滑解锁进桌面。锁屏上的时间和其它卡片都是桌面组件，长按可以移动、删除或添加。"}
+          : "已关闭开屏动画：启动直接落在锁屏，上滑解锁进桌面。锁屏上的卡片在「设置锁屏组件」里摆位置、增删和改文字，锁屏本身只看不改（免得和上滑解锁抢手势）。"}
       </p>
     </div>
   );
@@ -1638,8 +1667,128 @@ function LockWallpaperPage({
       )}
 
       <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>
-        {"选「默认」就是内置的深色渐变。换完壁纸重新打开一次应用即可看到效果。"}
+        {"选「默认」就是内置的蓝色渐变。换完壁纸重新打开一次应用即可看到效果。"}
       </p>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════
+   锁屏组件 Page
+   「外观 → 开屏动画 → 设置锁屏组件」进来的预览页。
+
+   这里就是锁屏的「编辑态」：一块按真实锁屏比例缩小的预览（壁纸 + 状态栏 +
+   组件区），组件可以拖、可以删、可以从「＋ 添加组件」里加，点文字类组件
+   直接弹窗改文案——改完立刻落库（LockWidgetArea 的 onConfigChange）。
+   正式锁屏那边只剩「看」和「上滑解锁」，不再长按编辑，免得跟手势打架。
+
+   预览整体用 transform: scale 缩小：里面的 px 都会跟着缩，所以直接复用了
+   锁屏那一套 class（.lock-screen / .lock-widget-area …），不用另写一份样式。
+   代价是组件选择器（position: fixed）会被一起缩，所以它通过 pickerHost
+   portal 到本页的 .lock-widgets-host 上（position: relative，不缩放）。
+   ══════════════════════════════════════════ */
+
+function LockWidgetsSettingsPage({
+  draft,
+  onNotice,
+  onOpenLockWallpaper,
+}: {
+  draft: ThemeProfile;
+  onNotice: (text: string) => void;
+  /** 预览下面那行提示里的「换壁纸」直接跳过去 */
+  onOpenLockWallpaper: () => void;
+}) {
+  const lockWallpaperId = draft.lockWallpaperAssetId;
+  const [wallpaper, setWallpaper] = useState<string | null>(null);
+  /** 预览背景的明暗：决定组件文字配色（.lock-screen[data-tone]），和正式锁屏同一套 */
+  const [bgTone, setBgTone] = useState<"light" | "dark">("light");
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const areaRef = useRef<LockWidgetAreaHandle | null>(null);
+
+  // 预览背景：取锁屏壁纸；没设就用默认蓝渐变（靠 .lock-screen 自己的背景）
+  useEffect(() => {
+    if (!lockWallpaperId) {
+      setWallpaper(null);
+      return;
+    }
+    let cancelled = false;
+    getThemeAssetMap([lockWallpaperId])
+      .then((map) => {
+        if (!cancelled) setWallpaper(map[lockWallpaperId] ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setWallpaper(null);
+      });
+    return () => { cancelled = true; };
+  }, [lockWallpaperId]);
+
+  useEffect(() => {
+    if (!wallpaper) {
+      setBgTone("light");
+      return;
+    }
+    let cancelled = false;
+    detectImageBrightness(wallpaper)
+      .then((tone) => {
+        if (!cancelled) setBgTone(tone === "dark" ? "dark" : "light");
+      })
+      .catch(() => {
+        if (!cancelled) setBgTone("light");
+      });
+    return () => { cancelled = true; };
+  }, [wallpaper]);
+
+  const handleAdd = useCallback(() => {
+    areaRef.current?.openPicker();
+  }, []);
+
+  return (
+    <div className="theme-section-page lock-widgets-page" data-bottom-reserve style={{ gap: 14 }}>
+      {/* 预览舞台：外层是「未缩放的容器」，内层 .lock-widgets-preview 才做 scale；
+          pickerHost 挂在外层，所以选择器不会被缩小、也不会溢出裁掉 */}
+      <div className="lock-widgets-stage">
+        <div className="lock-widgets-host" ref={setHost}>
+          <div className="lock-widgets-preview">
+            <div
+              className="lock-screen lock-widgets-preview-screen"
+              data-tone={bgTone === "dark" ? "dark" : undefined}
+            >
+              {wallpaper ? (
+                <img className="lock-screen-wallpaper" src={wallpaper} alt="" data-ready="1" draggable={false} />
+              ) : null}
+              <PhoneStatusBar tone={bgTone === "dark" ? "light" : undefined} />
+              <div className="lock-widget-drag-layer">
+                <LockWidgetArea ref={areaRef} mode="edit" pickerHost={host} tone={bgTone} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 工具条：就两个动作，和锁屏原来的编辑态按钮一一对应 */}
+      <div className="lock-widgets-actions">
+        <button type="button" className="lock-widgets-action" onClick={handleAdd}>
+          <Plus size={15} strokeWidth={2} />
+          {"添加组件"}
+        </button>
+        <button
+          type="button"
+          className="lock-widgets-action lock-widgets-action-ghost"
+          onClick={onOpenLockWallpaper}
+        >
+          <Wallpaper size={15} strokeWidth={1.8} />
+          {"换锁屏壁纸"}
+        </button>
+      </div>
+
+      <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>
+        {"按住组件拖动换位置；点 × 移除；点组件本身可以改内容（比如纪念日·双人头像、表情·一句话会弹窗改文案，照片/名片类会弹出选图），保存即生效。锁屏本身只看不改，上滑解锁。"}
+      </p>
+      {!lockWallpaperId && (
+        <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>
+          {"当前是默认背景（蓝色渐变）。想换背景点上面的「换锁屏壁纸」。"}
+        </p>
+      )}
     </div>
   );
 }
