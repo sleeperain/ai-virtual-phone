@@ -68,7 +68,12 @@ import {
     type ReadingImageRef,
 } from "@/lib/reading-inline-image";
 import { loadReadingAsset } from "@/lib/reading-appearance";
-import { addReadingCompanionSeconds, loadReadingCompanionSeconds, readingCompanionLabel } from "@/lib/reading-time";
+import {
+    addReadingCompanionSeconds,
+    formatReadingCompanionDuration,
+    loadReadingCompanionSeconds,
+    readingCompanionLabel,
+} from "@/lib/reading-time";
 
 type TxtPageItem =
     | { kind: "line"; text: string; chapterIndex: number; paragraphIndex: number; indent?: boolean; segEnd?: boolean; charStart?: number; annotationCount?: number; notes?: ReadingAnnotation[] }
@@ -663,14 +668,23 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
 
     const companion = companionId ? (enrichedContacts.find(c => c.characterId === companionId)?.char || loadCharacters().find(c => c.id === companionId)) : null;
 
-    // 共读时长：换角色就先读这个角色的累计时长；阅读器开着时每 15 秒落一次账。
+    // 共读时长：换角色就先读这个角色的累计时长；阅读器开着时每 30 秒落一次账。
     // 页面在后台（document.hidden）时不计时，免得挂着不管也一直涨。
+    //
+    // 为什么要 30 秒、而且落账不等于渲染：这个组件很大，一次 setState 就是整棵
+    // 阅读器重渲染。而胶囊上的字数只到「分钟」，分钟没跳的时候根本不需要重画。
+    // 所以计时是「每 30 秒写一次库」，重绘是「分钟一变才 setState」
+    //（shownRef 记着当前显示的是哪个秒数，两者对齐了才省得掉这次渲染）。
+    const companionSecondsShownRef = useRef(0);
     useEffect(() => {
         if (!companionId) {
+            companionSecondsShownRef.current = 0;
             setCompanionSeconds(0);
             return;
         }
-        setCompanionSeconds(loadReadingCompanionSeconds(companionId));
+        const initial = loadReadingCompanionSeconds(companionId);
+        companionSecondsShownRef.current = initial;
+        setCompanionSeconds(initial);
         let last = Date.now();
         const tick = () => {
             if (typeof document !== "undefined" && document.hidden) {
@@ -681,10 +695,16 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             const delta = Math.floor((now - last) / 1000);
             last = now;
             if (delta <= 0) return;
-            setCompanionSeconds(addReadingCompanionSeconds(companionId, delta));
+            const next = addReadingCompanionSeconds(companionId, delta);
+            // 显示只用得到「分钟」：分钟没跳就不重渲染
+            if (formatReadingCompanionDuration(next) === formatReadingCompanionDuration(companionSecondsShownRef.current)) return;
+            companionSecondsShownRef.current = next;
+            setCompanionSeconds(next);
         };
-        const timer = window.setInterval(tick, 15000);
-        const onVisibility = () => { tick(); last = Date.now(); };
+        const timer = window.setInterval(tick, 30000);
+        // 切后台 / 回到前台都不把这段间隔算进阅读时长：基准时间直接归到现在。
+        // （后台时浏览器会把定时器节流到一分钟一次，靠 tick 自己更新 last 会漏掉一整分钟）
+        const onVisibility = () => { last = Date.now(); };
         document.addEventListener("visibilitychange", onVisibility);
         window.addEventListener("pagehide", tick);
         return () => {
