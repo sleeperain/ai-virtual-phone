@@ -166,7 +166,9 @@ export function LockScreen({
           opacity: Math.max(0, 1 - lift / 320),
         }}
       >
-        <LockWidgetArea mode="view" />
+        {/* tone 必须由锁屏这里传下去：锁屏背景是「锁屏壁纸」，
+            组件不该去采样桌面壁纸（桌面和锁屏的明暗经常是反的）。 */}
+        <LockWidgetArea mode="view" tone={bgTone} />
       </div>
 
       <div

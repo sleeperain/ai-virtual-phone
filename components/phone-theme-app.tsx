@@ -1750,7 +1750,7 @@ function LockWidgetsSettingsPage({
         <div className="lock-widgets-host" ref={setHost}>
           <div className="lock-widgets-preview">
             <div
-              className="lock-screen lock-widgets-preview-screen"
+              className="lock-widgets-preview-screen"
               data-tone={bgTone === "dark" ? "dark" : undefined}
             >
               {wallpaper ? (
@@ -1782,7 +1782,7 @@ function LockWidgetsSettingsPage({
       </div>
 
       <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>
-        {"按住组件拖动换位置；点 × 移除；点组件本身可以改内容（比如纪念日·双人头像、表情·一句话会弹窗改文案，照片/名片类会弹出选图），保存即生效。锁屏本身只看不改，上滑解锁。"}
+        {"点一下组件选中它（出虚线框和 × 按钮）；再点一次就是改它的内容（纪念日·双人头像、表情·一句话会弹窗改文案，照片/名片类会弹出选图）；点空白处取消选中，按住拖动换位置，点 × 移除。锁屏本身只看不改，上滑解锁。"}
       </p>
       {!lockWallpaperId && (
         <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>

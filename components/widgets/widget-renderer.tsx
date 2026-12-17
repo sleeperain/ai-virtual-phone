@@ -749,23 +749,19 @@ const AP_EMPTY_AVATAR =
    组件「前景配色跟随背景」
 
    透明底的组件（文字直接压在壁纸上）原本写死了深字或白字，
-   换成明暗相反的壁纸就会糊掉。这里统一采样当前壁纸亮度：
-   返回 "dark" = 背景是深色、文字该用白字；"light" = 用深字。
+   换成明暗相反的壁纸就会糊掉。这里按组件实际所在的背景切两档：
+   "dark" = 背景是深色、文字该用白字；"light" = 用深字。
 
-   亮度判据复用 lib/bg-tone.ts —— 状态栏自动换色、锁屏文字换色都是同一套，
-   三处不会各判各的。
+   判据只有一个来源，看组件此刻在哪：
+   - 被 WidgetToneProvider 包住（锁屏、设置锁屏组件页的预览）：用外层给的档位。
+     锁屏的背景是「锁屏壁纸」，预览页的是它自己的那张，都和桌面壁纸无关。
+   - 否则 = 桌面上的组件：采样 .phone-wallpaper 的壁纸亮度
+     （lib/bg-tone.ts 的 detectElementTone，状态栏自动换色用的同一套）。
+   - 管理器里的缩略预览（.wm-cat-item 那些）背后没有真壁纸，固定浅色档。
 
-   三个要点，缺一个就会「不变色」：
-   1. 先判锁屏，再判 preview。锁屏上的组件一律用 preview 模式渲染
-      （见 components/lock-widgets.tsx：怕组件吃掉 pointerdown、长按进不了编辑态），
-      所以「preview 就跳过」那条不能放在最前面——否则锁屏永远停在浅色档。
-      锁屏没有桌面壁纸，直接读锁屏自己那份 data-tone（lock-screen.tsx 按壁纸亮度设的）。
-   2. 管理器里的缩略预览（.wm-cat-item 那些）背后没有真壁纸，固定浅色档。
-   3. 属性观察 + 60 秒复查：锁屏的 data-tone 是壁纸解码完才设上的（异步），
-      桌面换壁纸是运行时改 style；两条都靠 MutationObserver 即时跟上，
-      不用等下一次轮询。背景串没变就跳过采样，免得白解一次图 + 画一次 canvas。 */
-/** 外层显式指定的明暗档（设置锁屏组件页的预览用）：
-    预览里的背景是锁屏壁纸而不是桌面壁纸，DOM 采样采不准，直接由外层告诉组件。 */
+   ⚠️ 这里以前用 document.querySelector(".lock-screen") 全局找锁屏，是错的：
+   桌面组件和锁屏同时在 DOM 里（设置页的预览也算一个），全都会读到同一个档位。
+   所以改成「由外层通过 context 告知」，容器判断由容器自己负责。 */
 const WidgetToneContext = createContext<"light" | "dark" | null>(null);
 
 export function WidgetToneProvider({
@@ -782,25 +778,20 @@ function useWallpaperTone(preview?: boolean): "light" | "dark" {
   const override = useContext(WidgetToneContext);
   const [tone, setTone] = useState<"light" | "dark">("light");
   const lastBgKeyRef = useRef("");
-  useEffect(() => {
-    if (override) return;
-    let cancelled = false;
 
+  useEffect(() => {
+    // 外层给了档位（锁屏 / 预览）：不用采样，也不该采样
+    if (override) return;
+    // 管理器缩略预览：背后没有真壁纸
+    if (preview) return;
+
+    let cancelled = false;
     const sync = () => {
-      // ① 锁屏：没有桌面壁纸，跟锁屏自己的 data-tone
-      const lock = document.querySelector(".lock-screen") as HTMLElement | null;
-      if (lock) {
-        lastBgKeyRef.current = "";
-        setTone(lock.getAttribute("data-tone") === "dark" ? "dark" : "light");
-        return;
-      }
-      // ② 管理器缩略预览：背后没有真壁纸，保持浅色档
-      if (preview) return;
-      // ③ 桌面：采样壁纸亮度
       const wallpaper = document.querySelector(".phone-wallpaper") as HTMLElement | null;
       if (!wallpaper) return;
       const style = getComputedStyle(wallpaper);
       const bgKey = `${style.backgroundImage}|${style.backgroundColor}`;
+      // 背景串没变就不重新采样（要解图 + 画 canvas，别每次白做一次）
       if (bgKey === lastBgKeyRef.current) return;
       lastBgKeyRef.current = bgKey;
       detectElementTone(wallpaper)
@@ -812,10 +803,8 @@ function useWallpaperTone(preview?: boolean): "light" | "dark" {
 
     sync();
 
-    // 锁屏壁纸解码完成后才设 data-tone、桌面换壁纸是改 style：都靠观察即时跟上
+    // 桌面换壁纸是运行时改 style：MutationObserver 即时跟上，不用等下一次轮询
     const observer = new MutationObserver(() => sync());
-    const lock = document.querySelector(".lock-screen");
-    if (lock) observer.observe(lock, { attributes: true, attributeFilter: ["data-tone"] });
     const wallpaper = document.querySelector(".phone-wallpaper");
     if (wallpaper) observer.observe(wallpaper, { attributes: true, attributeFilter: ["style", "class"] });
 
@@ -826,7 +815,7 @@ function useWallpaperTone(preview?: boolean): "light" | "dark" {
       window.clearInterval(timer);
     };
   }, [preview, override]);
-  // 外层指定了就用它（预览页）；否则用采样结果
+
   return override ?? tone;
 }
 

@@ -31,7 +31,9 @@ import {
      可拖动换位置 / 增删，组件内容可点击（比如点文字组件弹窗改文案）。
 
    编辑交互：
-   - 编辑态下按住组件拖动 → 拖影跟随手指，落到哪个格就在哪个格显示落点框
+   - 点一下组件 = 选中它：出虚线框 + × 删除按钮；点空白处取消选中
+   - 选中后**再点一次**才触发组件自己的动作（弹窗改文字、弹出选图）
+   - 按住组件拖动 → 拖影跟随手指，落到哪个格就在哪个格显示落点框
    - 松手合法就落位，兄弟组件用 FLIP 平滑让位（grid 行列本身不可过渡）
 
    组件渲染复用桌面 WidgetRenderer（view 态用 preview 跳过桌面网格定位），
@@ -89,11 +91,17 @@ export const LockWidgetArea = forwardRef<
   const [diyCatalog, setDiyCatalog] = useState<LockDiyCatalogEntry[]>([]);
   const [dropTarget, setDropTarget] = useState<{ row: number; col: number; rows: number; cols: number } | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  /** 编辑态里当前被点中的组件：只有它显示 × 删除按钮。
+      以前是所有组件一直抖 + 一直挂着 ×，太吵也不方便看。现在点一下才选中。 */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const gridRef = useRef<HTMLDivElement | null>(null);
   const ghostRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const entriesRef = useRef<LockWidgetEntry[]>([]);
+  /** 刚拖完那一下松手浏览器还会补一个 click，吞掉它——
+      否则拖完会被当成「点了一下」顺手选中（甚至弹出改文字的弹窗）。 */
+  const suppressClickRef = useRef(false);
 
   useEffect(() => {
     const loaded = loadLockWidgetEntries();
@@ -206,6 +214,8 @@ export const LockWidgetArea = forwardRef<
     }
     if (!drag) return;
     if (!commitMove || !drag.active) return;
+    // 拖过就吞掉松手补上来的那个 click
+    suppressClickRef.current = true;
     const next = moveLockWidget(entriesRef.current, drag.id, drag.targetRow, drag.targetCol);
     if (next !== entriesRef.current) commit(next);
   }, [commit]);
@@ -311,6 +321,7 @@ export const LockWidgetArea = forwardRef<
     const next = addLockWidget(entriesRef.current, type, size);
     if (next) commit(next);
     setPickerOpen(false);
+    setSelectedId(null);
   }, [commit]);
 
   /** DIY 模板是用户随时在桌面那边增删的，每次打开选择器都重读一遍，别用启动时的快照 */
@@ -394,16 +405,27 @@ export const LockWidgetArea = forwardRef<
       className="lock-widget-area"
       data-editing={editing ? "1" : undefined}
     >
-      <div className="lock-widget-grid" ref={gridRef}>
+      {/* 点空白处取消选中：× 收起来 */}
+      <div
+        className="lock-widget-grid"
+        ref={gridRef}
+        onClick={(event) => {
+          if (!editing) return;
+          if ((event.target as HTMLElement).closest(".lock-widget-slot")) return;
+          setSelectedId(null);
+        }}
+      >
         {widgets.map((widget) => {
           const cells = WIDGET_SIZE_CELLS[widget.size] ?? [1, 1];
           const [rows, cols] = cells;
+          const selected = editing && selectedId === widget.id;
           return (
             <div
               key={widget.id}
               className="lock-widget-slot"
               data-lock-flip-id={widget.id}
               data-dragging={draggingId === widget.id ? "1" : undefined}
+              data-selected={selected ? "1" : undefined}
               style={{
                 gridRow: `${widget.row} / span ${rows}`,
                 gridColumn: `${widget.col} / span ${cols}`,
@@ -413,6 +435,25 @@ export const LockWidgetArea = forwardRef<
                 const entry = entries.find((item) => item.id === widget.id);
                 if (!entry) return;
                 handleWidgetPointerDown(event, entry);
+              }}
+              onClickCapture={(event) => {
+                if (!editing) return;
+                // 刚拖完补上来的 click：吞掉，不计成「点了一下」
+                if (suppressClickRef.current) {
+                  suppressClickRef.current = false;
+                  event.stopPropagation();
+                  event.preventDefault();
+                  return;
+                }
+                // 没选中时：这一下只用来「选中它」（露出 ×），把点击吞掉，
+                // 免得顺带把组件自己的弹窗也打开。
+                if (selectedId !== widget.id) {
+                  event.stopPropagation();
+                  event.preventDefault();
+                  setSelectedId(widget.id);
+                  return;
+                }
+                // 已选中：放行，让组件的内容点击生效（比如弹窗改文字）
               }}
             >
               {/* view（锁屏正式态）走 preview 渲染：内容惰性、不吃指针事件，
@@ -424,13 +465,14 @@ export const LockWidgetArea = forwardRef<
               ) : (
                 <WidgetRenderer widget={widget} preview />
               )}
-              {editing && (
+              {selected && (
                 <button
                   type="button"
                   className="lock-widget-remove"
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={(event) => {
                     event.stopPropagation();
+                    setSelectedId(null);
                     commit(removeLockWidget(entriesRef.current, widget.id));
                   }}
                   aria-label="移除组件"

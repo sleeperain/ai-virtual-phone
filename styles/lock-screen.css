@@ -238,19 +238,23 @@
   border-radius: 20px;
 }
 
-/* 编辑态：组件轻轻抖动，并给个虚线框提示"可以删" */
-.lock-widget-area[data-editing="1"] .lock-widget-slot {
-  animation: jiggle 0.24s ease-in-out infinite;
-}
-
-.lock-widget-area[data-editing="1"] .lock-widget-slot::after {
+/* 编辑态（设置锁屏组件页的预览）：不再整片抖动——组件一直晃看不清，
+   也看不出自己在动谁。改成「点中哪个，哪个才出虚线框 + ×」。
+   虚线框和 × 都挂在 slot 的 data-selected 上（见 lock-widgets.tsx）。
+   默认底（亮色蓝渐变）用深色虚线，深色壁纸下换白虚线，
+   跟 --lock-fg 一个道理：跟着预览背景明暗走。 */
+.lock-widget-area[data-editing="1"] .lock-widget-slot[data-selected="1"]::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: 20px;
-  border: 1.5px dashed rgba(255, 255, 255, 0.75);
+  border: 1.5px dashed rgba(22, 34, 46, 0.5);
   pointer-events: none;
   z-index: 5;
+}
+
+.lock-widgets-preview-screen[data-tone="dark"] .lock-widget-area[data-editing="1"] .lock-widget-slot[data-selected="1"]::after {
+  border-color: rgba(255, 255, 255, 0.8);
 }
 
 /* 拖影：按住组件移动时的克隆，跟着手指走，不参与布局 */
