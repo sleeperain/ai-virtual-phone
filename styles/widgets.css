@@ -3954,15 +3954,24 @@
   text-overflow: ellipsis;
 }
 
+/* 天气图标：外面裹一层 span（标准图标库的组件要当子元素放），
+   尺寸定在这层上，内部的 svg 撑满它——换套件/换笔画重量都不改这里的尺寸。 */
 .wg-wx-ico {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: calc(22px * var(--app-text-scale, 1));
   height: calc(22px * var(--app-text-scale, 1));
-  flex: 0 0 auto;
-  display: block;
-  overflow: visible;
   /* 点它在几套画风之间轮换 */
   cursor: pointer;
   transition: transform 0.15s ease;
+}
+
+.wg-wx-ico svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .wg-wx-ico:active {
@@ -4014,17 +4023,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.wg-wx-spin {
-  animation: wgWxSpin 14s linear infinite;
-  transform-origin: 24px 24px;
-}
-
-@keyframes wgWxSpin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
+/* 图标本体轻微上下浮动（原来还有个太阳光芒自转，换成标准图标库后光芒是单条路径，
+   转起来会整枚一起转，观感不对，去掉了）。 */
 .wg-wx-float {
   animation: wgWxFloat 3.6s ease-in-out infinite;
 }
@@ -4037,4 +4037,69 @@
   50% {
     transform: translateY(-1.5px);
   }
+}
+
+/* ── 设置弹窗里：地址候选列表 ──
+   这几条是给「搜索 → 从结果里点选」那一步用的，弹窗是 portal 到 .phone-shell 的，
+   所以这些类不在 .wg-wx 下面也照样生效。 */
+.wg-wx-search-msg {
+  margin-top: 6px;
+  font-size: calc(11px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  color: var(--c-danger, #ff3b30);
+}
+
+.wg-wx-results {
+  margin-top: 8px;
+  max-height: 168px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wg-wx-result {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--c-card-border, #e0e0e0);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.wg-wx-result-active {
+  border-color: var(--c-icon-active, #5b8fb9);
+  background: color-mix(in srgb, var(--c-icon-active, #5b8fb9) 14%, transparent);
+}
+
+.wg-wx-result-name {
+  flex: 0 0 auto;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  font-weight: 600;
+  color: var(--c-text-title, #2c3440);
+  white-space: nowrap;
+}
+
+.wg-wx-result-sub {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: calc(11px * var(--app-text-scale, 1));
+  color: var(--c-icon, #a0a3a8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wg-wx-hint {
+  margin-top: 6px;
+  font-size: calc(11px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  color: var(--c-text, #797e85);
 }

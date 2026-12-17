@@ -79,21 +79,58 @@ export function weatherTextFromCode(code: number): string {
   return WMO_TEXT[code] ?? "晴";
 }
 
+/** 一条地址候选：用户从列表里点一条，等于自己确认「就是这儿」。 */
+export type PlaceCandidate = {
+  /** 同一条候选的稳定 key（地理编码自带的 id，缺了就用经纬度拼） */
+  id: string;
+  /** 短名，组件卡片上显示的就是它 */
+  name: string;
+  /** 行政区划 / 国家，用来在列表里区分重名（「朝阳」有好几个） */
+  admin1?: string;
+  admin2?: string;
+  country?: string;
+  lat: number;
+  lon: number;
+};
+
+/** 候选的副标题：省/区 + 国家，重名时靠它分辨。 */
+export function placeSubtitle(p: {
+  admin1?: string;
+  admin2?: string;
+  country?: string;
+}): string {
+  const parts: string[] = [];
+  for (const piece of [p.admin2, p.admin1, p.country]) {
+    const v = (piece || "").trim();
+    if (v && !parts.includes(v)) parts.push(v);
+  }
+  return parts.join(" · ");
+}
+
 type GeocodeResponse = {
   results?: Array<{
+    id?: number;
     name?: string;
     latitude?: number;
     longitude?: number;
+    admin1?: string;
+    admin2?: string;
+    country?: string;
   }>;
 };
 
-/** 地址文字 → 经纬度。查不到就抛错（错误信息是给用户看的人话）。 */
-export async function geocodePlace(query: string): Promise<{ name: string; lat: number; lon: number }> {
+/**
+ * 地址文字 → 候选列表（最多 8 条）。
+ *
+ * 为什么要列表而不是「取第一条」：同名地名太多（朝阳、鼓楼、长安……），
+ * 只取第一条会把用户扔到几百公里外。让他在列表里点一条，等于自己确认了是哪儿。
+ */
+export async function searchPlaces(query: string, limit = 8): Promise<PlaceCandidate[]> {
   const q = query.trim();
-  if (!q) throw new Error("先填一个地址");
+  if (!q) return [];
   const url =
     "https://geocoding-api.open-meteo.com/v1/search" +
-    `?name=${encodeURIComponent(q)}&count=1&language=zh&format=json`;
+    `?name=${encodeURIComponent(q)}&count=${limit}&language=zh&format=json`;
   let res: Response;
   try {
     res = await fetch(url);
@@ -102,11 +139,28 @@ export async function geocodePlace(query: string): Promise<{ name: string; lat: 
   }
   if (!res.ok) throw new Error(`地址解析服务返回 HTTP ${res.status}`);
   const data = (await res.json()) as GeocodeResponse;
-  const hit = data.results?.[0];
-  if (!hit || typeof hit.latitude !== "number" || typeof hit.longitude !== "number") {
-    throw new Error(`没找到「${q}」这个地址`);
-  }
-  return { name: hit.name?.trim() || q, lat: hit.latitude, lon: hit.longitude };
+  const list = (data.results ?? [])
+    .filter((r) => typeof r.name === "string" && typeof r.latitude === "number" && typeof r.longitude === "number")
+    .map((r) => ({
+      id: r.id !== undefined ? String(r.id) : `${r.latitude},${r.longitude}`,
+      name: (r.name as string).trim(),
+      admin1: r.admin1,
+      admin2: r.admin2,
+      country: r.country,
+      lat: r.latitude as number,
+      lon: r.longitude as number,
+    }));
+  if (!list.length) throw new Error(`没找到「${q}」，换个说法试试（一般只写城市名就够）`);
+  return list;
+}
+
+/**
+ * 地址文字 → 经纬度（只取第一条命中）。
+ * 组件现在走 searchPlaces 让用户挑，这个保留给「只要一个结果」的调用方。
+ */
+export async function geocodePlace(query: string): Promise<{ name: string; lat: number; lon: number }> {
+  const hit = (await searchPlaces(query, 1))[0];
+  return { name: hit.name, lat: hit.lat, lon: hit.lon };
 }
 
 type ForecastResponse = {

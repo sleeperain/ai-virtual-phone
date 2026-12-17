@@ -1,21 +1,31 @@
 "use client";
 
 /**
- * 天气卡片（桌面组件）的图标库：多套画风 + 按天气文字自动选形。
+ * 天气卡片（桌面组件）的图标：用 Phosphor Icons 这套标准图标库，不再自己画路径。
  *
- * 两层映射：
+ * 之前是照着最初 DIY 里的坐标手画的，有两个毛病：笔画粗细和圆角都是估的；
+ * 一放大雨滴/闪电就被 48 格画框裁掉半截。换成标准图标库后这两个问题一起消失。
+ *
+ * 「几套画风」= Phosphor 的 weight（同一套图标家族，只换笔画重量和填充方式）：
+ * 形状天然一致，不会出现「换套件之后云的比例变了」。
+ *
+ * 两层映射，保证图标永远跟着天气文字走：
  *   天气文字（「雷阵雨」「多云」「小雪」…）→ WeatherKind（7 种）
- *   WeatherKind + 当前选中的套件 → 具体 SVG
- * 所以不管用哪一套画风，图标都跟着天气文字走，不会出现「文字写小雪、图标画太阳」。
+ *   WeatherKind → 标准图标库里的那枚图标
+ *   WeatherKind + 选中套件 → weight
  *
- * 所有图形都只用 currentColor 上色，颜色由外层文字色决定 ——
- * 组件那边一换深/浅底色，图标跟着一起变，这里不需要第二处配色。
- *
- * 画框统一 48×48（和最初 DIY 里的尺寸一致），要加新套件只需在 WEATHER_ICON_SETS
- * 里追加一条 { id, name, render }，组件和设置弹窗会自动出现在选项里。
+ * 颜色一律 currentColor：外层文字色一变（深/浅底色自动切换），图标跟着变。
  */
 
-import type { ReactNode } from "react";
+import {
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  CloudSun,
+  Sun,
+} from "@phosphor-icons/react";
 
 export type WeatherKind = "clear" | "partly" | "cloudy" | "fog" | "rain" | "snow" | "thunder";
 
@@ -23,7 +33,7 @@ export type WeatherKind = "clear" | "partly" | "cloudy" | "fog" | "rain" | "snow
  * 天气文字 → 图标品类。
  *
  * 判定顺序有讲究：先「雷」「雪」，再「雨」——否则「雷阵雨」会被「雨」先吃掉、
- * 「雨夹雪」也会被「雨」先吃掉。「阴」要排在「多云」前面（「阴转多云」算阴）。
+ * 「雨夹雪」也会被「雨」先吃掉；「阴」要排在「多云」前面（「阴转多云」算阴）。
  * 认不出来的文字兜底成「晴」。
  */
 export function weatherKindFromText(text: string): WeatherKind {
@@ -37,281 +47,40 @@ export function weatherKindFromText(text: string): WeatherKind {
   return "clear";
 }
 
-/* ── 共用路径 ── */
-const P_CLOUD = "M14 30a7 7 0 0 1 .6-14 10 10 0 0 1 18.8 2.4A6.4 6.4 0 0 1 32.5 30z";
-const P_CLOUD_PARTLY = "M9 36a7 7 0 0 1 .6-13.9 9.8 9.8 0 0 1 18.4 2.3A6.4 6.4 0 0 1 27.5 36z";
-const P_RAYS = "M24 4.6V9M24 39v4.4M4.6 24H9M39 24h4.4M10.3 10.3l3.1 3.1M34.6 34.6l3.1 3.1M37.7 10.3l-3.1 3.1M13.4 34.6l-3.1 3.1";
-const P_DROPS = "M18 35.5l-1.5 5M25 35.5l-1.5 5M32 35.5l-1.5 5";
-const P_BOLT = "M26 30l-6 9h4.4l-1.4 6 6.6-10h-4.6z";
+type PhIcon = typeof Sun;
 
-/* ── 套件 1：实心（最早那版，粗笔画、实心块） ── */
-function renderSolid(kind: WeatherKind): ReactNode {
-  switch (kind) {
-    case "clear":
-      return (
-        <>
-          <circle cx="24" cy="24" r="8.5" fill="currentColor" />
-          <g className="wg-wx-spin" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
-            <path d={P_RAYS} />
-          </g>
-        </>
-      );
-    case "partly":
-      return (
-        <>
-          <circle cx="32" cy="17" r="6.4" fill="currentColor" />
-          <path d={P_CLOUD_PARTLY} fill="currentColor" />
-        </>
-      );
-    case "cloudy":
-      return <path d={P_CLOUD} fill="currentColor" />;
-    case "fog":
-      return (
-        <>
-          <path d={P_CLOUD} fill="currentColor" />
-          <g stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-            <path d="M14 34.5H26M22 40H34" />
-          </g>
-        </>
-      );
-    case "rain":
-      return (
-        <>
-          <path d={P_CLOUD} fill="currentColor" />
-          <g stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-            <path d={P_DROPS} />
-          </g>
-        </>
-      );
-    case "snow":
-      return (
-        <>
-          <path d={P_CLOUD} fill="currentColor" />
-          <g fill="currentColor">
-            <circle cx="18" cy="37" r="2" />
-            <circle cx="25" cy="39.5" r="2" />
-            <circle cx="32" cy="37" r="2" />
-          </g>
-        </>
-      );
-    case "thunder":
-      return (
-        <>
-          <path d={P_CLOUD} fill="currentColor" />
-          <path d={P_BOLT} fill="currentColor" />
-        </>
-      );
-  }
-}
-
-/* ── 套件 2：线稿（只描边、圆头线，最像系统图标） ── */
-const LINE_PROPS = {
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: 3,
-  strokeLinecap: "round" as const,
-  strokeLinejoin: "round" as const,
+/** 品类 → 标准图标。全是 Phosphor 同一套天气图标，视觉重量天然一致。 */
+const KIND_ICON: Record<WeatherKind, PhIcon> = {
+  clear: Sun,
+  partly: CloudSun,
+  cloudy: Cloud,
+  fog: CloudFog,
+  rain: CloudRain,
+  snow: CloudSnow,
+  thunder: CloudLightning,
 };
 
-function renderLine(kind: WeatherKind): ReactNode {
-  switch (kind) {
-    case "clear":
-      return (
-        <>
-          <circle cx="24" cy="24" r="8.5" {...LINE_PROPS} />
-          <g className="wg-wx-spin" {...LINE_PROPS}>
-            <path d={P_RAYS} />
-          </g>
-        </>
-      );
-    case "partly":
-      // 太阳挪到右上角、画小一圈：和云轮廓不重叠，描边才不打架
-      return (
-        <>
-          <circle cx="37" cy="11" r="4" {...LINE_PROPS} />
-          <path d={P_CLOUD_PARTLY} {...LINE_PROPS} />
-        </>
-      );
-    case "cloudy":
-      return <path d={P_CLOUD} {...LINE_PROPS} />;
-    case "fog":
-      return (
-        <>
-          <path d={P_CLOUD} {...LINE_PROPS} />
-          <g {...LINE_PROPS} strokeWidth={2.6}>
-            <path d="M14 34.5H26M22 40H34" />
-          </g>
-        </>
-      );
-    case "rain":
-      return (
-        <>
-          <path d={P_CLOUD} {...LINE_PROPS} />
-          <g {...LINE_PROPS} strokeWidth={2.6}>
-            <path d={P_DROPS} />
-          </g>
-        </>
-      );
-    case "snow":
-      return (
-        <>
-          <path d={P_CLOUD} {...LINE_PROPS} />
-          <g {...LINE_PROPS} strokeWidth={2.2}>
-            <circle cx="18" cy="37" r="1.9" />
-            <circle cx="25" cy="39.5" r="1.9" />
-            <circle cx="32" cy="37" r="1.9" />
-          </g>
-        </>
-      );
-    case "thunder":
-      return (
-        <>
-          <path d={P_CLOUD} {...LINE_PROPS} />
-          <path d={P_BOLT} {...LINE_PROPS} strokeWidth={2.4} />
-        </>
-      );
-  }
-}
-
-/* ── 套件 3：双色（主形实心 + 次要元素压到半透明，做出层次） ── */
-function renderDuotone(kind: WeatherKind): ReactNode {
-  switch (kind) {
-    case "clear":
-      return (
-        <>
-          <g className="wg-wx-spin" stroke="currentColor" strokeWidth="3" strokeLinecap="round" opacity="0.4">
-            <path d={P_RAYS} />
-          </g>
-          <circle cx="24" cy="24" r="9" fill="currentColor" />
-        </>
-      );
-    case "partly":
-      return (
-        <>
-          <circle cx="32" cy="17" r="6.4" fill="currentColor" opacity="0.42" />
-          <path d={P_CLOUD_PARTLY} fill="currentColor" />
-        </>
-      );
-    case "cloudy":
-      return (
-        <>
-          <path d={P_CLOUD} fill="currentColor" opacity="0.35" transform="translate(5 -6)" />
-          <path d={P_CLOUD} fill="currentColor" />
-        </>
-      );
-    case "fog":
-      return (
-        <>
-          <path d={P_CLOUD} fill="currentColor" opacity="0.5" />
-          <g stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-            <path d="M14 34.5H26M22 40H34" />
-          </g>
-        </>
-      );
-    case "rain":
-      return (
-        <>
-          <path d={P_CLOUD} fill="currentColor" />
-          <g stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.55">
-            <path d={P_DROPS} />
-          </g>
-        </>
-      );
-    case "snow":
-      return (
-        <>
-          <path d={P_CLOUD} fill="currentColor" opacity="0.85" />
-          <g fill="currentColor" opacity="0.55">
-            <circle cx="18" cy="37" r="2" />
-            <circle cx="25" cy="39.5" r="2" />
-            <circle cx="32" cy="37" r="2" />
-          </g>
-        </>
-      );
-    case "thunder":
-      return (
-        <>
-          <path d={P_CLOUD} fill="currentColor" opacity="0.4" />
-          <path d={P_BOLT} fill="currentColor" />
-        </>
-      );
-  }
-}
-
-/* ── 套件 4：极简（细笔画、省掉细节，小尺寸下最清爽） ── */
-const MINI_PROPS = {
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: 2.4,
-  strokeLinecap: "round" as const,
-  strokeLinejoin: "round" as const,
-};
-
-function renderMinimal(kind: WeatherKind): ReactNode {
-  switch (kind) {
-    case "clear":
-      return (
-        <>
-          <circle cx="24" cy="24" r="9" {...MINI_PROPS} />
-          <g {...MINI_PROPS} className="wg-wx-spin">
-            <path d="M24 5.4V8M24 40v2.6M5.4 24H8M40 24h2.6" />
-          </g>
-        </>
-      );
-    case "partly":
-      return (
-        <>
-          <circle cx="37.5" cy="10.5" r="3.4" {...MINI_PROPS} />
-          <path d={P_CLOUD_PARTLY} {...MINI_PROPS} />
-        </>
-      );
-    case "cloudy":
-      return <path d={P_CLOUD} {...MINI_PROPS} />;
-    case "fog":
-      return (
-        <>
-          <path d={P_CLOUD} {...MINI_PROPS} />
-          <path d="M15 34.5H27" {...MINI_PROPS} />
-        </>
-      );
-    case "rain":
-      return (
-        <>
-          <path d={P_CLOUD} {...MINI_PROPS} />
-          <path d="M19 35.5l-1.4 5M29 35.5l-1.4 5" {...MINI_PROPS} />
-        </>
-      );
-    case "snow":
-      return (
-        <>
-          <path d={P_CLOUD} {...MINI_PROPS} />
-          <g fill="currentColor">
-            <circle cx="21" cy="37.5" r="1.6" />
-            <circle cx="29" cy="37.5" r="1.6" />
-          </g>
-        </>
-      );
-    case "thunder":
-      return (
-        <>
-          <path d={P_CLOUD} {...MINI_PROPS} />
-          <path d={P_BOLT} {...MINI_PROPS} strokeWidth={2} />
-        </>
-      );
-  }
-}
+/**
+ * Phosphor 的笔画重量。四个可选套件只是在这六个值里挑，
+ * 形状完全一致、只有粗细/填充的区别——所以轮换画风时图标不会「变个样」。
+ */
+type WxWeight = "thin" | "light" | "regular" | "bold" | "fill" | "duotone";
 
 export type WeatherIconSetId = "solid" | "line" | "duotone" | "minimal";
 
+/**
+ * 套件清单。id 沿用第一版（solid/line/duotone/minimal），
+ * 已经存过 iconSet 的组件配置不需要迁移。
+ */
 export const WEATHER_ICON_SETS: ReadonlyArray<{
   id: WeatherIconSetId;
   name: string;
-  render: (kind: WeatherKind) => ReactNode;
+  weight: WxWeight;
 }> = [
-  { id: "solid", name: "实心", render: renderSolid },
-  { id: "line", name: "线稿", render: renderLine },
-  { id: "duotone", name: "双色", render: renderDuotone },
-  { id: "minimal", name: "极简", render: renderMinimal },
+  { id: "solid", name: "实心", weight: "fill" },
+  { id: "line", name: "线稿", weight: "regular" },
+  { id: "duotone", name: "双色", weight: "duotone" },
+  { id: "minimal", name: "细线", weight: "thin" },
 ];
 
 export const DEFAULT_WEATHER_ICON_SET: WeatherIconSetId = "solid";
@@ -321,9 +90,35 @@ export function resolveWeatherIconSet(id: unknown): WeatherIconSetId {
   return WEATHER_ICON_SETS.some((s) => s.id === id) ? (id as WeatherIconSetId) : DEFAULT_WEATHER_ICON_SET;
 }
 
-/** 按品类 + 套件渲染图形（放在 48×48 的 <svg> 里用）。 */
-export function WeatherIconGlyph({ kind, setId }: { kind: WeatherKind; setId?: string }) {
-  const set =
-    WEATHER_ICON_SETS.find((s) => s.id === resolveWeatherIconSet(setId)) ?? WEATHER_ICON_SETS[0];
-  return <>{set.render(kind)}</>;
+export function weatherIconWeight(id: unknown): WxWeight {
+  const set = WEATHER_ICON_SETS.find((s) => s.id === resolveWeatherIconSet(id));
+  return set?.weight ?? "fill";
+}
+
+/**
+ * 渲染图标。尺寸交给外层 CSS（.wg-wx-ico 按 --app-text-scale 缩放），
+ * 这里的 size 只是给个合理的默认值，CSS 的 width/height 会盖掉它。
+ */
+export function WeatherIcon({
+  kind,
+  setId,
+  className,
+  size = 48,
+}: {
+  kind: WeatherKind;
+  setId?: string;
+  className?: string;
+  size?: number;
+}) {
+  const Icon = KIND_ICON[kind] ?? Sun;
+  return (
+    <Icon
+      className={className}
+      weight={weatherIconWeight(setId)}
+      size={size}
+      color="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    />
+  );
 }

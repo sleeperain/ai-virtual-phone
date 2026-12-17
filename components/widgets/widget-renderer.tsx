@@ -21,15 +21,23 @@ import { loadCharacters } from "@/lib/character-storage";
 import { getWidgetDisplaySettings, subscribeWidgetDisplaySettings } from "@/lib/widget-display-settings";
 import { DIYWidgetRenderer } from "@/components/widgets/diy-widget-renderer";
 import { LargeTimeDisplay } from "@/components/widgets/large-time-display";
-import { fetchWeather, geocodePlace, msUntilNextMidnight, todayKey } from "@/lib/weather-widget";
+import {
+  fetchWeather,
+  msUntilNextMidnight,
+  placeSubtitle,
+  searchPlaces,
+  todayKey,
+  type PlaceCandidate,
+} from "@/lib/weather-widget";
 import {
   WEATHER_ICON_SETS,
-  WeatherIconGlyph,
+  WeatherIcon,
   resolveWeatherIconSet,
   weatherKindFromText,
   type WeatherIconSetId,
 } from "@/components/widgets/weather-icons";
 import { appToastId, showAppToast } from "@/lib/app-toast";
+import { MapPin } from "@phosphor-icons/react";
 
 const DEFAULT_WHITE_IMAGE =
   'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="transparent"/></svg>';
@@ -1137,8 +1145,10 @@ function CaptionNoteWidget({ config, widgetId, onConfigChange, preview }: any) {
    - 卡片底不自己画：交给全局主题给组件底的那条通用规则
      （.widget-glass:not(.widget-freestyle) > div { background: var(--c-home-card) }），
      所以换主题/换套件/开玻璃特效时它和其它组件一起变，不会像原来的 HTML 那样写死白底；
-   - 字色/图标色不写死：跟着「字后面真正衬着什么」自动切深浅（见 useCardBackgroundTone），
-     图标画法有多套（components/widgets/weather-icons.tsx），按天气文字自动选形；
+   - 字色/图标色不写死：跟着「字后面真正衬着什么」自动切深浅（见 useCardBackgroundTone）；
+     图标用 Phosphor Icons 这套标准图标库（components/widgets/weather-icons.tsx），
+     按天气文字自动选形、在几套笔画重量之间轮换，定位针也是同一个库的 MapPin；
+   - 地址先搜、再从候选列表里点一条：同名地名（朝阳、鼓楼…）不会取错第一条；
    - 点整块弹窗填地址 → 地理编码拿经纬度 → 拉当天天气，结果写进组件 config 落盘；
    - 只在「已存数据的日期 ≠ 今天」时才联网：定时器卡到零点 + 每 30 秒对一次表兜底
      （后台挂起、设备休眠把定时器吞掉时，靠对表补上）。
@@ -1230,6 +1240,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const tmax = typeof cfg.tmax === "number" ? cfg.tmax : null;
   const tmin = typeof cfg.tmin === "number" ? cfg.tmin : null;
   const dayKey = typeof cfg.dayKey === "string" ? cfg.dayKey : "";
+  const region = typeof cfg.region === "string" ? cfg.region : "";
   const iconSet = resolveWeatherIconSet(cfg.iconSet);
 
   // 配置和回调每次渲染都可能是新对象：用 ref 抓最新的，
@@ -1244,6 +1255,10 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const [showEdit, setShowEdit] = useState(false);
   const [draft, setDraft] = useState(place);
   const [draftSet, setDraftSet] = useState<WeatherIconSetId>(iconSet);
+  const [results, setResults] = useState<PlaceCandidate[]>([]);
+  const [picked, setPicked] = useState<PlaceCandidate | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [searchMsg, setSearchMsg] = useState("");
   const [today, setToday] = useState(() => todayKey());
   const cardRef = useRef<HTMLDivElement | null>(null);
   // 字色跟着衬底明暗自动切：深底转白字，浅底用主题的字色
@@ -1297,7 +1312,34 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
     e.stopPropagation();
     setDraft(place);
     setDraftSet(iconSet);
+    setResults([]);
+    setPicked(null);
+    setSearchMsg("");
     setShowEdit(true);
+  }
+
+  // 搜地址：拿到候选列表让用户自己点一条，避免同名地名取错第一条
+  async function runSearch() {
+    const q = draft.trim();
+    setSearchMsg("");
+    if (!q) {
+      setResults([]);
+      setPicked(null);
+      return;
+    }
+    setSearching(true);
+    try {
+      const list = await searchPlaces(q);
+      setResults(list);
+      // 只有一个候选就直接选中，省一次点击
+      setPicked(list.length === 1 ? list[0] : null);
+    } catch (err) {
+      setResults([]);
+      setPicked(null);
+      setSearchMsg(err instanceof Error ? err.message : "搜索失败");
+    } finally {
+      setSearching(false);
+    }
   }
 
   // 点右上角图标：不弹窗，直接在几套画风里轮换（换完落盘 + 弹条提示说换了哪套）
@@ -1311,23 +1353,27 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
 
   async function handleSave() {
     const q = draft.trim();
-    setShowEdit(false);
-    // 只换了画风、没动地址：直接落盘，不必白跑一趟接口
     const setPatch: Record<string, unknown> = draftSet !== iconSet ? { iconSet: draftSet } : {};
-    if (!q) {
+
+    // 没点选候选：
+    //  · 地址没改（或空）→ 只是改画风，直接落盘关窗；
+    //  · 地址改了但没选 → 不关窗，提示去下面列表里点一条（顺手帮他搜一次）
+    if (!picked) {
+      if (q && q !== place) {
+        setSearchMsg("先在下面搜索，再从结果里点选你的所在地");
+        if (!results.length) void runSearch();
+        return;
+      }
+      setShowEdit(false);
       if (Object.keys(setPatch).length) changeRef.current?.(widgetId, { ...cfgRef.current, ...setPatch });
       return;
     }
-    setBusy(true);
-    setError("");
-    try {
-      const geo = await geocodePlace(q);
-      await pull(geo.lat, geo.lon, geo.name, setPatch);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "地址解析失败");
-      setBusy(false);
-      if (Object.keys(setPatch).length) changeRef.current?.(widgetId, { ...cfgRef.current, ...setPatch });
-    }
+
+    setShowEdit(false);
+    await pull(picked.lat, picked.lon, picked.name, {
+      ...setPatch,
+      region: placeSubtitle(picked),
+    });
   }
 
   const hasData = temp !== null;
@@ -1344,35 +1390,23 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
         onClick={openEdit}
         role={preview ? undefined : "button"}
         tabIndex={preview ? undefined : 0}
-        title={preview ? undefined : "点击设置地址"}
+        title={preview ? undefined : `点击设置地址${region ? ` · ${region}` : ""}`}
       >
         <div className="wg-wx-top">
           <span className="wg-wx-loc">
-            {/* 定位针用描边 + 实心内点画，中间不留「挖空」——
-                挖空得填个和底色一样的颜色，而底色是透明/玻璃时没法定 */}
-            <svg className="wg-wx-pin" viewBox="0 0 24 24" aria-hidden="true" fill="none">
-              <path
-                d="M12 2.2c-3.6 0-6.5 2.9-6.5 6.5 0 4.7 5.9 11.1 6.2 11.4a.4.4 0 0 0 .6 0c.3-.3 6.2-6.7 6.2-11.4 0-3.6-2.9-6.5-6.5-6.5z"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinejoin="round"
-              />
-              <circle cx="12" cy="8.7" r="2.3" fill="currentColor" />
-            </svg>
+            <MapPin className="wg-wx-pin" weight="fill" size={48} color="currentColor" aria-hidden="true" />
             <span className="wg-wx-place">{placeLabel}</span>
           </span>
-          <svg
+          <span
             className="wg-wx-ico"
-            viewBox="0 0 48 48"
             aria-label={wxText || "weather"}
             onClick={preview ? undefined : cycleIconSet}
             role={preview ? undefined : "button"}
             tabIndex={preview ? undefined : 0}
+            title={preview ? undefined : "点击切换图标画风"}
           >
-            <g className="wg-wx-float">
-              <WeatherIconGlyph kind={hasData ? wxKind : "clear"} setId={iconSet} />
-            </g>
-          </svg>
+            <WeatherIcon kind={hasData ? wxKind : "clear"} setId={iconSet} className="wg-wx-float" />
+          </span>
         </div>
 
         <div className="wg-wx-mid">
@@ -1404,16 +1438,64 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
           >
             城市 / 地名
           </label>
-          <input
-            className="ui-input"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void handleSave();
-            }}
-            placeholder="比如：上海 / 杭州 / Tokyo"
-            style={{ width: "100%" }}
-          />
+          <div style={{ display: "flex", gap: 6, width: "100%" }}>
+            <input
+              className="ui-input"
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setPicked(null);
+                setSearchMsg("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void runSearch();
+                }
+              }}
+              placeholder="比如：上海 / 杭州 / Tokyo"
+              style={{ flex: 1, minWidth: 0 }}
+            />
+            <button
+              type="button"
+              className="ui-btn ui-btn-outline"
+              onClick={() => void runSearch()}
+              disabled={searching}
+              style={{ flex: "0 0 auto", padding: "0 14px" }}
+            >
+              {searching ? "搜索…" : "搜索"}
+            </button>
+          </div>
+          {searchMsg && <div className="wg-wx-search-msg">{searchMsg}</div>}
+          {results.length > 0 && (
+            <div className="wg-wx-results">
+              {results.map((r) => {
+                const sub = placeSubtitle(r);
+                const active = picked?.id === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className={`wg-wx-result${active ? " wg-wx-result-active" : ""}`}
+                    onClick={() => {
+                      setPicked(r);
+                      setSearchMsg("");
+                    }}
+                  >
+                    <span className="wg-wx-result-name">{r.name}</span>
+                    {sub && <span className="wg-wx-result-sub">{sub}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {results.length > 0 && (
+            <div className="wg-wx-hint">
+              {picked
+                ? `已选中：${picked.name}${placeSubtitle(picked) ? ` · ${placeSubtitle(picked)}` : ""}`
+                : "同名地名有不少，点一条你所在地的那条，再点保存"}
+            </div>
+          )}
           <label
             style={{
               fontSize: "calc(13px*var(--app-text-scale,1))",
@@ -1458,8 +1540,8 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
               lineHeight: 1.5,
             }}
           >
-            保存后立刻拉一次当天天气，之后每天零点自动更新。图标会跟着天气文字自动换形；
-            桌面上直接点右上角那枚图标可以在几套画风之间轮换。
+            保存后立刻拉一次当天天气，之后每天零点自动更新。图标会跟着天气文字自动换形（晴 / 云 / 雨 /
+            雪 / 雷 / 雾各有对应）；桌面上点右上角那枚图标可以在几套笔画粗细之间轮换。
           </p>
         </ContentDialog>,
         document.querySelector(".phone-shell") ?? document.body
