@@ -3622,6 +3622,12 @@
   --wg-ap-hint: rgba(255, 255, 255, 0.72);
 }
 
+/* 日历里没有置顶纪念日时：底部那行（提示/天数）整块不渲染，
+   只剩头像 + 头像上下的文字，此时把这一排垂直居中，底下不留一大条空白。 */
+.wg-ap-solo {
+  justify-content: center;
+}
+
 .wg-ap-row {
   flex: 0 0 auto;
   width: 100%;
@@ -3681,7 +3687,8 @@
   text-overflow: ellipsis;
 }
 
-/* 圆形头像：64px，2px 边框 + 3px 内边距，呼吸灯同步改颜色和透明度 */
+/* 圆形头像：64px，2px 边框 + 3px 内边距，呼吸灯同步改颜色和透明度。
+   cursor: pointer —— 点它上传自己的头像（不走文字编辑弹窗）。 */
 .wg-ap-ava {
   position: relative;
   z-index: 1;
@@ -3692,6 +3699,7 @@
   border: 2px solid rgba(198, 198, 204, 1);
   padding: 3px;
   animation: wgApBreathe 2.8s ease-in-out infinite;
+  cursor: pointer;
 }
 
 .wg-ap-ava-img {

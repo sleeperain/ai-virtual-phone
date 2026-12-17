@@ -754,11 +754,14 @@ function ProfileCardWidget({ config, widgetId, onConfigChange, preview }: any) {
 }
 
 // ----------------------------------------------------
-//   纪念日 · 双人头像 Widget (2x4)
+//   纪念日 · 双人头像 Widget (2x2)
 //   排版照作者给的组件：左右各一格，头像上方是白色气泡文字、
 //   下方是一行小字，底部中间「名称 + 已经/还有」+ 蓝色天数 + 「天」。
-//   数据来自日历里**置顶的那一条**纪念日；左右头像分别是用户自己
-//   和该纪念日绑定的角色，都没有时用白灰占位图。
+//   头像：点一下自己上传（leftAvatar / rightAvatar 存 data URL）；
+//   没传过就用「用户身份头像 / 置顶纪念日绑定的角色头像」，都没有用白灰占位图。
+//   传过的头像优先于那两者，所以日历里置顶了纪念日也不会被顶掉。
+//   底部那行（天数）只在日历里**置顶了一条纪念日**时才出现；没有置顶就整块不显示，
+//   只剩头像和上下的文字，和别的普通组件一样。
 //   文字不就地编辑，点任意文字块弹出编辑弹窗（复用 ContentDialog）。
 // ----------------------------------------------------
 const AP_EMPTY_AVATAR =
@@ -843,11 +846,19 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
   const topRight = typeof config?.topRight === "string" ? config.topRight : "";
   const bottomLeft = typeof config?.bottomLeft === "string" ? config.bottomLeft : "";
   const bottomRight = typeof config?.bottomRight === "string" ? config.bottomRight : "";
+  // 用户自己传的头像（data URL）。传过就一直用它，不再被「身份/角色头像」顶掉——
+  // 所以日历里置顶了一条纪念日之后，之前传的头像照样留在那儿。
+  const leftAvatar = typeof config?.leftAvatar === "string" ? config.leftAvatar : "";
+  const rightAvatar = typeof config?.rightAvatar === "string" ? config.rightAvatar : "";
 
   const [pinned, setPinned] = useState<CalendarAnniversary | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [showEdit, setShowEdit] = useState(false);
   const [draft, setDraft] = useState({ topLeft, topRight, bottomLeft, bottomRight });
+
+  // 左右头像都点一下就能换图（和照片相框、名片组件走同一个上传 helper）
+  const leftUp = useImageUpload(widgetId, "leftAvatar", onConfigChange);
+  const rightUp = useImageUpload(widgetId, "rightAvatar", onConfigChange);
 
   // 日历弹窗和桌面组件不在同一棵渲染树里：靠存储层的广播事件同步
   useEffect(() => {
@@ -903,8 +914,21 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
 
   const editable = preview ? undefined : "button";
 
+  // 头像取图优先级：自己传的 > 身份/角色头像 > 灰白占位图。
+  // 这样日历里置顶/取消置顶都只是「后两位」变，自己传的那张一直保留。
+  const leftSrc = leftAvatar || userIdentity?.avatarUrl || AP_EMPTY_AVATAR;
+  const rightSrc = rightAvatar
+    || (typeof boundCharacter?.avatar === "string" && boundCharacter.avatar ? boundCharacter.avatar : "")
+    || AP_EMPTY_AVATAR;
+
+  // 没有置顶纪念日时：底部那行（提示或天数）整块不显示，只留头像和上下的文字，
+  // 和别的普通组件一样。此时顺便把上半区垂直居中，不留一大条空白。
+  const hasDays = Boolean(pinned && summary);
+
   return (
-    <div className="wg-ap" data-tone={bgTone === "dark" ? "dark" : undefined}>
+    <div className={`wg-ap${hasDays ? "" : " wg-ap-solo"}`} data-tone={bgTone === "dark" ? "dark" : undefined}>
+      {leftUp.input}
+      {rightUp.input}
       <div className="wg-ap-row">
         <div className="wg-ap-cell">
           <div
@@ -916,12 +940,14 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
           >
             <span className="wg-ap-bubble-text">{topLeft}</span>
           </div>
-          <div className="wg-ap-ava">
-            {userIdentity?.avatarUrl ? (
-              <img src={userIdentity.avatarUrl} alt="" className="wg-ap-ava-img" />
-            ) : (
-              <img src={AP_EMPTY_AVATAR} alt="" className="wg-ap-ava-img" />
-            )}
+          <div
+            className="wg-ap-ava"
+            onClick={preview ? undefined : (e) => { e.stopPropagation(); leftUp.triggerUpload(); }}
+            role={editable}
+            tabIndex={preview ? undefined : 0}
+            title={preview ? undefined : "点击上传头像"}
+          >
+            <img src={leftSrc} alt="" className="wg-ap-ava-img" />
           </div>
           <div
             className="wg-ap-plain"
@@ -944,12 +970,14 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
           >
             <span className="wg-ap-bubble-text">{topRight}</span>
           </div>
-          <div className="wg-ap-ava">
-            {typeof boundCharacter?.avatar === "string" && boundCharacter.avatar ? (
-              <img src={boundCharacter.avatar} alt="" className="wg-ap-ava-img" />
-            ) : (
-              <img src={AP_EMPTY_AVATAR} alt="" className="wg-ap-ava-img" />
-            )}
+          <div
+            className="wg-ap-ava"
+            onClick={preview ? undefined : (e) => { e.stopPropagation(); rightUp.triggerUpload(); }}
+            role={editable}
+            tabIndex={preview ? undefined : 0}
+            title={preview ? undefined : "点击上传头像"}
+          >
+            <img src={rightSrc} alt="" className="wg-ap-ava-img" />
           </div>
           <div
             className="wg-ap-plain"
@@ -963,17 +991,13 @@ function AnniversaryPairWidget({ config, widgetId, onConfigChange, preview }: an
         </div>
       </div>
 
-      <div className="wg-ap-days">
-        {summary && pinned ? (
-          <>
-            <span className="wg-ap-side">{`${pinned.name || "纪念日"}${summary.word}`}</span>
-            <span className="wg-ap-num">{summary.days}</span>
-            <span className="wg-ap-side">天</span>
-          </>
-        ) : (
-          <span className="wg-ap-hint">在日历 → 纪念日里置顶一条</span>
-        )}
-      </div>
+      {hasDays && pinned && summary && (
+        <div className="wg-ap-days">
+          <span className="wg-ap-side">{`${pinned.name || "纪念日"}${summary.word}`}</span>
+          <span className="wg-ap-num">{summary.days}</span>
+          <span className="wg-ap-side">天</span>
+        </div>
+      )}
 
       {showEdit && !preview && createPortal(
         <ContentDialog
