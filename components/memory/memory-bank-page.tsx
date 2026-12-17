@@ -1402,13 +1402,23 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
 
         // Filter or rank entries when search query is active
         const trimmedQ = searchQuery.trim().toLowerCase();
-        let displayEntries = entries;
+        // 视觉排序：卡片一律按时间从新到旧——以卡片顶部显示的日期为准（有事件日期用事件日期，
+        // 没有就用入库日期），同一天内再按入库时间从新到旧；重要性不再参与排序。
+        // 只影响这一页的展示顺序，存储层与记忆注入用的排序完全没动。
+        const byTimeDesc = (a: MemoryEntry, b: MemoryEntry) => {
+            const dateA = String(a.metadata?.eventDate ?? a.createdAt.slice(0, 10)).trim();
+            const dateB = String(b.metadata?.eventDate ?? b.createdAt.slice(0, 10)).trim();
+            if (dateA && dateB && dateA !== dateB) return dateB.localeCompare(dateA);
+            return b.createdAt.localeCompare(a.createdAt);
+        };
+        const timeSortedEntries = [...entries].sort(byTimeDesc);
+        let displayEntries = timeSortedEntries;
         if (searchScoreMap) {
             displayEntries = [...entries]
                 .filter(e => (searchScoreMap[e.id] ?? 0) > 0)
                 .sort((a, b) => (searchScoreMap[b.id] ?? 0) - (searchScoreMap[a.id] ?? 0));
         } else if (trimmedQ) {
-            displayEntries = entries.filter(e => {
+            displayEntries = timeSortedEntries.filter(e => {
                 const kws = Array.isArray(e.metadata?.keywords)
                     ? (e.metadata.keywords as unknown[]).map(String).join(" ").toLowerCase()
                     : "";
