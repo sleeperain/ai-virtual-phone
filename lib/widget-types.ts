@@ -106,14 +106,11 @@ export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
   { type: "photo", name: "\u7167\u7247\u76F8\u6846", desc: "\u653E\u4E00\u5F20\u7167\u7247\uFF0C\u70B9\u51FB\u66FF\u6362", size: "2x2" },
   { type: "loveNote", name: "\u60C5\u8BDD\u4FBF\u7B7E", desc: "\u968F\u673A\u751C\u871C\u60C5\u8BDD", size: "2x2" },
   { type: "mascot", name: "AI助手", desc: "AI创作桌宠，点击召唤", size: "2x2" },
-  { type: "anniversaryPair", name: "纪念日 · 双人头像", desc: "用户与角色双头像，显示置顶纪念日的已过/还剩天数", size: "2x2" },
   // 🌸 Kawaii Aesthetic Series
   { type: "kawaiiMusicPlayer", name: "美萌 · 音乐播放器", desc: "柔光风格音乐播放组件", size: "2x4" },
   { type: "mySpace", name: "My Space 名片", desc: "极简纯白个人资料展示页", size: "3x4" },
   { type: "socialPost", name: "微空间动态", desc: "悬浮大画幅图片社交博文", size: "4x4" },
   { type: "largeTime", name: "极简数字大时钟", desc: "大画幅数字时间与日期文字", size: "2x4" },
-  { type: "textClock", name: "文字时间 · 日期", desc: "透明底：左边时间、右边月日周几", size: "1x4" },
-  { type: "captionNote", name: "表情 · 一句话", desc: "表情 + 年份 + 一句文案，点击弹窗改字", size: "1x4" },
   // 🍏 iOS System Mimicry
   { type: "iosMenu", name: "iOS 操作菜单", desc: "复刻 iOS 原生高亮操作弹窗", size: "1x4" },
   // 💬 Message & Chat
@@ -139,6 +136,9 @@ export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
   { type: "freestyleFrame88", name: "自由 · 音乐磁带", desc: "带专辑孔位的2x3框", size: "2x3", track: "freestyle" },
   { type: "freestyleFrame90", name: "自由 · 个人空间", desc: "多图可换的2x4资料卡", size: "2x4", track: "freestyle" },
   { type: "profileCard", name: "自由 · 主页名片", desc: "背景图+白卡+悬浮头像的资料名片", size: "4x4", track: "freestyle" },
+  { type: "anniversaryPair", name: "纪念日 · 双人头像", desc: "用户与角色双头像，显示置顶纪念日的已过/还剩天数", size: "2x2", track: "freestyle" },
+  { type: "textClock", name: "自由 · 文字时间", desc: "透明底：左边时间、右边月日周几", size: "1x4", track: "freestyle" },
+  { type: "captionNote", name: "自由 · 表情一话", desc: "表情 + 年份 + 一句文案，点击弹窗改字", size: "1x4", track: "freestyle" },
 ];
 
 export const GRID_ROWS = 6;

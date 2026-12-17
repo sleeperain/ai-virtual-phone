@@ -3773,12 +3773,12 @@
 }
 
 /* ----------------------------------------------------
-   透明 · 文字时间日期 (1×4) / 透明 · 表情一话 (1×4)
+   自由 · 文字时间 (1×4) / 自由 · 表情一话 (1×4) / 纪念日 · 双人头像 (2×2)
 
-   这两个组件是「透明」的：没有卡片底，字直接压在壁纸上，
-   所以必须显式关掉通用的组件卡片底色（widgets.css 上面那条
-   `.widget-glass:not(.widget-freestyle) > div` 给所有组件都上了
-   --c-home-card 和圆角；玻璃效果那条带的权重更高，这里用 !important 压住）。
+   三个组件都注册成 track:"freestyle"（widget-renderer.tsx 的 isFreestyle 给
+   .widget-glass 挂 .widget-freestyle），所以不会吃到那条通用卡片规则
+   `.widget-glass:not(.widget-freestyle) > div { background: var(--c-home-card); border-radius: 20px }`——
+   透明底是靠这个来的，不需要另外写覆写。
    字色/描边跟着壁纸明暗两档走，判据见 widget-renderer.tsx 的 useWallpaperTone：
    data-tone="dark"（背景是深色）= 白字 + 黑描边；否则深墨字 + 浅色柔光。
 ---------------------------------------------------- */
@@ -3786,36 +3786,16 @@
 .wg-cap {
   --wg-fg: #16222e;
   --wg-shadow: 0 1px 4px rgba(255, 255, 255, 0.45);
-  background: transparent !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  background: transparent;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
   color: var(--wg-fg);
   text-shadow: var(--wg-shadow);
-}
-
-/* 纪念日双人头像并进套件后不再是 track:"freestyle"，会吃到上面那条通用卡片规则
-   （给所有非自由艺术的组件上 --c-home-card 底 + 20px 圆角）。
-   它本来就是透明贴壁纸的一组气泡/头像/文字，这里把它按透明组件处理，外观不变。 */
-.wg-ap {
-  background: transparent !important;
-  border-radius: 0 !important;
 }
 
 .wg-tcl[data-tone="dark"],
 .wg-cap[data-tone="dark"] {
   --wg-fg: #ffffff;
   --wg-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
-}
-
-/* 玻璃效果那两条规则会再叠伪元素高光，透明组件不需要 */
-.widget-glass > .wg-tcl::before,
-.widget-glass > .wg-tcl::after,
-.widget-glass > .wg-cap::before,
-.widget-glass > .wg-cap::after {
-  display: none !important;
 }
 
 /* ── 文字时间日期 ── */
