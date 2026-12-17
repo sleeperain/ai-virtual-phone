@@ -10171,23 +10171,31 @@
 }
 
 /* ── 顶上「各套搭配」的说明 ──
-   原来是行内一行小字，现在收进「i」按钮（挨在「日间模式」文字右边），点开弹窗看；
-   那一行文字原本占的高度留成空占位，间距才不会被压紧。 */
-.reading-appearance-page .night-side-tabs > .reading-appearance-info-btn {
+   原来是行内一行小字，现在收成「i」图标，紧跟在「日间模式」这几个字后面（就是「日间模式 i」）；
+   点开是弹窗说明。那一行文字原本占的高度留成空占位，间距才不会被压紧。
+   这枚「i」嵌在「日间模式」那个标签按钮里（和阅读设置列表里「标题 + i」同一个写法），
+   标签按钮还是原来的宽度和内边距，只是文字后面多个小图标。 */
+.reading-appearance-page .night-side-tabs > button[role="tab"] .reading-appearance-info-btn {
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
   padding: 0;
-  margin: 0 2px;
+  margin: 0;
+  border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--reading-warm-ink-secondary, #666);
-  opacity: 0.75;
+  color: currentColor;
+  opacity: 0.55;
+  font: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.reading-appearance-page .night-side-tabs > .reading-appearance-info-btn:active {
-  background: rgba(45, 35, 28, 0.08);
+.reading-appearance-page .night-side-tabs > button[role="tab"] .reading-appearance-info-btn:active {
+  background: rgba(45, 35, 28, 0.1);
+  opacity: 0.9;
 }
 .reading-appearance-page .reading-appearance-night-spacer {
   min-height: calc(17px * var(--app-text-scale, 1));

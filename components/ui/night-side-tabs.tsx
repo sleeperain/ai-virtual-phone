@@ -118,8 +118,8 @@ export function NightSideSwitch({ side, onChange, target, onTarget, dayAction }:
     onChange: (side: NightSide) => void;
     target: string;
     onTarget: (setId: string) => void;
-    /** 紧跟在「日间模式」这个标签右边的附加元素（阅读外观里放那枚说明「i」）。
-     *  传了它，两个标签就不再平分整行，改成按文字宽度排，图标才真的贴着「日间模式」。 */
+    /** 「日间模式」这四个字后面的附加元素（阅读外观里放那枚说明「i」）。
+     *  就排在文字右边，标签本身还是原来的宽度和居中方式，排版不受影响。 */
     dayAction?: ReactNode;
 }) {
     useNightRevision();
@@ -127,15 +127,11 @@ export function NightSideSwitch({ side, onChange, target, onTarget, dayAction }:
     const sets = listLookSets().filter((set) => set.id !== DAY_SET_ID);
     const canPick = sets.length > 1;
     return (
-        <div
-            className={`night-side-tabs${dayAction ? " night-side-tabs--action" : ""}`}
-            role="tablist"
-            aria-label="编辑日间还是哪套搭配那份"
-        >
+        <div className="night-side-tabs" role="tablist" aria-label="编辑日间还是哪套搭配那份">
             <button type="button" role="tab" aria-selected={side === "day"} data-on={side === "day" ? "true" : undefined} onClick={() => onChange("day")}>
                 日间模式
+                {dayAction}
             </button>
-            {dayAction}
             <button
                 type="button"
                 role="tab"

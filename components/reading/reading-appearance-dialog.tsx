@@ -235,9 +235,10 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                                 type="button"
                                 className="reading-appearance-info-btn"
                                 aria-label="各套搭配的说明"
-                                onClick={() => setLookInfoOpen(true)}
+                                // 它嵌在「日间模式」那个标签按钮里，不拦住这一下就会顺带切到日间
+                                onClick={(e) => { e.stopPropagation(); setLookInfoOpen(true); }}
                             >
-                                <Info size={15} strokeWidth={2} aria-hidden="true" />
+                                <Info size={14} strokeWidth={2} aria-hidden="true" />
                             </button>
                         )}
                     />
