@@ -399,9 +399,12 @@ type Props = {
      *  字体量出来的，阅读器返回书架时又不卸载，不重排就会用旧字体的断行位置。 */
     appearanceKey?: string;
     onBack: () => void;
+    /** 这本书是不是正开着（返回书架时阅读器不卸载、只是藏在书架后面）。
+     *  共读计时只在它真开着时才走。不传按 true 处理。 */
+    active?: boolean;
 };
 
-export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
+export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Props) {
     const isPdf = book.format === "pdf";
     const [readingConfig, setReadingConfig] = useState(() => loadReadingInteractionConfig());
     // 阅读器保持挂载（返回书架不卸载），书架设置页保存后通过事件同步最新配置
@@ -673,7 +676,8 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
     const companion = companionId ? (enrichedContacts.find(c => c.characterId === companionId)?.char || loadCharacters().find(c => c.id === companionId)) : null;
 
     // 共读时长：换角色就先读这个角色的累计时长；从点进这本书起算，每 30 秒落一次账。
-    // 页面在后台（document.hidden）时不计时，免得挂着不管也一直涨。
+    // 页面在后台（document.hidden）、退到书架、或者开着目录/设置/弹窗时都不计时——
+    // 那些时候人不在正文上（阅读器返回书架时不卸载，只在书架后面藏着，得靠 active 认）。
     // 另外还有一条「挂机线」：连续 5 分钟没翻页就当人不在了，这段时间不计；
     // 下一次翻页会把计时接上（见下面那个读活跃时间的 effect）。
     //
@@ -684,6 +688,19 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
     const companionSecondsShownRef = useRef(0);
     /** 最近一次翻页（换章 / 翻页 / 滚动）的时间。计时只算到它 + 挂机线为止。 */
     const readingActivityAtRef = useRef(Date.now());
+    /** 上一拍落账的时间点。放 ref 里，暂停/恢复时要把它直接归到现在（见下面那个 effect）。 */
+    const companionLastTickRef = useRef(Date.now());
+
+    /** 现在算不算「人正在正文上」：书开着、没开目录/设置/各种弹窗。 */
+    const readingOverlayOpen = showNavigationDialog || showReadingSettings || showActionSheet
+        || showRangeSummary || showTranslationDialog || pdfPrefetchDialogOpen
+        || annotationDialogMode !== null || editingAnnotation !== null
+        || showMyAnnotation || shareTarget !== null
+        || activeParagraphCommentModal !== null;
+    const companionCounting = active !== false && !readingOverlayOpen;
+    /** 给上面那个 30 秒定时器读的同一份判定（它闭包在 effect 里，拿不到新 state） */
+    const companionCountingRef = useRef(companionCounting);
+
     useEffect(() => {
         if (!companionId) {
             companionSecondsShownRef.current = 0;
@@ -693,23 +710,24 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
         const initial = loadReadingCompanionSeconds(companionId);
         companionSecondsShownRef.current = initial;
         setCompanionSeconds(initial);
-        let last = Date.now();
+        companionLastTickRef.current = Date.now();
         // 刚点进这本书就算开始读了：活跃时间从这里起算
-        readingActivityAtRef.current = last;
+        readingActivityAtRef.current = Date.now();
         /** 这一次能记多少秒：只算到「最后一次翻页 + 挂机线」，超出那截算挂机。
          *  返回 0 说明这会儿是挂机状态，等下一次翻页再接着记。 */
         const countWindowSeconds = (now: number) => {
             const countedUpTo = Math.min(now, readingActivityAtRef.current + READING_IDLE_LIMIT_MS);
-            return Math.floor((countedUpTo - last) / 1000);
+            return Math.floor((countedUpTo - companionLastTickRef.current) / 1000);
         };
         const tick = () => {
-            if (typeof document !== "undefined" && document.hidden) {
-                last = Date.now();
+            const now = Date.now();
+            // 在后台 / 退回书架 / 开着目录弹层：这一拍不记账，只把基准时间推到现在
+            if ((typeof document !== "undefined" && document.hidden) || !companionCountingRef.current) {
+                companionLastTickRef.current = now;
                 return;
             }
-            const now = Date.now();
             const delta = countWindowSeconds(now);
-            last = now;
+            companionLastTickRef.current = now;
             if (delta <= 0) return;
             const next = addReadingCompanionSeconds(companionId, delta);
             // 显示只用得到「分钟」：分钟没跳就不重渲染
@@ -720,7 +738,7 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
         const timer = window.setInterval(tick, 30000);
         // 切后台 / 回到前台都不把这段间隔算进阅读时长：基准时间直接归到现在。
         // （后台时浏览器会把定时器节流到一分钟一次，靠 tick 自己更新 last 会漏掉一整分钟）
-        const onVisibility = () => { last = Date.now(); };
+        const onVisibility = () => { companionLastTickRef.current = Date.now(); };
         document.addEventListener("visibilitychange", onVisibility);
         window.addEventListener("pagehide", tick);
         return () => {
@@ -728,12 +746,23 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             document.removeEventListener("visibilitychange", onVisibility);
             window.removeEventListener("pagehide", tick);
             // 离开阅读器时把最后这一小段还没落账的时间记上（卸载后不再 setState）
-            if (!(typeof document !== "undefined" && document.hidden)) {
+            if ((typeof document === "undefined" || !document.hidden) && companionCountingRef.current) {
                 const delta = countWindowSeconds(Date.now());
                 if (delta > 0) addReadingCompanionSeconds(companionId, delta);
             }
         };
     }, [companionId]);
+
+    // 「人正在正文上」这件事放 ref 里给上面那个定时器读：状态一变就重置基准时间，
+    // 暂停的那一段（在书架里、翻目录、开着设置）不会在下一次落账时被一起算进去。
+    useEffect(() => {
+        companionCountingRef.current = companionCounting;
+        companionLastTickRef.current = Date.now();
+        if (companionCounting) {
+            // 重新回到这本书（或关掉弹层）：当成「又开始读了」，挂机线也从这里重新算
+            readingActivityAtRef.current = Date.now();
+        }
+    }, [companionCounting]);
 
     // 「还在读」的信号：换章、翻页、滚动、PDF 换页都算一次活跃，把计时接上。
     // 挂机超过 5 分钟后这里没再被顶过，tick 自然就不记账了；用户一翻页就恢复。
