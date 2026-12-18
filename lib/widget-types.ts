@@ -22,6 +22,7 @@ export type WidgetType =
   | "textClock"
   | "captionNote"
   | "weatherCard"
+  | "weatherStrip"
   | (string & {});
 
 export type DIYTemplateSlot = {
@@ -108,6 +109,7 @@ export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
   { type: "loveNote", name: "\u60C5\u8BDD\u4FBF\u7B7E", desc: "\u968F\u673A\u751C\u871C\u60C5\u8BDD", size: "2x2" },
   { type: "mascot", name: "AI助手", desc: "AI创作桌宠，点击召唤", size: "2x2" },
   { type: "weatherCard", name: "\u5929\u6C14\u5361\u7247", desc: "点击设置地址，每 6 小时刷新天气", size: "2x2" },
+  { type: "weatherStrip", name: "天气条", desc: "1×4 横条：图标气温 + 自定义文案", size: "1x4" },
   // 🌸 Kawaii Aesthetic Series
   { type: "kawaiiMusicPlayer", name: "美萌 · 音乐播放器", desc: "柔光风格音乐播放组件", size: "2x4" },
   { type: "mySpace", name: "My Space 名片", desc: "极简纯白个人资料展示页", size: "3x4" },

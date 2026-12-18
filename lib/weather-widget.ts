@@ -67,6 +67,9 @@ export function todayKey(now: Date = new Date()): string {
 /** 天气组件 config 里那个「天气感知」开关的键名（组件写、组装器读，两边都认这一个常量）。 */
 export const WEATHER_AWARE_KEY = "weatherAware";
 
+/** 用到天气数据的组件类型：2×2 卡片 + 1×4 横条。两者的 config 字段完全一样，共享一套取数/刷新逻辑。 */
+export const WEATHER_WIDGET_TYPES = ["weatherCard", "weatherStrip"] as const;
+
 /**
  * 拼出要注入提示词的「当前天气」文本（参照 timeContext 的写法）。
  *
@@ -81,8 +84,10 @@ export const WEATHER_AWARE_KEY = "weatherAware";
 export function buildWeatherContextForPrompt(now: number = Date.now()): string {
   try {
     const widgets = loadWidgets();
+    // 两种天气组件（2×2 卡片 / 1×4 横条）都认这个开关
     const widget = widgets.find(
-      (w) => w.type === "weatherCard" && (w.config as Record<string, unknown> | undefined)?.[WEATHER_AWARE_KEY] === true,
+      (w) => WEATHER_WIDGET_TYPES.includes(w.type)
+        && (w.config as Record<string, unknown> | undefined)?.[WEATHER_AWARE_KEY] === true,
     );
     if (!widget) return "";
     const cfg = (widget.config ?? {}) as Record<string, unknown>;

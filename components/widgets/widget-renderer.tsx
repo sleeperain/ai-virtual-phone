@@ -198,6 +198,8 @@ function WidgetContent({
       return <CaptionNoteWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} />;
     case "weatherCard":
       return <WeatherCardWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} />;
+    case "weatherStrip":
+      return <WeatherCardWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} preview={preview} variant="strip" />;
     default:
       return null;
   }
@@ -1313,7 +1315,11 @@ function useCardBackgroundTone(
   return override ?? cardTone ?? wallpaperTone;
 }
 
-function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
+/** variant="card" = 2×2 竖排卡片（默认）；variant="strip" = 1×4 横条。
+ *  两者 config 字段完全一样（place/lat/lon/temp/wx/tmax/tmin/dayKey/fetchedAt/iconSet/weatherAware），
+ *  取数、6 小时刷新、弹窗全都共用；差别只在排版 + strip 多一个「右侧文案」caption。 */
+function WeatherCardWidget({ config, widgetId, onConfigChange, preview, variant = "card" }: any) {
+  const isStrip = variant === "strip";
   const cfg = (config ?? {}) as Record<string, unknown>;
   const place = typeof cfg.place === "string" ? cfg.place : "";
   const lat = typeof cfg.lat === "number" ? cfg.lat : null;
@@ -1326,6 +1332,8 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const fetchedAt = typeof cfg.fetchedAt === "number" ? cfg.fetchedAt : 0;
   const region = typeof cfg.region === "string" ? cfg.region : "";
   const iconSet = resolveWeatherIconSet(cfg.iconSet);
+  // 1×4 横条最右侧那 1/3 的自定义文案（2×2 卡片不用这个字段）
+  const caption = typeof cfg.caption === "string" ? cfg.caption : "";
   // 「天气感知」：打开后把当前天气写进角色提示词（见 lib/weather-widget 的
   // buildWeatherContextForPrompt，组装器每次拼提示词时读这个键）
   const weatherAware = cfg[WEATHER_AWARE_KEY] === true;
@@ -1343,6 +1351,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const [draft, setDraft] = useState(place);
   const [draftSet, setDraftSet] = useState<WeatherIconSetId>(iconSet);
   const [draftAware, setDraftAware] = useState<boolean>(weatherAware);
+  const [draftCaption, setDraftCaption] = useState(caption);
   const [results, setResults] = useState<PlaceCandidate[]>([]);
   const [picked, setPicked] = useState<PlaceCandidate | null>(null);
   const [searching, setSearching] = useState(false);
@@ -1397,6 +1406,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
     setDraft(place);
     setDraftSet(iconSet);
     setDraftAware(weatherAware);
+    setDraftCaption(caption);
     setResults([]);
     setPicked(null);
     setSearchMsg("");
@@ -1441,6 +1451,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
     const setPatch: Record<string, unknown> = {};
     if (draftSet !== iconSet) setPatch.iconSet = draftSet;
     if (draftAware !== weatherAware) setPatch[WEATHER_AWARE_KEY] = draftAware;
+    if (isStrip && draftCaption.trim() !== caption) setPatch.caption = draftCaption.trim();
 
     // 没点选候选：
     //  · 地址没改（或空）→ 只是改画风，直接落盘关窗；
@@ -1468,8 +1479,52 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const bottomText = error || (hasData ? wxText : place ? "--" : "点我设置地址");
   const wxKind = weatherKindFromText(wxText);
 
+  // 图标节点两种布局共用：点它在几套画风之间轮换
+  const iconNode = (
+    <span
+      className={isStrip ? "wg-wxs-ico" : "wg-wx-ico"}
+      aria-label={wxText || "weather"}
+      onClick={preview ? undefined : cycleIconSet}
+      role={preview ? undefined : "button"}
+      tabIndex={preview ? undefined : 0}
+      title={preview ? undefined : "点击切换图标画风"}
+    >
+      <WeatherIcon kind={hasData ? wxKind : "clear"} setId={iconSet} className="wg-wx-float" />
+    </span>
+  );
+  const rangeNode = tmax === null || tmin === null ? "--°/--°" : `${tmin}°/${tmax}°`;
+  const captionText = caption.trim();
+
   return (
     <>
+      {isStrip ? (
+        /* 1×4 横条：左侧三行（图标+气温 / 天气文字 / 最低~最高），
+           右侧 1/3 宽是自定义文案（右对齐）。整块点开同一个弹窗。 */
+        <div
+          className="wg-wx wg-wxs"
+          ref={cardRef}
+          data-tone={tone === "dark" ? "dark" : undefined}
+          onClick={openEdit}
+          role={preview ? undefined : "button"}
+          tabIndex={preview ? undefined : 0}
+          title={preview ? undefined : `点击设置地址${region ? ` · ${region}` : ""}`}
+        >
+          <div className="wg-wxs-left">
+            <div className="wg-wxs-top">
+              {iconNode}
+              <span className="wg-wxs-temp">{hasData ? temp : "--"}</span>
+              <span className="wg-wxs-unit">°</span>
+            </div>
+            <div className="wg-wxs-wx">{bottomText}</div>
+            <div className="wg-wxs-rng">
+              {tmax === null || tmin === null ? "--°/--°" : `${tmax}°/${tmin}°`}
+            </div>
+          </div>
+          <div className={`wg-wxs-caption${captionText ? "" : " wg-wxs-caption-empty"}`}>
+            {captionText || "点击编辑文案"}
+          </div>
+        </div>
+      ) : (
       <div
         className="wg-wx"
         ref={cardRef}
@@ -1488,16 +1543,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
             <MapPin className="wg-wx-pin" weight="fill" size={48} color="currentColor" aria-hidden="true" />
             <span className="wg-wx-place">{placeLabel}</span>
           </span>
-          <span
-            className="wg-wx-ico"
-            aria-label={wxText || "weather"}
-            onClick={preview ? undefined : cycleIconSet}
-            role={preview ? undefined : "button"}
-            tabIndex={preview ? undefined : 0}
-            title={preview ? undefined : "点击切换图标画风"}
-          >
-            <WeatherIcon kind={hasData ? wxKind : "clear"} setId={iconSet} className="wg-wx-float" />
-          </span>
+          {iconNode}
         </div>
 
         <div className="wg-wx-mid">
@@ -1509,10 +1555,11 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
         <div className="wg-wx-bot">
           <div className="wg-wx-txt">{bottomText}</div>
           <div className="wg-wx-rng">
-            {tmax === null || tmin === null ? "--°/--°" : `${tmin}°/${tmax}°`}
+            {rangeNode}
           </div>
         </div>
       </div>
+      )}
 
       {showEdit && !preview && createPortal(
         <ContentDialog
@@ -1587,6 +1634,29 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
                 ? `已选中：${picked.name}${placeSubtitle(picked) ? ` · ${placeSubtitle(picked)}` : ""}`
                 : "同名地名有不少，点一条你所在地的那条，再点保存"}
             </div>
+          )}
+          {/* 1×4 横条专有：右侧那 1/3 的文案（2×2 卡片没有这块） */}
+          {isStrip && (
+            <>
+              <label
+                style={{
+                  fontSize: "calc(13px*var(--app-text-scale,1))",
+                  color: "var(--c-text)",
+                  margin: "12px 0 6px",
+                  display: "block",
+                }}
+              >
+                右侧文案（留空显示提示文字）
+              </label>
+              <input
+                className="ui-input"
+                value={draftCaption}
+                onChange={(e) => setDraftCaption(e.target.value)}
+                placeholder="比如：今天也要好好出门"
+                maxLength={60}
+                style={{ width: "100%" }}
+              />
+            </>
           )}
           <label
             style={{
