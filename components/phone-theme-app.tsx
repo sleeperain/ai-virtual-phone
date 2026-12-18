@@ -1980,6 +1980,14 @@ function WallpaperPage({
     onApply(next);
   }, [onApply, onDraftChange]);
 
+  // 桌面文字 / 组件随壁纸明暗自适应：开关落在主题档案里（会随主题包一起走）
+  const handleHomeToneToggle = useCallback((next: boolean) => {
+    const updated = normalizeThemeProfile({ ...sliderDraftRef.current, homeToneAutoAdapt: next });
+    onDraftChange(updated);
+    onApply(updated);
+    onNotice(next ? "桌面文字与组件已随壁纸明暗自适应" : "已关闭：桌面文字与组件回到固定配色");
+  }, [onDraftChange, onApply, onNotice]);
+
   return (
     <div className="theme-section-page" data-bottom-reserve style={{ gap: 14 }}>
       {/* Upload button */}
@@ -2001,6 +2009,20 @@ function WallpaperPage({
         className="hidden"
         onChange={handleUpload}
       />
+
+      {/* 桌面文字 / 组件随壁纸明暗自适应（浅壁纸配深字、深壁纸配浅字）
+          本页只有这一行、也不靠图标区分身份：按统一规则不放图标，开关推到行尾。 */}
+      <div className="menu-group">
+        <div className="menu-item">
+          <span className="menu-label appearance-menu-item-label">{"文字与组件随壁纸变色"}</span>
+          <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center" }}>
+            <Toggle checked={draft.homeToneAutoAdapt} onChange={handleHomeToneToggle} />
+          </span>
+        </div>
+      </div>
+      <p className="ts-11 leading-relaxed" style={{ color: "var(--c-icon)" }}>
+        {"打开后，桌面图标文字和桌面组件的文字、底色、分割线跟着壁纸明暗自动切换：浅色壁纸用深字，深色壁纸用浅字。换壁纸（含不透明度、模糊）即时生效。"}
+      </p>
 
       {/* Sliders — only when a wallpaper is active */}
       {hasWallpaper && (

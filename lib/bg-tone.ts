@@ -84,8 +84,12 @@ function firstGradientColor(backgroundImage: string): CssColor | null {
   return gradient ? parseCssColor(gradient) : null;
 }
 
-/** 采样图片上部 40% 区域（状态栏所在位置）的平均颜色。 */
-function sampleImageColor(url: string): Promise<RgbColor | null> {
+/**
+ * 采样图片的平均颜色。
+ * sampleRatio 默认 0.4 → 只看上部 40%（状态栏所在位置）；
+ * 传 1 采全图（桌面文字 / 组件随壁纸配色用）。
+ */
+function sampleImageColor(url: string, sampleRatio = 0.4): Promise<RgbColor | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -97,7 +101,7 @@ function sampleImageColor(url: string): Promise<RgbColor | null> {
       const ctx = canvas.getContext("2d");
       if (!ctx) { resolve(null); return; }
       ctx.drawImage(img, 0, 0, size, size);
-      const sampleH = Math.round(size * 0.4);
+      const sampleH = Math.max(1, Math.min(size, Math.round(size * sampleRatio)));
       let data: Uint8ClampedArray;
       try {
         data = ctx.getImageData(0, 0, size, sampleH).data;
@@ -133,7 +137,7 @@ export async function detectImageBrightness(url: string): Promise<"light" | "dar
  * 检测任意 DOM 元素的视觉背景颜色。
  * 依次检查 background-image（URL）和 background-color。
  */
-async function detectElementColor(el: HTMLElement): Promise<RgbColor | null> {
+async function detectElementColor(el: HTMLElement, sampleRatio = 0.4): Promise<RgbColor | null> {
   const style = getComputedStyle(el);
   const backgroundColor = parseCssColor(style.backgroundColor);
   const solidBackground = backgroundColor && backgroundColor.a > 0
@@ -144,7 +148,7 @@ async function detectElementColor(el: HTMLElement): Promise<RgbColor | null> {
   const bgImage = style.backgroundImage;
   const imageUrl = firstBackgroundImageUrl(bgImage);
   if (imageUrl) {
-    const sampled = await sampleImageColor(imageUrl);
+    const sampled = await sampleImageColor(imageUrl, sampleRatio);
     if (sampled) {
       // 主题壁纸使用白色 linear-gradient 作为透明度蒙层，合成后才是屏幕实际颜色。
       const overlay = firstGradientColor(bgImage);
@@ -162,9 +166,13 @@ async function detectElementColor(el: HTMLElement): Promise<RgbColor | null> {
   return null;
 }
 
-/** 检测任意 DOM 元素的视觉背景亮度。 */
-export async function detectElementTone(el: HTMLElement): Promise<"light" | "dark"> {
-  const color = await detectElementColor(el);
+/**
+ * 检测任意 DOM 元素的视觉背景亮度。
+ * sampleRatio 同 sampleImageColor：默认只看上部 40%（状态栏场景），
+ * 传 1 采整张背景图（桌面文字 / 组件随壁纸配色用）。
+ */
+export async function detectElementTone(el: HTMLElement, sampleRatio = 0.4): Promise<"light" | "dark"> {
+  const color = await detectElementColor(el, sampleRatio);
   return colorBrightness(color || { r: 248, g: 247, b: 242 }) < 128 ? "dark" : "light";
 }
 

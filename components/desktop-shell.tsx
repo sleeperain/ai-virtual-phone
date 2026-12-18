@@ -3,6 +3,7 @@
 import { Component, Fragment, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
 import { updateStatusBarTone } from "@/lib/bg-tone";
+import { applyHomeTone, clearHomeTone, detectWallpaperTone } from "@/lib/home-tone";
 import { registerBackLayer, setBackBaseHandler } from "@/lib/back-navigation";
 import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/diary-entry-timer-service";
 import { startDiaryReplyService, stopDiaryReplyService } from "@/lib/diary-reply-service";
@@ -4283,6 +4284,38 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     };
   }, [
     activeApp,
+    draftTheme.wallpaperBlur,
+    draftTheme.wallpaperOpacity,
+    draftTheme.wallpaperScale,
+    draftTheme.wallpaperX,
+    draftTheme.wallpaperY,
+    wallpaperDataUrl,
+  ]);
+
+  // ── 桌面文字 / 组件配色随壁纸明暗自适应（外观 → 壁纸里的开关）──
+  // 和上面状态栏那套同一思路，只是采整张壁纸、作用在 --c-home-* 变量上：
+  //   浅壁纸 → 深字，深壁纸 → 浅字。换壁纸（或改不透明度 / 模糊）时重算。
+  // 开关关着时 clearHomeTone 把变量撤掉，回落到 tokens.css 默认值 / 用户自己的 CSS。
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+
+    if (!draftTheme.homeToneAutoAdapt) {
+      clearHomeTone(shell);
+      return;
+    }
+
+    let canceled = false;
+    void detectWallpaperTone(shell).then((tone) => {
+      if (canceled || !tone) return;
+      applyHomeTone(shell, tone);
+    });
+
+    return () => {
+      canceled = true;
+    };
+  }, [
+    draftTheme.homeToneAutoAdapt,
     draftTheme.wallpaperBlur,
     draftTheme.wallpaperOpacity,
     draftTheme.wallpaperScale,

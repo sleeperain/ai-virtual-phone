@@ -64,6 +64,9 @@ export type ThemeProfile = {
   enableGlobalShadows: boolean;
   enableGlobalBorder: boolean;
   globalBorderColor: string;
+  // 桌面文字与组件配色随壁纸明暗自适应（浅壁纸配深字、深壁纸配浅字）。
+  // 逻辑在 lib/home-tone.ts，开关在「外观 → 壁纸」。
+  homeToneAutoAdapt: boolean;
   updatedAt: string;
 };
 
@@ -191,6 +194,7 @@ export const DEFAULT_THEME_PROFILE: ThemeProfile = {
   enableGlobalShadows: true,
   enableGlobalBorder: false,
   globalBorderColor: "#000000",
+  homeToneAutoAdapt: false,
   updatedAt: new Date().toISOString()
 };
 
@@ -376,6 +380,10 @@ export function normalizeThemeProfile(raw: unknown): ThemeProfile {
   base.enableGlobalShadows = typeof source.enableGlobalShadows === "boolean" ? source.enableGlobalShadows : true;
   base.enableGlobalBorder = typeof source.enableGlobalBorder === "boolean" ? source.enableGlobalBorder : false;
   base.globalBorderColor = typeof source.globalBorderColor === "string" ? source.globalBorderColor as string : "#000000";
+
+  // ── 桌面文字 / 组件随壁纸明暗自适应 ──
+  // 旧存档没有这个字段：默认关，保持升级前的观感不变。
+  base.homeToneAutoAdapt = typeof source.homeToneAutoAdapt === "boolean" ? source.homeToneAutoAdapt : false;
 
   // ── Migrate enableGlobalShadows → cssOverrides["--desktop-global-shadow"] ──
   if (!base.cssOverrides["--desktop-global-shadow"]) {
