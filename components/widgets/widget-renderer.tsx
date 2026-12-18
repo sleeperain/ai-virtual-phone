@@ -1356,6 +1356,8 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview, variant 
   const [picked, setPicked] = useState<PlaceCandidate | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchMsg, setSearchMsg] = useState("");
+  // 「刷新当前城市天气」的结果提示（成功/失败各一句，只显示在弹窗里）
+  const [refreshNote, setRefreshNote] = useState("");
   // 当前时刻：每 30 秒走一格，用来判断「是不是该刷新了」
   const [clock, setClock] = useState(() => Date.now());
   // 上次自动尝试的时刻：拉取失败时别每 30 秒锤一次接口，冷却 5 分钟再试
@@ -1375,8 +1377,10 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview, variant 
       const snap = await fetchWeather(targetLat, targetLon, targetPlace);
       changeRef.current?.(widgetId, { ...cfgRef.current, ...(patch ?? {}), ...snap });
       setError("");
+      return snap;
     } catch (err) {
       setError(err instanceof Error ? err.message : "天气获取失败");
+      return null;
     } finally {
       setBusy(false);
     }
@@ -1407,6 +1411,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview, variant 
     setDraftSet(iconSet);
     setDraftAware(weatherAware);
     setDraftCaption(caption);
+    setRefreshNote("");
     setResults([]);
     setPicked(null);
     setSearchMsg("");
@@ -1434,6 +1439,21 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview, variant 
       setSearchMsg(err instanceof Error ? err.message : "搜索失败");
     } finally {
       setSearching(false);
+    }
+  }
+
+  // 「刷新当前城市天气」：用**已保存的**那个城市重拉一次（不看输入框里还没保存的草稿）。
+  // 顺便把 fetchedAt 刷新掉，于是「6 小时」的计时也从这一刻重新开始。
+  async function refreshCurrent() {
+    setSearchMsg("");
+    setRefreshNote("");
+    if (lat === null || lon === null || !place) {
+      setSearchMsg("还没有保存过城市，先在下面搜索并点选一个");
+      return;
+    }
+    const snap = await pull(lat, lon, place);
+    if (snap) {
+      setRefreshNote(`已刷新：${snap.wx} ${snap.temp}°（${snap.tmin}°/${snap.tmax}°）`);
     }
   }
 
@@ -1566,16 +1586,25 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview, variant 
           onConfirm={handleSave}
           onCancel={() => setShowEdit(false)}
         >
-          <label
-            style={{
-              fontSize: "calc(13px*var(--app-text-scale,1))",
-              color: "var(--c-text)",
-              marginBottom: 4,
-              display: "block",
-            }}
-          >
-            城市 / 地名
-          </label>
+          {/* 这一行左侧是标题、最右侧是纯文字按钮「刷新当前城市天气」 */}
+          <div className="wg-wx-label-row">
+            <label
+              style={{
+                fontSize: "calc(13px*var(--app-text-scale,1))",
+                color: "var(--c-text)",
+              }}
+            >
+              城市 / 地名
+            </label>
+            <button
+              type="button"
+              className="wg-wx-text-btn"
+              onClick={() => void refreshCurrent()}
+              disabled={busy}
+            >
+              {busy ? "刷新中…" : "刷新当前城市天气"}
+            </button>
+          </div>
           <div style={{ display: "flex", gap: 6, width: "100%" }}>
             <input
               className="ui-input"
@@ -1605,6 +1634,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview, variant 
             </button>
           </div>
           {searchMsg && <div className="wg-wx-search-msg">{searchMsg}</div>}
+          {refreshNote && <div className="wg-wx-hint">{refreshNote}</div>}
           {results.length > 0 && (
             <div className="wg-wx-results">
               {results.map((r) => {

@@ -4125,6 +4125,43 @@
   }
 }
 
+/* ── 设置弹窗里：标签行 + 纯文字按钮 ──
+   「城市 / 地名」这一行左标题、右侧「刷新当前城市天气」（无底色无边框的纯文字）。 */
+.wg-wx-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 4px;
+}
+
+.wg-wx-text-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--c-icon-active);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.15s ease;
+}
+
+.wg-wx-text-btn:active {
+  opacity: 0.55;
+}
+
+.wg-wx-text-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* ── 设置弹窗里：地址候选列表 ──
    这几条是给「搜索 → 从结果里点选」那一步用的，弹窗是 portal 到 .phone-shell 的，
    所以这些类不在 .wg-wx 下面也照样生效。 */
