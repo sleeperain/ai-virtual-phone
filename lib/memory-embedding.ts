@@ -67,6 +67,41 @@ export function cleanQueryForEmbedding(rawQuery: string): string {
     return cleaned.length > 480 ? cleaned.slice(-480) : cleaned;
 }
 
+// ── 字面术语（缩写 / 代号 / 专名）识别 ──
+
+/** 拉丁词里的口语填充词：不算术语，否则「ok / the」这种会给一堆无关记忆白送加分 */
+const LITERAL_TERM_STOPWORDS = new Set([
+    "ok", "okay", "oh", "hi", "he", "she", "it", "is", "am", "are", "be", "do", "so", "to", "of",
+    "in", "on", "at", "by", "as", "or", "if", "up", "an", "me", "my", "we", "us", "you", "your",
+    "the", "and", "for", "not", "yes", "yeah", "lol", "www", "com", "http", "https", "html",
+]);
+
+/**
+ * 从查询里挑出「必须逐字命中」的术语：
+ *   - 书名号 / 引号里的专名（《四谎》「小黑屋」）——中文缩写多是这种形态；
+ *   - 拉丁 / 数字串（XY、k8s、GPT-4）——英文缩写、代号、型号。
+ * 纯数字与日期时间戳跳过：记忆和时间线里满是日期，"2025"、"2025-10-23" 这种命中毫无区分度。
+ *
+ * 为什么需要它：向量是把语义压进一个点，「XY」和它指代的对象在向量空间里离得很远，
+ * 用户只发一个缩写时余弦相似度近乎随机，那条「上次解释过 XY 是什么意思」的记忆
+ * 会被 minScore 挡在 Prompt 外面。但它在旧记忆里是逐字写着 XY 的——逐字命中就够判定了。
+ */
+export function extractQueryLiteralTerms(query: string): string[] {
+    const terms: string[] = [];
+    const push = (raw: string): void => {
+        const norm = raw.trim().toLowerCase();
+        if (norm.length < 2 || norm.length > 24) return;
+        // 纯数字 / 日期时间戳（2025、2025-10-23、3.14）不算术语：时间线里到处都是，命中毫无区分度
+        if (/^[0-9._-]+$/.test(norm)) return;
+        if (LITERAL_TERM_STOPWORDS.has(norm)) return;
+        if (!terms.includes(norm)) terms.push(norm);
+    };
+
+    for (const m of query.matchAll(/[《「『“"]([^》」』”"]{1,24})[》」』”"]/g)) push(m[1]);
+    for (const m of query.matchAll(/[A-Za-z0-9][A-Za-z0-9_-]{1,23}/g)) push(m[0]);
+    return terms.slice(0, 12);
+}
+
 function getCachedEmbedding(cacheKey: string): number[] | null {
     const hit = queryEmbeddingCache.get(cacheKey);
     if (!hit) return null;
@@ -258,6 +293,25 @@ export function cosineSimilarity(a: number[], b: number[]): number {
  * - 访问频次微调（最高 +0.05）
  * - 温和时间衰减（高重要性 >= 0.85 不衰减，日常记忆随天数轻微衰减，最多 -0.06）
  */
+/**
+ * 术语是否出现在文本里。ASCII 术语按「词边界」判（前后不再接字母数字），
+ * 免得两个字母的缩写 k8s / xy 恰好嵌在别的不相干单词里也算命中。
+ * 不用正则 lookbehind：老版本 Safari（<16.4）解析不了，会连累整个模块。
+ */
+function containsLiteralTerm(haystack: string, term: string): boolean {
+    if (!/^[a-z0-9_-]+$/.test(term)) return haystack.includes(term);
+    const isAsciiAlnum = (ch: string): boolean => Boolean(ch) && /[a-z0-9]/.test(ch);
+    let from = 0;
+    while (true) {
+        const idx = haystack.indexOf(term, from);
+        if (idx < 0) return false;
+        const before = idx > 0 ? haystack[idx - 1] : "";
+        const after = haystack[idx + term.length] ?? "";
+        if (!isAsciiAlnum(before) && !isAsciiAlnum(after)) return true;
+        from = idx + 1;
+    }
+}
+
 export function computeHybridMemoryScore(
     entry: MemoryEntry,
     query: string,
@@ -301,6 +355,21 @@ export function computeHybridMemoryScore(
         }
         if (hits > 0) {
             baseScore += Math.min(0.25, hits * 0.07);
+        }
+    }
+
+    // 缩写 / 代号 / 专名的字面命中加分（不依赖向量）：
+    // 两三个字母的缩写向量语义极弱，单靠余弦它排不进召回窗口；
+    // 但「上次解释过 XY 是什么」的那条记忆里是逐字写着 XY 的，命中就该被硬拉进来。
+    const literalTerms = extractQueryLiteralTerms(query);
+    if (literalTerms.length > 0) {
+        const haystack = `${entry.content}\n${kws.join("、")}`.toLowerCase();
+        let termHits = 0;
+        for (const term of literalTerms) {
+            if (containsLiteralTerm(haystack, term)) termHits += 1;
+        }
+        if (termHits > 0) {
+            baseScore += Math.min(0.42, 0.2 + termHits * 0.11);
         }
     }
 
@@ -381,6 +450,10 @@ export function keywordSearch(
         return memories.slice(-topK).reverse().map(entry => ({ entry, score: 0.5 }));
     }
 
+    // 没有向量时同样要认缩写：词元重合度会把「XY」和一条长记忆的重合率压到 0.0x，
+    // 字面命中在这里单独给一笔分，避免正确的记忆被排在无关记忆后面。
+    const literalTerms = extractQueryLiteralTerms(query);
+
     const scored: MemorySearchResult[] = memories.map(entry => {
         const kws = Array.isArray(entry.metadata?.keywords)
             ? (entry.metadata.keywords as unknown[]).map(String).join(" ")
@@ -393,7 +466,13 @@ export function keywordSearch(
                 matched++;
             }
         }
-        return { entry, score: matched / queryTokens.length };
+        let score = matched / queryTokens.length;
+        if (literalTerms.length > 0) {
+            const haystack = `${entry.content}\n${kws}`.toLowerCase();
+            const termHits = literalTerms.filter(term => containsLiteralTerm(haystack, term)).length;
+            if (termHits > 0) score = Math.min(1, score + 0.3 + termHits * 0.1);
+        }
+        return { entry, score };
     });
 
     scored.sort((a, b) => b.score - a.score);
