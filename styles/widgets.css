@@ -4341,15 +4341,18 @@
   text-overflow: ellipsis;
 }
 
-/* 右侧文案：固定占 1/3 宽、右对齐；没有文案时是更淡的占位提示 */
+/* 右侧文案：固定占 1/2 宽、右对齐；没有文案时是更淡的占位提示。
+   之前没写 font-weight，继承到常规体 400、字号也偏小，看着像附注；
+   现在是 13.5px / 500，和左栏天气文字（12px / 500）同一档字重、大一档字号。 */
 .wg-wxs-caption {
   flex: 0 0 50%;
   width: 50%;
   max-width: 50%;
   text-align: right;
-  font-size: calc(12.5px * var(--app-text-scale, 1));
-  line-height: 1.35;
-  opacity: 0.85;
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  font-weight: 500;
+  line-height: 1.3;
+  opacity: 0.9;
   word-break: break-word;
   overflow-wrap: break-word;
   display: -webkit-box;
