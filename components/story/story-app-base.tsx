@@ -46,6 +46,7 @@ import { resolveUserIdentity } from "@/lib/settings-storage";
 import { getChatImageFromIndexedDB, saveChatImageToIndexedDB } from "@/lib/chat-asset-storage";
 import { getThemeAssetDataUrl, saveThemeAssetFromBlob } from "@/lib/theme-storage";
 import {
+  generateStoryBehindCompletion,
   generateStoryCompletion,
   generateStoryContinuation,
   getStoryRenderSignature,
@@ -109,8 +110,10 @@ import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { NightSideSwitch, NightSideTabs, useNightDraft, useNightSide } from "@/components/ui/night-side-tabs";
 import { DAY_SET_ID, activeLookSet, getNightBinding, isNightActive, lookSetName, nightSlotKeys, setNightBinding, useNightRevision } from "@/lib/night-mode";
 import {
+  DEFAULT_STORY_BEHIND_PROMPT,
   DEFAULT_STORY_CONTINUE_PROMPT,
   appendStoryCommand,
+  loadStoryBehindPrompt,
   loadStoryCommandButtonVisible,
   loadStoryContinuePrompt,
   loadStoryQuickCommands,
@@ -187,7 +190,9 @@ const STORY_THEMES = [
 ] as const;
 
 function getStoryPreview(messages: StoryMessage[]): string {
-  const last = messages[messages.length - 1];
+  // 幕后的对话不算剧情正文，预览只看正文
+  const storyMessages = messages.filter((message) => !message.behind);
+  const last = storyMessages[storyMessages.length - 1];
   if (!last) return "从这里开始新的剧情。";
   const source = last.renderedContent || last.rawContent || "";
   // Strip HTML tags and collapse whitespace for preview text
@@ -379,6 +384,8 @@ const StoryComposer = memo(function StoryComposer({
   onOpenTemplate,
   showCommandButton,
   quickCommands,
+  behind,
+  onExitBehind,
   onSendInstruction,
 }: {
   characterName: string;
@@ -391,6 +398,10 @@ const StoryComposer = memo(function StoryComposer({
   /** 左边的「指令」按钮；侧栏里关掉就完全不显示，也不留位置 */
   showCommandButton: boolean;
   quickCommands: string[];
+  /** 这个窗口开着幕后：发出去的是和模型本体的讨论，不是剧情正文 */
+  behind: boolean;
+  /** 点上面的「回到正文」：关掉这个窗口的幕后 */
+  onExitBehind: () => void;
   /** 指令模式下发出去的是一条系统指令（system） */
   onSendInstruction: (text: string) => void;
 }) {
@@ -446,7 +457,13 @@ const StoryComposer = memo(function StoryComposer({
   };
 
   return (
-    <div className="story-composer" data-command={inCommand ? "true" : undefined}>
+    <div className="story-composer" data-command={inCommand ? "true" : undefined} data-behind={behind ? "true" : undefined}>
+      {behind ? (
+        <div className="story-behind-strip">
+          <span className="story-behind-strip-title">幕后 · 和模型本体讨论设定与剧情（不扮演角色）</span>
+          <button type="button" onClick={onExitBehind}>回到正文</button>
+        </div>
+      ) : null}
       {inCommand ? (
         <div className="story-command-strip">
           <span className="story-command-strip-title">系统指令</span>
@@ -490,7 +507,7 @@ const StoryComposer = memo(function StoryComposer({
             submit();
           }
         }}
-        placeholder={inCommand ? "输入系统指令" : onOpenTemplate ? "继续写番外，或说想怎么改……" : `以你和“${characterName}”为主角继续这一段剧情……`}
+        placeholder={inCommand ? "输入系统指令" : behind ? "和模型本体讨论角色设定、剧情走向……" : onOpenTemplate ? "继续写番外，或说想怎么改……" : `以你和“${characterName}”为主角继续这一段剧情……`}
       />
       <button
         className={`story-send-btn${isGenerating ? " is-generating" : ""}`}
@@ -670,9 +687,10 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     return () => { cancelled = true; };
   }, [backgroundImageId]);
   const isGenerating = Boolean(activeSessionId) && generatingSessionIds.has(activeSessionId);
-  // 「续写」只给最后一条回复（后面还没有用户说的话）
+  // 「续写」只给最后一条回复（后面还没有用户说的话）；幕后的对话不算
   const continuableMessageId = (() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].behind) continue;
       if (messages[i].role === "user") return null;
       if (messages[i].role === "assistant") return messages[i].id;
     }
@@ -680,6 +698,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   })();
   // 番外：单独的绑定，历史只取当前这一篇，不写记忆区
   const isExtra = currentSession?.kind === "extra";
+  // 幕后：每个窗口各自记；开着时发的是和模型本体的讨论，不进正文上下文、不进记忆区
+  const behind = currentSession?.behind === true;
   const extraConfig = isExtra ? normalizeStoryExtraConfig(currentSession?.extraConfig) : null;
   const extraBindings = extraConfig?.bindings;
   const extraBindingsKey = extraBindings ? JSON.stringify(extraBindings) : "";
@@ -1185,8 +1205,9 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     setTemplateTop(shell && header ? header.getBoundingClientRect().bottom - shell.getBoundingClientRect().top : 96);
   }
 
-  /** asInstruction：系统指令，存成 system 消息、不马上生成；等下一次正常输入时一起发给模型（它是 system，你的输入是 user） */
-  async function handleSend(userTextInput: string, extraOrder?: StoryExtraOrder, asInstruction = false) {
+  /** asInstruction：系统指令，存成 system 消息、不马上生成；等下一次正常输入时一起发给模型（它是 system，你的输入是 user）
+   *  behindMode：幕后，跟模型本体讨论设定——上下文只有幕后自己的对话，不进正文、不进记忆区 */
+  async function handleSend(userTextInput: string, extraOrder?: StoryExtraOrder, asInstruction = false, behindMode = false) {
     const userText = userTextInput.trim();
     if (!activeSessionId || !userText || isGenerating) return;
     const sessionId = activeSessionId;
@@ -1201,6 +1222,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
       renderedContent: userText,
       ...(extraOrder ? { extraOrder } : {}),
       ...(asInstruction ? { instruction: true } : {}),
+      ...(behindMode ? { behind: true } : {}),
     });
     setMessages((prev) => [...prev, userMessage]);
     setStorageVersion((value) => value + 1);
@@ -1214,14 +1236,36 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
 
     try {
       const sessionHistory = loadStoryMessages(sessionId);
-      const historyForGeneration = extra ? storyExtraHistory(sessionHistory) : sessionHistory;
-      const result = await generateStoryCompletion(characterId, historyForGeneration, {
-        sessionFoldTags: display?.foldTags,
-        sessionContextExcludedTags: display?.contextExcludedTags,
-        signal: generationRun.controller.signal,
-        bindings,
-        extra,
-      });
+      // 正文的历史永远不含幕后的对话；幕后那一路只带幕后自己的对话，最前面加一条幕后指令
+      const behindHistoryBase = sessionHistory.filter((message) => message.behind === true);
+      const behindInstruction: StoryMessage = {
+        id: `behind_${Date.now().toString(36)}`,
+        sessionId,
+        role: "system",
+        instruction: true,
+        behind: true,
+        rawContent: loadStoryBehindPrompt().trim() || DEFAULT_STORY_BEHIND_PROMPT,
+        renderedContent: "",
+        createdAt: new Date().toISOString(),
+      };
+      const historyForGeneration = behindMode
+        ? [behindInstruction, ...behindHistoryBase]
+        : extra
+          ? storyExtraHistory(sessionHistory.filter((message) => !message.behind))
+          : sessionHistory.filter((message) => !message.behind);
+      const result = behindMode
+        ? await generateStoryBehindCompletion(characterId, historyForGeneration, {
+            signal: generationRun.controller.signal,
+            bindings,
+            extra,
+          })
+        : await generateStoryCompletion(characterId, historyForGeneration, {
+            sessionFoldTags: display?.foldTags,
+            sessionContextExcludedTags: display?.contextExcludedTags,
+            signal: generationRun.controller.signal,
+            bindings,
+            extra,
+          });
       if (!isCurrentGeneration()) return;
       // 先落库（pushStoryMessage 直接写 IndexedDB），再谈界面：
       // 剧情页已经切走时下面那些 setState 都不做，但内容已经存好了
@@ -1230,7 +1274,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         role: "assistant",
         rawContent: result.rawText,
         renderedContent: result.renderedText,
-        storySummary: result.storySummary,
+        ...(behindMode ? { behind: true } : { storySummary: result.storySummary }),
         regexSignature: result.regexSignature,
         parserVersion: result.parserVersion,
       });
@@ -1242,8 +1286,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
       }
 
       const storyCharacter = characters.find((character) => character.id === characterId);
-      // 番外读记忆区但不写进去，也不触发总结
-      if (storyCharacter && !extra) {
+      // 番外读记忆区但不写进去，也不触发总结；幕后同理
+      if (storyCharacter && !extra && !behindMode) {
         void (async () => {
           try {
             incrementEventCounter(characterId);
@@ -1325,6 +1369,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
       && target
       && (target.role === "assistant" || target.role === "user")
       && !target.instruction
+      && !target.behind
       && collectChoiceId !== target.id
       && shareChoiceId !== target.id
     );
@@ -1469,8 +1514,10 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     if (!editingMessageId || !draft.trim()) { setEditingMessageId(null); setEditingContent(""); return; }
     let newRawContent = draft.trim();
     // Apply runOnEdit regex rules (placement=2, isEdit=true) to the edited content.
+    // 幕后的对话不是剧情正文，不套剧情正则
+    const editingBehind = messages.find((message) => message.id === editingMessageId)?.behind === true;
     try {
-      const { regexes } = getStoryRenderSignature(activeCharacterId, extraBindings);
+      const { regexes } = editingBehind ? { regexes: [] } : getStoryRenderSignature(activeCharacterId, extraBindings);
       if (regexes.length > 0) {
         const macroEngine = new MacroEngine(currentCharacter?.name ?? "", userIdentity?.name ?? "用户");
         newRawContent = applyEditOutputRegex(newRawContent, regexes, { macroEngine, activeTags: ["story"] });
@@ -1501,25 +1548,30 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     setActiveMessageId(null);
   }
   async function handleStoryRetry(msgId: string) {
-    const msgIndex = messages.findIndex(m => m.id === msgId);
+    // 幕后的对话不参与正文：重试只看正文那些消息
+    const storyMessages = messages.filter((message) => !message.behind);
+    const msgIndex = storyMessages.findIndex(m => m.id === msgId);
     if (msgIndex === -1) return;
-    const retryMessage = messages[msgIndex];
+    const retryMessage = storyMessages[msgIndex];
     if (retryMessage.role !== "assistant" && retryMessage.role !== "user") return;
     const sessionId = activeSessionId;
     const characterId = activeCharacterId;
     const keptMessages = retryMessage.role === "user"
-      ? messages.slice(0, msgIndex + 1)
-      : messages.slice(0, msgIndex);
+      ? storyMessages.slice(0, msgIndex + 1)
+      : storyMessages.slice(0, msgIndex);
     // 这条之后发的系统指令留着，重新生成时照样带上（发完指令再点重试，就是想按指令重写这一段）
-    const discarded = messages.slice(keptMessages.length);
+    const discarded = storyMessages.slice(keptMessages.length);
     const keptInstructions = discarded.filter(m => m.instruction === true);
+    // 只删正文里被截掉的那些；幕后的对话不动（「删除以下」那种连幕后一起删是真的要删）
+    const discardedStory = discarded.filter(m => !m.behind);
     if (keptInstructions.length === 0) {
-      if (discarded[0]) deleteStoryMessagesFrom(activeSessionId, discarded[0].id);
+      discardedStory.forEach(m => deleteStoryMessage(m.id));
     } else {
-      discarded.filter(m => m.instruction !== true).forEach(m => deleteStoryMessage(m.id));
+      discardedStory.filter(m => m.instruction !== true).forEach(m => deleteStoryMessage(m.id));
     }
     const contextMessages = [...keptMessages, ...keptInstructions];
-    setMessages(contextMessages);
+    // 界面上按库里的重读：幕后那些消息没被删的话还要照常显示
+    setMessages(loadStoryMessages(sessionId));
     setActiveMessageId(null);
     setStorageVersion(v => v + 1);
     // 重试会截掉一条长消息，内容变矮时浏览器把滚动位置钳回新底部，
@@ -1569,13 +1621,15 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   // 续写：最后那条回复写到一半断了，照普通剧情把上下文（含写了一半的这条）发过去，
   // 最后加上侧栏里的续写提示词；接好的整条写回同一条消息
   async function handleStoryContinue(msgId: string) {
-    const msgIndex = messages.findIndex(m => m.id === msgId);
+    // 幕后的对话不算正文，续写只看正文那些消息
+    const storyMessages = messages.filter((message) => !message.behind);
+    const msgIndex = storyMessages.findIndex(m => m.id === msgId);
     if (msgIndex === -1 || isGenerating) return;
-    const partial = messages[msgIndex];
+    const partial = storyMessages[msgIndex];
     if (partial.role !== "assistant") return;
     const sessionId = activeSessionId;
     const characterId = activeCharacterId;
-    const contextMessages = messages.slice(0, msgIndex + 1);
+    const contextMessages = storyMessages.slice(0, msgIndex + 1);
     setActiveMessageId(null);
     autoBottomLockRef.current = true;
     requestAnimationFrame(() => scrollStoryToBottom());
@@ -1752,6 +1806,12 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
           onButtonVisibleChange={(visible) => {
             saveStoryCommandButtonVisible(visible);
             setCommandButtonVisible(visible);
+          }}
+          behind={behind}
+          onBehindChange={(on) => {
+            if (!currentSession) return;
+            updateStorySession(currentSession.id, { behind: on ? true : undefined });
+            setStorageVersion((value) => value + 1);
           }}
           commands={quickCommands}
           onCommandsChange={(commands) => setQuickCommands(saveStoryQuickCommands(commands))}
@@ -2162,14 +2222,21 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                   </button>
                 ) : null}
                 {visibleMessages.map((message) => {
-                  const speakerName = message.role === "user"
-                    ? (userIdentity?.name?.trim() || "我")
-                    : message.role === "assistant"
-                      ? currentCharacter.name
-                      : "系统";
+                  // 幕后：和模型本体的讨论，发言人写「模型本体」，头像不借用角色
+                  const speakerName = message.behind
+                    ? (message.role === "user"
+                        ? (userIdentity?.name?.trim() || "我")
+                        : message.role === "assistant"
+                          ? "模型本体"
+                          : "系统")
+                    : message.role === "user"
+                      ? (userIdentity?.name?.trim() || "我")
+                      : message.role === "assistant"
+                        ? currentCharacter.name
+                        : "系统";
                   const avatarUrl = message.role === "user"
                     ? (userIdentity?.avatarUrl || undefined)
-                    : message.role === "assistant"
+                    : message.role === "assistant" && !message.behind
                       ? (currentCharacter.avatar || undefined)
                       : undefined;
                   // 番外模板发出的指令折叠成一张卡；编辑时照常显示原文
@@ -2181,6 +2248,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                       key={message.id}
                       className={`story-row${selectingMessageId === message.id ? " is-selecting" : ""}`}
                       data-role={message.role}
+                      data-behind={message.behind ? "true" : undefined}
                       data-story-msg-id={message.id}
                       onPointerDown={(e) => handleMsgPointerDown(e, message.id)}
                       onPointerMove={handleMsgPointerMove}
@@ -2199,7 +2267,10 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                             <Avatar src={avatarUrl} name={speakerName} size="md" />
                           </div>
                           <div className="story-msg-meta">
-                            <span className="story-msg-name">{speakerName}</span>
+                            <span className="story-msg-name">
+                              {speakerName}
+                              {message.behind ? <span className="story-behind-tag">幕后</span> : null}
+                            </span>
                             <span className="story-msg-time">{formatStoryTime(message.createdAt)}</span>
                           </div>
                         </div>
@@ -2271,7 +2342,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                                   <div style={{ display: "flex" }}>
                                     <button onClick={() => handleStoryCopy(message.rawContent)} className="story-ctx-btn">复制</button>
                                     <button onClick={() => handleStoryEditStart(message)} className="story-ctx-btn">编辑</button>
-                                    {(message.role === "assistant" || message.role === "user") && !message.instruction && (
+                                    {/* 幕后的对话不是剧情正文：收藏 / 分享 / 重试 / 续写都不出现 */}
+                                    {(message.role === "assistant" || message.role === "user") && !message.instruction && !message.behind && (
                                       <button onClick={() => setCollectChoiceId(message.id)} className="story-ctx-btn">收藏</button>
                                     )}
                                     {message.id === continuableMessageId && !isGenerating && (
@@ -2279,14 +2351,14 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                                     )}
                                   </div>
                                   <div style={{ display: "flex" }}>
-                                    {(message.role === "assistant" || message.role === "user") && (
+                                    {(message.role === "assistant" || message.role === "user") && !message.behind && (
                                       <button onClick={() => { void handleStoryRetry(message.id); }} className="story-ctx-btn story-ctx-btn-danger">重试</button>
                                     )}
                                     <button onClick={() => handleStoryDelete(message.id)} className="story-ctx-btn story-ctx-btn-danger">删除</button>
                                     <button onClick={() => handleStoryDeleteFrom(message.id)} className="story-ctx-btn story-ctx-btn-danger">删除以下</button>
                                   </div>
                                   {/* 分享只在番外出现：发出去的那句话是「分享了一篇番外剧情」 */}
-                                  {isExtra && (message.role === "assistant" || message.role === "user") && !message.instruction ? (
+                                  {isExtra && (message.role === "assistant" || message.role === "user") && !message.instruction && !message.behind ? (
                                     <div style={{ display: "flex" }}>
                                       <button
                                         onClick={() => setShareChoiceId(message.id)}
@@ -2342,11 +2414,17 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         characterName={currentCharacter.name}
         isGenerating={isGenerating}
         appendRequest={composerAppendRequest}
-        onSend={(text) => { void handleSend(text); }}
+        onSend={(text) => { void handleSend(text, undefined, false, behind); }}
         onStop={handleStopGeneration}
         onOpenTemplate={isExtra ? openTemplate : undefined}
         showCommandButton={commandButtonVisible}
         quickCommands={quickCommands}
+        behind={behind}
+        onExitBehind={() => {
+          if (!currentSession) return;
+          updateStorySession(currentSession.id, { behind: undefined });
+          setStorageVersion((value) => value + 1);
+        }}
         onSendInstruction={(text) => { void handleSend(text, undefined, true); }}
       />
 

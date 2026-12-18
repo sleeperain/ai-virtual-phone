@@ -79,6 +79,8 @@ export type StorySession = {
   fontAsset?: string;
   /** 正文文字颜色（#rrggbb）；番外设成空字符串就是番外用主题默认色 */
   textColor?: string;
+  /** 这个窗口的「幕后」开关：开着时发的话是和模型本体讨论设定，不进正文上下文、不进记忆区 */
+  behind?: boolean;
   lastMessageId?: string;
   lastMessagePreview?: string;
 };
@@ -99,6 +101,8 @@ export type StoryMessage = {
   extraOrder?: StoryExtraOrder;
   /** 系统指令：作为 system 发给模型，不算用户说的话 */
   instruction?: boolean;
+  /** 幕后：和模型本体讨论角色设定/剧情的话，不进正文上下文、不进记忆区 */
+  behind?: boolean;
 };
 
 export type StoryProjectionEntry = {
@@ -520,6 +524,11 @@ export function pushStoryMessage(
   _messagesCache.push(message);
   withStoryDb((db) => db.messages.put(message));
 
+  // 幕后的对话不算剧情正文：不改列表里那条正文预览
+  if (message.behind) {
+    updateStorySession(message.sessionId, { updatedAt: message.createdAt });
+    return message;
+  }
   const previewSource = message.renderedContent || message.rawContent;
   const preview = previewSource.replace(/\s+/g, " ").trim().slice(0, 64);
   updateStorySession(message.sessionId, {
@@ -612,6 +621,8 @@ export function loadStoryProjectionEntries(
   for (let i = 0; i < messages.length; i++) {
     const current = messages[i];
     if (current.role !== "assistant") continue;
+    // 幕后的对话不进记忆区
+    if (current.behind) continue;
     if (options?.afterTimestamp && current.createdAt <= options.afterTimestamp) continue;
 
     if (!current.storySummary) continue;

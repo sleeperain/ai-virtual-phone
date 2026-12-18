@@ -227,6 +227,88 @@ export async function generateStoryCompletion(
   };
 }
 
+/** 幕后：和模型本体讨论角色设定与剧情。上下文只有幕后自己的对话（最前面放一条幕后指令），
+ *  不带剧情正文历史、不带记忆区和其它 App 的时间线；回复也不提取摘要、不写进记忆区 */
+export async function generateStoryBehindCompletion(
+  characterId: string,
+  history: StoryMessage[],
+  options?: { signal?: AbortSignal; bindings?: StoryExtraBindings; extra?: boolean },
+): Promise<StoryGenerationResult> {
+  const character = loadCharacters().find((item) => item.id === characterId);
+  if (!character) {
+    throw new ChatEngineError(`Character not found: ${characterId}`);
+  }
+
+  const sessionId = history[history.length - 1]?.sessionId;
+  const { apiConfig, preset, regexes, renderRegexes, worldBooks, regexSignature, summaryTag } = resolveStoryConfigs(characterId, options?.bindings, sessionId);
+  const llmMessages = await buildBehindPromptMessages(characterId, history, preset, regexes, worldBooks);
+
+  const userIdentity = resolveUserIdentity(characterId, "story");
+  const macroEngine = new MacroEngine(character.name, userIdentity?.name ?? "用户");
+
+  const rawOutput = await sendLLMRequestPreferStream(apiConfig, preset, llmMessages, regexes, {
+    characterName: character.name,
+  }, { skipOutputRegex: true, includeReasoning: true, appId: "story", appTags: storyAppTags(options?.extra), characterId, signal: options?.signal });
+
+  const parsed = parseStoryResponse(rawOutput, renderRegexes, {
+    summaryTag,
+    foldTags: DEFAULT_STORY_FOLD_TAGS,
+    macroEngine,
+    activeTags: ["story"],
+  });
+  return {
+    rawText: parsed.rawText,
+    renderedText: parsed.renderedText,
+    // 幕后不进记忆区，摘要留空
+    storySummary: "",
+    regexSignature,
+    parserVersion: STORY_PARSER_VERSION,
+    promptMessages: llmMessages,
+    model: apiConfig.defaultModel,
+    presetName: preset?.name || "默认预设",
+  };
+}
+
+function toBehindHistoryMessage(message: StoryMessage): ChatMessage {
+  return {
+    id: message.id,
+    sessionId: message.sessionId,
+    role: message.role,
+    content: message.rawContent,
+    status: "sent",
+    createdAt: message.createdAt,
+    ...(message.role === "system" ? { mediaType: "system_instruction" as const } : {}),
+  };
+}
+
+/** 幕后的提示词：只带幕后自己的对话（幕后指令在最前面当 system），
+ *  不带记忆区、日程、其它 App 的近期时间线——和正文完全是两套上下文 */
+async function buildBehindPromptMessages(
+  characterId: string,
+  history: StoryMessage[],
+  preset: PresetConfig | null,
+  regexes: RegexConfig[],
+  worldBooks: WorldBookConfig[],
+): Promise<LLMMessage[]> {
+  const character = loadCharacters().find((item) => item.id === characterId);
+  if (!character) {
+    throw new ChatEngineError(`Character not found: ${characterId}`);
+  }
+  const userIdentity = resolveUserIdentity(characterId, "story");
+  const historyMessages = history
+    .filter((message) => message.behind === true || message.instruction === true)
+    .map(toBehindHistoryMessage);
+  return assemblePromptPayload({
+    character,
+    history: historyMessages,
+    preset,
+    worldBooks,
+    regexes,
+    userIdentity,
+    appId: "story",
+  });
+}
+
 /** 新写的这段接到写了一半的那条后面：
  *  - 思维链（<think> 块）只留在整条最前面那一份，新写的这段前面的去掉，不然会插在正文中间
  *  - 写了一半的那段里 <content> 还没闭合、模型又从 <content> 开头写，就去掉重复的开头标签
@@ -375,7 +457,8 @@ export function rebuildStorySessionRenderCache(
   const macroEngine = new MacroEngine(character?.name ?? "", userIdentity?.name ?? "用户");
 
   const rebuilt = loadStoryMessages(sessionId).map((message) => {
-    if (message.role !== "assistant") {
+    // 幕后的回复不是剧情正文：原样显示，不解析出摘要
+    if (message.role !== "assistant" || message.behind) {
       return {
         ...message,
         renderedContent: message.renderedContent || message.rawContent,

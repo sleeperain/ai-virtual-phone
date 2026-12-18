@@ -117,3 +117,25 @@ export function deleteStoryContinuePromptPreset(id: string): void {
     const next = all.filter((preset) => preset.id !== id);
     if (next.length !== all.length) kvSet(CONTINUE_PROMPT_PRESETS_KEY, JSON.stringify(next));
 }
+
+// ── 幕后：和模型本体讨论角色设定与剧情，不扮演角色 ──
+// 每个窗口各有自己的开关（存在会话记录里）；这一段指令是共用的，侧栏里可以改
+
+const BEHIND_PROMPT_KEY = "ai_phone_story_behind_prompt_v1";
+registerKvMigration(BEHIND_PROMPT_KEY);
+
+const MAX_BEHIND_PROMPT_LENGTH = 4000;
+
+export const DEFAULT_STORY_BEHIND_PROMPT =
+    "现在进入「幕后」模式：暂停当前剧情和角色扮演，不要以角色身份说话，不要用角色的口吻写作，不要续写剧情，也不要输出角色对白或叙事段落。你现在是模型本体，正在和创作者讨论这个角色与这部剧情，请用平实、直接的方式回答：可以讨论角色设定、人物性格与动机、世界观与剧情走向、情节编排与节奏、伏笔，以及你对这个角色的理解与把握；也可以提出建议、备选方案，或直接指出设定里的问题。等创作者退出幕后，或明确说「回到正文」，再恢复扮演。";
+
+/** 没改过就是默认那段；清空了发的时候也用默认的 */
+export function loadStoryBehindPrompt(): string {
+    if (typeof window === "undefined") return DEFAULT_STORY_BEHIND_PROMPT;
+    const stored = kvGet(BEHIND_PROMPT_KEY);
+    return stored === null ? DEFAULT_STORY_BEHIND_PROMPT : stored;
+}
+
+export function saveStoryBehindPrompt(text: string): void {
+    kvSet(BEHIND_PROMPT_KEY, text.slice(0, MAX_BEHIND_PROMPT_LENGTH));
+}

@@ -18,11 +18,14 @@ import { loadWorldBookFolders, loadWorldBookRootOrder } from "@/lib/worldbook-fo
 import { loadApiConfigFolders, loadApiConfigRootOrder } from "@/lib/api-config-folders";
 import { buildPickerEntries } from "@/lib/item-folders";
 import {
+  DEFAULT_STORY_BEHIND_PROMPT,
   DEFAULT_STORY_CONTINUE_PROMPT,
   appendStoryCommand,
   deleteStoryContinuePromptPreset,
+  loadStoryBehindPrompt,
   loadStoryContinuePrompt,
   loadStoryContinuePromptPresets,
+  saveStoryBehindPrompt,
   saveStoryContinuePrompt,
   saveStoryContinuePromptPreset,
   type StoryContinuePromptPreset,
@@ -1058,11 +1061,43 @@ function StoryContinuePromptEditor() {
   );
 }
 
-/** 侧栏里管系统指令：输入栏显不显示「指令」按钮，快捷指令的增删，续写提示词 */
+/** 幕后指令：点开幕后时放在幕后对话最前面那条 system，可以改 */
+function StoryBehindPromptEditor() {
+  const [text, setText] = useState(() => loadStoryBehindPrompt());
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useAutoGrowTextarea(inputRef, text, 240);
+  const change = (next: string) => {
+    setText(next);
+    saveStoryBehindPrompt(next);
+  };
+  return (
+    <div className="story-command-manage">
+      <div className="story-continue-head">
+        <span className="story-command-manage-label">幕后指令</span>
+        {text !== DEFAULT_STORY_BEHIND_PROMPT ? (
+          <button type="button" onClick={() => change(DEFAULT_STORY_BEHIND_PROMPT)}>恢复默认</button>
+        ) : null}
+      </div>
+      <textarea
+        ref={inputRef}
+        className="story-continue-input"
+        rows={1}
+        value={text}
+        placeholder="点开幕后时放在最前面，告诉模型暂停扮演、和你讨论设定"
+        aria-label="幕后指令"
+        onChange={(event) => change(event.target.value)}
+      />
+    </div>
+  );
+}
+
+/** 侧栏里管系统指令：输入栏显不显示「指令」按钮，幕后，快捷指令的增删，续写提示词 */
 
 export function StoryCommandSettingsSection({
   buttonVisible,
   onButtonVisibleChange,
+  behind,
+  onBehindChange,
   commands,
   onCommandsChange,
   sending,
@@ -1070,6 +1105,9 @@ export function StoryCommandSettingsSection({
 }: {
   buttonVisible: boolean;
   onButtonVisibleChange: (visible: boolean) => void;
+  /** 当前这个窗口的幕后开关 */
+  behind: boolean;
+  onBehindChange: (on: boolean) => void;
   commands: string[];
   onCommandsChange: (commands: string[]) => void;
   /** 正在生成时不能发 */
@@ -1118,6 +1156,18 @@ export function StoryCommandSettingsSection({
         <span>输入栏显示「指令」按钮</span>
         <i aria-hidden="true" />
       </button>
+      <button
+        type="button"
+        className="story-template-toggle"
+        role="switch"
+        aria-checked={behind}
+        data-on={behind ? "true" : undefined}
+        onClick={() => onBehindChange(!behind)}
+      >
+        <span>幕后（和模型本体讨论设定）</span>
+        <i aria-hidden="true" />
+      </button>
+      <div className="story-bg-row-help">只对当前这个窗口生效；幕后说的话不进正文上下文，也不进记忆区</div>
       <div className="story-command-manage">
         <span className="story-command-manage-label">快捷指令</span>
         {commands.length > 0 ? (
@@ -1152,6 +1202,7 @@ export function StoryCommandSettingsSection({
         </div>
       </div>
       <StoryContinuePromptEditor />
+      <StoryBehindPromptEditor />
     </div>
   );
 }
