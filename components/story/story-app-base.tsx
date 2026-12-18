@@ -1236,25 +1236,17 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
 
     try {
       const sessionHistory = loadStoryMessages(sessionId);
-      // 正文的历史永远不含幕后的对话；幕后那一路只带幕后自己的对话，最前面加一条幕后指令
+      // 正文的历史永远不含幕后的对话；幕后那一路只带幕后自己的对话，
+      // 幕后指令不进历史，而是贴在请求最末尾（压过预设里的扮演和输出格式要求）
       const behindHistoryBase = sessionHistory.filter((message) => message.behind === true);
-      const behindInstruction: StoryMessage = {
-        id: `behind_${Date.now().toString(36)}`,
-        sessionId,
-        role: "system",
-        instruction: true,
-        behind: true,
-        rawContent: loadStoryBehindPrompt().trim() || DEFAULT_STORY_BEHIND_PROMPT,
-        renderedContent: "",
-        createdAt: new Date().toISOString(),
-      };
+      const behindDirective = loadStoryBehindPrompt().trim() || DEFAULT_STORY_BEHIND_PROMPT;
       const historyForGeneration = behindMode
-        ? [behindInstruction, ...behindHistoryBase]
+        ? behindHistoryBase
         : extra
           ? storyExtraHistory(sessionHistory.filter((message) => !message.behind))
           : sessionHistory.filter((message) => !message.behind);
       const result = behindMode
-        ? await generateStoryBehindCompletion(characterId, historyForGeneration, {
+        ? await generateStoryBehindCompletion(characterId, historyForGeneration, behindDirective, {
             signal: generationRun.controller.signal,
             bindings,
             extra,

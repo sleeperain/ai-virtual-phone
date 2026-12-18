@@ -148,6 +148,9 @@ export interface AssemblerInput {
     backpackContext?: string;
     /** 会话 id：用于自动装配背包上下文（不传时从 history 推断） */
     sessionId?: string;
+    /** 剧情「幕后」模式的指令：暂停扮演、和模型本体讨论设定。
+     *  作为独立系统块贴在请求最末尾（深度 0、order 900），压过预设里所有扮演/格式要求 */
+    behindDirective?: string;
 }
 
 type PromptBlock = {
@@ -994,6 +997,20 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 marker: "weatherAware",
             });
         }
+    }
+
+    // --- 剧情「幕后」：暂停扮演，和模型本体讨论设定 ---
+    // 必须贴在最后（深度 0、order 900）并且独立成条：预设里的扮演指令、输出格式要求
+    // （<content>/<summary> 那套）都排在它前面，位置一旦靠前模型就会照旧演下去。
+    if (input.behindDirective && input.behindDirective.trim()) {
+        blocks.push({
+            text: input.behindDirective.trim(),
+            role: "system",
+            depth: 0,
+            order: 900,
+            marker: "behindDirective",
+            standalone: true,
+        });
     }
 
     // --- 随身背包（物品清单 + 角色可写入的操作标记）---

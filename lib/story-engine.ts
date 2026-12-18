@@ -227,11 +227,14 @@ export async function generateStoryCompletion(
   };
 }
 
-/** 幕后：和模型本体讨论角色设定与剧情。上下文只有幕后自己的对话（最前面放一条幕后指令），
- *  不带剧情正文历史、不带记忆区和其它 App 的时间线；回复也不提取摘要、不写进记忆区 */
+/** 幕后：和模型本体讨论角色设定与剧情。
+ *  上下文只有幕后自己的对话，不带剧情正文历史、不带记忆区和其它 App 的时间线；
+ *  幕后指令以「请求末尾的独立系统块」注入（behindDirective），压过预设里的扮演与输出格式要求；
+ *  回复也不提取摘要、不写进记忆区 */
 export async function generateStoryBehindCompletion(
   characterId: string,
   history: StoryMessage[],
+  directive: string,
   options?: { signal?: AbortSignal; bindings?: StoryExtraBindings; extra?: boolean },
 ): Promise<StoryGenerationResult> {
   const character = loadCharacters().find((item) => item.id === characterId);
@@ -241,7 +244,7 @@ export async function generateStoryBehindCompletion(
 
   const sessionId = history[history.length - 1]?.sessionId;
   const { apiConfig, preset, regexes, renderRegexes, worldBooks, regexSignature, summaryTag } = resolveStoryConfigs(characterId, options?.bindings, sessionId);
-  const llmMessages = await buildBehindPromptMessages(characterId, history, preset, regexes, worldBooks);
+  const llmMessages = await buildBehindPromptMessages(characterId, history, preset, regexes, worldBooks, directive);
 
   const userIdentity = resolveUserIdentity(characterId, "story");
   const macroEngine = new MacroEngine(character.name, userIdentity?.name ?? "用户");
@@ -257,8 +260,9 @@ export async function generateStoryBehindCompletion(
     activeTags: ["story"],
   });
   return {
-    rawText: parsed.rawText,
-    renderedText: parsed.renderedText,
+    // 模型要是还按剧情格式套了 <content>/<summary>，幕后这边把外壳剥掉，只留讨论的正文
+    rawText: stripStoryWrappers(parsed.rawText),
+    renderedText: stripStoryWrappers(parsed.renderedText),
     // 幕后不进记忆区，摘要留空
     storySummary: "",
     regexSignature,
@@ -267,6 +271,14 @@ export async function generateStoryBehindCompletion(
     model: apiConfig.defaultModel,
     presetName: preset?.name || "默认预设",
   };
+}
+
+/** 幕后的回复不该用剧情的输出格式：有 <content> 就只取里面的，<summary> 整块丢掉，再把残留的标签摘掉 */
+function stripStoryWrappers(text: string): string {
+  let next = text.replace(/<summary>[\s\S]*?<\/summary>/gi, "").replace(/<\/?summary>/gi, "");
+  const block = next.match(/<content>([\s\S]*?)<\/content>/i);
+  if (block) next = block[1];
+  return next.replace(/<\/?content>/gi, "").trim();
 }
 
 function toBehindHistoryMessage(message: StoryMessage): ChatMessage {
@@ -281,14 +293,15 @@ function toBehindHistoryMessage(message: StoryMessage): ChatMessage {
   };
 }
 
-/** 幕后的提示词：只带幕后自己的对话（幕后指令在最前面当 system），
- *  不带记忆区、日程、其它 App 的近期时间线——和正文完全是两套上下文 */
+/** 幕后的提示词：只带幕后自己的对话（不带记忆区、日程、其它 App 的近期时间线），
+ *  幕后指令走 behindDirective 贴在请求最末尾——和正文完全是两套上下文 */
 async function buildBehindPromptMessages(
   characterId: string,
   history: StoryMessage[],
   preset: PresetConfig | null,
   regexes: RegexConfig[],
   worldBooks: WorldBookConfig[],
+  directive: string,
 ): Promise<LLMMessage[]> {
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) {
@@ -296,7 +309,7 @@ async function buildBehindPromptMessages(
   }
   const userIdentity = resolveUserIdentity(characterId, "story");
   const historyMessages = history
-    .filter((message) => message.behind === true || message.instruction === true)
+    .filter((message) => message.behind === true)
     .map(toBehindHistoryMessage);
   return assemblePromptPayload({
     character,
@@ -306,6 +319,7 @@ async function buildBehindPromptMessages(
     regexes,
     userIdentity,
     appId: "story",
+    behindDirective: directive,
   });
 }
 
