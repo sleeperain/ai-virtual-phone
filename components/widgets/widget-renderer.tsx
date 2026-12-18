@@ -1516,9 +1516,8 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview, variant 
               <span className="wg-wxs-unit">°</span>
             </div>
             <div className="wg-wxs-wx">{bottomText}</div>
-            <div className="wg-wxs-rng">
-              {tmax === null || tmin === null ? "--°/--°" : `${tmax}°/${tmin}°`}
-            </div>
+            {/* 最高/最低温的顺序和 2×2 卡片保持一致：最低在前 */}
+            <div className="wg-wxs-rng">{rangeNode}</div>
           </div>
           <div className={`wg-wxs-caption${captionText ? "" : " wg-wxs-caption-empty"}`}>
             {captionText || "点击编辑文案"}
