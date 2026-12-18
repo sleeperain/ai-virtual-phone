@@ -4201,17 +4201,11 @@
   line-height: 1.3;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-/* 开启后那一行不再带底色和边框（只剩滑块自己变色 + 文字颜色加深）：
-   边框改透明而不是去掉，避免开关时整行上下跳 2px。 */
-.wg-wx-aware-on {
-  border-color: transparent;
-  background: transparent;
-  color: var(--c-text-title, #2c3440);
-}
-
+/* 开关开 / 关时，这一行的底色、边框、文字颜色都**完全不变**——
+   视觉上只有右边那颗滑块在动（轨道变色 + 小圆块右移）。
+   所以这里不再给 .wg-wx-aware-on 定义行级样式。 */
 .wg-wx-aware-text {
   flex: 1 1 auto;
   min-width: 0;
@@ -4258,8 +4252,8 @@
    原生 · 天气条 (1×4)
 
    和 2×2 天气卡片共用同一套 config / 取数 / 弹窗，只是排版不同：
-   左边一列三行（图标+气温 / 天气文字 / 最高~最低），
-   右边 1/3 宽是自定义文案，右对齐。
+   左边一列三行（图标+气温 / 天气文字 / 最低~最高），
+   右边 1/2 宽是自定义文案，右对齐。
    卡片底、字色同样不写死：底色走主题那条通用规则，
    字/图标走 currentColor + data-tone="dark" 自动切深浅。
 ---------------------------------------------------- */
@@ -4349,9 +4343,9 @@
 
 /* 右侧文案：固定占 1/3 宽、右对齐；没有文案时是更淡的占位提示 */
 .wg-wxs-caption {
-  flex: 0 0 33.33%;
-  width: 33.33%;
-  max-width: 33.33%;
+  flex: 0 0 50%;
+  width: 50%;
+  max-width: 50%;
   text-align: right;
   font-size: calc(12.5px * var(--app-text-scale, 1));
   line-height: 1.35;

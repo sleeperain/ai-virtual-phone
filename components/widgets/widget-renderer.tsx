@@ -1499,7 +1499,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview, variant 
     <>
       {isStrip ? (
         /* 1×4 横条：左侧三行（图标+气温 / 天气文字 / 最低~最高），
-           右侧 1/3 宽是自定义文案（右对齐）。整块点开同一个弹窗。 */
+           右侧 1/2 宽是自定义文案（右对齐）。整块点开同一个弹窗。 */
         <div
           className="wg-wx wg-wxs"
           ref={cardRef}
@@ -1711,9 +1711,8 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview, variant 
             role="switch"
             aria-checked={draftAware}
           >
-            <span className="wg-wx-aware-text">
-              {draftAware ? "已开启：把当前天气写进角色提示词" : "已关闭：角色不知道此刻天气"}
-            </span>
+            {/* 文案固定不变：开关开/关时这一行只有右边滑块在动 */}
+            <span className="wg-wx-aware-text">让角色知道此刻的天气</span>
             <span className="wg-wx-aware-track" aria-hidden>
               <span className="wg-wx-aware-knob" />
             </span>
