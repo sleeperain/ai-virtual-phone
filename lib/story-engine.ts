@@ -9,7 +9,7 @@ import {
   resolveUserIdentity,
 } from "./settings-storage";
 import type { ApiConfig, PresetConfig, RegexConfig, WorldBookConfig } from "./settings-types";
-import { assemblePromptPayload, type LLMMessage } from "./llm-prompt-assembler";
+import { assemblePromptPayload, isWorldBookEntryActivated, type LLMMessage } from "./llm-prompt-assembler";
 import { applyLlmRequestHooksForPreview, previewMessagesForApi, sendLLMRequestPreferStream, ChatEngineError } from "./chat-engine";
 import { loadMemoryConfig } from "./memory-storage";
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from "./memory-service";
@@ -244,10 +244,10 @@ export async function generateStoryBehindCompletion(
 
   const sessionId = history[history.length - 1]?.sessionId;
   const { apiConfig, preset, regexes, renderRegexes, worldBooks, regexSignature, summaryTag } = resolveStoryConfigs(characterId, options?.bindings, sessionId);
-  const llmMessages = await buildBehindPromptMessages(characterId, history, preset, regexes, worldBooks, directive);
 
   const userIdentity = resolveUserIdentity(characterId, "story");
   const macroEngine = new MacroEngine(character.name, userIdentity?.name ?? "用户");
+  const llmMessages = buildBehindPromptMessages(character, history, worldBooks, directive, macroEngine);
 
   const rawOutput = await sendLLMRequestPreferStream(apiConfig, preset, llmMessages, regexes, {
     characterName: character.name,
@@ -281,46 +281,54 @@ function stripStoryWrappers(text: string): string {
   return next.replace(/<\/?content>/gi, "").trim();
 }
 
-function toBehindHistoryMessage(message: StoryMessage): ChatMessage {
-  return {
-    id: message.id,
-    sessionId: message.sessionId,
-    role: message.role,
-    content: message.rawContent,
-    status: "sent",
-    createdAt: message.createdAt,
-    ...(message.role === "system" ? { mediaType: "system_instruction" as const } : {}),
-  };
-}
-
-/** 幕后的提示词：只带幕后自己的对话（不带记忆区、日程、其它 App 的近期时间线），
- *  幕后指令走 behindDirective 贴在请求最末尾——和正文完全是两套上下文 */
-async function buildBehindPromptMessages(
-  characterId: string,
+/** 幕后的提示词：彻底抛开预设（没有预设条目、没有扮演要求、没有输出格式），
+ *  自己拼一份——一条 system（角色设定 + 世界书激活条目 + 幕后指令），后面接幕后自己的对话。
+ *  不带正文历史、不带记忆区、不带日程和其它 App 的时间线 */
+function buildBehindPromptMessages(
+  character: { name: string; persona?: string; personality?: string; tags?: string[] },
   history: StoryMessage[],
-  preset: PresetConfig | null,
-  regexes: RegexConfig[],
   worldBooks: WorldBookConfig[],
   directive: string,
-): Promise<LLMMessage[]> {
-  const character = loadCharacters().find((item) => item.id === characterId);
-  if (!character) {
-    throw new ChatEngineError(`Character not found: ${characterId}`);
+  engine: MacroEngine,
+): LLMMessage[] {
+  const behind = history.filter((message) => message.behind === true);
+  // 世界书按幕后最近的对话做关键词激活（常驻条目不看关键词）
+  const activation = behind.slice(-10).map((message) => message.rawContent).join("\n");
+  const bookSections: string[] = [];
+  for (const wb of worldBooks) {
+    const active = (wb.entries || []).filter((entry) => (
+      !entry.disable && (entry.constant || isWorldBookEntryActivated(entry, activation))
+    ));
+    const body = [...active]
+      .sort((a, b) => (a.insertion_order ?? 50) - (b.insertion_order ?? 50))
+      .map((entry) => engine.expand(entry.content).trim())
+      .filter(Boolean)
+      .join("\n\n");
+    if (body) bookSections.push(`### ${wb.name || wb.id}\n${body}`);
   }
-  const userIdentity = resolveUserIdentity(characterId, "story");
-  const historyMessages = history
-    .filter((message) => message.behind === true)
-    .map(toBehindHistoryMessage);
-  return assemblePromptPayload({
-    character,
-    history: historyMessages,
-    preset,
-    worldBooks,
-    regexes,
-    userIdentity,
-    appId: "story",
-    behindDirective: directive,
-  });
+
+  const tags = (character.tags || []).map((tag) => String(tag).trim()).filter(Boolean).join("、");
+  const cardSections = [
+    `名称：${character.name}${tags ? `（标签：${tags}）` : ""}`,
+    character.persona?.trim() ? `人设：\n${engine.expand(character.persona.trim())}` : "",
+    character.personality?.trim() ? `性格：\n${engine.expand(character.personality.trim())}` : "",
+  ].filter(Boolean);
+
+  const systemText = [
+    "下面是你要和创作者讨论的角色资料。当前是「幕后」模式：你不是在扮演这个角色，而是在和创作者一起讨论 TA 和这部剧情。",
+    engine.userName?.trim() ? `创作者的称呼：${engine.userName.trim()}` : "",
+    `【角色设定】\n${cardSections.join("\n\n")}`,
+    bookSections.length > 0 ? `【世界书】\n${bookSections.join("\n\n")}` : "",
+    directive,
+  ].filter(Boolean).join("\n\n");
+
+  return [
+    { role: "system", content: systemText },
+    ...behind.map((message) => ({
+      role: (message.role === "assistant" ? "assistant" : "user") as "assistant" | "user",
+      content: message.rawContent,
+    })),
+  ];
 }
 
 /** 新写的这段接到写了一半的那条后面：
