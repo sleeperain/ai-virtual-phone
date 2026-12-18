@@ -3798,8 +3798,9 @@
   height: calc(32px * var(--app-text-scale, 1));
   border-radius: 50%;
   overflow: hidden;
-  background: #f1f1f4;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+  /* 底色走主题的输入框底色（原来是写死的 #f1f1f4，深色主题下会跳出一块白） */
+  background: var(--c-input, #f1f1f4);
+  box-shadow: inset 0 0 0 1px var(--c-input-border, rgba(0, 0, 0, 0.06));
 }
 
 .wg-ap-avatar-thumb img {
@@ -3809,33 +3810,39 @@
   display: block;
 }
 
-/* 头像那一行的按钮：方形 + 3px 圆角 + 只靠底色区分（不要胶囊描边）。
-   弹窗本身是圆角卡片，这里做成方角小块比胶囊更贴。 */
+/* 头像那一行的按钮：对齐弹窗里其它按钮（.ui-btn 家族）的观感——
+   圆角 var(--ui-radius)（= .ui-input 的 10px）、字号 12.6px / 字重 600、
+   底色用系统里既有的两档「淡色底」：
+     主按钮 = .ui-btn-soft-action（强调色 10% 淡底 + 强调色字）
+     次要按钮 = .ui-btn-outline（普通文字色 8% 淡底 + 标题色字）
+   不写死颜色，深色主题下跟着主题变量一起走。 */
 .wg-ap-avatar-btn {
   appearance: none;
   -webkit-appearance: none;
   flex: 0 0 auto;
-  height: calc(30px * var(--app-text-scale, 1));
-  padding: 0 calc(11px * var(--app-text-scale, 1));
+  height: calc(32px * var(--app-text-scale, 1));
+  padding: 0 calc(13px * var(--app-text-scale, 1));
   border: none;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--c-icon-active, #5b8fb9) 13%, transparent);
-  color: var(--c-icon-active, #5b8fb9);
-  font-size: calc(12px * var(--app-text-scale, 1));
+  border-radius: var(--ui-radius, 10px);
+  background: color-mix(in srgb, var(--c-icon-active) 10%, transparent);
+  color: var(--c-icon-active);
+  font-size: calc(12.6px * var(--app-text-scale, 1));
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
-  transition: background 0.15s ease, opacity 0.15s ease;
+  transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .wg-ap-avatar-btn:active {
-  opacity: 0.7;
+  transform: scale(0.96);
+  opacity: 0.9;
 }
 
-/* 「恢复默认」：次要动作，同形状但只给中性灰底，不抢主按钮的颜色 */
+/* 「恢复默认」：次要动作，中性淡底 + 标题色字，不抢主按钮的强调色 */
 .wg-ap-avatar-btn-ghost {
-  background: color-mix(in srgb, var(--c-text, #797e85) 12%, transparent);
-  color: var(--c-text, #797e85);
+  background: color-mix(in srgb, var(--c-text) 8%, transparent);
+  color: var(--c-text-title);
 }
 
 /* ----------------------------------------------------
