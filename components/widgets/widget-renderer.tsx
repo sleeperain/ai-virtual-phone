@@ -26,6 +26,7 @@ import {
   placeSubtitle,
   searchPlaces,
   weatherNeedsRefresh,
+  WEATHER_AWARE_KEY,
   type PlaceCandidate,
 } from "@/lib/weather-widget";
 import {
@@ -1230,7 +1231,10 @@ function CaptionNoteWidget({ config, widgetId, onConfigChange, preview }: any) {
    - 点整块弹窗选地址 → 从候选里拿到经纬度 → 拉当日天气，结果写进组件 config 落盘；
    - 自动刷新：每 6 小时一刷 + 跨天必刷（判定在 lib/weather-widget.ts 的
      weatherNeedsRefresh）。组件每 30 秒对一次表，到点了才真的联网；
-     拉取失败有 5 分钟冷却，不会每 30 秒锤一次接口。
+     拉取失败有 5 分钟冷却，不会每 30 秒锤一次接口；
+   - 「天气感知」开关（弹窗里）：打开后 config.weatherAware=true，
+     组装器拼提示词时读它，把当前天气当系统实时状态塞进去
+     （buildWeatherContextForPrompt，单聊/群聊两个装配路径都有）。
    ══════════════════════════════════════════ */
 /* ── 文字颜色跟着「字后面真正衬着什么」走 ──
    默认的 --c-home-card 几乎是全透明的，字其实是压在壁纸上，所以判据和那些
@@ -1322,6 +1326,9 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const fetchedAt = typeof cfg.fetchedAt === "number" ? cfg.fetchedAt : 0;
   const region = typeof cfg.region === "string" ? cfg.region : "";
   const iconSet = resolveWeatherIconSet(cfg.iconSet);
+  // 「天气感知」：打开后把当前天气写进角色提示词（见 lib/weather-widget 的
+  // buildWeatherContextForPrompt，组装器每次拼提示词时读这个键）
+  const weatherAware = cfg[WEATHER_AWARE_KEY] === true;
 
   // 配置和回调每次渲染都可能是新对象：用 ref 抓最新的，
   // 免得拉取回来写回时把用户刚改的字段盖掉
@@ -1335,6 +1342,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
   const [showEdit, setShowEdit] = useState(false);
   const [draft, setDraft] = useState(place);
   const [draftSet, setDraftSet] = useState<WeatherIconSetId>(iconSet);
+  const [draftAware, setDraftAware] = useState<boolean>(weatherAware);
   const [results, setResults] = useState<PlaceCandidate[]>([]);
   const [picked, setPicked] = useState<PlaceCandidate | null>(null);
   const [searching, setSearching] = useState(false);
@@ -1388,6 +1396,7 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
     e.stopPropagation();
     setDraft(place);
     setDraftSet(iconSet);
+    setDraftAware(weatherAware);
     setResults([]);
     setPicked(null);
     setSearchMsg("");
@@ -1429,7 +1438,9 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
 
   async function handleSave() {
     const q = draft.trim();
-    const setPatch: Record<string, unknown> = draftSet !== iconSet ? { iconSet: draftSet } : {};
+    const setPatch: Record<string, unknown> = {};
+    if (draftSet !== iconSet) setPatch.iconSet = draftSet;
+    if (draftAware !== weatherAware) setPatch[WEATHER_AWARE_KEY] = draftAware;
 
     // 没点选候选：
     //  · 地址没改（或空）→ 只是改画风，直接落盘关窗；
@@ -1613,6 +1624,37 @@ function WeatherCardWidget({ config, widgetId, onConfigChange, preview }: any) {
               );
             })}
           </div>
+          {/* 天气感知：和「时间感知」一个意思——打开后角色能在提示词里看到此刻天气 */}
+          <label
+            style={{
+              fontSize: "calc(13px*var(--app-text-scale,1))",
+              color: "var(--c-text)",
+              margin: "14px 0 6px",
+              display: "block",
+            }}
+          >
+            天气感知
+          </label>
+          <button
+            type="button"
+            className={`wg-wx-aware${draftAware ? " wg-wx-aware-on" : ""}`}
+            onClick={() => setDraftAware((v) => !v)}
+            role="switch"
+            aria-checked={draftAware}
+          >
+            <span className="wg-wx-aware-text">
+              {draftAware ? "已开启：把当前天气写进角色提示词" : "已关闭：角色不知道此刻天气"}
+            </span>
+            <span className="wg-wx-aware-track" aria-hidden>
+              <span className="wg-wx-aware-knob" />
+            </span>
+          </button>
+          {draftAware && !hasData && (
+            <div className="wg-wx-aware-warn">
+              还没拿到天气数据，角色暂时感知不到；先把地址选好并保存一次。
+            </div>
+          )}
+
           <p
             style={{
               fontSize: "calc(11px*var(--app-text-scale,1))",

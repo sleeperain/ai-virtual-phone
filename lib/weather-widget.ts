@@ -10,6 +10,8 @@
  * 组件那边只认 WeatherSnapshot 这个结构。
  */
 
+import { loadWidgets } from "./widget-storage";
+
 /** 一次成功取天气之后的完整结果，字段名与组件 config 里的键一一对应。 */
 export type WeatherSnapshot = {
   /** 展示用的地名（优先地理编码回来的标准名） */
@@ -61,6 +63,49 @@ export function todayKey(now: Date = new Date()): string {
 /* 原来这里是 msUntilNextMidnight()：组件卡一个定时器到零点整点去刷。
    改成「6 小时一刷 + 跨天刷」之后不再需要它——组件那边统一每 30 秒问一次
    weatherNeedsRefresh()，到点了才真的发请求。 */
+
+/** 天气组件 config 里那个「天气感知」开关的键名（组件写、组装器读，两边都认这一个常量）。 */
+export const WEATHER_AWARE_KEY = "weatherAware";
+
+/**
+ * 拼出要注入提示词的「当前天气」文本（参照 timeContext 的写法）。
+ *
+ * 什么时候返回空串（= 不注入）：
+ * - 没有任何天气组件打开「天气感知」开关；
+ * - 打开了但还没设地址 / 还没取到数据；
+ * - 数据已经是昨天的（dayKey ≠ 今天）——宁可不说，也别让角色描述昨天的天气。
+ *
+ * 组装器直接调用它（和背包、音乐实时状态一样属于「系统实时状态」注入，
+ * 不绑定预设条目：预设里没写对应宏，角色也该知道此刻的天气）。
+ */
+export function buildWeatherContextForPrompt(now: number = Date.now()): string {
+  try {
+    const widgets = loadWidgets();
+    const widget = widgets.find(
+      (w) => w.type === "weatherCard" && (w.config as Record<string, unknown> | undefined)?.[WEATHER_AWARE_KEY] === true,
+    );
+    if (!widget) return "";
+    const cfg = (widget.config ?? {}) as Record<string, unknown>;
+    const place = typeof cfg.place === "string" ? cfg.place.trim() : "";
+    const wx = typeof cfg.wx === "string" ? cfg.wx.trim() : "";
+    const temp = typeof cfg.temp === "number" ? cfg.temp : null;
+    if (!place || temp === null || !wx) return "";
+    const dayKey = typeof cfg.dayKey === "string" ? cfg.dayKey : "";
+    if (dayKey && dayKey !== todayKey(new Date(now))) return "";
+
+    const tmax = typeof cfg.tmax === "number" ? cfg.tmax : null;
+    const tmin = typeof cfg.tmin === "number" ? cfg.tmin : null;
+    const range = tmax !== null && tmin !== null ? `，今日 ${tmin}°C~${tmax}°C` : "";
+    return [
+      "<weather>",
+      `当前天气（${place}）：${wx}，气温 ${temp}°C${range}`,
+      "描写环境、穿着、出行时可以自然呼应此刻的天气，不必刻意反复提起。",
+      "</weather>",
+    ].join("\n");
+  } catch {
+    return "";
+  }
+}
 
 /* ── WMO 天气代码 → 中文天气文字 ──
    Open-Meteo 返回的是 WMO 4677 代码。组件的取图规则按「雷 / 雪 / 雾 / 雨 / 多云 / 晴 / 阴」

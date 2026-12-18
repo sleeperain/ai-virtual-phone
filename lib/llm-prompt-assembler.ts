@@ -15,6 +15,7 @@ import { stripStateAndInnerForPrompt } from "./prompt-sanitizer";
 import { formatPromptTimestamp, getPromptTimestampOptionsForTimeContext, resolvePromptTimeAware, type PromptTimestampOptions } from "./prompt-time";
 import { formatCharacterRelationsForPrompt } from "./character-world-storage";
 import { buildCharacterTimeContext, buildGroupTimeContext, type CharacterTimeContext } from "./character-time";
+import { buildWeatherContextForPrompt } from "./weather-widget";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { buildGroupAdminBracketText } from "./group-admin";
 import { buildBackpackPromptForCharacter } from "./backpack-prompt";
@@ -977,6 +978,22 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
             order: 5,
             marker: "musicLive",
         });
+    }
+
+    // --- 天气感知（桌面天气组件里那个开关打开时才注入）---
+    // 和音乐实时状态同一思路：系统实时状态，不绑定预设条目。
+    // 深度 0 = 贴最新一轮消息之后；order 5.5 排在音乐状态（5）之后、背包（6）之前。
+    {
+        const weatherLive = buildWeatherContextForPrompt();
+        if (weatherLive) {
+            blocks.push({
+                text: weatherLive,
+                role: "system",
+                depth: 0,
+                order: 5.5,
+                marker: "weatherAware",
+            });
+        }
     }
 
     // --- 随身背包（物品清单 + 角色可写入的操作标记）---
@@ -2146,6 +2163,21 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 depth: beforeHistoryDepth,
                 order: orderIdx++,
                 marker: `member:${char.name}`,
+            });
+        }
+    }
+
+    // 2.45 天气感知（桌面天气组件的开关）：群聊也是一份全局实时状态，
+    // 深 0 贴在最新消息之后、order 5.5 与单聊对齐。
+    {
+        const weatherLiveGroup = buildWeatherContextForPrompt();
+        if (weatherLiveGroup) {
+            blocks.push({
+                text: weatherLiveGroup,
+                role: "system",
+                depth: 0,
+                order: 5.5,
+                marker: "weatherAware",
             });
         }
     }

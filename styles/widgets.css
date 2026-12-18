@@ -4182,3 +4182,72 @@
   line-height: 1.5;
   color: var(--c-text, #797e85);
 }
+
+/* ── 「天气感知」开关 ──
+   整行是一颗按钮（左边一句状态、右边滑块），和弹窗里其它行一样宽。 */
+.wg-wx-aware {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--c-card-border, #e0e0e0);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--c-text, #797e85);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.wg-wx-aware-on {
+  border-color: var(--c-icon-active, #5b8fb9);
+  background: color-mix(in srgb, var(--c-icon-active, #5b8fb9) 12%, transparent);
+  color: var(--c-text-title, #2c3440);
+}
+
+.wg-wx-aware-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wg-wx-aware-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-icon, #a0a3a8) 30%, transparent);
+  transition: background 0.18s ease;
+}
+
+.wg-wx-aware-on .wg-wx-aware-track {
+  background: var(--c-icon-active, #5b8fb9);
+}
+
+.wg-wx-aware-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform 0.18s ease;
+}
+
+.wg-wx-aware-on .wg-wx-aware-knob {
+  transform: translateX(18px);
+}
+
+.wg-wx-aware-warn {
+  margin-top: 6px;
+  font-size: calc(11px * var(--app-text-scale, 1));
+  line-height: 1.5;
+  color: var(--c-danger, #ff3b30);
+}
