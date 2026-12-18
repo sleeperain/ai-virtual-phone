@@ -99,6 +99,10 @@ const READING_MENU_ESTIMATED_HEIGHT = 88;
 /** 正文句子/已有标记的长按时长：和批注卡片、共读消息的长按保持一致 */
 const SENTENCE_LONG_PRESS_MS = 500;
 
+/** 共读计时的挂机线：最后一次翻页之后超过 5 分钟就不再计时（人走开了），
+ *  下一次翻页会把计时接上。 */
+const READING_IDLE_LIMIT_MS = 5 * 60 * 1000;
+
 // 「批注 / 段评」的判据统一在 lib/reading-types.ts：
 //   批注（note）= 写在某句话旁边，锚定了 quote；
 //   段评（comment）= 挂在段落下面的一串评论与回复。
@@ -668,14 +672,18 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
 
     const companion = companionId ? (enrichedContacts.find(c => c.characterId === companionId)?.char || loadCharacters().find(c => c.id === companionId)) : null;
 
-    // 共读时长：换角色就先读这个角色的累计时长；阅读器开着时每 30 秒落一次账。
+    // 共读时长：换角色就先读这个角色的累计时长；从点进这本书起算，每 30 秒落一次账。
     // 页面在后台（document.hidden）时不计时，免得挂着不管也一直涨。
+    // 另外还有一条「挂机线」：连续 5 分钟没翻页就当人不在了，这段时间不计；
+    // 下一次翻页会把计时接上（见下面那个读活跃时间的 effect）。
     //
     // 为什么要 30 秒、而且落账不等于渲染：这个组件很大，一次 setState 就是整棵
     // 阅读器重渲染。而胶囊上的字数只到「分钟」，分钟没跳的时候根本不需要重画。
     // 所以计时是「每 30 秒写一次库」，重绘是「分钟一变才 setState」
     //（shownRef 记着当前显示的是哪个秒数，两者对齐了才省得掉这次渲染）。
     const companionSecondsShownRef = useRef(0);
+    /** 最近一次翻页（换章 / 翻页 / 滚动）的时间。计时只算到它 + 挂机线为止。 */
+    const readingActivityAtRef = useRef(Date.now());
     useEffect(() => {
         if (!companionId) {
             companionSecondsShownRef.current = 0;
@@ -686,13 +694,21 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
         companionSecondsShownRef.current = initial;
         setCompanionSeconds(initial);
         let last = Date.now();
+        // 刚点进这本书就算开始读了：活跃时间从这里起算
+        readingActivityAtRef.current = last;
+        /** 这一次能记多少秒：只算到「最后一次翻页 + 挂机线」，超出那截算挂机。
+         *  返回 0 说明这会儿是挂机状态，等下一次翻页再接着记。 */
+        const countWindowSeconds = (now: number) => {
+            const countedUpTo = Math.min(now, readingActivityAtRef.current + READING_IDLE_LIMIT_MS);
+            return Math.floor((countedUpTo - last) / 1000);
+        };
         const tick = () => {
             if (typeof document !== "undefined" && document.hidden) {
                 last = Date.now();
                 return;
             }
             const now = Date.now();
-            const delta = Math.floor((now - last) / 1000);
+            const delta = countWindowSeconds(now);
             last = now;
             if (delta <= 0) return;
             const next = addReadingCompanionSeconds(companionId, delta);
@@ -713,11 +729,17 @@ export function ReadingViewer({ book, appearanceKey, onBack }: Props) {
             window.removeEventListener("pagehide", tick);
             // 离开阅读器时把最后这一小段还没落账的时间记上（卸载后不再 setState）
             if (!(typeof document !== "undefined" && document.hidden)) {
-                const delta = Math.floor((Date.now() - last) / 1000);
+                const delta = countWindowSeconds(Date.now());
                 if (delta > 0) addReadingCompanionSeconds(companionId, delta);
             }
         };
     }, [companionId]);
+
+    // 「还在读」的信号：换章、翻页、滚动、PDF 换页都算一次活跃，把计时接上。
+    // 挂机超过 5 分钟后这里没再被顶过，tick 自然就不记账了；用户一翻页就恢复。
+    useEffect(() => {
+        readingActivityAtRef.current = Date.now();
+    }, [chapterIndex, txtPage, pdfCurrentPage, scrollFraction]);
 
     // 换了共读角色（或者回到「自己读」）：悬浮球回到默认显示
     useEffect(() => {
