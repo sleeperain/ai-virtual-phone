@@ -536,11 +536,6 @@
           margin: 0.4em 0;
         }
         /* === 幕后：和模型本体讨论设定，不是剧情正文 === */
-        /* 消息行左边一道竖线标出来，气泡样式照常 */
-        .story-row[data-behind="true"] {
-          border-left: 2px solid color-mix(in srgb, var(--c-story-sub, #94a3b8) 55%, transparent);
-          padding-left: 10px;
-        }
         .story-behind-tag {
           margin-left: 6px;
           padding: 1px 5px;
