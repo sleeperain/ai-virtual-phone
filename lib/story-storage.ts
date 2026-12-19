@@ -546,12 +546,17 @@ export function deleteStoryMessage(messageId: string): void {
     withStoryDb((db) => db.messages.delete(messageId));
 }
 
-/** Delete a message and all messages after it (by createdAt in same session) */
-export function deleteStoryMessagesFrom(sessionId: string, messageId: string): void {
+/** Delete a message and all messages after it (by createdAt in same session).
+ *  behindOnly 传 true / false 时只删「幕后」或「正文」那一类，另一类不受影响（两类共用一个会话） */
+export function deleteStoryMessagesFrom(sessionId: string, messageId: string, behindOnly?: boolean): void {
     const msg = _messagesCache.find(m => m.id === messageId);
     if (!msg) return;
     const idsToDelete = _messagesCache
-        .filter(m => m.sessionId === sessionId && m.createdAt >= msg.createdAt)
+        .filter(m => (
+            m.sessionId === sessionId
+            && m.createdAt >= msg.createdAt
+            && (behindOnly === undefined || (m.behind === true) === behindOnly)
+        ))
         .map(m => m.id);
     _messagesCache = _messagesCache.filter(m => !idsToDelete.includes(m.id));
     withStoryDb((db) => db.messages.bulkDelete(idsToDelete));

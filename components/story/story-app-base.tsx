@@ -385,7 +385,6 @@ const StoryComposer = memo(function StoryComposer({
   showCommandButton,
   quickCommands,
   behind,
-  onExitBehind,
   onSendInstruction,
 }: {
   characterName: string;
@@ -398,10 +397,8 @@ const StoryComposer = memo(function StoryComposer({
   /** 左边的「指令」按钮；侧栏里关掉就完全不显示，也不留位置 */
   showCommandButton: boolean;
   quickCommands: string[];
-  /** 这个窗口开着幕后：发出去的是和模型本体的讨论，不是剧情正文 */
+  /** 这个窗口开着幕后（在幕后页面里）：发出去的是和模型本体的讨论，不是剧情正文 */
   behind: boolean;
-  /** 点上面的「回到正文」：关掉这个窗口的幕后 */
-  onExitBehind: () => void;
   /** 指令模式下发出去的是一条系统指令（system） */
   onSendInstruction: (text: string) => void;
 }) {
@@ -457,13 +454,7 @@ const StoryComposer = memo(function StoryComposer({
   };
 
   return (
-    <div className="story-composer" data-command={inCommand ? "true" : undefined} data-behind={behind ? "true" : undefined}>
-      {behind ? (
-        <div className="story-behind-strip">
-          <span className="story-behind-strip-title">幕后 · 和模型本体讨论设定与剧情（不扮演角色）</span>
-          <button type="button" onClick={onExitBehind}>回到正文</button>
-        </div>
-      ) : null}
+    <div className="story-composer" data-command={inCommand ? "true" : undefined}>
       {inCommand ? (
         <div className="story-command-strip">
           <span className="story-command-strip-title">系统指令</span>
@@ -700,9 +691,9 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   const isExtra = currentSession?.kind === "extra";
   // 幕后：每个窗口各自记；开着时发的是和模型本体的讨论，不进正文上下文、不进记忆区
   const behind = currentSession?.behind === true;
-  // 幕后关着的时候，幕后里的对话不显示；开着幕后才看得到
+  // 幕后是一个单独的页面：开着幕后只看幕后的对话，关着只看正文，两边互不混
   const displayMessages = useMemo(
-    () => (behind ? messages : messages.filter((message) => !message.behind)),
+    () => (behind ? messages.filter((message) => message.behind) : messages.filter((message) => !message.behind)),
     [messages, behind],
   );
   const extraConfig = isExtra ? normalizeStoryExtraConfig(currentSession?.extraConfig) : null;
@@ -1415,8 +1406,11 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     setStorageVersion(v => v + 1);
   }
   function handleStoryDeleteFrom(msgId: string) {
-    deleteStoryMessagesFrom(activeSessionId, msgId);
-    setMessages(prev => { const idx = prev.findIndex(m => m.id === msgId); return idx >= 0 ? prev.slice(0, idx) : prev; });
+    // 只删同一类（正文删正文、幕后删幕后）：两类消息存在同一个窗口里，不能互相带走
+    const target = messages.find(m => m.id === msgId);
+    if (!target) return;
+    deleteStoryMessagesFrom(activeSessionId, msgId, target.behind === true);
+    setMessages(loadStoryMessages(activeSessionId));
     setActiveMessageId(null);
     setStorageVersion(v => v + 1);
   }
@@ -1733,6 +1727,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
       data-story-theme={uiPrefs.theme || "paper"}
       data-wallpaper={wallpaperUrl ? "" : undefined}
       data-paper={paperHidden ? "off" : undefined}
+      data-behind={behind ? "true" : undefined}
       style={wallpaperUrl ? ({
         // 调暗就在图上面叠一层黑：变量里多一层，用 var(--story-wallpaper) 的地方（含自定义 CSS）都跟着暗
         "--story-wallpaper": wallpaperDim > 0
@@ -2105,7 +2100,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                 <SolidBackIcon size={16} />
               </button>
             </div>
-            <div className="story-header-center">{isExtra ? "番外" : "Story"}</div>
+            <div className="story-header-center">{behind ? "幕后" : isExtra ? "番外" : "Story"}</div>
             <div className="story-header-right" style={{ gap: 8 }}>
               <button className="story-top-btn" onClick={() => setCssModalOpen(true)} aria-label="页面样式">
                 <PaintBrushIcon width={16} height={16} />
@@ -2129,7 +2124,26 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         >
           <div className="story-stage-inner">
             
-            {/* ====== 顶部信息阅读卡片 ====== */}
+            {/* ====== 顶部信息阅读卡片（幕后页面换成幕后自己的标题卡） ====== */}
+            {behind ? (
+              <div className="story-behind-banner">
+                <div className="story-behind-banner-head">
+                  <div className="story-behind-banner-title">幕后 · 《{currentCharacter.name}》</div>
+                  <button
+                    type="button"
+                    className="story-behind-banner-exit"
+                    onClick={() => {
+                      if (!currentSession) return;
+                      updateStorySession(currentSession.id, { behind: undefined });
+                      setStorageVersion((value) => value + 1);
+                    }}
+                  >
+                    回到正文
+                  </button>
+                </div>
+                <div className="story-behind-banner-desc">这里是和模型本体的讨论：暂停扮演，可以聊角色设定、剧情走向和下一步怎么接。幕后说的话不进正文上下文，也不进记忆区。</div>
+              </div>
+            ) : (
             <div className="story-meta">
               <div className="story-meta-layout">
                 <div className="story-meta-cover">
@@ -2195,13 +2209,20 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                 </div>
               </div>
             </div>
+            )}
 
             {displayMessages.length === 0 ? (
               <div className="story-empty">
                 <BookOpenIcon width={28} height={28} opacity={0.45} />
                 <div>
-                  <div className="text-[calc(14px*var(--app-text-scale,1))] font-medium text-[var(--c-story-heading,#1e293b)] mb-1">{isExtra ? "番外从这里开始" : "故事从这里开始"}</div>
-                  <div className="text-[calc(12px*var(--app-text-scale,1))] opacity-70">{isExtra ? "点左下角「模板」填好想看的番外，或者直接在下面写。" : "从底部输入一段引导，剧情会继续展开。"}</div>
+                  <div className="text-[calc(14px*var(--app-text-scale,1))] font-medium text-[var(--c-story-heading,#1e293b)] mb-1">
+                    {behind ? "幕后从这里开始" : isExtra ? "番外从这里开始" : "故事从这里开始"}
+                  </div>
+                  <div className="text-[calc(12px*var(--app-text-scale,1))] opacity-70">
+                    {behind
+                      ? "在下面写你想讨论的问题：比如这个人物的动机、这段写得好不好、下一步可以怎么走。"
+                      : isExtra ? "点左下角「模板」填好想看的番外，或者直接在下面写。" : "从底部输入一段引导，剧情会继续展开。"}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -2264,10 +2285,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                             <Avatar src={avatarUrl} name={speakerName} size="md" />
                           </div>
                           <div className="story-msg-meta">
-                            <span className="story-msg-name">
-                              {speakerName}
-                              {message.behind ? <span className="story-behind-tag">幕后</span> : null}
-                            </span>
+                            <span className="story-msg-name">{speakerName}</span>
                             <span className="story-msg-time">{formatStoryTime(message.createdAt)}</span>
                           </div>
                         </div>
@@ -2352,7 +2370,10 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                                       <button onClick={() => { void handleStoryRetry(message.id); }} className="story-ctx-btn story-ctx-btn-danger">重试</button>
                                     )}
                                     <button onClick={() => handleStoryDelete(message.id)} className="story-ctx-btn story-ctx-btn-danger">删除</button>
-                                    <button onClick={() => handleStoryDeleteFrom(message.id)} className="story-ctx-btn story-ctx-btn-danger">删除以下</button>
+                                    {/* 幕后的记录和正文是两套，不给「删除以下」（那条会连后面的正文一起删） */}
+                                    {!message.behind ? (
+                                      <button onClick={() => handleStoryDeleteFrom(message.id)} className="story-ctx-btn story-ctx-btn-danger">删除以下</button>
+                                    ) : null}
                                   </div>
                                   {/* 分享只在番外出现：发出去的那句话是「分享了一篇番外剧情」 */}
                                   {isExtra && (message.role === "assistant" || message.role === "user") && !message.instruction && !message.behind ? (
@@ -2413,15 +2434,10 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         appendRequest={composerAppendRequest}
         onSend={(text) => { void handleSend(text, undefined, false, behind); }}
         onStop={handleStopGeneration}
-        onOpenTemplate={isExtra ? openTemplate : undefined}
-        showCommandButton={commandButtonVisible}
+        onOpenTemplate={isExtra && !behind ? openTemplate : undefined}
+        showCommandButton={commandButtonVisible && !behind}
         quickCommands={quickCommands}
         behind={behind}
-        onExitBehind={() => {
-          if (!currentSession) return;
-          updateStorySession(currentSession.id, { behind: undefined });
-          setStorageVersion((value) => value + 1);
-        }}
         onSendInstruction={(text) => { void handleSend(text, undefined, true); }}
       />
 

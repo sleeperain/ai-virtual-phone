@@ -1167,7 +1167,7 @@ export function StoryCommandSettingsSection({
         <span>幕后（和模型本体讨论设定）</span>
         <i aria-hidden="true" />
       </button>
-      <div className="story-bg-row-help">只对当前这个窗口生效；幕后说的话不进正文上下文，也不进记忆区</div>
+      <div className="story-bg-row-help">打开后进入这个窗口单独的幕后页面，和正文分开；幕后说的话不进正文上下文，也不进记忆区</div>
       <div className="story-command-manage">
         <span className="story-command-manage-label">快捷指令</span>
         {commands.length > 0 ? (
