@@ -1091,13 +1091,64 @@ function StoryBehindPromptEditor() {
   );
 }
 
-/** 侧栏里管系统指令：输入栏显不显示「指令」按钮，幕后，快捷指令的增删，续写提示词 */
+/** 剧情修改意见：幕后回复里摘出来的那段建议，改好以后点「注入正文」变成一条系统指令 */
+function StorySuggestionEditor({
+  suggestion,
+  onChange,
+  onInject,
+  onDiscard,
+  sending,
+}: {
+  suggestion: string;
+  onChange: (text: string) => void;
+  onInject: () => void;
+  onDiscard: () => void;
+  sending: boolean;
+}) {
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useAutoGrowTextarea(inputRef, suggestion, 240);
+  return (
+    <div className="story-command-manage">
+      <div className="story-continue-head">
+        <span className="story-command-manage-label">剧情修改意见</span>
+        {suggestion ? (
+          <button type="button" onClick={onDiscard}>丢弃</button>
+        ) : null}
+      </div>
+      <textarea
+        ref={inputRef}
+        className="story-continue-input"
+        rows={1}
+        value={suggestion}
+        placeholder="幕后给出修改意见后会出现在这里，可以改了再注入正文"
+        aria-label="剧情修改意见"
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <div className="story-preset-row">
+        <button
+          type="button"
+          className="story-command-send"
+          disabled={!suggestion.trim() || sending}
+          onClick={onInject}
+        >
+          注入到本窗口
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 侧栏里管系统指令：输入栏显不显示「指令」按钮，幕后，剧情修改意见，快捷指令的增删，续写提示词 */
 
 export function StoryCommandSettingsSection({
   buttonVisible,
   onButtonVisibleChange,
   behind,
   onBehindChange,
+  suggestion,
+  onSuggestionChange,
+  onInjectSuggestion,
+  onDiscardSuggestion,
   commands,
   onCommandsChange,
   sending,
@@ -1108,6 +1159,12 @@ export function StoryCommandSettingsSection({
   /** 当前这个窗口的幕后开关 */
   behind: boolean;
   onBehindChange: (on: boolean) => void;
+  /** 这个窗口待注入的剧情修改意见（幕后给的，或者自己写的） */
+  suggestion: string;
+  onSuggestionChange: (text: string) => void;
+  /** 注入到当前窗口的正文提示词（发成一条系统指令） */
+  onInjectSuggestion: () => void;
+  onDiscardSuggestion: () => void;
   commands: string[];
   onCommandsChange: (commands: string[]) => void;
   /** 正在生成时不能发 */
@@ -1168,6 +1225,13 @@ export function StoryCommandSettingsSection({
         <i aria-hidden="true" />
       </button>
       <div className="story-bg-row-help">打开后进入这个窗口单独的幕后页面，和正文分开；幕后说的话不进正文上下文，也不进记忆区</div>
+      <StorySuggestionEditor
+        suggestion={suggestion}
+        onChange={onSuggestionChange}
+        onInject={onInjectSuggestion}
+        onDiscard={onDiscardSuggestion}
+        sending={sending}
+      />
       <div className="story-command-manage">
         <span className="story-command-manage-label">快捷指令</span>
         {commands.length > 0 ? (

@@ -36,6 +36,8 @@ export type StoryGenerationResult = {
   promptMessages: LLMMessage[];
   model: string;
   presetName: string;
+  /** 幕后：模型给出的「后续剧情修改意见」，已从正文里摘出来；没有就不带这个字段 */
+  storySuggestion?: string;
 };
 
 export type StoryPreviewResult = {
@@ -259,10 +261,13 @@ export async function generateStoryBehindCompletion(
     macroEngine,
     activeTags: ["story"],
   });
+  // 模型要是还按剧情格式套了 <content>/<summary>，幕后这边把外壳剥掉，只留讨论的正文
+  const behindText = stripStoryWrappers(parsed.rawText);
+  // 回复里附的「后续剧情修改意见」单独摘出来（正文里不再重复显示）
+  const { text: cleanText, suggestion } = extractBehindSuggestion(behindText);
   return {
-    // 模型要是还按剧情格式套了 <content>/<summary>，幕后这边把外壳剥掉，只留讨论的正文
-    rawText: stripStoryWrappers(parsed.rawText),
-    renderedText: stripStoryWrappers(parsed.renderedText),
+    rawText: cleanText,
+    renderedText: cleanText,
     // 幕后不进记忆区，摘要留空
     storySummary: "",
     regexSignature,
@@ -270,6 +275,29 @@ export async function generateStoryBehindCompletion(
     promptMessages: llmMessages,
     model: apiConfig.defaultModel,
     presetName: preset?.name || "默认预设",
+    ...(suggestion ? { storySuggestion: suggestion } : {}),
+  };
+}
+
+// 幕后回复里的「后续剧情修改意见」标签：约定写在默认幕后指令里（lib/story-commands），
+// 模型有意见时才输出这一段。这里兼容模型用方括号写的情况
+const SUGGESTION_RX = /<剧情修改>([\s\S]*?)<\/剧情修改>|【剧情修改】([\s\S]*?)【\/?剧情修改】/;
+
+/** 把回复里的修改意见摘出来：返回去掉这段的正文 + 意见内容（没写就是空串）。
+ *  只认最后一个：模型有时会在前面重复贴一遍旧意见 */
+export function extractBehindSuggestion(text: string): { text: string; suggestion: string } {
+  let rest = text;
+  let suggestion = "";
+  for (let guard = 0; guard < 8; guard += 1) {
+    const match = rest.match(SUGGESTION_RX);
+    if (!match) break;
+    const content = (match[1] ?? match[2] ?? "").trim();
+    if (content) suggestion = content;
+    rest = rest.slice(0, match.index) + rest.slice((match.index ?? 0) + match[0].length);
+  }
+  return {
+    text: rest.replace(/\n{3,}/g, "\n\n").trim(),
+    suggestion: suggestion.replace(/^\s*[-*•]\s*/gm, "- ").trim(),
   };
 }
 

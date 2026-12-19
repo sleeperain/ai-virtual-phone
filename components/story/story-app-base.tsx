@@ -691,6 +691,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   const isExtra = currentSession?.kind === "extra";
   // 幕后：每个窗口各自记；开着时发的是和模型本体的讨论，不进正文上下文、不进记忆区
   const behind = currentSession?.behind === true;
+  // 幕后回复里摘出来的剧情修改意见，等用户在侧栏里改好、注入正文
+  const storySuggestion = currentSession?.storySuggestion || "";
   // 幕后是一个单独的页面：开着幕后只看幕后的对话，关着只看正文，两边互不混
   const displayMessages = useMemo(
     () => (behind ? messages.filter((message) => message.behind) : messages.filter((message) => !message.behind)),
@@ -1266,6 +1268,10 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         regexSignature: result.regexSignature,
         parserVersion: result.parserVersion,
       });
+      // 幕后回复里附的「后续剧情修改意见」存到这一窗，侧栏里可以改、可以注入正文 / 丢弃
+      if (behindMode && result.storySuggestion) {
+        updateStorySession(sessionId, { storySuggestion: result.storySuggestion });
+      }
       if (mountedRef.current) {
         if (activeSessionIdRef.current === sessionId) {
           setMessages(loadStoryMessages(sessionId)); // 按会话从存储重读，杜绝跨会话串消息
@@ -1803,6 +1809,25 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
           onBehindChange={(on) => {
             if (!currentSession) return;
             updateStorySession(currentSession.id, { behind: on ? true : undefined });
+            setStorageVersion((value) => value + 1);
+          }}
+          suggestion={storySuggestion}
+          onSuggestionChange={(text) => {
+            if (!currentSession) return;
+            updateStorySession(currentSession.id, { storySuggestion: text.trim() ? text : undefined });
+            setStorageVersion((value) => value + 1);
+          }}
+          onInjectSuggestion={() => {
+            const text = storySuggestion.trim();
+            if (!currentSession || !text) return;
+            // 注入 = 在当前窗口发一条系统指令（不算你说的话），和快捷指令发出去的是同一种
+            void handleSend(text, undefined, true);
+            updateStorySession(currentSession.id, { storySuggestion: undefined });
+            setStorageVersion((value) => value + 1);
+          }}
+          onDiscardSuggestion={() => {
+            if (!currentSession) return;
+            updateStorySession(currentSession.id, { storySuggestion: undefined });
             setStorageVersion((value) => value + 1);
           }}
           commands={quickCommands}

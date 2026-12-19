@@ -81,6 +81,8 @@ export type StorySession = {
   textColor?: string;
   /** 这个窗口的「幕后」开关：开着时发的话是和模型本体讨论设定，不进正文上下文、不进记忆区 */
   behind?: boolean;
+  /** 幕后给出的「后续剧情修改意见」，等着注入正文提示词（侧栏里可改、可丢弃） */
+  storySuggestion?: string;
   lastMessageId?: string;
   lastMessagePreview?: string;
 };

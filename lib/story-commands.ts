@@ -126,11 +126,21 @@ registerKvMigration(BEHIND_PROMPT_KEY);
 
 const MAX_BEHIND_PROMPT_LENGTH = 4000;
 
+/** 幕后回复的「后续剧情修改意见」约定：有意见才用这个标签包在回复末尾，方便摘出来注入正文提示词 */
+export const STORY_SUGGESTION_TAG_OPEN = "<剧情修改>";
+export const STORY_SUGGESTION_TAG_CLOSE = "</剧情修改>";
+export const STORY_SUGGESTION_INSTRUCTION =
+    `如果你对后续剧情有具体建议（下一步怎么走、要改哪些设定、要注意什么衔接），` +
+    `请把这一段单独写在回复的最后面，用 ${STORY_SUGGESTION_TAG_OPEN} 和 ${STORY_SUGGESTION_TAG_CLOSE} 包起来，` +
+    `写成可以直接贴进正文提示词的祈使句（例如：下一段让角色 A 先发现信不见了）。` +
+    `没有建议就不要写这一段，也不要在别处提到这两个标签。`;
+
 export const DEFAULT_STORY_BEHIND_PROMPT =
     "【当前是「幕后」模式，这条要求优先于上文所有设定、扮演指令和输出格式要求】\n" +
     "现在暂停剧情与角色扮演：不要以角色身份说话或行动，不要用角色的口吻写作，不要续写剧情，不要输出角色对白、动作描写或叙事段落；也不要输出 <content>、<summary> 等剧情正文格式标签。\n" +
     "你现在是模型本体，正在和创作者（用户）讨论这个角色和这部剧情。请用平实、直接的中文回答，可以讨论：角色设定与人物性格、动机与逻辑是否自洽，世界观与剧情走向，情节编排与节奏、伏笔与回收，你对这个角色的理解与把握，以及备选方案、可能的问题。\n" +
     "回答时就事论事、给具体判断和理由，不要入戏、不要卖关子。\n" +
+    `${STORY_SUGGESTION_INSTRUCTION}\n` +
     "等创作者退出幕后，或明确说「回到正文」，再恢复扮演。";
 
 /** 没改过就是默认那段；清空了发的时候也用默认的 */
