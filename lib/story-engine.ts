@@ -247,7 +247,7 @@ export async function generateStoryBehindCompletion(
 
   const userIdentity = resolveUserIdentity(characterId, "story");
   const macroEngine = new MacroEngine(character.name, userIdentity?.name ?? "用户");
-  const llmMessages = buildBehindPromptMessages(character, history, worldBooks, directive, macroEngine, sessionId);
+  const llmMessages = buildBehindPromptMessages(character, history, worldBooks, directive, macroEngine, sessionId, userIdentity);
 
   const rawOutput = await sendLLMRequestPreferStream(apiConfig, preset, llmMessages, regexes, {
     characterName: character.name,
@@ -301,9 +301,26 @@ function recentStoryTurnText(sessionId: string, userName: string, charName: stri
   return lines.join("\n\n");
 }
 
+/** 与角色绑定的用户设定（resolveUserIdentity 解析出的那份，和正文用的同一个来源）：
+ *  幕后讨论「用户这个角色 / 创作者是谁」时也要让模型知道 */
+function behindUserPersonaText(
+  identity: { name?: string; gender?: string; age?: string; occupation?: string; bio?: string; customSettings?: string } | null | undefined,
+  fallbackName: string,
+): string {
+  const lines = [
+    `名称：${identity?.name?.trim() || fallbackName}`,
+    identity?.gender && identity.gender !== "保密" ? `性别：${identity.gender}` : "",
+    identity?.age?.trim() ? `年龄：${identity.age.trim()}` : "",
+    identity?.occupation?.trim() ? `职业：${identity.occupation.trim()}` : "",
+    identity?.bio?.trim() ? `简介：\n${identity.bio.trim()}` : "",
+    identity?.customSettings?.trim() ? `补充设定：\n${identity.customSettings.trim()}` : "",
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
 /** 幕后的提示词：彻底抛开预设（没有预设条目、没有扮演要求、没有输出格式），
- *  自己拼一份——一条 system（角色设定 + 世界书激活条目 + 上一轮正文 + 幕后指令），后面接幕后自己的对话。
- *  正文只带最近一轮作参考，不带整段历史、不带记忆区、不带日程和其它 App 的时间线 */
+ *  自己拼一份——一条 system（角色设定 + 用户设定 + 世界书激活条目 + 上一轮正文 + 幕后指令），
+ *  后面接幕后自己的对话。正文只带最近一轮作参考，不带整段历史、不带记忆区、不带日程和其它 App 的时间线 */
 function buildBehindPromptMessages(
   character: { name: string; persona?: string; personality?: string; tags?: string[] },
   history: StoryMessage[],
@@ -311,6 +328,7 @@ function buildBehindPromptMessages(
   directive: string,
   engine: MacroEngine,
   sessionId?: string,
+  userIdentity?: { name?: string; gender?: string; age?: string; occupation?: string; bio?: string; customSettings?: string } | null,
 ): LLMMessage[] {
   const behind = history.filter((message) => message.behind === true);
   // 世界书按幕后最近的对话做关键词激活（常驻条目不看关键词）
@@ -335,13 +353,15 @@ function buildBehindPromptMessages(
     character.personality?.trim() ? `性格：\n${engine.expand(character.personality.trim())}` : "",
   ].filter(Boolean);
 
-  const userName = engine.userName?.trim() || "用户";
+  const userName = userIdentity?.name?.trim() || engine.userName?.trim() || "用户";
+  const userPersona = behindUserPersonaText(userIdentity, userName);
   const recentTurn = recentStoryTurnText(sessionId || "", userName, character.name);
 
   const systemText = [
     "下面是你要和创作者讨论的角色资料。当前是「幕后」模式：你不是在扮演这个角色，而是在和创作者一起讨论 TA 和这部剧情。",
     `创作者的称呼：${userName}`,
     `【角色设定】\n${cardSections.join("\n\n")}`,
+    `【用户设定（与这个角色绑定的那份）】\n${userPersona}`,
     bookSections.length > 0 ? `【世界书】\n${bookSections.join("\n\n")}` : "",
     recentTurn ? `【上一轮正文（供参考：正文里刚写完的一段，可以用它解释这段是怎么衔接的、后面可以往哪走）】\n${recentTurn}` : "",
     directive,
