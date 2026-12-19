@@ -2370,10 +2370,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                                       <button onClick={() => { void handleStoryRetry(message.id); }} className="story-ctx-btn story-ctx-btn-danger">重试</button>
                                     )}
                                     <button onClick={() => handleStoryDelete(message.id)} className="story-ctx-btn story-ctx-btn-danger">删除</button>
-                                    {/* 幕后的记录和正文是两套，不给「删除以下」（那条会连后面的正文一起删） */}
-                                    {!message.behind ? (
-                                      <button onClick={() => handleStoryDeleteFrom(message.id)} className="story-ctx-btn story-ctx-btn-danger">删除以下</button>
-                                    ) : null}
+                                    {/* 「删除以下」只删同类消息：正文删正文、幕后删幕后，互不牵连 */}
+                                    <button onClick={() => handleStoryDeleteFrom(message.id)} className="story-ctx-btn story-ctx-btn-danger">删除以下</button>
                                   </div>
                                   {/* 分享只在番外出现：发出去的那句话是「分享了一篇番外剧情」 */}
                                   {isExtra && (message.role === "assistant" || message.role === "user") && !message.instruction && !message.behind ? (
