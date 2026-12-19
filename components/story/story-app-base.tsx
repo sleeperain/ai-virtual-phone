@@ -700,6 +700,11 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   const isExtra = currentSession?.kind === "extra";
   // 幕后：每个窗口各自记；开着时发的是和模型本体的讨论，不进正文上下文、不进记忆区
   const behind = currentSession?.behind === true;
+  // 幕后关着的时候，幕后里的对话不显示；开着幕后才看得到
+  const displayMessages = useMemo(
+    () => (behind ? messages : messages.filter((message) => !message.behind)),
+    [messages, behind],
+  );
   const extraConfig = isExtra ? normalizeStoryExtraConfig(currentSession?.extraConfig) : null;
   const extraBindings = extraConfig?.bindings;
   const extraBindingsKey = extraBindings ? JSON.stringify(extraBindings) : "";
@@ -836,9 +841,9 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     const node = scrollRef.current;
     if (!node) return;
     const sessionChanged = prevScrollSessionRef.current !== activeSessionId;
-    const shouldStickToBottom = sessionChanged || messages.length > prevMsgCountRef.current || prevMsgCountRef.current === 0;
+    const shouldStickToBottom = sessionChanged || displayMessages.length > prevMsgCountRef.current || prevMsgCountRef.current === 0;
     prevScrollSessionRef.current = activeSessionId;
-    prevMsgCountRef.current = messages.length;
+    prevMsgCountRef.current = displayMessages.length;
     if (!shouldStickToBottom) return;
 
     autoBottomLockRef.current = true;
@@ -849,7 +854,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
       }, delay)
     ));
     return () => timers.forEach(clearTimeout);
-  }, [messages.length, activeSessionId, scrollStoryToBottom]);
+  }, [displayMessages.length, activeSessionId, scrollStoryToBottom]);
 
   useEffect(() => {
     const node = scrollRef.current;
@@ -887,9 +892,9 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
 
   const currentPreview = useMemo(() => getStoryPreview(messages), [messages]);
   const visibleMessages = useMemo(() => {
-    return messages.slice(-visibleMessageCount);
-  }, [messages, visibleMessageCount]);
-  const hasMoreMessages = visibleMessages.length < messages.length;
+    return displayMessages.slice(-visibleMessageCount);
+  }, [displayMessages, visibleMessageCount]);
+  const hasMoreMessages = visibleMessages.length < displayMessages.length;
 
   const loadMoreMessages = useCallback(() => {
     if (!hasMoreMessages) return;
@@ -900,8 +905,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         scrollTop: node.scrollTop,
       };
     }
-    setVisibleMessageCount((count) => Math.min(count + STORY_LOAD_MORE_COUNT, messages.length));
-  }, [hasMoreMessages, messages.length]);
+    setVisibleMessageCount((count) => Math.min(count + STORY_LOAD_MORE_COUNT, displayMessages.length));
+  }, [hasMoreMessages, displayMessages.length]);
 
   useLayoutEffect(() => {
     const restore = loadMoreRestoreRef.current;
@@ -2191,7 +2196,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
               </div>
             </div>
 
-            {messages.length === 0 ? (
+            {displayMessages.length === 0 ? (
               <div className="story-empty">
                 <BookOpenIcon width={28} height={28} opacity={0.45} />
                 <div>
