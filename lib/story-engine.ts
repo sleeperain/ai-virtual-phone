@@ -281,8 +281,8 @@ function stripStoryWrappers(text: string): string {
   return next.replace(/<\/?content>/gi, "").trim();
 }
 
-/** 正文里最近一轮（用户输入 + 角色的回复）——幕后讨论「这段为什么这么写、后面怎么接」时的参考。
- *  只取一轮，太长的截断，免得把后台上下文撑爆 */
+/** 正文里最近一轮（那条用户输入 + 角色的回复），原文完整带上、不截断——
+ *  幕后讨论「这段为什么这么写、后面怎么接」时的参考。只取这一轮，更早的正文不带 */
 function recentStoryTurnText(sessionId: string, userName: string, charName: string): string {
   if (!sessionId) return "";
   const story = loadStoryMessages(sessionId).filter((message) => !message.behind && message.role !== "system");
@@ -295,13 +295,9 @@ function recentStoryTurnText(sessionId: string, userName: string, charName: stri
   for (let i = assistantIndex - 1; i >= 0; i -= 1) {
     if (story[i].role === "user") { userIndex = i; break; }
   }
-  const clip = (value: string) => {
-    const text = value.trim();
-    return text.length > 4000 ? `${text.slice(0, 4000)}……（后略）` : text;
-  };
   const lines: string[] = [];
-  if (userIndex >= 0) lines.push(`${userName}：${clip(story[userIndex].rawContent)}`);
-  lines.push(`${charName}：${clip(story[assistantIndex].rawContent)}`);
+  if (userIndex >= 0) lines.push(`${userName}：${story[userIndex].rawContent.trim()}`);
+  lines.push(`${charName}：${story[assistantIndex].rawContent.trim()}`);
   return lines.join("\n\n");
 }
 
