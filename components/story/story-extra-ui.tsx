@@ -1115,23 +1115,22 @@ function StorySuggestionEditor({
           <button type="button" onClick={onDiscard}>丢弃</button>
         ) : null}
       </div>
-      <textarea
-        ref={inputRef}
-        className="story-continue-input"
-        rows={1}
-        value={suggestion}
-        placeholder="幕后给出修改意见后会出现在这里，可以改了再注入正文"
-        aria-label="剧情修改意见"
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <div className="story-preset-row">
+      <div className="story-command-add">
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={suggestion}
+          placeholder="幕后给出修改意见后会出现在这里，可以改了再注入正文"
+          aria-label="剧情修改意见"
+          onChange={(event) => onChange(event.target.value)}
+        />
         <button
           type="button"
           className="story-command-send"
           disabled={!suggestion.trim() || sending}
           onClick={onInject}
         >
-          注入到本窗口
+          注入正文
         </button>
       </div>
     </div>
