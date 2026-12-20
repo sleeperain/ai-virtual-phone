@@ -61,6 +61,11 @@ import {
 // ── Constants ──────────────────────────────────────────────
 const MAX_FOLLOW_UPS = 10;
 const POLL_INTERVAL_MS = 3000; // check every 3 s
+// 页面在后台（锁屏 / 小窗挂机）时的轮询间隔：轮询走的是 bg-timer 的 Web Worker 定时器，
+// 不受浏览器后台节流，页面被切到后台后仍然每 3 秒醒一次主线程。长挂机时既耗电，
+// 又让页面一直被算作活跃页面，安卓更容易把它当占资源的大户回收掉（表现为整页白掉重载）。
+// 后台降到 30 秒一次：追问、定时唤醒、经期关怀这些都是分钟级的，拖半分钟不影响体验。
+const BACKGROUND_POLL_INTERVAL_MS = 30_000;
 const PERIOD_CARE_POLL_INTERVAL_MS = 60_000;
 const BACKGROUND_MESSAGE_STAGGER_MS = 800;
 const SCHEDULED_OUTBOX_GRACE_MS = 8000;
@@ -85,6 +90,7 @@ function resolveTimedWakeElapsedMinutes(sched: TimedWakeSchedule, history: ChatM
 
 // ── Module state ───────────────────────────────────────────
 let stopInterval: (() => void) | null = null;
+let pollIntervalVisibilityHandler: (() => void) | null = null;
 let periodCareUpdateHandler: (() => void) | null = null;
 const firingSet = new Set<string>(); // sessions currently mid-API-call
 const cancelledWhileFiring = new Set<string>(); // cancelled during in-flight API call
@@ -123,12 +129,22 @@ function extendScheduledOutboxGrace(): void {
 
 // ── Public API ─────────────────────────────────────────────
 
+function restartPollTimer(intervalMs: number): void {
+    if (stopInterval) { stopInterval(); stopInterval = null; }
+    stopInterval = bgSetInterval(pollSchedules, intervalMs);
+}
+
 export function startFollowUpService() {
     if (stopInterval) return; // already running
     console.log("[FollowUp] Service started, polling every", POLL_INTERVAL_MS, "ms");
     extendScheduledOutboxGrace();
     stopInterval = bgSetInterval(pollSchedules, POLL_INTERVAL_MS);
     if (typeof window !== "undefined") {
+        // 切后台降频、回前台恢复：见 BACKGROUND_POLL_INTERVAL_MS 的说明
+        pollIntervalVisibilityHandler = () => {
+            restartPollTimer(document.hidden ? BACKGROUND_POLL_INTERVAL_MS : POLL_INTERVAL_MS);
+        };
+        document.addEventListener("visibilitychange", pollIntervalVisibilityHandler);
         periodCareUpdateHandler = () => {
             lastPeriodCarePollAt = 0;
             pollMenstrualPeriodCare(Date.now());
@@ -147,6 +163,10 @@ export function startFollowUpService() {
 
 export function stopFollowUpService() {
     if (stopInterval) { stopInterval(); stopInterval = null; }
+    if (typeof window !== "undefined" && pollIntervalVisibilityHandler) {
+        document.removeEventListener("visibilitychange", pollIntervalVisibilityHandler);
+        pollIntervalVisibilityHandler = null;
+    }
     if (typeof window !== "undefined" && periodCareUpdateHandler) {
         window.removeEventListener("menstrual-period-care-updated", periodCareUpdateHandler);
         periodCareUpdateHandler = null;
