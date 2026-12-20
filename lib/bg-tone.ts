@@ -84,47 +84,82 @@ function firstGradientColor(backgroundImage: string): CssColor | null {
   return gradient ? parseCssColor(gradient) : null;
 }
 
-/**
- * 采样图片的平均颜色。
- * sampleRatio 默认 0.4 → 只看上部 40%（状态栏所在位置）；
- * 传 1 采全图（桌面文字 / 组件随壁纸配色用）。
- */
-function sampleImageColor(url: string, sampleRatio = 0.4): Promise<RgbColor | null> {
+// ── 采样缓存 ──
+// 壁纸是一条 data URL（整张图几 MB）。每采一次颜色都要 new Image() 把整张图解码进内存，
+// 而同一张壁纸会被反复问：状态栏每次切 App / App 内 DOM 变化都采一遍（120ms 防抖后），
+// 桌面配色自适应（桌面文字 / 组件随壁纸明暗自适应）又拿同一个地址采整张图。
+// 以前每次都重新解码，而且「上部 40%」和「整张」还各解一遍：安卓 Chrome 上就是一次
+// 几百毫秒的主线程卡顿；切后台回来浏览器已把解码结果丢掉，回来还得再解一次，
+// 表现就是「放一会儿回来格外卡、还容易崩」。
+// 现在一张图只解码一次，缓存 50×50 的像素（约 10KB），不同采样范围都从这份像素算。
+const SAMPLE_SIDE = 50;
+const SAMPLE_CACHE_LIMIT = 3;
+const samplePixelsByUrl = new Map<string, Promise<Uint8ClampedArray | null>>();
+
+function loadSamplePixels(url: string): Promise<Uint8ClampedArray | null> {
+  const cached = samplePixelsByUrl.get(url);
+  if (cached) return cached;
+  const pending = loadSamplePixelsUncached(url);
+  samplePixelsByUrl.set(url, pending);
+  while (samplePixelsByUrl.size > SAMPLE_CACHE_LIMIT) {
+    const oldest = samplePixelsByUrl.keys().next().value;
+    if (oldest === undefined) break;
+    samplePixelsByUrl.delete(oldest);
+  }
+  return pending;
+}
+
+function loadSamplePixelsUncached(url: string): Promise<Uint8ClampedArray | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
       const canvas = document.createElement("canvas");
-      const size = 50;
-      canvas.width = size;
-      canvas.height = size;
+      canvas.width = SAMPLE_SIDE;
+      canvas.height = SAMPLE_SIDE;
       const ctx = canvas.getContext("2d");
       if (!ctx) { resolve(null); return; }
-      ctx.drawImage(img, 0, 0, size, size);
-      const sampleH = Math.max(1, Math.min(size, Math.round(size * sampleRatio)));
-      let data: Uint8ClampedArray;
+      ctx.drawImage(img, 0, 0, SAMPLE_SIDE, SAMPLE_SIDE);
       try {
-        data = ctx.getImageData(0, 0, size, sampleH).data;
+        resolve(ctx.getImageData(0, 0, SAMPLE_SIDE, SAMPLE_SIDE).data);
       } catch {
+        // 跨域图片会污染画布，读不出来就按「采不到」处理
         resolve(null);
-        return;
       }
-      let red = 0;
-      let green = 0;
-      let blue = 0;
-      let weight = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        const alpha = data[i + 3] / 255;
-        red += (data[i] * alpha) + (255 * (1 - alpha));
-        green += (data[i + 1] * alpha) + (255 * (1 - alpha));
-        blue += (data[i + 2] * alpha) + (255 * (1 - alpha));
-        weight += 1;
-      }
-      resolve(weight > 0 ? { r: red / weight, g: green / weight, b: blue / weight } : null);
     };
     img.onerror = () => resolve(null);
     img.src = url;
   });
+}
+
+/** 用缓存像素按比例算平均色：sampleRatio = 1 是整张，0.4 只看上部 40%。 */
+function averageSamplePixels(pixels: Uint8ClampedArray, sampleRatio: number): RgbColor | null {
+  const sampleRows = Math.max(1, Math.min(SAMPLE_SIDE, Math.round(SAMPLE_SIDE * sampleRatio)));
+  const end = Math.min(pixels.length, sampleRows * SAMPLE_SIDE * 4);
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+  let weight = 0;
+  for (let i = 0; i < end; i += 4) {
+    const alpha = pixels[i + 3] / 255;
+    red += (pixels[i] * alpha) + (255 * (1 - alpha));
+    green += (pixels[i + 1] * alpha) + (255 * (1 - alpha));
+    blue += (pixels[i + 2] * alpha) + (255 * (1 - alpha));
+    weight += 1;
+  }
+  return weight > 0 ? { r: red / weight, g: green / weight, b: blue / weight } : null;
+}
+
+/**
+ * 采样图片的平均颜色。
+ * sampleRatio 默认 0.4 → 只看上部 40%（状态栏所在位置）；
+ * 传 1 采全图（桌面文字 / 组件随壁纸配色用）。
+ * 同一张图只解码一次，之后换采样范围直接复用缓存像素。
+ */
+async function sampleImageColor(url: string, sampleRatio = 0.4): Promise<RgbColor | null> {
+  const pixels = await loadSamplePixels(url);
+  if (!pixels) return null;
+  return averageSamplePixels(pixels, sampleRatio);
 }
 
 /** 保留亮度检测 API，供旧调用方使用。 */

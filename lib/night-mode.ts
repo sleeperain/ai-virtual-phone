@@ -266,6 +266,13 @@ function saveState(state: NightModeState): void {
 
 /** IndexedDB 读出来以后调一次：让已经画出来的页面按读到的状态重画（不弹提示） */
 export function announceNightHydrated(): void {
+    // 启动时页面是先按 localStorage 里的镜像（STATE_MIRROR_KEY）画的，水合完再按
+    // IndexedDB 里的那份画。以前这里无条件 bump()：哪怕两份内容一模一样，桌面壳、
+    // 外观页……所有订阅了搭配的地方都要整体重渲染一次——首屏已经够忙了，白付一次
+    // 最贵的重绘。只有两份真的不一样（或还读不到）才通知。
+    const stored = kvGet(STATE_KEY);
+    const painted = readMirror();
+    if (stored && painted && stored === painted) return;
     bump();
 }
 
