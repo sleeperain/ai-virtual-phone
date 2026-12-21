@@ -23,7 +23,7 @@ import {
 import { appendReadingAnnotationMemos } from "./reading-memory";
 import { saveReadingMark } from "./reading-marks";
 import { generateAnnotationBatch, generateParagraphCommentReply } from "./reading-engine";
-import { isCommentAnnotation, type Book, type BookChapter, type ReadingAnnotation } from "./reading-types";
+import { isCommentAnnotation, type Book, type BookChapter, type ReadingAnnotation, type ReadingProgress } from "./reading-types";
 import { resolveUserIdentity } from "./settings-storage";
 import { loadRoamingReadingProgress, saveRoamingReadingProgress } from "./reading-roaming-storage";
 
@@ -80,31 +80,91 @@ type ReadingTarget = {
     existing: ReadingAnnotation[];
 };
 
-/** 决定这次从哪一章开始读：有后台进度就接着上次，否则能接用户共读位置就接上，再否则从头读 */
+type ReadingPosition = { chapterPos: number; fromParagraph: number };
+
+function clamp01(value: number): number {
+    return Math.min(1, Math.max(0, value));
+}
+
+/** a 是否读得比 b 更靠后（先比章节，同章再比段） */
+function isReadingPositionAhead(a: ReadingPosition, b: ReadingPosition): boolean {
+    if (a.chapterPos !== b.chapterPos) return a.chapterPos > b.chapterPos;
+    return a.fromParagraph > b.fromParagraph;
+}
+
+/** 把用户在阅读 app 里存的进度换算成「第几章（数组下标）+ 第几段」。
+ *  阅读进度描述章节内位置的字段有几种（章节内页码、滚动比例、整本书百分比），
+ *  按 progressScope 分情况取，取不到就退回这一章的开头。 */
+function resolveUserReadingPosition(progress: ReadingProgress, chapters: BookChapter[]): ReadingPosition | null {
+    if (chapters.length === 0) return null;
+    const chapterPos = clampChapterPos(chapters, progress.chapterIndex);
+    const rawFraction = progress.progressFraction;
+    const fraction = typeof rawFraction === "number" && Number.isFinite(rawFraction) ? rawFraction : null;
+
+    // 整本书的百分比：按全书段落数折算成「第几章第几段」，比只看 chapterIndex 更贴近用户真实位置
+    if (progress.progressScope === "book" && fraction !== null) {
+        const total = chapters.reduce((sum, chapter) => sum + chapter.paragraphs.length, 0);
+        if (total > 0) {
+            const globalIndex = Math.min(total - 1, Math.floor(clamp01(fraction) * total));
+            let acc = 0;
+            for (let i = 0; i < chapters.length; i += 1) {
+                const len = chapters[i].paragraphs.length;
+                if (globalIndex < acc + len) {
+                    return { chapterPos: i, fromParagraph: Math.max(0, globalIndex - acc) };
+                }
+                acc += len;
+            }
+        }
+    }
+
+    const chapter = chapters[chapterPos];
+    const paragraphCount = chapter?.paragraphs.length ?? 0;
+    let ratio: number | null = null;
+    if (progress.progressScope === "chapter") {
+        if (typeof progress.progressCurrent === "number"
+            && typeof progress.progressTotal === "number" && progress.progressTotal > 0) {
+            ratio = progress.progressCurrent / progress.progressTotal;
+        } else if (fraction !== null) {
+            ratio = fraction;
+        }
+    }
+    if (ratio === null && progress.readingMode === "scroll"
+        && typeof progress.scrollPosition === "number"
+        && progress.scrollPosition >= 0 && progress.scrollPosition <= 1) {
+        ratio = progress.scrollPosition;
+    }
+    if (ratio === null && typeof progress.progressCurrent === "number"
+        && typeof progress.progressTotal === "number" && progress.progressTotal > 0) {
+        ratio = progress.progressCurrent / progress.progressTotal;
+    }
+    const fromParagraph = ratio === null || paragraphCount === 0
+        ? 0
+        : Math.min(paragraphCount - 1, Math.max(0, Math.floor(clamp01(ratio) * paragraphCount)));
+    return { chapterPos, fromParagraph };
+}
+
+/** 决定这次从哪一章开始读（谁在前面以谁为准）：
+ *  - 角色自己在后台活动里读到的位置；
+ *  - 用户在阅读 app 里存的进度（共读位置，非陪读角色同样参考）；
+ *  两边都有时取更靠后的那个，两边都没有就从第一章开头读。 */
 async function resolveStartPoint(
     characterId: string,
     book: Book,
     chapters: BookChapter[],
-): Promise<{ chapterPos: number; fromParagraph: number }> {
+): Promise<ReadingPosition> {
     const saved = loadRoamingReadingProgress(characterId, book.id);
-    if (saved) {
-        return {
+    const own: ReadingPosition | null = saved
+        ? {
             chapterPos: clampChapterPos(chapters, saved.chapterIndex),
             fromParagraph: Math.max(0, saved.nextParagraphIndex),
-        };
-    }
-    // 没有后台进度：看一眼用户读到哪了。用户有共读进度（且陪读的正是这个角色，或没指定陪读）时接上去
+        }
+        : null;
+
     const userProgress = await loadProgress(book.id).catch(() => null);
-    if (
-        userProgress
-        && (!userProgress.companionCharacterId || userProgress.companionCharacterId === characterId)
-    ) {
-        return {
-            chapterPos: clampChapterPos(chapters, userProgress.chapterIndex),
-            fromParagraph: 0,
-        };
-    }
-    return { chapterPos: 0, fromParagraph: 0 };
+    const user = userProgress ? resolveUserReadingPosition(userProgress, chapters) : null;
+
+    if (own && user) return isReadingPositionAhead(user, own) ? user : own;
+    return own ?? user ?? { chapterPos: 0, fromParagraph: 0 };
 }
 
 async function pickTarget(
