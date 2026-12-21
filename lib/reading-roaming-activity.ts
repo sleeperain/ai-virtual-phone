@@ -144,9 +144,10 @@ function resolveUserReadingPosition(progress: ReadingProgress, chapters: BookCha
 }
 
 /** 决定这次从哪一章开始读（谁在前面以谁为准）：
- *  - 角色自己在后台活动里读到的位置；
- *  - 用户在阅读 app 里存的进度（共读位置，非陪读角色同样参考）；
- *  两边都有时取更靠后的那个，两边都没有就从第一章开头读。 */
+ *  - 角色自己在后台活动里读到的位置（永远参考）；
+ *  - 用户在阅读 app 里存的进度（**只有陪读角色才参考**：这本书没绑陪读，或绑的正是这个角色）；
+ *  两边都有时取更靠后的那个，两边都没有就从第一章开头读。
+ *  非陪读角色不看用户进度——它和这本书没关系，从自己上次停下的地方（没有就从头）读起。 */
 async function resolveStartPoint(
     characterId: string,
     book: Book,
@@ -161,7 +162,13 @@ async function resolveStartPoint(
         : null;
 
     const userProgress = await loadProgress(book.id).catch(() => null);
-    const user = userProgress ? resolveUserReadingPosition(userProgress, chapters) : null;
+    const isCompanion = Boolean(
+        userProgress
+        && (!userProgress.companionCharacterId || userProgress.companionCharacterId === characterId),
+    );
+    const user = isCompanion && userProgress
+        ? resolveUserReadingPosition(userProgress, chapters)
+        : null;
 
     if (own && user) return isReadingPositionAhead(user, own) ? user : own;
     return own ?? user ?? { chapterPos: 0, fromParagraph: 0 };
