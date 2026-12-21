@@ -460,3 +460,103 @@ export function getUnreadMomentsNotifications(): { authorName: string; content: 
 
     return results.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
+
+// ── Character deletion cleanup ──────────
+
+/**
+ * 角色档案被删除后，清掉朋友圈里所有指向该角色的残留：
+ * - 帖子上的点赞（该角色点的）
+ * - 该角色写的评论/回复（连同挂在它下面的回复线程，和手动删评论的行为一致）
+ * - 评论里「回复 XXX」保存的作者引用、帖子可见名单里的该角色
+ * - AI 发帖调度条目、待触发的互动任务、自动发帖禁用名单
+ *
+ * 该角色自己发的帖子不在这里删除：朋友圈列表按聊天联系人过滤（见
+ * components/chat/moments-feed.tsx 的 refreshPosts），联系人删掉后帖子已不可见。
+ */
+export async function removeCharacterMomentsReferences(characterId: string): Promise<void> {
+    if (!characterId) return;
+    await hydrateMomentsStorage();
+
+    // ── 1) 评论：该角色写的评论 + 挂在它们下面的回复线程 ──
+    const comments = loadAllMomentComments();
+    const deletingCommentIds = new Set<string>();
+    for (const comment of comments) {
+        if (comment.authorType === "character" && comment.authorId === characterId) {
+            deletingCommentIds.add(comment.id);
+        }
+    }
+    let expanding = true;
+    while (expanding) {
+        expanding = false;
+        for (const comment of comments) {
+            if (comment.replyToCommentId
+                && deletingCommentIds.has(comment.replyToCommentId)
+                && !deletingCommentIds.has(comment.id)) {
+                deletingCommentIds.add(comment.id);
+                expanding = true;
+            }
+        }
+    }
+
+    let commentsChanged = false;
+    const nextComments: MomentComment[] = [];
+    for (const comment of comments) {
+        if (deletingCommentIds.has(comment.id)) {
+            dbDeleteComment(comment.id);
+            commentsChanged = true;
+            continue;
+        }
+        if (comment.replyToAuthorType === "character" && comment.replyToAuthorId === characterId) {
+            const cleaned: MomentComment = { ...comment };
+            delete cleaned.replyToAuthorId;
+            delete cleaned.replyToAuthorType;
+            delete cleaned.replyToAuthorName;
+            nextComments.push(cleaned);
+            dbPutComment(cleaned);
+            commentsChanged = true;
+            continue;
+        }
+        nextComments.push(comment);
+    }
+    if (commentsChanged) _commentsCache = nextComments;
+
+    // ── 2) 帖子：点赞 + 可见名单 ──
+    let postsChanged = false;
+    for (const post of loadMomentPosts()) {
+        const likes = post.likes ?? [];
+        const nextLikes = likes.filter(
+            like => !(like.authorType === "character" && like.authorId === characterId),
+        );
+        const visibility = post.visibility ?? [];
+        const nextVisibility = visibility.filter(id => id !== characterId);
+        if (nextLikes.length === likes.length && nextVisibility.length === visibility.length) continue;
+        post.likes = nextLikes;
+        post.visibility = nextVisibility;
+        dbPutPost(post); // 和 toggleMomentLike 一样，缓存里的对象就地更新后写回该行
+        postsChanged = true;
+    }
+
+    // ── 3) 发帖调度 ──
+    const schedules = loadAIMomentSchedule();
+    const nextSchedules = schedules.filter(schedule => schedule.characterId !== characterId);
+    if (nextSchedules.length !== schedules.length) saveAIMomentSchedule(nextSchedules);
+
+    // ── 4) 待触发的互动任务（不清理的话到点会再冒出一条该角色的评论/点赞） ──
+    const pendingReactions = loadPendingReactions();
+    const nextPending = pendingReactions.filter(task => task.characterId !== characterId);
+    if (nextPending.length !== pendingReactions.length) savePendingReactions(nextPending);
+
+    // ── 5) 自动发帖禁用名单 ──
+    const config = loadMomentsConfig();
+    if (config.autoPostDisabledCharacterIds.includes(characterId)) {
+        saveMomentsConfig({
+            ...config,
+            autoPostDisabledCharacterIds: config.autoPostDisabledCharacterIds.filter(id => id !== characterId),
+        });
+    }
+
+    // 朋友圈若还挂在后台，让列表立刻重新取数
+    if (typeof window !== "undefined" && (commentsChanged || postsChanged)) {
+        window.dispatchEvent(new CustomEvent("moments-updated"));
+    }
+}

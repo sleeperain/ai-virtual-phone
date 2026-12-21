@@ -6,6 +6,7 @@ import {
     type ChatSession,
 } from "./chat-storage";
 import { removeChatSessionCompletely } from "./chat-session-remove";
+import { removeCharacterMomentsReferences } from "./moments-storage";
 
 function omitRecordKey<T>(record: Record<string, T> | undefined, key: string): Record<string, T> | undefined {
     if (!record || !(key in record)) return record;
@@ -70,4 +71,6 @@ export async function removeCharacterChatReferences(characterId: string): Promis
 
     removeChatContact(characterId);
     privateSessionIds.forEach(removeChatSessionCompletely);
+    // 朋友圈里指向该角色的残留（点赞、评论、互动任务、发帖调度）一并清掉
+    await removeCharacterMomentsReferences(characterId);
 }
