@@ -224,30 +224,9 @@ export async function runCoreMemoryPipeline(
     };
     await saveMemoryEntry(coreEntry);
 
-    // 增量更新完成后，将上一轮核心记忆总结标记为已被新版本演进接替并降权，
-    // 历史记录仍留在核心记忆列表供回看，但避免多轮高度重合的阶段总结同时塞爆核心记忆预算。
-    for (const oldSum of previousSummaries) {
-        if (oldSum.id === entryId) continue;
-        const alreadySuperseded = Boolean(oldSum.metadata?.[REVISION_META_KEYS.by]);
-        const wasActive = Boolean(oldSum.metadata?.active);
-        if (!alreadySuperseded || wasActive) {
-            await saveMemoryEntry({
-                ...oldSum,
-                updatedAt: now,
-                metadata: {
-                    ...(oldSum.metadata ?? {}),
-                    active: false,
-                    [REVISION_META_KEYS.by]: alreadySuperseded
-                        ? oldSum.metadata?.[REVISION_META_KEYS.by]
-                        : entryId,
-                    [REVISION_META_KEYS.at]: alreadySuperseded
-                        ? oldSum.metadata?.[REVISION_META_KEYS.at]
-                        : now,
-                    [REVISION_META_KEYS.weight]: DEFAULT_REVISION_WEIGHT,
-                },
-            });
-        }
-    }
+    // 核心记忆不再演替：每轮提炼出来的条目各自保留、各自注入，
+    // 不再把上一轮标成「已被接替 / 非活跃 / 降权」。新旧轮次的先后关系只记在
+    // previousCoreSummaryId 里，用于原文溯源，不参与可见性判定。
 
     return { success: true, rebuiltCount: 1 };
 }

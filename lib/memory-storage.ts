@@ -2,7 +2,13 @@
 // IndexedDB persistence for long-term memory entries + short-term events + localStorage config.
 
 import type { MemoryEntry, MemoryConfig } from "./memory-types";
-import { DEFAULT_MEMORY_CONFIG } from "./memory-types";
+import {
+    DEFAULT_MEMORY_CONFIG,
+    DEFAULT_SUMMARIZATION_PROMPT,
+    DEFAULT_CORE_MEMORY_PROMPT,
+    LEGACY_DEFAULT_SUMMARIZATION_PROMPT,
+    LEGACY_DEFAULT_CORE_MEMORY_PROMPT,
+} from "./memory-types";
 import { kvGet, kvSet, registerKvMigration, registerDynamicPrefix } from "./kv-db";
 import { openIndexedDbAtLeast } from "./idb-open";
 
@@ -230,12 +236,27 @@ export async function getMemoryCountByType(
 
 // ── Config (localStorage for fast sync access) ──
 
+/**
+ * 老配置里的提示词如果是「当年存的默认文本」（说明用户从没自己改过），
+ * 自动换成新版默认提示词；用户自己改过的一律原样保留。
+ */
+function migrateStoredPrompts(config: MemoryConfig): MemoryConfig {
+    const next = { ...config };
+    if ((next.summarizationPrompt ?? "").trim() === LEGACY_DEFAULT_SUMMARIZATION_PROMPT.trim()) {
+        next.summarizationPrompt = DEFAULT_SUMMARIZATION_PROMPT;
+    }
+    if ((next.coreMemoryPrompt ?? "").trim() === LEGACY_DEFAULT_CORE_MEMORY_PROMPT.trim()) {
+        next.coreMemoryPrompt = DEFAULT_CORE_MEMORY_PROMPT;
+    }
+    return next;
+}
+
 export function loadMemoryConfig(): MemoryConfig {
     if (typeof window === "undefined") return { ...DEFAULT_MEMORY_CONFIG };
     try {
         const raw = kvGet(CONFIG_KEY);
         if (!raw) return { ...DEFAULT_MEMORY_CONFIG };
-        return { ...DEFAULT_MEMORY_CONFIG, ...JSON.parse(raw) };
+        return migrateStoredPrompts({ ...DEFAULT_MEMORY_CONFIG, ...JSON.parse(raw) } as MemoryConfig);
     } catch {
         return { ...DEFAULT_MEMORY_CONFIG };
     }

@@ -106,18 +106,12 @@ export async function retrieveCoreMemoriesForPrompt(
     const coreEntries = filterRecallableEntries(await loadMemoryEntriesByType(characterId, "core"));
     if (coreEntries.length === 0) return [];
 
-    // 增量演进的核心记忆总结只保留最新一轮参与对话注入（已移除角色反思功能，旧存量反思条目不再注入）：
-    const autoCoreSummaries = coreEntries
-        .filter(e => e.metadata?.origin === "core_summary")
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    const latestCoreSummaryId = autoCoreSummaries[0]?.id;
-
+    // 核心记忆不再演替：每轮提炼出来的核心记忆都保留参与注入，按时间排下来就是角色的成长脉络，
+    // 不再「只有最新一轮进 Prompt」。这里只排除两类：已移除的角色反思旧条目，
+    // 以及被用户在「重新总结」里明确接替掉的旧版本（那是手动操作留下的 supersededBy 标记）。
     const candidateEntries = coreEntries.filter(e => {
         if (e.metadata?.origin === "character_reflection") {
             return false;
-        }
-        if (e.metadata?.origin === "core_summary") {
-            return e.id === latestCoreSummaryId;
         }
         return !isEntrySuperseded(e);
     });
