@@ -203,6 +203,79 @@ function formatEntryDateLines(entry: MemoryEntry): string[] {
     return [`入库: ${createdDate}`];
 }
 
+/* ── 长期记忆：按「事件发生的月份」分组（年份 → 月份 → 条目） ── */
+
+/** 中文月份名，月份分组和月份页返回键上显示的就是它（五月 / 十二月…） */
+const CHINESE_MONTH_NAMES = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"] as const;
+/** 连日期都解析不出来的条目兜底归到这一组 */
+const UNKNOWN_MONTH_KEY = "unknown";
+const UNKNOWN_MONTH_LABEL = "未标注";
+
+/**
+ * 一条记忆归到哪个月份分组（"YYYY-MM"）。
+ * 以「事件发生的日期」为准（metadata.eventDate），没写才退回入库时间——
+ * 记忆按事件发生的时间归档，不是按它被总结出来的时间。
+ */
+function resolveEntryMonthKey(entry: MemoryEntry): string {
+    const rawEventDate = typeof entry.metadata?.eventDate === "string" ? entry.metadata.eventDate.trim() : "";
+    const candidates = [rawEventDate, entry.createdAt].filter(Boolean);
+    for (const candidate of candidates) {
+        const matched = candidate.match(/^(\d{4})[-/.](\d{1,2})/);
+        if (matched) {
+            const month = Number(matched[2]);
+            if (month >= 1 && month <= 12) return `${matched[1]}-${String(month).padStart(2, "0")}`;
+        }
+        const parsed = new Date(candidate);
+        if (!Number.isNaN(parsed.getTime())) {
+            return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}`;
+        }
+    }
+    return UNKNOWN_MONTH_KEY;
+}
+
+/** "2026-05" → "五月" */
+function formatMonthGroupLabel(monthKey: string): string {
+    if (monthKey === UNKNOWN_MONTH_KEY) return UNKNOWN_MONTH_LABEL;
+    const month = Number(monthKey.slice(5, 7));
+    return CHINESE_MONTH_NAMES[month - 1] ?? monthKey;
+}
+
+type LongTermYearGroup = {
+    year: string;
+    months: Array<{ key: string; label: string; count: number }>;
+};
+
+/**
+ * 长期记忆按「年份 → 月份」分组：同一年的月份收在同一个年份块里（年份只显示一次），
+ * 年份、月份都按时间倒序；解析不出日期的条目归到最后的「未知」组。
+ */
+function buildLongTermYearGroups(entries: MemoryEntry[]): LongTermYearGroup[] {
+    const buckets = new Map<string, Map<string, number>>();
+    for (const entry of entries) {
+        const key = resolveEntryMonthKey(entry);
+        const year = key === UNKNOWN_MONTH_KEY ? "unknown" : key.slice(0, 4);
+        const months = buckets.get(year) ?? new Map<string, number>();
+        months.set(key, (months.get(key) ?? 0) + 1);
+        buckets.set(year, months);
+    }
+    const sortKey = (value: string) => (value === "unknown" ? 1 : value === UNKNOWN_MONTH_KEY ? 1 : 0);
+    const sortedYears = [...buckets.keys()].sort((a, b) => {
+        const unknownDiff = sortKey(a) - sortKey(b);
+        if (unknownDiff !== 0) return unknownDiff;
+        return b.localeCompare(a);
+    });
+    return sortedYears.map(year => ({
+        year: year === "unknown" ? "未知" : year,
+        months: [...buckets.get(year)!.entries()]
+            .map(([key, count]) => ({ key, label: formatMonthGroupLabel(key), count }))
+            .sort((a, b) => {
+                const unknownDiff = sortKey(a.key) - sortKey(b.key);
+                if (unknownDiff !== 0) return unknownDiff;
+                return b.key.localeCompare(a.key);
+            }),
+    }));
+}
+
 const memorySettingsIconStyle = (color: string): CSSProperties => ({
     "--icon-color": color,
 } as CSSProperties);
@@ -330,9 +403,15 @@ type Props = {
     selectedCharId?: string;
     onSelectChar: (charId: string) => void;
     onNotice?: (msg: string) => void;
+    /**
+     * 长期记忆的「月份子页」打开时，把页头标题与返回动作交给外层页壳：
+     * 外层据此把顶栏返回键渲染成「‹ 五月」，点它回到月份索引而不是退出详情页。
+     * 传 null 表示回到普通页头。
+     */
+    onMonthPageChange?: (page: { title: string; onBack: () => void } | null) => void;
 };
 
-export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }: Props) {
+export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, onMonthPageChange }: Props) {
     const [config, setConfig] = useState<MemoryConfig>(loadMemoryConfig);
     const [characters, setCharacters] = useState<CharacterMemoryInfo[]>([]);
     const [activeTab, setActiveTab] = useState<MemoryTab>("short");
@@ -389,6 +468,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     const [appBudgetOpen, setAppBudgetOpen] = useState(false);
     /** 核心/长期记忆列表已渲染的条数（分页：点「显示更多」再加一屏） */
     const [entryPageLimit, setEntryPageLimit] = useState(MEMORY_ENTRY_PAGE_SIZE);
+    /** 长期记忆：当前打开的月份分组（"2026-05"）；null = 停在「年份 → 月份」索引页 */
+    const [longTermMonthKey, setLongTermMonthKey] = useState<string | null>(null);
 
     /** 跳转后高亮闪烁的目标条目 id（例如从被接替的条目跳到新版本） */
     const [flashTargetId, setFlashTargetId] = useState<string | null>(null);
@@ -538,10 +619,31 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         setLongTermEntries(prev => patchList(prev, "long_term"));
     }, []);
 
-    // 换标签页 / 换角色 / 换搜索条件时，列表退回第一屏
+    // 换标签页 / 换角色 / 换搜索条件 / 进出某个年份月份时，列表退回第一屏
     useEffect(() => {
         setEntryPageLimit(MEMORY_ENTRY_PAGE_SIZE);
-    }, [activeTab, selectedCharId, searchQuery, searchScoreMap]);
+    }, [activeTab, selectedCharId, searchQuery, searchScoreMap, longTermMonthKey]);
+
+    // 换标签页 / 换角色 / 离开详情页时回到「年份 → 月份」索引页。
+    // 搜索不改变所在月份（月份页里也有搜索框，只筛这个月里的条目）。
+    useEffect(() => {
+        setLongTermMonthKey(null);
+    }, [activeTab, selectedCharId, view]);
+
+    // 月份子页打开时把「标题 + 返回动作」交给外层页头的返回键（「‹ 五月」）：
+    // 点它只退出当前月份、回到索引页，不是退出整个记忆详情。
+    useEffect(() => {
+        if (!onMonthPageChange) return;
+        if (view !== "detail" || activeTab !== "long" || !longTermMonthKey) {
+            onMonthPageChange(null);
+            return;
+        }
+        onMonthPageChange({
+            title: formatMonthGroupLabel(longTermMonthKey),
+            onBack: () => setLongTermMonthKey(null),
+        });
+        return () => onMonthPageChange(null);
+    }, [view, activeTab, longTermMonthKey, onMonthPageChange]);
 
     // Reload detail data when view changes to detail
     useEffect(() => {
@@ -1496,11 +1598,20 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             });
         }
 
+        // 长期记忆按「年份 → 月份」分组：索引页展示分组，点进月份才列条目。
+        // 核心记忆不变，仍是平铺列表。
+        const isLongTerm = type === "long_term";
+        const inMonthPage = isLongTerm && Boolean(longTermMonthKey);
+        const scopedEntries = inMonthPage
+            ? displayEntries.filter(e => resolveEntryMonthKey(e) === longTermMonthKey)
+            : displayEntries;
+        const yearGroups = isLongTerm && !longTermMonthKey ? buildLongTermYearGroups(displayEntries) : [];
+
         // 分页渲染：一屏 MEMORY_ENTRY_PAGE_SIZE 条，剩下的点「显示更多」再渲染。
         // 以前是 displayEntries.map 一把梭，长期记忆几千条时每张卡片都要解析正文 +
         // 渲染 Markdown，光是首屏就要卡很久（删一条之后还要再卡一次）。
-        const visibleEntries = displayEntries.slice(0, entryPageLimit);
-        const hiddenCount = displayEntries.length - visibleEntries.length;
+        const visibleEntries = scopedEntries.slice(0, entryPageLimit);
+        const hiddenCount = scopedEntries.length - visibleEntries.length;
         // 「被哪条记忆改写」的跳转按钮：预建一次 id 集合，
         // 别在每张卡片里 entries.some 扫一遍整表（条目多时是 O(n²)）
         const entryIdSet = new Set(entries.map(e => e.id));
@@ -1509,6 +1620,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             <>
                 {entries.length > 0 && (
                     <>
+                        {/* 月份子页里只剩「搜索框 + 条目」：操作按钮行留在索引页 */}
+                        {!inMonthPage && (
                         <div className="mem-entry-toolbar mem-toolbar-row">
                             <button
                                 className="mem-entry-add-btn"
@@ -1567,6 +1680,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                 <span>全部移入最近删除</span>
                             </button>
                         </div>
+                        )}
 
                         <div className="g-card" style={{ padding: "8px 12px", flexDirection: "row", alignItems: "center", gap: 8 }}>
                             <Search size={15} className="text-secondary" style={{ flexShrink: 0 }} />
@@ -1631,6 +1745,38 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         </button>
                     </div>
                 ) : displayEntries.length === 0 ? (
+                    <div className="mem-empty-card">
+                        <p>未找到匹配的{label}</p>
+                    </div>
+                ) : isLongTerm && !longTermMonthKey ? (
+                    /* 长期记忆索引页：左边年份（大字），右边是这一年的月份分组条目 */
+                    <div className="mem-month-index">
+                        {yearGroups.map(group => (
+                            <div key={group.year} className="mem-month-year">
+                                <span className="mem-month-year-label">{group.year}</span>
+                                <div className="mem-month-year-list">
+                                    {group.months.map(month => (
+                                        <button
+                                            key={month.key}
+                                            type="button"
+                                            className="mem-month-row"
+                                            onClick={() => setLongTermMonthKey(month.key)}
+                                        >
+                                            <span className="mem-month-row-name">{month.label}</span>
+                                            <span className="mem-month-row-count">{month.count}</span>
+                                            <ChevronRight
+                                                size={16}
+                                                strokeWidth={1.8}
+                                                className="mem-month-row-chevron"
+                                                aria-hidden="true"
+                                            />
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                ) : scopedEntries.length === 0 ? (
                     <div className="mem-empty-card">
                         <p>未找到匹配的{label}</p>
                     </div>
@@ -1957,7 +2103,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             显示更多（还有 {hiddenCount} 条）
                         </button>
                         <span className="ts-11 text-secondary">
-                            已显示 {visibleEntries.length} / {displayEntries.length} 条
+                            已显示 {visibleEntries.length} / {scopedEntries.length} 条
                         </span>
                     </div>
                 )}
@@ -2185,7 +2331,9 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                     </MemoryDetailBoundary>
                 </div>
 
-                {/* Bottom tab bar — 短期 | 共享事件 | 长期 | 核心 | 最近删除（核心图标恢复原版 Archive） */}
+                {/* Bottom tab bar — 短期 | 共享事件 | 长期 | 核心 | 最近删除（核心图标恢复原版 Archive）。
+                    长期记忆的月份子页里不显示：那一页只有搜索框和条目，返回走顶栏的「‹ 五月」 */}
+                {!(activeTab === "long" && longTermMonthKey) && (
                 <div className="chat-tab-bar" style={{ position: "absolute", bottom: 40, left: 24, right: 24, zIndex: 10, borderRadius: 28, borderTop: "none", padding: "10px 0" }}>
                     {([
                         { key: "short" as const, icon: Clock, label: "短期" },
@@ -2208,6 +2356,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         </button>
                     ))}
                 </div>
+                )}
 
                 {/* Manual memory editor */}
                 {memoryEditor && (() => {

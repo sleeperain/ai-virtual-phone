@@ -47,6 +47,8 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onInitialPag
     const [prevMemoryView, setPrevMemoryView] = useState<MemoryView>("list");
     const [memoryCharId, setMemoryCharId] = useState<string>("");
     const [memoryCharName, setMemoryCharName] = useState<string>("");
+    /** 记忆库长期记忆的「月份子页」：有值时顶栏返回键变成「‹ 五月」，点了回索引页 */
+    const [monthPage, setMonthPage] = useState<{ title: string; onBack: () => void } | null>(null);
 
     useEffect(() => {
         // 「main」是资源库自己的首页，不需要被当成一次外部跳转来认领
@@ -58,6 +60,11 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onInitialPag
     }, [initialPage, onInitialPageConsumed]);
 
     const handleBack = () => {
+        // 月份子页的返回只退一层：先回长期记忆的月份索引，不退出记忆详情
+        if (currentPage === "memory" && monthPage) {
+            monthPage.onBack();
+            return;
+        }
         if (currentPage === "memory") {
             if (memoryView === "settings") {
                 setMemoryView(prevMemoryView);
@@ -96,13 +103,19 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onInitialPag
             : currentPage === "vn_assets" ? "漫卷资源"
                 : "资源库";
 
-    const showSettingsIcon = currentPage === "memory" && memoryView !== "settings";
+    // 月份子页：顶栏只留「‹ 五月」这一个返回键，右上角设置入口也收起（留着就回不到索引了不直观）
+    const showSettingsIcon = currentPage === "memory" && memoryView !== "settings" && !monthPage;
 
     return (
         <PageShell
-            title={title}
+            title={monthPage ? "" : title}
+            backTitle={monthPage ? monthPage.title : undefined}
             onBack={handleBack}
-            className={currentPage === "memory" && memoryView === "detail" ? "mem-detail" : undefined}
+            className={
+                monthPage
+                    ? "mem-detail mem-month-header"
+                    : currentPage === "memory" && memoryView === "detail" ? "mem-detail" : undefined
+            }
             rightAction={showSettingsIcon ? (
                 <button
                     onClick={() => {
@@ -158,6 +171,7 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onInitialPag
                         selectedCharId={memoryCharId}
                         onSelectChar={handleSelectChar}
                         onNotice={onNotice}
+                        onMonthPageChange={setMonthPage}
                     />
                 )}
             </div>

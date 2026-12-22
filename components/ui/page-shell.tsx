@@ -50,6 +50,11 @@ type PageShellProps = {
    * 一起点就是返回，标题左对齐。只有设置主页、外观主页用 true。
    */
   centeredTitleHeader?: boolean;
+  /**
+   * 返回键里跟箭头排在一起的那行字（比如记忆库月份子页的「‹ 五月」）。
+   * 传了它，页头正中就不再渲染标题；不传则保持各页原来的行为。
+   */
+  backTitle?: ReactNode;
 };
 
 export function PageShell({
@@ -63,6 +68,7 @@ export function PageShell({
   bodyRef,
   headerStyle = "default",
   centeredTitleHeader = false,
+  backTitle,
 }: PageShellProps) {
   usePageBackLayer(onBack);
 
@@ -74,6 +80,8 @@ export function PageShell({
   //   true  → 标题单独渲染、居中；返回键上是「‹ 返回」（设置主页 / 外观主页）
   //   false → 标题并进返回键里，整块「‹ 数据管理」一起点就是返回（各子页）
   const titleInBackButton = isNative && hasTitle && !centeredTitleHeader;
+  // 自定义「返回键文字」（如「‹ 五月」）：返回键变成「箭头 + 这行字」，页头正中不再放标题
+  const hasBackTitle = backTitle !== undefined && backTitle !== null && backTitle !== "" && backTitle !== false;
 
   return (
     <div
@@ -93,14 +101,16 @@ export function PageShell({
                   标题单独渲染在页头正中。 */}
               {isNative && (titleInBackButton ? null : <span className="page-back-text">返回</span>)}
               {titleInBackButton ? <span className="page-title">{title}</span> : null}
+              {hasBackTitle ? <span className="page-back-title">{backTitle}</span> : null}
             </button>
           ) : leftAction ? (
             <span>{leftAction}</span>
           ) : (
             <span style={{ width: 40 }} />
           )}
-          {/* 标题已经并进返回键时不重复渲染（默认页头与主页的标题都留在这里） */}
-          {titleInBackButton ? null : <span className="page-title">{title}</span>}
+          {/* 标题已经并进返回键时不重复渲染（默认页头与主页的标题都留在这里）；
+              自定义返回键文字时页头正中也不放标题，整块「‹ 五月」自己就是标题 */}
+          {titleInBackButton || hasBackTitle ? null : <span className="page-title">{title}</span>}
           <span className="page-header-right">{rightAction ?? <span style={{ width: 40 }} />}</span>
         </div>
       </header>
