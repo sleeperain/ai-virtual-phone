@@ -652,11 +652,11 @@
   display: flex;
   align-items: center;
   justify-content: space-around;
-  /* 胶囊宽度跟行宽联动：有「+」按钮的三页自动让出按钮那一格，
-     没有按钮的页（短期 / 共享事件）自然铺满整行。
-     用 flex:1 1 auto 而不是固定百分比：既不会在有按钮时溢出，
-     也不必写死一个在窄屏上会挤爆的数值 */
-  flex: 1 1 auto;
+  /* 行宽的 74%（有「+」按钮的三页）：右侧那一格留给按钮。
+     没有按钮的页（短期 / 共享事件）由下面那条规则铺满整行。
+     必须写死 flex-basis：里面 tab 项是 flex:1 1 0，不给定宽度会塌成 0 */
+  flex: 0 0 74%;
+  width: 74%;
   min-width: 0;
   height: 58px;
   padding: 5px 7px;
@@ -673,6 +673,12 @@
     0 3px 8px -4px color-mix(in srgb, #000 12%, transparent);
   box-sizing: border-box;
   overflow: hidden;
+}
+
+/* 没有「+」按钮的页（短期 / 共享事件）：胶囊独占整行 */
+.mem-tabbar-row:not(:has(.mem-tabbar-action)) .mem-tabbar {
+  flex: 1 1 auto;
+  width: auto;
 }
 
 /* tab 项：保持图标 18px 与 9px 文字，只去掉原来的 min-height 撑高 */
