@@ -424,6 +424,9 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     const [groupMenuOpen, setGroupMenuOpen] = useState(false);
     /** 分组菜单容器（判断点外面收起） */
     const groupMenuRef = useRef<HTMLDivElement | null>(null);
+    /** 底部 tab 栏右侧「+」操作菜单是否展开 */
+    const [tabActionMenuOpen, setTabActionMenuOpen] = useState(false);
+    const tabActionMenuRef = useRef<HTMLDivElement | null>(null);
 
     /** 跳转后高亮闪烁的目标条目 id（例如从被接替的条目跳到新版本） */
     const [flashTargetId, setFlashTargetId] = useState<string | null>(null);
@@ -597,6 +600,23 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         document.addEventListener("pointerdown", handlePointerDown, true);
         return () => document.removeEventListener("pointerdown", handlePointerDown, true);
     }, [groupMenuOpen]);
+
+    // 「+」操作菜单：点别处收起；换标签页 / 换角色时也收起
+    useEffect(() => {
+        if (!tabActionMenuOpen) return;
+        const handlePointerDown = (event: Event) => {
+            const node = tabActionMenuRef.current;
+            const target = event.target;
+            if (node && target instanceof Node && node.contains(target)) return;
+            setTabActionMenuOpen(false);
+        };
+        document.addEventListener("pointerdown", handlePointerDown, true);
+        return () => document.removeEventListener("pointerdown", handlePointerDown, true);
+    }, [tabActionMenuOpen]);
+
+    useEffect(() => {
+        setTabActionMenuOpen(false);
+    }, [activeTab, selectedCharId, view]);
 
     // Reload detail data when view changes to detail
     useEffect(() => {
@@ -1514,15 +1534,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         const label = type === "core" ? "核心记忆" : "长期记忆";
         // 已删除的记忆只在「最近删除」里出现；已移除的角色反思旧条目不再在核心记忆页展示
         const entries = allEntries.filter(e => !isEntryTrashed(e) && e.metadata?.origin !== "character_reflection");
-        const missingVectorCount = type === "long_term"
-            ? entries.filter(e => !isEntryVectorValid(e)).length
-            : 0;
-        const legacyUnorganizedCount = type === "long_term"
-            ? entries.filter(isLegacyUnorganizedMemory).length
-            : 0;
-        const legacyFragmentCount = type === "long_term"
-            ? entries.filter(isLegacyResplitFragment).length
-            : 0;
 
         const isLongTerm = type === "long_term";
         // 长期记忆：可用年份（按时间倒序，只列数据里真实出现过的年份）
@@ -1590,65 +1601,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             <>
                 {entries.length > 0 && (
                     <>
-                        <div className="mem-entry-toolbar mem-toolbar-row">
-                            <button
-                                className="mem-entry-add-btn"
-                                onClick={() => openCreateMemoryEditor(type)}
-                            >
-                                <Plus size={15} strokeWidth={1.8} />
-                                <span>新增{label}</span>
-                            </button>
-                            {type === "long_term" && legacyUnorganizedCount > 0 && (
-                                <button
-                                    className="mem-entry-add-btn"
-                                    onClick={() => void handleCleanAllLegacyMemories()}
-                                    disabled={cleaningAllLegacy || summarizing}
-                                    title="整理「格式未归档」的记忆（长文本、正文带日期或缺少检索关键词）：拆分成独立话题、提取事件日期并补齐向量。只处理你自己录入/导入的条目与历史遗留条目，自动总结的记忆不会出现在这里"
-                                >
-                                    <Sparkles size={14} strokeWidth={1.8} />
-                                    <span>
-                                        {cleaningAllLegacy
-                                            ? `整理中(${cleanLegacyProgress})...`
-                                            : `整理旧格式记忆(${legacyUnorganizedCount})`}
-                                    </span>
-                                </button>
-                            )}
-                            {type === "long_term" && legacyFragmentCount > 0 && (
-                                <button
-                                    className="mem-entry-add-btn"
-                                    onClick={() => void handleCleanLegacyFragments()}
-                                    disabled={cleaningFragments}
-                                    title="把此前旧版批量拆分产生的 mem_lt_resplit_ 碎片移入「最近删除」，随时可恢复"
-                                >
-                                    <Trash2 size={14} strokeWidth={1.8} />
-                                    <span>
-                                        {cleaningFragments
-                                            ? "清理中..."
-                                            : `清理旧拆分碎片(${legacyFragmentCount})`}
-                                    </span>
-                                </button>
-                            )}
-                            {type === "long_term" && missingVectorCount > 0 && (
-                                <button
-                                    className="mem-entry-add-btn"
-                                    onClick={() => void handleBackfillEmbeddings()}
-                                    disabled={embeddingAll}
-                                    title="为尚未生成向量或更换模型后维度不匹配的记忆计算 Embedding 向量"
-                                >
-                                    <Zap size={14} strokeWidth={1.8} />
-                                    <span>{embeddingAll ? "向量化中..." : `补全向量(${missingVectorCount})`}</span>
-                                </button>
-                            )}
-                            <button
-                                className="mem-entry-clear-btn"
-                                onClick={() => setConfirmClearAll(type)}
-                                title="把这一类记忆全部移入「最近删除」，随时可以恢复"
-                            >
-                                <Trash2 size={15} strokeWidth={1.8} />
-                                <span>全部移入最近删除</span>
-                            </button>
-                        </div>
-
+                        {/* 顶部操作按钮已收进底部 tab 栏右侧的「+」菜单，这里只留搜索栏 */}
                         <div className="g-card" style={{ padding: "8px 12px", flexDirection: "row", alignItems: "center", gap: 8 }}>
                             <Search size={15} className="text-secondary" style={{ flexShrink: 0 }} />
                             <input
@@ -2254,26 +2207,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                     </div>
                 ) : (
                     <>
-                        <div className="mem-entry-toolbar mem-toolbar-row">
-                            {trashed.length > 0 && (
-                                <>
-                                    <button
-                                        className="mem-entry-add-btn"
-                                        onClick={() => void handleRestoreAllTrashed(trashed)}
-                                    >
-                                        <RotateCcw size={15} strokeWidth={1.8} />
-                                        <span>全部恢复({trashed.length})</span>
-                                    </button>
-                                    <button
-                                        className="mem-entry-clear-btn"
-                                        onClick={() => setConfirmEmptyTrash(true)}
-                                    >
-                                        <Trash2 size={15} strokeWidth={1.8} />
-                                        <span>清空回收站({trashed.length})</span>
-                                    </button>
-                                </>
-                            )}
-                        </div>
+                        {/* 「全部恢复 / 清空回收站」也收进了底部 tab 栏右侧的「+」菜单 */}
                         {trashed.length > 0 && (
                             <>
                                 <p className="menu-group-desc mx-2">
@@ -2297,6 +2231,13 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
 
     // ── Detail View ──
     if (view === "detail" && selectedChar) {
+        // 底部「+」菜单要用到的计数：原本散在各页顶部按钮行里，按钮行收进菜单后统一在这里算
+        const detailLongTermEntries = longTermEntries.filter(e => !isEntryTrashed(e) && e.metadata?.origin !== "character_reflection");
+        const detailLegacyUnorganizedCount = detailLongTermEntries.filter(isLegacyUnorganizedMemory).length;
+        const detailLegacyFragmentCount = detailLongTermEntries.filter(isLegacyResplitFragment).length;
+        const detailMissingVectorCount = detailLongTermEntries.filter(e => !isEntryVectorValid(e)).length;
+        const detailTrashBucket = buildTrashBucket([...coreEntries, ...longTermEntries]);
+
         return (
             <div className="flex flex-col absolute inset-0 overflow-hidden" style={{ padding: "0 16px" }}>
                 {/* Content */}
@@ -2337,28 +2278,148 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                     </MemoryDetailBoundary>
                 </div>
 
-                {/* Bottom tab bar — 短期 | 共享事件 | 长期 | 核心 | 最近删除（核心图标恢复原版 Archive） */}
-                <div className="chat-tab-bar" style={{ position: "absolute", bottom: 40, left: 24, right: 24, zIndex: 10, borderRadius: 28, borderTop: "none", padding: "10px 0" }}>
-                    {([
-                        { key: "short" as const, icon: Clock, label: "短期" },
-                        { key: "shared" as const, icon: Users, label: "共享事件" },
-                        { key: "long" as const, icon: Archive, label: "长期" },
-                        { key: "core" as const, icon: Archive, label: "核心" },
-                        { key: "trash" as const, icon: Trash2, label: "最近删除" },
-                    ]).map(tab => (
+                {/* Bottom tab bar — 短期 | 共享事件 | 长期 | 核心 | 最近删除。
+                    胶囊形（两端全圆）、比原来更窄更矮；行最右是圆形「+」，
+                    核心 / 长期 / 最近删除顶部那排操作按钮都收在它的菜单里 */}
+                <div className="mem-tabbar-row">
+                    <div className="mem-tabbar">
+                        {([
+                            { key: "short" as const, icon: Clock, label: "短期" },
+                            { key: "shared" as const, icon: Users, label: "共享事件" },
+                            { key: "long" as const, icon: Archive, label: "长期" },
+                            { key: "core" as const, icon: Archive, label: "核心" },
+                            { key: "trash" as const, icon: Trash2, label: "最近删除" },
+                        ]).map(tab => (
+                            <button
+                                key={tab.key}
+                                className={`chat-tab${activeTab === tab.key ? " chat-tab-active" : ""}`}
+                                onClick={() => {
+                                    setActiveTab(tab.key);
+                                    setEntryMenuId(null);
+                                    setSearchScoreMap(null);
+                                    setTabActionMenuOpen(false);
+                                }}
+                            >
+                                <tab.icon size={18} />
+                                <span>{tab.label}</span>
+                            </button>
+                        ))}
+                    </div>
+                    <div className="mem-tabbar-action" ref={tabActionMenuRef}>
                         <button
-                            key={tab.key}
-                            className={`chat-tab${activeTab === tab.key ? " chat-tab-active" : ""}`}
-                            onClick={() => {
-                                setActiveTab(tab.key);
-                                setEntryMenuId(null);
-                                setSearchScoreMap(null);
-                            }}
+                            type="button"
+                            className="mem-tabbar-plus"
+                            onClick={() => setTabActionMenuOpen(open => !open)}
+                            aria-expanded={tabActionMenuOpen}
+                            aria-label="记忆操作"
                         >
-                            <tab.icon size={18} />
-                            <span>{tab.label}</span>
+                            <Plus size={18} strokeWidth={2} />
                         </button>
-                    ))}
+                        {tabActionMenuOpen && (
+                            <div className="mem-tab-action-menu">
+                                {activeTab === "long" && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            className="mem-tab-action-item"
+                                            onClick={() => { setTabActionMenuOpen(false); openCreateMemoryEditor("long_term"); }}
+                                        >
+                                            <Plus size={15} strokeWidth={1.8} />
+                                            <span>新增长期记忆</span>
+                                        </button>
+                                        {detailLegacyUnorganizedCount > 0 && (
+                                            <button
+                                                type="button"
+                                                className="mem-tab-action-item"
+                                                disabled={cleaningAllLegacy || summarizing}
+                                                onClick={() => { setTabActionMenuOpen(false); void handleCleanAllLegacyMemories(); }}
+                                            >
+                                                <Sparkles size={15} strokeWidth={1.8} />
+                                                <span>{cleaningAllLegacy ? `整理中(${cleanLegacyProgress})...` : `整理旧格式记忆(${detailLegacyUnorganizedCount})`}</span>
+                                            </button>
+                                        )}
+                                        {detailLegacyFragmentCount > 0 && (
+                                            <button
+                                                type="button"
+                                                className="mem-tab-action-item"
+                                                disabled={cleaningFragments}
+                                                onClick={() => { setTabActionMenuOpen(false); void handleCleanLegacyFragments(); }}
+                                            >
+                                                <Trash2 size={15} strokeWidth={1.8} />
+                                                <span>{cleaningFragments ? "清理中..." : `清理旧拆分碎片(${detailLegacyFragmentCount})`}</span>
+                                            </button>
+                                        )}
+                                        {detailMissingVectorCount > 0 && (
+                                            <button
+                                                type="button"
+                                                className="mem-tab-action-item"
+                                                disabled={embeddingAll}
+                                                onClick={() => { setTabActionMenuOpen(false); void handleBackfillEmbeddings(); }}
+                                            >
+                                                <Zap size={15} strokeWidth={1.8} />
+                                                <span>{embeddingAll ? "向量化中..." : `补全向量(${detailMissingVectorCount})`}</span>
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            className="mem-tab-action-item is-danger"
+                                            onClick={() => { setTabActionMenuOpen(false); setConfirmClearAll("long_term"); }}
+                                        >
+                                            <Trash2 size={15} strokeWidth={1.8} />
+                                            <span>全部移入最近删除</span>
+                                        </button>
+                                    </>
+                                )}
+                                {activeTab === "core" && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            className="mem-tab-action-item"
+                                            onClick={() => { setTabActionMenuOpen(false); openCreateMemoryEditor("core"); }}
+                                        >
+                                            <Plus size={15} strokeWidth={1.8} />
+                                            <span>新增核心记忆</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="mem-tab-action-item is-danger"
+                                            onClick={() => { setTabActionMenuOpen(false); setConfirmClearAll("core"); }}
+                                        >
+                                            <Trash2 size={15} strokeWidth={1.8} />
+                                            <span>全部移入最近删除</span>
+                                        </button>
+                                    </>
+                                )}
+                                {activeTab === "trash" && (
+                                    detailTrashBucket.trashed.length > 0 ? (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="mem-tab-action-item"
+                                                onClick={() => { setTabActionMenuOpen(false); void handleRestoreAllTrashed(detailTrashBucket.trashed); }}
+                                            >
+                                                <RotateCcw size={15} strokeWidth={1.8} />
+                                                <span>全部恢复({detailTrashBucket.trashed.length})</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="mem-tab-action-item is-danger"
+                                                onClick={() => { setTabActionMenuOpen(false); setConfirmEmptyTrash(true); }}
+                                            >
+                                                <Trash2 size={15} strokeWidth={1.8} />
+                                                <span>清空回收站({detailTrashBucket.trashed.length})</span>
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <p className="mem-tab-action-empty">最近删除里没有可操作的记忆</p>
+                                    )
+                                )}
+                                {(activeTab === "short" || activeTab === "shared") && (
+                                    <p className="mem-tab-action-empty">这一页没有操作</p>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {/* Manual memory editor */}

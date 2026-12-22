@@ -553,5 +553,190 @@
   opacity: 0.7;
 }
 
+/* ══════════════════════════════════════════
+   记忆详情页底部 tab 栏：胶囊形（两端全圆）+ 行最右圆形「+」操作按钮
+   ──────────────────────────────────────────
+   - 宽度收到原来的 2/3 以下，高度也压矮；
+   - 圆角改成 999px（两端是半圆），不是小圆角；
+   - 图标 18px、文字 9px 保持原样，只把内边距与间距收一点；
+   - 「+」在 tab 栏同一行的最右，点开在它正上方弹操作菜单
+     （核心 / 长期 / 最近删除顶部那排按钮都搬到这里）。
+   ══════════════════════════════════════════ */
+
+.mem-tabbar-row {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 40px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.mem-tabbar-row > * {
+  pointer-events: auto;
+}
+
+/* 胶囊本体：原来是整宽 68px 高的矩形条，这里收成一条细长胶囊 */
+.mem-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  /* 原来整条 tab 栏几乎占满屏宽；收到行宽的 62%（< 2/3）。
+     必须写死 flex-basis：里面 tab 项是 flex:1 1 0，不给定宽度会塌成 0 */
+  flex: 0 0 62%;
+  width: 62%;
+  height: 52px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-card) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  border: 0.5px solid var(--c-card-border);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+/* tab 项：保持图标 18px 与 9px 文字，只去掉原来的 min-height 撑高 */
+.mem-tabbar .chat-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0 2px;
+  gap: 3px;
+  border-radius: 999px;
+}
+
+.mem-tabbar .chat-tab span {
+  font-size: calc(9px * var(--app-text-scale, 1));
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* 圆形「+」：与 tab 栏同一行最右，直径略低于胶囊高度 */
+.mem-tabbar-action {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+
+.mem-tabbar-plus {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0.5px solid var(--c-card-border);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-card) 86%, transparent);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  color: var(--c-text-title);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.18s ease, opacity 0.15s ease;
+}
+
+.mem-tabbar-plus:active {
+  transform: scale(0.92);
+  opacity: 0.85;
+}
+
+.mem-tabbar-plus svg {
+  display: block;
+}
+
+/* 操作菜单：贴在「+」正上方，右边缘对齐 */
+.mem-tab-action-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 20;
+  min-width: 176px;
+  max-width: 74vw;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--c-panel-border);
+  background: var(--c-panel);
+  box-shadow: 0 10px 28px color-mix(in srgb, #000 16%, transparent);
+  animation: mem-group-menu-in 0.16s ease-out;
+}
+
+.mem-tab-action-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--c-text-title);
+  font-family: inherit;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mem-tab-action-item + .mem-tab-action-item {
+  margin-top: 2px;
+}
+
+.mem-tab-action-item:active {
+  background: color-mix(in srgb, var(--c-text) 8%, transparent);
+}
+
+.mem-tab-action-item svg {
+  flex: 0 0 auto;
+  color: var(--c-icon);
+}
+
+.mem-tab-action-item.is-danger {
+  color: var(--c-danger, #e5484d);
+}
+
+.mem-tab-action-item.is-danger svg {
+  color: var(--c-danger, #e5484d);
+}
+
+.mem-tab-action-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mem-tab-action-empty {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  color: var(--c-icon);
+  white-space: nowrap;
+}
+
+@keyframes mem-group-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 
 
