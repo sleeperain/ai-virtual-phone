@@ -1536,17 +1536,32 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         const entries = allEntries.filter(e => !isEntryTrashed(e) && e.metadata?.origin !== "character_reflection");
 
         const isLongTerm = type === "long_term";
-        // 长期记忆：可用年份（按时间倒序，只列数据里真实出现过的年份）
-        const availableYears = isLongTerm
-            ? Array.from(new Set(entries
-                .map(entry => resolveEntryYearMonth(entry)?.year)
-                .filter((year): year is string => Boolean(year))))
-                .sort((a, b) => b.localeCompare(a))
-            : [];
-        // 当前分组标签：全部 / 2026 / 五月 / 2026 · 五月
+        // 长期记忆：分组菜单用的「年份 → 该年出现过的月份」。
+        // 年份按时间倒序；月份也倒序（十二月、十一月…），且只列真实有记忆的月份。
+        const availableYearGroups = (() => {
+            if (!isLongTerm) return [] as Array<{ year: string; months: number[] }>;
+            const byYear = new Map<string, Set<number>>();
+            for (const entry of entries) {
+                const ym = resolveEntryYearMonth(entry);
+                if (!ym) continue;
+                const months = byYear.get(ym.year) ?? new Set<number>();
+                months.add(ym.month);
+                byYear.set(ym.year, months);
+            }
+            return [...byYear.entries()]
+                .sort((a, b) => b[0].localeCompare(a[0]))
+                .map(([year, months]) => ({
+                    year,
+                    months: [...months].sort((a, b) => b - a),
+                }));
+        })();
+        // 当前分组标签：全部 / 2026年 / 2026年 · 五月
         const groupFilterLabel = !longTermYearFilter && longTermMonthFilter === null
             ? "全部"
-            : [longTermYearFilter, longTermMonthFilter === null ? "" : formatMonthLabel(longTermMonthFilter)]
+            : [
+                longTermYearFilter ? `${longTermYearFilter}年` : "",
+                longTermMonthFilter === null ? "" : formatMonthLabel(longTermMonthFilter),
+            ]
                 .filter(Boolean)
                 .join(" · ");
 
@@ -1648,8 +1663,9 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             )}
                         </div>
 
-                        {/* 分组：搜索栏下方一行、靠最右的「全部 ›」，点开在下面整宽展开菜单
-                            （第一行是年份，往下是月份按钮，一行 6 个） */}
+                        {/* 分组：搜索栏下方一行、靠最右的「全部 ›」。
+                            菜单是浮层（绝对定位盖在列表上方，不把列表顶下去）：
+                            [全部] → 「2026年」加粗 → 该年的月份按钮 */}
                         {isLongTerm && (
                             <div className="mem-group-wrap" ref={groupMenuRef}>
                                 <div className="mem-group-row">
@@ -1671,45 +1687,59 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                 </div>
                                 {groupMenuOpen && (
                                     <div className="mem-group-menu">
-                                        {/* 第一行：年份（最左侧是年份，可点选/取消） */}
-                                        <div className="mem-group-years">
+                                        <div className="mem-group-all-row">
                                             <button
                                                 type="button"
-                                                className="mem-group-year"
-                                                data-selected={longTermYearFilter === null ? "" : undefined}
-                                                onClick={() => setLongTermYearFilter(null)}
+                                                className="mem-group-chip"
+                                                data-selected={!longTermYearFilter && longTermMonthFilter === null ? "" : undefined}
+                                                onClick={() => {
+                                                    setLongTermYearFilter(null);
+                                                    setLongTermMonthFilter(null);
+                                                }}
                                             >
                                                 全部
                                             </button>
-                                            {availableYears.map(year => (
+                                        </div>
+                                        {availableYearGroups.length === 0 ? (
+                                            <p className="mem-group-empty">没有可分组的时间</p>
+                                        ) : availableYearGroups.map(group => (
+                                            <div key={group.year} className="mem-group-year-block">
                                                 <button
-                                                    key={year}
                                                     type="button"
-                                                    className="mem-group-year"
-                                                    data-selected={longTermYearFilter === year ? "" : undefined}
-                                                    onClick={() => setLongTermYearFilter(prev => prev === year ? null : year)}
+                                                    className="mem-group-year-label"
+                                                    data-selected={longTermYearFilter === group.year && longTermMonthFilter === null ? "" : undefined}
+                                                    onClick={() => {
+                                                        setLongTermMonthFilter(null);
+                                                        setLongTermYearFilter(prev => prev === group.year ? null : group.year);
+                                                    }}
                                                 >
-                                                    {year}
+                                                    {group.year}年
                                                 </button>
-                                            ))}
-                                        </div>
-                                        {/* 第二行起：月份按钮，一行 6 个 */}
-                                        <div className="mem-group-months">
-                                            {CHINESE_MONTH_NAMES.map((monthLabel, index) => {
-                                                const month = index + 1;
-                                                return (
-                                                    <button
-                                                        key={month}
-                                                        type="button"
-                                                        className="mem-group-month"
-                                                        data-selected={longTermMonthFilter === month ? "" : undefined}
-                                                        onClick={() => setLongTermMonthFilter(prev => prev === month ? null : month)}
-                                                    >
-                                                        {monthLabel}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
+                                                <div className="mem-group-month-grid">
+                                                    {group.months.map(month => (
+                                                        <button
+                                                            key={month}
+                                                            type="button"
+                                                            className="mem-group-chip"
+                                                            data-selected={
+                                                                longTermYearFilter === group.year && longTermMonthFilter === month ? "" : undefined
+                                                            }
+                                                            onClick={() => {
+                                                                const isSame = longTermYearFilter === group.year && longTermMonthFilter === month;
+                                                                if (isSame) {
+                                                                    setLongTermMonthFilter(null);
+                                                                } else {
+                                                                    setLongTermYearFilter(group.year);
+                                                                    setLongTermMonthFilter(month);
+                                                                }
+                                                            }}
+                                                        >
+                                                            {formatMonthLabel(month)}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
                                 )}
                             </div>

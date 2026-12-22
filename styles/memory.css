@@ -425,19 +425,26 @@
 /* ══════════════════════════════════════════
    长期记忆：分组（按事件发生的年份 / 月份筛选）
    ──────────────────────────────────────────
-   搜索栏下方一行、靠最右的「全部 ›」，点开在它下面整宽展开一张菜单：
-     第一行 = 年份（最左是年份按钮）
-     往下   = 月份按钮，一行 6 个
-   未选中只画边框线，选中铺底色、不画边框。
+   搜索栏下方一行、靠最右的「全部 ›」。
+   菜单是**浮层**：绝对定位盖在列表上方（不把列表顶下去），
+   不描边，只用下阴影做出悬浮的立体感。
+   内容从上到下：
+     [全部]
+     2026年（加粗的年份标题，可点选整年）
+     [十二月][十一月]…（该年有记忆的月份，一行 6 个的网格）
+   未选中的按钮只画边框线，选中的铺底色、不画边框。
    结构（components/memory/memory-bank-page.tsx）：
-     .mem-group-wrap
+     .mem-group-wrap                 position: relative（浮层的定位基准）
        > .mem-group-row > .mem-group-trigger   「全部 ›」
-       + .mem-group-menu
-           > .mem-group-years  > .mem-group-year
-           + .mem-group-months > .mem-group-month
+       + .mem-group-menu               position: absolute（浮层）
+           > .mem-group-all-row > .mem-group-chip      全部
+           + .mem-group-year-block
+               .mem-group-year-label     2026年
+               .mem-group-month-grid > .mem-group-chip   月份
    ══════════════════════════════════════════ */
 
 .mem-group-wrap {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -483,52 +490,81 @@
   transform: rotate(180deg);
 }
 
-/* 菜单本体：跟着搜索栏那一块走满整宽 */
+/* 浮层菜单：贴在触发按钮那一行下方，整宽，盖在列表上面 */
 .mem-group-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 30;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   box-sizing: border-box;
   width: 100%;
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--c-card-border, rgba(128, 128, 128, 0.18));
-  background: var(--c-card, #fff);
+  max-height: 56vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--c-panel, #fff);
+  /* 只靠阴影撑立体感：一层大而柔的投影 + 一层贴边的浅影 */
+  box-shadow:
+    0 12px 32px color-mix(in srgb, #000 16%, transparent),
+    0 2px 6px color-mix(in srgb, #000 8%, transparent);
+  animation: mem-group-menu-in 0.16s ease-out;
 }
 
-/* 第一行：年份，靠左排 */
-.mem-group-years {
+/* 第一行：[全部] */
+.mem-group-all-row {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-/* 年份按钮：选中铺底色、未选中只画边框线（与月份按钮同一套表现） */
-.mem-group-year {
-  padding: 5px 10px;
-  border: 1px solid var(--c-card-border, rgba(128, 128, 128, 0.28));
-  border-radius: 6px;
+/* 一个年份块：加粗年份标题 + 该年的月份网格 */
+.mem-group-year-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mem-group-year-label {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
   background: transparent;
   color: var(--c-text-title);
   font-family: inherit;
-  font-size: calc(12.5px * var(--app-text-scale, 1));
-  font-weight: 600;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  font-weight: 700;
   line-height: 1.2;
+  letter-spacing: 0.01em;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
+.mem-group-year-label[data-selected] {
+  color: var(--c-icon-active);
+}
+
+.mem-group-year-label:active {
+  opacity: 0.6;
+}
+
 /* 月份按钮：一行 6 个 */
-.mem-group-months {
+.mem-group-month-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 6px;
 }
 
-.mem-group-month {
+/* 通用小按钮（全部 / 月份）：未选中只画边框线，选中铺底色、不画边框 */
+.mem-group-chip {
   padding: 6px 0;
-  border: 1px solid var(--c-card-border, rgba(128, 128, 128, 0.28));
+  border: 1px solid var(--c-text-title);
   border-radius: 6px;
   background: transparent;
   color: var(--c-text-title);
@@ -536,21 +572,30 @@
   font-size: calc(12px * var(--app-text-scale, 1));
   line-height: 1.2;
   text-align: center;
+  white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 选中：铺底色、不画边框 */
-.mem-group-year[data-selected],
-.mem-group-month[data-selected] {
+/* 「全部」比月份按钮宽一点，不挤成一团 */
+.mem-group-all-row .mem-group-chip {
+  padding: 6px 14px;
+}
+
+.mem-group-chip[data-selected] {
   border-color: transparent;
-  background: color-mix(in srgb, var(--c-icon-active) 14%, transparent);
+  background: color-mix(in srgb, var(--c-icon-active) 15%, transparent);
   color: var(--c-icon-active);
 }
 
-.mem-group-year:active,
-.mem-group-month:active {
+.mem-group-chip:active {
   opacity: 0.7;
+}
+
+.mem-group-empty {
+  margin: 0;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  color: var(--c-icon);
 }
 
 /* ══════════════════════════════════════════
