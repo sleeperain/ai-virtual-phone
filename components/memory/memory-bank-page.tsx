@@ -1763,15 +1763,15 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         showNotice={showNotice}
                     />
                 )}
-                {entries.length === 0 ? (
+                {/* 核心记忆页签的空状态由上面的档案面板负责（它自己会说「当前核心记忆为空」），
+                    这里不能再补一张「暂无核心记忆」空卡，否则新旧两套文案会同时出现 */}
+                {type === "core" && entries.length === 0 ? null : entries.length === 0 ? (
                     <div className="mem-empty-card">
                         <p>{emptyText}</p>
-                        {type === "long_term" ? (
-                            <button className="mem-empty-add-btn" onClick={() => openCreateMemoryEditor(type)}>
-                                <Plus size={14} />
-                                <span>新增{label}</span>
-                            </button>
-                        ) : null}
+                        <button className="mem-empty-add-btn" onClick={() => openCreateMemoryEditor(type)}>
+                            <Plus size={14} />
+                            <span>新增{label}</span>
+                        </button>
                     </div>
                 ) : displayEntries.length === 0 ? (
                     <div className="mem-empty-card">

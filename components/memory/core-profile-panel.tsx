@@ -4,7 +4,7 @@
 // 核心记忆（覆盖式核心认知档案）面板 —— 嵌在记忆库「核心记忆」页签里，
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, Edit3, History, Lock, Plus, RotateCcw, Trash2, Unlock, X, Zap } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
@@ -63,6 +63,38 @@ function formatTime(iso?: string): string {
     if (isNaN(d.getTime())) return iso.slice(0, 16);
     const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 面板内的小号按钮：沿用 .ui-btn 的配色，但压到 chip 尺寸（每条认知不再占一整行大按钮） */
+const miniBtnStyle: CSSProperties = {
+    padding: "4px 10px",
+    fontSize: 11,
+    minHeight: 0,
+    height: "auto",
+    lineHeight: 1.5,
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+};
+
+function MiniBtn({ onClick, disabled, outline, children }: {
+    onClick: () => void;
+    disabled?: boolean;
+    /** false = 主按钮样式（用于「更新/重建」这类主操作） */
+    outline?: boolean;
+    children: ReactNode;
+}) {
+    return (
+        <button
+            type="button"
+            className={`ui-btn ${outline === false ? "ui-btn-primary" : "ui-btn-outline"}`}
+            style={miniBtnStyle}
+            onClick={onClick}
+            disabled={disabled}
+        >
+            {children}
+        </button>
+    );
 }
 
 export function CoreProfilePanel({ characterId, characterName, onChanged, showNotice }: Props) {
@@ -292,26 +324,27 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
 
     return (
         <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-            {/* 顶部：当前档案概况 */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                <div className="menu-label-group">
-                    <span className="menu-label" style={{ fontWeight: 700 }}>
-                        当前核心记忆{profile && profile.version > 0 ? ` · v${profile.version}` : ""}
-                    </span>
-                    <span className="ts-11 text-secondary">
-                        {entries.length} 条认知 · 约 {capacity.chars}/{capacity.maxChars} 字
-                        {progress?.lastSuccessfulGenerationAt ? ` · 上次更新 ${formatTime(progress.lastSuccessfulGenerationAt)}` : ""}
-                    </span>
+            {/* 顶部：标题 / 统计各占一行，按钮单独一行（原先标题和两个按钮抢一行，标题被挤成窄条折行） */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <span className="menu-label" style={{ fontWeight: 700 }}>当前核心记忆</span>
+                    {profile && profile.version > 0 && (
+                        <span className="ts-11 text-secondary" style={{ opacity: 0.8 }}>v{profile.version}</span>
+                    )}
+                </div>
+                <div className="ts-11 text-secondary">
+                    {entries.length} 条认知 · 约 {capacity.chars}/{capacity.maxChars} 字
+                    {progress?.lastSuccessfulGenerationAt ? ` · 上次更新 ${formatTime(progress.lastSuccessfulGenerationAt)}` : ""}
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => void handleUpdate()} disabled={!!busy}>
-                        <Zap size={12} className="mr-1" />
+                    <MiniBtn onClick={() => void handleUpdate()} disabled={!!busy}>
+                        <Zap size={12} />
                         {busy === "update" ? "更新中..." : "用新长期记忆更新"}
-                    </button>
-                    <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => void handleRebuildPlan()} disabled={!!busy}>
-                        <History size={12} className="mr-1" />
+                    </MiniBtn>
+                    <MiniBtn onClick={() => void handleRebuildPlan()} disabled={!!busy}>
+                        <History size={12} />
                         {busy === "rebuild" ? (rebuildProgress || "重建中...") : "完整重建"}
-                    </button>
+                    </MiniBtn>
                 </div>
             </div>
 
@@ -377,12 +410,12 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                     onChange={e => setEditingContent(e.target.value)}
                                                 />
                                                 <div style={{ display: "flex", gap: 6 }}>
-                                                    <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={saveEdit}>
-                                                        <Check size={12} className="mr-1" />保存
-                                                    </button>
-                                                    <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => setEditingId(null)}>
-                                                        <X size={12} className="mr-1" />取消
-                                                    </button>
+                                                    <MiniBtn outline={false} onClick={saveEdit}>
+                                                        <Check size={12} />保存
+                                                    </MiniBtn>
+                                                    <MiniBtn onClick={() => setEditingId(null)}>
+                                                        <X size={12} />取消
+                                                    </MiniBtn>
                                                 </div>
                                             </div>
                                         ) : (
@@ -397,26 +430,15 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                     {entry.evidenceIds.length > 0 ? ` · 依据 ${entry.evidenceIds.length} 条长期记忆` : ""}
                                                 </div>
                                                 <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
-                                                    <button
-                                                        className="ui-btn ui-btn-outline py-1 px-2 ts-12"
-                                                        onClick={() => startEdit(entry.id, entry.content, entry.category)}
-                                                    >
-                                                        <Edit3 size={12} className="mr-1" />编辑
-                                                    </button>
-                                                    <button
-                                                        className="ui-btn ui-btn-outline py-1 px-2 ts-12"
-                                                        onClick={() => toggleLock(entry.id, !entry.locked)}
-                                                    >
-                                                        {entry.locked
-                                                            ? <><Unlock size={12} className="mr-1" />解锁</>
-                                                            : <><Lock size={12} className="mr-1" />锁定</>}
-                                                    </button>
-                                                    <button
-                                                        className="ui-btn ui-btn-outline py-1 px-2 ts-12"
-                                                        onClick={() => setDeleteTarget({ id: entry.id, content: entry.content })}
-                                                    >
-                                                        <Trash2 size={12} className="mr-1" />删除
-                                                    </button>
+                                                    <MiniBtn onClick={() => startEdit(entry.id, entry.content, entry.category)}>
+                                                        <Edit3 size={12} />编辑
+                                                    </MiniBtn>
+                                                    <MiniBtn onClick={() => toggleLock(entry.id, !entry.locked)}>
+                                                        {entry.locked ? <><Unlock size={12} />解锁</> : <><Lock size={12} />锁定</>}
+                                                    </MiniBtn>
+                                                    <MiniBtn onClick={() => setDeleteTarget({ id: entry.id, content: entry.content })}>
+                                                        <Trash2 size={12} />删除
+                                                    </MiniBtn>
                                                 </div>
                                             </>
                                         )}
@@ -428,9 +450,21 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             )}
 
+            {/* 底部操作：新增 / 历史版本 两个入口并排一行 */}
+            {!adding && (
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <MiniBtn onClick={() => setAdding(true)}>
+                        <Plus size={12} />新增一条认知
+                    </MiniBtn>
+                    <MiniBtn onClick={() => setHistoryOpen(o => !o)}>
+                        <History size={12} />{historyOpen ? "收起历史版本" : `历史版本（${versions.length}）`}
+                    </MiniBtn>
+                </div>
+            )}
+
             {/* 单条新增 */}
-            <div>
-                {adding ? (
+            {adding && (
+                <div>
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                         <select
                             className="ui-input ui-input-inline ts-12"
@@ -449,29 +483,21 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                             onChange={e => setNewContent(e.target.value)}
                         />
                         <div style={{ display: "flex", gap: 6 }}>
-                            <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={submitAdd}>
-                                <Check size={12} className="mr-1" />保存
-                            </button>
-                            <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => { setAdding(false); setNewContent(""); }}>
-                                <X size={12} className="mr-1" />取消
-                            </button>
+                            <MiniBtn outline={false} onClick={submitAdd}>
+                                <Check size={12} />保存
+                            </MiniBtn>
+                            <MiniBtn onClick={() => { setAdding(false); setNewContent(""); }}>
+                                <X size={12} />取消
+                            </MiniBtn>
                         </div>
                     </div>
-                ) : (
-                    <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => setAdding(true)}>
-                        <Plus size={12} className="mr-1" />新增一条认知
-                    </button>
-                )}
-            </div>
+                </div>
+            )}
 
-            {/* 历史版本 */}
+            {/* 历史版本列表 */}
             <div>
-                <button className="ui-btn ui-btn-outline py-1 px-3 ts-12" onClick={() => setHistoryOpen(o => !o)}>
-                    <History size={12} className="mr-1" />
-                    历史版本（{versions.length}）
-                </button>
                 {historyOpen && (
-                    <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                         {versions.length === 0
                             ? <div className="ts-11 text-secondary">还没有历史版本。</div>
                             : versions.map(v => {
@@ -487,20 +513,13 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                     : ""}
                                             </span>
                                             <span style={{ display: "flex", gap: 6 }}>
-                                                <button
-                                                    className="ui-btn ui-btn-outline py-1 px-2 ts-12"
-                                                    onClick={() => setExpandedVersion(expanded ? null : v.version)}
-                                                >
+                                                <MiniBtn onClick={() => setExpandedVersion(expanded ? null : v.version)}>
                                                     {expanded ? "收起" : "详情"}
-                                                </button>
+                                                </MiniBtn>
                                                 {profile && v.version !== profile.version && (
-                                                    <button
-                                                        className="ui-btn ui-btn-outline py-1 px-2 ts-12"
-                                                        onClick={() => setRestoreTarget(v)}
-                                                        disabled={!!busy}
-                                                    >
-                                                        <RotateCcw size={12} className="mr-1" />恢复此版本
-                                                    </button>
+                                                    <MiniBtn onClick={() => setRestoreTarget(v)} disabled={!!busy}>
+                                                        <RotateCcw size={12} />恢复此版本
+                                                    </MiniBtn>
                                                 )}
                                             </span>
                                         </div>
