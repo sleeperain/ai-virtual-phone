@@ -613,7 +613,9 @@
   left: 16px;
   right: 16px;
   bottom: 40px;
-  z-index: 10;
+  /* 抬得比较高：这一行是独立层叠上下文，里面的全屏遮罩要靠它盖住
+     顶部栏（页头 z-index 通常 ≤ 30）与页面内容，只留「+」和菜单在最上层 */
+  z-index: 60;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -623,6 +625,26 @@
 
 .mem-tabbar-row > * {
   pointer-events: auto;
+}
+
+/* 行内层级（都在这一个 stacking context 里）：
+   遮罩 20 → 盖住胶囊与内容；「+」所在块 21 → 在遮罩之上；
+   块内：按钮 2 / 菜单 1 → 菜单的下方投影不会压住圆形按钮。
+   值不能乱改，否则阴影又会盖到按钮上。 */
+.mem-tabbar-row .mem-tab-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--c-page-body-bg, #fff) 26%, transparent);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  animation: mem-tab-mask-in 0.18s ease-out;
+}
+
+@keyframes mem-tab-mask-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* 胶囊本体：原来是整宽 68px 高的矩形条，这里收成一条细长胶囊 */
@@ -671,15 +693,19 @@
   max-width: 100%;
 }
 
-/* 圆形「+」：与 tab 栏同一行最右，直径略低于胶囊高度 */
+/* 圆形「+」：与 tab 栏同一行最右，直径略低于胶囊高度。
+   整块抬到遮罩（20）之上，块内按钮又高于菜单，菜单投影压不到按钮 */
 .mem-tabbar-action {
   position: relative;
+  z-index: 21;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
 }
 
 .mem-tabbar-plus {
+  position: relative;
+  z-index: 2;
   display: grid;
   place-items: center;
   width: 52px;
@@ -716,7 +742,8 @@
   position: absolute;
   right: 0;
   bottom: calc(100% + 10px);
-  z-index: 20;
+  /* 在「+」所在块内比按钮低一层：投影落在按钮下方而不是压住按钮 */
+  z-index: 1;
   min-width: 176px;
   max-width: 74vw;
   display: flex;

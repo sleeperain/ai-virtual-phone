@@ -1,7 +1,7 @@
 "use client";
 
 import { Component, useState, useEffect, useCallback, useRef, type CSSProperties, type ReactNode } from "react";
-import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Edit3, X, Check, ChevronLeft, ChevronRight, ChevronDown, Filter, SlidersHorizontal, Sparkles, RotateCcw, RotateCw, History, type LucideIcon } from "lucide-react";
+import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Feather, Edit3, X, Check, ChevronLeft, ChevronRight, ChevronDown, Filter, SlidersHorizontal, Sparkles, RotateCcw, RotateCw, History, type LucideIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { MemoryTimeline } from "./memory-timeline";
 import { Toggle } from "@/components/ui/form";
@@ -2305,6 +2305,9 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                     胶囊形（两端全圆）、比原来更窄更矮；行最右是圆形「+」，
                     核心 / 长期 / 最近删除顶部那排操作按钮都收在它的菜单里 */}
                 <div className="mem-tabbar-row">
+                    {/* 菜单打开时的全屏毛玻璃遮罩：盖住内容与 tab 胶囊，
+                        只把「+」按钮和它的菜单留在上面；点遮罩即收起菜单（走点外收起的逻辑） */}
+                    {tabActionMenuOpen && <div className="mem-tab-mask" aria-hidden="true" />}
                     <div className="mem-tabbar">
                         {([
                             { key: "short" as const, icon: Clock, label: "短期" },
@@ -2336,7 +2339,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             aria-expanded={tabActionMenuOpen}
                             aria-label="记忆操作"
                         >
-                            <Plus size={21} strokeWidth={2} />
+                            <Feather size={21} strokeWidth={1.9} />
                         </button>
                         {tabActionMenuOpen && (
                             <div className="mem-tab-action-menu">
