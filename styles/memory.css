@@ -509,12 +509,20 @@
   padding: 14px;
   border: 0;
   border-radius: 14px;
+  /* 面板不描边也不投阴影，纯平面盖在列表上 */
   background: var(--c-panel, #fff);
-  /* 只靠阴影撑立体感：一层大而柔的投影 + 一层贴边的浅影 */
-  box-shadow:
-    0 12px 32px color-mix(in srgb, #000 16%, transparent),
-    0 2px 6px color-mix(in srgb, #000 8%, transparent);
+  box-shadow: none;
   animation: mem-group-menu-in 0.16s ease-out;
+  /* 面板内按钮（全部 / 月份）的框线与文字色：深灰 */
+  --mem-chip-color: #4A4A4A;
+}
+
+/* 夜间：深灰换成浅一点的灰，深底上才看得清 */
+:root[data-night-mode="true"] .mem-group-menu,
+:root[data-night="true"] .mem-group-menu,
+:root[data-theme-mode="night"] .mem-group-menu,
+:root[data-look-set="night"] .mem-group-menu {
+  --mem-chip-color: #C8C8C8;
 }
 
 /* 第一行：[全部] */
@@ -550,13 +558,14 @@
   gap: 6px;
 }
 
-/* 通用小按钮（全部 / 月份）：未选中只画边框线，选中铺底色、不画边框 */
+/* 通用小按钮（全部 / 月份）：未选中只画边框线，选中铺底色、不画边框。
+   框线与文字统一用深灰（--mem-chip-color），不用主文字那个偏蓝的墨色。 */
 .mem-group-chip {
   padding: 6px 0;
-  border: 1px solid var(--c-text-title);
+  border: 1px solid var(--mem-chip-color, #4A4A4A);
   border-radius: 6px;
   background: transparent;
-  color: var(--c-text-title);
+  color: var(--mem-chip-color, #4A4A4A);
   font-family: inherit;
   font-size: calc(12px * var(--app-text-scale, 1));
   line-height: 1.2;
@@ -619,12 +628,12 @@
   display: flex;
   align-items: center;
   justify-content: space-around;
-  /* 原来整条 tab 栏几乎占满屏宽；收到行宽的 62%（< 2/3）。
+  /* 原来整条 tab 栏几乎占满屏宽；收到行宽的 64%（仍 < 2/3），比上一版略大一点。
      必须写死 flex-basis：里面 tab 项是 flex:1 1 0，不给定宽度会塌成 0 */
-  flex: 0 0 62%;
-  width: 62%;
-  height: 52px;
-  padding: 4px 6px;
+  flex: 0 0 64%;
+  width: 64%;
+  height: 58px;
+  padding: 5px 7px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--c-card) 72%, transparent);
   backdrop-filter: blur(18px) saturate(170%);
@@ -665,8 +674,8 @@
 .mem-tabbar-plus {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 52px;
+  height: 52px;
   padding: 0;
   border: 0.5px solid var(--c-card-border);
   border-radius: 50%;
@@ -700,8 +709,11 @@
   flex-direction: column;
   padding: 6px;
   border-radius: 14px;
-  border: 1px solid var(--c-panel-border);
-  background: var(--c-panel);
+  border: 0.5px solid var(--c-card-border);
+  /* 与 tab 栏同一套毛玻璃：半透明卡底 + 模糊 + 饱和 */
+  background: color-mix(in srgb, var(--c-card) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
   box-shadow: 0 10px 28px color-mix(in srgb, #000 16%, transparent);
   animation: mem-group-menu-in 0.16s ease-out;
 }

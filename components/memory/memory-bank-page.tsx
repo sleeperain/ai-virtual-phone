@@ -2263,8 +2263,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
 
         return (
             <div className="flex flex-col absolute inset-0 overflow-hidden" style={{ padding: "0 16px" }}>
-                {/* Content */}
-                <div className="memory-detail-scroll flex-1 overflow-y-auto flex flex-col gap-2 min-h-0">
+                {/* Content：顶部留一段空隙，别让第一张卡片的上边线贴着顶部栏的下边线 */}
+                <div className="memory-detail-scroll flex-1 overflow-y-auto flex flex-col gap-2 min-h-0" style={{ paddingTop: 12 }}>
                     <MemoryDetailBoundary>
                     {loading ? (
                         <p className="text-center ts-14 mt-10 text-secondary">
@@ -2336,7 +2336,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             aria-expanded={tabActionMenuOpen}
                             aria-label="记忆操作"
                         >
-                            <Plus size={18} strokeWidth={2} />
+                            <Plus size={21} strokeWidth={2} />
                         </button>
                         {tabActionMenuOpen && (
                             <div className="mem-tab-action-menu">
