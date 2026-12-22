@@ -2339,7 +2339,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             aria-expanded={tabActionMenuOpen}
                             aria-label="记忆操作"
                         >
-                            <Feather size={21} strokeWidth={1.9} />
+                            <Feather size={20} strokeWidth={1.9} />
                         </button>
                         {tabActionMenuOpen && (
                             <div className="mem-tab-action-menu">

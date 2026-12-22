@@ -708,24 +708,33 @@
   z-index: 2;
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  /* 比上一版小 2px（52 → 50） */
+  width: 50px;
+  height: 50px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--c-card) 86%, transparent);
-  backdrop-filter: blur(18px) saturate(170%);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
-  color: var(--c-text-title);
-  /* 与胶囊同一套立体法：去边框、内侧上高光 + 外侧下投影 */
+  /* 黑底白图标：底色不用纯黑（#121212 之类），用一档深炭灰，
+     仍有立体感但不会在浅色页面上显得死沉。夜间模式自动换成更亮的灰 */
+  background: var(--mem-plus-bg, #2E3136);
+  color: #FFFFFF;
+  /* 立体法保留：内侧上高光（黑底上压成低透明白）+ 外侧下方投影 */
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, #fff 68%, transparent),
-    inset 0 -1px 0 color-mix(in srgb, #000 6%, transparent),
-    0 10px 22px -8px color-mix(in srgb, #000 28%, transparent),
-    0 2px 6px -3px color-mix(in srgb, #000 12%, transparent);
+    inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, #000 24%, transparent),
+    0 10px 22px -8px color-mix(in srgb, #000 34%, transparent),
+    0 2px 6px -3px color-mix(in srgb, #000 16%, transparent);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 0.18s ease, opacity 0.15s ease;
+  transition: transform 0.18s ease, opacity 0.15s ease, background-color 0.2s ease;
+}
+
+/* 夜间：深炭灰在深底上会糊成一块，抬亮一档；图标仍保持白 */
+:root[data-night-mode="true"] .mem-tabbar-plus,
+:root[data-night="true"] .mem-tabbar-plus,
+:root[data-theme-mode="night"] .mem-tabbar-plus,
+:root[data-look-set="night"] .mem-tabbar-plus {
+  --mem-plus-bg: #40444B;
 }
 
 .mem-tabbar-plus:active {
@@ -735,6 +744,8 @@
 
 .mem-tabbar-plus svg {
   display: block;
+  color: #FFFFFF;
+  stroke: #FFFFFF;
 }
 
 /* 操作菜单：贴在「+」正上方，右边缘对齐 */
