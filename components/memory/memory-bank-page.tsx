@@ -105,6 +105,10 @@ const MANUAL_MEMORY_CONTENT_LIMIT = 3000;
 // 一次性解析+渲染会把 iOS Safari 的单页内存顶爆（灰屏杀页）
 const MEMORY_TIMELINE_ENTRY_CAP = 2000;
 
+// 核心/长期记忆列表的一屏条数：每张卡片都要解析正文结构 + 渲染 Markdown，
+// 几千条一次性进 DOM 会长时间卡住，所以先渲染一屏，点「显示更多」再接着渲
+const MEMORY_ENTRY_PAGE_SIZE = 30;
+
 /** 详情页兜底：时间线渲染抛错时显示提示，而不是整页白屏 */
 class MemoryDetailBoundary extends Component<{ children?: ReactNode }, { failed: boolean }> {
     state = { failed: false };
@@ -383,9 +387,18 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     const [summarizeRangeOpen, setSummarizeRangeOpen] = useState(false);
     const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
     const [appBudgetOpen, setAppBudgetOpen] = useState(false);
+    /** 核心/长期记忆列表已渲染的条数（分页：点「显示更多」再加一屏） */
+    const [entryPageLimit, setEntryPageLimit] = useState(MEMORY_ENTRY_PAGE_SIZE);
 
     /** 跳转后高亮闪烁的目标条目 id（例如从被接替的条目跳到新版本） */
     const [flashTargetId, setFlashTargetId] = useState<string | null>(null);
+
+    /** 首页角色统计很重（逐角色全量读记忆 + 组装时间线）：详情页里的增删改只标脏，回到首页再算一次 */
+    const charListDirtyRef = useRef(false);
+    const charListLoadedRef = useRef(false);
+    const markCharListDirty = useCallback(() => {
+        charListDirtyRef.current = true;
+    }, []);
 
     const disabledSourceCount = MEMORY_SOURCE_OPTIONS
         .filter(source => (config.shortTermAllowedSources ?? {})[source.key] === false).length;
@@ -446,11 +459,17 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         }
     }, []);
 
+    // 角色统计（每个角色一次全量读记忆 + 一次时间线组装）只在真的要显示首页时才算：
+    // 首次进入首页算一次；详情页里的增删改只标脏（markCharListDirty），回到首页再补算一次。
     useEffect(() => {
+        if (view !== "list") return;
+        if (charListLoadedRef.current && !charListDirtyRef.current) return;
+        charListLoadedRef.current = true;
+        charListDirtyRef.current = false;
         let cancelled = false;
         void loadCharacterList(() => cancelled);
         return () => { cancelled = true; };
-    }, [loadCharacterList]);
+    }, [view, loadCharacterList]);
 
     // Load detail data when entering detail view
     const loadDetailData = useCallback(async (charId: string) => {
@@ -486,6 +505,43 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         ));
         setLoading(false);
     }, []);
+
+    /**
+     * 记忆列表的本地增量更新：只替换/移除补丁里点名的条目，不重读整库。
+     *
+     * 删除 / 恢复 / 保存一条记忆时用它代替 loadDetailData——那些操作以前都要
+     * 「整库重读两份 + 整表替换 state + 时间线重算一遍」，条目一多，删一条就要等一次
+     * 全量刷新，连删几条就得连等几次。
+     */
+    const applyMemoryPatch = useCallback((patch: { upsert?: MemoryEntry[]; removeIds?: string[] }) => {
+        const upsert = patch.upsert ?? [];
+        const removeIds = new Set(patch.removeIds ?? []);
+        if (upsert.length === 0 && removeIds.size === 0) return;
+        const patchList = (prev: MemoryEntry[], type: MemoryEntry["type"]): MemoryEntry[] => {
+            const incoming = upsert.filter(item => item.type === type);
+            if (incoming.length === 0 && removeIds.size === 0) return prev;
+            const incomingById = new Map(incoming.map(item => [item.id, item] as const));
+            const existingIds = new Set(prev.map(item => item.id));
+            let changed = false;
+            const next: MemoryEntry[] = [];
+            for (const item of prev) {
+                if (removeIds.has(item.id)) { changed = true; continue; }
+                const hit = incomingById.get(item.id);
+                if (hit) { next.push(hit); changed = true; } else { next.push(item); }
+            }
+            for (const item of incoming) {
+                if (!existingIds.has(item.id)) { next.push(item); changed = true; }
+            }
+            return changed ? next : prev;
+        };
+        setCoreEntries(prev => patchList(prev, "core"));
+        setLongTermEntries(prev => patchList(prev, "long_term"));
+    }, []);
+
+    // 换标签页 / 换角色 / 换搜索条件时，列表退回第一屏
+    useEffect(() => {
+        setEntryPageLimit(MEMORY_ENTRY_PAGE_SIZE);
+    }, [activeTab, selectedCharId, searchQuery, searchScoreMap]);
 
     // Reload detail data when view changes to detail
     useEffect(() => {
@@ -553,11 +609,12 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         if (!selectedCharId) return;
         const targets = (type === "core" ? coreEntries : longTermEntries).filter(e => !isEntryTrashed(e));
         try {
+            const trashedEntries: MemoryEntry[] = [];
             for (const entry of targets) {
-                await trashMemoryEntry(entry, { by: "user" });
+                trashedEntries.push(await trashMemoryEntry(entry, { by: "user" }));
             }
-            await loadDetailData(selectedCharId);
-            loadCharacterList();
+            applyMemoryPatch({ upsert: trashedEntries });
+            markCharListDirty();
             showNotice(`已将 ${targets.length} 条${type === "core" ? "核心" : "长期"}记忆移入「最近删除」，可随时恢复`);
         } catch (err) {
             showNotice("批量删除失败: " + String(err));
@@ -573,9 +630,11 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         if (!selectedCharId) return;
         setEntryMenuId(null);
         try {
-            await trashMemoryEntry(entry, { by: "user" });
-            await loadDetailData(selectedCharId);
-            loadCharacterList();
+            const trashed = await trashMemoryEntry(entry, { by: "user" });
+            // 只把这一条换成「已删除」的样子：主列表会自动把它藏起来、回收站页接着显示它。
+            // 不再整库重读——连删几条时每次都是即时的
+            applyMemoryPatch({ upsert: [trashed] });
+            markCharListDirty();
             showNotice(`已移入「最近删除」，${TRASH_RETENTION_DAYS} 天内可恢复`);
         } catch (err) {
             showNotice("删除失败: " + String(err));
@@ -585,9 +644,12 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     const handleRestoreTrashed = async (entry: MemoryEntry) => {
         if (!selectedCharId) return;
         try {
-            const { removedDerivedCount } = await restoreTrashedEntry(entry);
-            await loadDetailData(selectedCharId);
-            loadCharacterList();
+            const { entry: restored, removedDerivedCount } = await restoreTrashedEntry(entry);
+            const derivedIds = Array.isArray(entry.metadata?.resplitInto)
+                ? (entry.metadata!.resplitInto as unknown[]).map(String)
+                : [];
+            applyMemoryPatch({ upsert: [restored], removeIds: derivedIds });
+            markCharListDirty();
             showNotice(
                 removedDerivedCount > 0
                     ? `已恢复原记忆，并自动撤回当初派生出的 ${removedDerivedCount} 条重总结条目`
@@ -603,6 +665,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         try {
             // 若回收站里同时包含「原记忆」和它派生的子条目，恢复原记忆会自动撤掉子条目，这里跳过已撤掉的子条目
             const removedIds = new Set<string>();
+            const upserts: MemoryEntry[] = [];
             let restoredCount = 0;
             for (const entry of entries) {
                 if (removedIds.has(entry.id)) continue;
@@ -610,11 +673,12 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                     ? (entry.metadata!.resplitInto as unknown[]).map(String)
                     : [];
                 for (const cid of derived) removedIds.add(cid);
-                await restoreTrashedEntry(entry);
+                const { entry: restored } = await restoreTrashedEntry(entry);
+                upserts.push(restored);
                 restoredCount += 1;
             }
-            await loadDetailData(selectedCharId);
-            loadCharacterList();
+            applyMemoryPatch({ upsert: upserts, removeIds: Array.from(removedIds) });
+            markCharListDirty();
             showNotice(`已恢复 ${restoredCount} 条记忆`);
         } catch (err) {
             showNotice("批量恢复失败: " + String(err));
@@ -626,8 +690,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         if (!selectedCharId) return;
         try {
             await permanentlyDeleteTrashed([entry.id]);
-            await loadDetailData(selectedCharId);
-            loadCharacterList();
+            applyMemoryPatch({ removeIds: [entry.id] });
+            markCharListDirty();
             showNotice("已彻底删除");
         } catch (err) {
             showNotice("删除失败: " + String(err));
@@ -643,8 +707,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         if (trashedIds.length === 0) return;
         try {
             await permanentlyDeleteTrashed(trashedIds);
-            await loadDetailData(selectedCharId);
-            loadCharacterList();
+            applyMemoryPatch({ removeIds: trashedIds });
+            markCharListDirty();
             showNotice(`已彻底清空 ${trashedIds.length} 条已删除记忆`);
         } catch (err) {
             showNotice("清空回收站失败: " + String(err));
@@ -743,8 +807,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                 showNotice("这条记忆没有可还原的修改快照");
                 return;
             }
-            await loadDetailData(selectedCharId);
-            loadCharacterList();
+            applyMemoryPatch({ upsert: [reverted] });
+            markCharListDirty();
             showNotice("已还原到角色修改前的版本");
         } catch (err) {
             showNotice("还原失败: " + String(err));
@@ -986,6 +1050,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             }
 
             const embeddings = await generateEmbeddingsBatch(inputs, embeddingApiConfig);
+            const updatedEntries: MemoryEntry[] = [];
             for (let i = 0; i < missing.length; i++) {
                 const item = missing[i];
                 const emb = embeddings[i];
@@ -1001,10 +1066,12 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         },
                     };
                     await saveMemoryEntry(updated);
+                    updatedEntries.push(updated);
                     done += 1;
                 }
             }
-            await loadDetailData(selectedCharId);
+            // 只把补好向量的条目换进列表，不重读整库
+            applyMemoryPatch({ upsert: updatedEntries });
             showNotice(done > 0 ? `已成功为 ${done}/${missing.length} 条记忆生成/更新向量` : "向量生成失败，请检查 Embedding API 配置");
         } catch (err) {
             showNotice("补全向量出错: " + String(err));
@@ -1244,6 +1311,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                 }
 
                 let firstSavedId = "";
+                const savedEntries: MemoryEntry[] = [];
                 for (let i = 0; i < parsedDrafts.length; i++) {
                     const item = parsedDrafts[i];
                     const emb = batchEmbeddings[i] ?? undefined;
@@ -1280,12 +1348,13 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         },
                     };
                     await saveMemoryEntry(newEntry);
+                    savedEntries.push(newEntry);
                 }
 
-                await loadDetailData(selectedCharId);
+                applyMemoryPatch({ upsert: savedEntries });
                 setMemoryEditor(null);
                 if (firstSavedId) setExpandedId(firstSavedId);
-                loadCharacterList();
+                markCharListDirty();
                 showNotice(`已保存 ${parsedDrafts.length} 条${type === "core" ? "核心记忆" : "长期记忆"}`);
             } catch (error) {
                 console.error("[MemoryBank] Batch save manual memories failed:", error);
@@ -1373,10 +1442,10 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                 };
 
             await saveMemoryEntry(entry);
-            await loadDetailData(selectedCharId);
+            applyMemoryPatch({ upsert: [entry] });
             setMemoryEditor(null);
             setExpandedId(entry.id);
-            loadCharacterList();
+            markCharListDirty();
             showNotice(type === "core" ? "核心记忆已保存" : "长期记忆已保存");
         } catch (error) {
             console.error("[MemoryBank] Save manual memory failed:", error);
@@ -1426,6 +1495,15 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                 return e.content.toLowerCase().includes(trimmedQ) || kws.includes(trimmedQ) || dateStr.includes(trimmedQ);
             });
         }
+
+        // 分页渲染：一屏 MEMORY_ENTRY_PAGE_SIZE 条，剩下的点「显示更多」再渲染。
+        // 以前是 displayEntries.map 一把梭，长期记忆几千条时每张卡片都要解析正文 +
+        // 渲染 Markdown，光是首屏就要卡很久（删一条之后还要再卡一次）。
+        const visibleEntries = displayEntries.slice(0, entryPageLimit);
+        const hiddenCount = displayEntries.length - visibleEntries.length;
+        // 「被哪条记忆改写」的跳转按钮：预建一次 id 集合，
+        // 别在每张卡片里 entries.some 扫一遍整表（条目多时是 O(n²)）
+        const entryIdSet = new Set(entries.map(e => e.id));
 
         return (
             <>
@@ -1557,7 +1635,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         <p>未找到匹配的{label}</p>
                     </div>
                 ) : (
-                    displayEntries.map(entry => {
+                    visibleEntries.map(entry => {
                         const parsedMeta = extractMemoryStructuredMeta(entry.content);
                         const keywords = Array.isArray(entry.metadata?.keywords) && (entry.metadata.keywords as unknown[]).length > 0
                             ? (entry.metadata.keywords as unknown[]).map(String)
@@ -1586,7 +1664,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             ? String(entry.metadata[REVISION_META_KEYS.by])
                             : "";
                         const hasRevisionSource = revisionSourceId
-                            ? entries.some(item => item.id === revisionSourceId)
+                            ? entryIdSet.has(revisionSourceId)
                             : false;
 
                         return (
@@ -1868,6 +1946,20 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             </div>
                         );
                     })
+                )}
+                {hiddenCount > 0 && (
+                    <div className="mem-pager">
+                        <button
+                            type="button"
+                            className="ui-btn ui-btn-outline mem-pager-more ts-12"
+                            onClick={() => setEntryPageLimit(n => n + MEMORY_ENTRY_PAGE_SIZE)}
+                        >
+                            显示更多（还有 {hiddenCount} 条）
+                        </button>
+                        <span className="ts-11 text-secondary">
+                            已显示 {visibleEntries.length} / {displayEntries.length} 条
+                        </span>
+                    </div>
                 )}
             </>
         );
