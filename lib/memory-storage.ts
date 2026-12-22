@@ -7,7 +7,7 @@ import {
     DEFAULT_SUMMARIZATION_PROMPT,
     DEFAULT_CORE_MEMORY_PROMPT,
     LEGACY_DEFAULT_SUMMARIZATION_PROMPT,
-    LEGACY_DEFAULT_CORE_MEMORY_PROMPT,
+    LEGACY_CORE_MEMORY_PROMPTS,
 } from "./memory-types";
 import { kvGet, kvSet, registerKvMigration, registerDynamicPrefix } from "./kv-db";
 import { openIndexedDbAtLeast } from "./idb-open";
@@ -245,7 +245,8 @@ function migrateStoredPrompts(config: MemoryConfig): MemoryConfig {
     if ((next.summarizationPrompt ?? "").trim() === LEGACY_DEFAULT_SUMMARIZATION_PROMPT.trim()) {
         next.summarizationPrompt = DEFAULT_SUMMARIZATION_PROMPT;
     }
-    if ((next.coreMemoryPrompt ?? "").trim() === LEGACY_DEFAULT_CORE_MEMORY_PROMPT.trim()) {
+    const storedCorePrompt = (next.coreMemoryPrompt ?? "").trim();
+    if (LEGACY_CORE_MEMORY_PROMPTS.some(legacy => legacy.trim() === storedCorePrompt)) {
         next.coreMemoryPrompt = DEFAULT_CORE_MEMORY_PROMPT;
     }
     return next;
