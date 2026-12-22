@@ -509,20 +509,22 @@
   padding: 14px;
   border: 0;
   border-radius: 14px;
-  /* 面板不描边也不投阴影，纯平面盖在列表上 */
+  /* 面板不描边；阴影只往下投（负的 spread 把上方的扩散收掉，顶部不再泛黑） */
   background: var(--c-panel, #fff);
-  box-shadow: none;
+  box-shadow:
+    0 14px 30px -8px color-mix(in srgb, #000 24%, transparent),
+    0 3px 8px -6px color-mix(in srgb, #000 14%, transparent);
   animation: mem-group-menu-in 0.16s ease-out;
-  /* 面板内按钮（全部 / 月份）的框线与文字色：深灰 */
-  --mem-chip-color: #4A4A4A;
+  /* 面板内按钮（全部 / 月份）的框线与文字色：灰（年份标题不跟着变，仍是主文字色） */
+  --mem-chip-color: var(--c-text, #797E85);
 }
 
-/* 夜间：深灰换成浅一点的灰，深底上才看得清 */
+/* 夜间：灰换成浅一档，深底上才看得清 */
 :root[data-night-mode="true"] .mem-group-menu,
 :root[data-night="true"] .mem-group-menu,
 :root[data-theme-mode="night"] .mem-group-menu,
 :root[data-look-set="night"] .mem-group-menu {
-  --mem-chip-color: #C8C8C8;
+  --mem-chip-color: #B9BDC4;
 }
 
 /* 第一行：[全部] */
@@ -559,13 +561,13 @@
 }
 
 /* 通用小按钮（全部 / 月份）：未选中只画边框线，选中铺底色、不画边框。
-   框线与文字统一用深灰（--mem-chip-color），不用主文字那个偏蓝的墨色。 */
+   框线与文字统一用灰色（--mem-chip-color）。 */
 .mem-group-chip {
   padding: 6px 0;
-  border: 1px solid var(--mem-chip-color, #4A4A4A);
+  border: 1px solid var(--mem-chip-color, var(--c-text, #797E85));
   border-radius: 6px;
   background: transparent;
-  color: var(--mem-chip-color, #4A4A4A);
+  color: var(--mem-chip-color, var(--c-text, #797E85));
   font-family: inherit;
   font-size: calc(12px * var(--app-text-scale, 1));
   line-height: 1.2;
@@ -638,7 +640,13 @@
   background: color-mix(in srgb, var(--c-card) 72%, transparent);
   backdrop-filter: blur(18px) saturate(170%);
   -webkit-backdrop-filter: blur(18px) saturate(170%);
-  border: 0.5px solid var(--c-card-border);
+  /* 不画边框：靠「内侧上高光 + 外侧下投影」做出浮起来的立体感 */
+  border: 0;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 62%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, #000 6%, transparent),
+    0 12px 24px -8px color-mix(in srgb, #000 26%, transparent),
+    0 3px 8px -4px color-mix(in srgb, #000 12%, transparent);
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -677,12 +685,18 @@
   width: 52px;
   height: 52px;
   padding: 0;
-  border: 0.5px solid var(--c-card-border);
+  border: 0;
   border-radius: 50%;
   background: color-mix(in srgb, var(--c-card) 86%, transparent);
   backdrop-filter: blur(18px) saturate(170%);
   -webkit-backdrop-filter: blur(18px) saturate(170%);
   color: var(--c-text-title);
+  /* 与胶囊同一套立体法：去边框、内侧上高光 + 外侧下投影 */
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 68%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, #000 6%, transparent),
+    0 10px 22px -8px color-mix(in srgb, #000 28%, transparent),
+    0 2px 6px -3px color-mix(in srgb, #000 12%, transparent);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform 0.18s ease, opacity 0.15s ease;
@@ -709,12 +723,16 @@
   flex-direction: column;
   padding: 6px;
   border-radius: 14px;
-  border: 0.5px solid var(--c-card-border);
-  /* 与 tab 栏同一套毛玻璃：半透明卡底 + 模糊 + 饱和 */
+  border: 0;
+  /* 与 tab 栏同一套毛玻璃 + 同一套立体法：内侧上高光、外侧下投影 */
   background: color-mix(in srgb, var(--c-card) 72%, transparent);
   backdrop-filter: blur(18px) saturate(170%);
   -webkit-backdrop-filter: blur(18px) saturate(170%);
-  box-shadow: 0 10px 28px color-mix(in srgb, #000 16%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 62%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, #000 6%, transparent),
+    0 14px 28px -8px color-mix(in srgb, #000 26%, transparent),
+    0 3px 8px -4px color-mix(in srgb, #000 12%, transparent);
   animation: mem-group-menu-in 0.16s ease-out;
 }
 
