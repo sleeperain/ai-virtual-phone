@@ -423,159 +423,135 @@
 }
 
 /* ══════════════════════════════════════════
-   长期记忆：按「事件发生的月份」分组
+   长期记忆：分组（按事件发生的年份 / 月份筛选）
    ──────────────────────────────────────────
-   索引页 = 年份栏（左侧大字）+ 这一年的月份分组条目（右侧）
-   月份页 = 只有搜索框和条目；返回键是顶栏的「‹ 五月」
-
+   搜索栏下方一行、靠最右的「全部 ›」，点开在它下面整宽展开一张菜单：
+     第一行 = 年份（最左是年份按钮）
+     往下   = 月份按钮，一行 6 个
+   未选中只画边框线，选中铺底色、不画边框。
    结构（components/memory/memory-bank-page.tsx）：
-     .mem-month-index
-       > .mem-month-year
-           > .mem-month-year-label   年份（大字，一年只出现一次）
-           + .mem-month-year-list
-               > .mem-month-row      左「五月」 + 右「12 ›」
+     .mem-group-wrap
+       > .mem-group-row > .mem-group-trigger   「全部 ›」
+       + .mem-group-menu
+           > .mem-group-years  > .mem-group-year
+           + .mem-group-months > .mem-group-month
    ══════════════════════════════════════════ */
 
-.mem-month-index {
+.mem-group-wrap {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 2px 0 8px;
+  gap: 8px;
+  margin-top: -2px;
 }
 
-.mem-month-year {
+/* 触发按钮那一行：只有按钮自己，贴着页面右边 */
+.mem-group-row {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 2px;
 }
 
-/* 左侧年份：压在年份块顶部，一整年的月份都归它管。
-   字号与颜色按正文标题那一档来（原来 30px + 淡灰 + tabular-nums，
-   在这台设备上被拉成一条又大又淡的字，和右侧卡片完全不搭） */
-.mem-month-year-label {
-  flex: 0 0 auto;
-  min-width: 46px;
-  padding-top: 10px;
-  font-size: calc(19px * var(--app-text-scale, 1));
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: 0;
+.mem-group-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--c-text-title);
-  -webkit-user-select: none;
-  user-select: none;
+  font-family: inherit;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* 右侧月份条目：白色底、方形圆角，一列排下来 */
-.mem-month-year-list {
-  flex: 1 1 auto;
-  min-width: 0;
+.mem-group-trigger:active {
+  opacity: 0.6;
+}
+
+.mem-group-trigger-chevron {
+  flex: 0 0 auto;
+  color: var(--c-text-title);
+  transition: transform 0.16s ease;
+}
+
+.mem-group-trigger-chevron[data-open] {
+  transform: rotate(180deg);
+}
+
+/* 菜单本体：跟着搜索栏那一块走满整宽 */
+.mem-group-menu {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--c-card-border, rgba(128, 128, 128, 0.18));
+  background: var(--c-card, #fff);
+}
+
+/* 第一行：年份，靠左排 */
+.mem-group-years {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.mem-month-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 13px 12px;
-  border: 1px solid var(--c-card-border, rgba(128, 128, 128, 0.18));
-  /* 方形圆角：小圆角，不是胶囊也不是正圆 */
+/* 年份按钮：选中铺底色、未选中只画边框线（与月份按钮同一套表现） */
+.mem-group-year {
+  padding: 5px 10px;
+  border: 1px solid var(--c-card-border, rgba(128, 128, 128, 0.28));
   border-radius: 6px;
-  background: var(--c-card, #fff);
+  background: transparent;
   color: var(--c-text-title);
   font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.12s ease;
-}
-
-.mem-month-row:active {
-  background: color-mix(in srgb, var(--c-text) 6%, var(--c-card, #fff));
-}
-
-.mem-month-row-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: calc(14px * var(--app-text-scale, 1));
-  font-weight: 500;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-weight: 600;
   line-height: 1.2;
-}
-
-/* 右侧「该月总条数 + ›」：数字小一号、灰色；箭头是灰色 SVG 图标 */
-.mem-month-row-count {
-  flex: 0 0 auto;
-  font-size: calc(12px * var(--app-text-scale, 1));
-  line-height: 1;
-  color: var(--c-icon);
-  font-variant-numeric: tabular-nums;
-}
-
-.mem-month-row-chevron {
-  flex: 0 0 auto;
-  color: var(--c-icon);
-}
-
-/* 月份页的顶栏：返回键显示「‹ 五月」。
-   默认页头的返回键是 40×40 的纯图标方块，这里把它放开成「箭头 + 文字」自适应宽度，
-   不然文字会被方框裁掉 / 顶出页头。 */
-.page-shell .page-back-btn:has(> .page-back-title) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 2px;
-  /* flex 也要放开：默认页头里返回键是 flex: 0 0 40px 的方块，
-     只改 width 不改 flex-basis，文字会被压在 40px 里裁掉（截图里只剩「‹ 十」） */
-  flex: 0 1 auto !important;
-  width: auto !important;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0 2px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  overflow: visible !important;
-  font: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.page-shell .page-back-btn:has(> .page-back-title):active {
-  opacity: 0.55;
-  transform: none;
+/* 月份按钮：一行 6 个 */
+.mem-group-months {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
 }
 
-.page-shell .page-back-btn:has(> .page-back-title) svg {
-  flex: 0 0 auto;
-  display: block;
-  width: 24px;
-  height: 24px;
-  stroke: var(--c-text-title);
+.mem-group-month {
+  padding: 6px 0;
+  border: 1px solid var(--c-card-border, rgba(128, 128, 128, 0.28));
+  border-radius: 6px;
+  background: transparent;
   color: var(--c-text-title);
+  font-family: inherit;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.page-shell .page-back-title {
-  min-width: 0;
-  padding: 0 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: calc(16px * var(--app-text-scale, 1));
-  font-weight: 400;
-  line-height: 22px;
-  color: var(--c-text-title);
+/* 选中：铺底色、不画边框 */
+.mem-group-year[data-selected],
+.mem-group-month[data-selected] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--c-icon-active) 14%, transparent);
+  color: var(--c-icon-active);
 }
 
-/* 月份页不显示底部 tab 栏，正文滚动到底部不留出一条被 tab 占掉的空白 */
-.page-shell.mem-month-header .page-body {
-  padding-bottom: 0;
+.mem-group-year:active,
+.mem-group-month:active {
+  opacity: 0.7;
 }
+
+
 
