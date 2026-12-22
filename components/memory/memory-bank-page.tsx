@@ -2093,7 +2093,9 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
                         );
                     })
                 )}
-                {hiddenCount > 0 && (
+                {/* 分页条只在列「条目」的视图出现：长期记忆索引页列的是月份分组，不是条目，
+                    这里跟着算会出来「已显示 30 / 1202 条」这种对不上数的东西 */}
+                {(isLongTerm && !longTermMonthKey) ? null : hiddenCount > 0 && (
                     <div className="mem-pager">
                         <button
                             type="button"
