@@ -520,12 +520,19 @@ describe("并发、容量、协议与迁移", () => {
     });
 
     it("新版默认提示词使用通用变量，不硬编码具体角色名", () => {
-        expect(DEFAULT_CORE_MEMORY_PROMPT).toContain("{{charName}}");
+        // 新版（V5）用项目通用的 {{char}} 占位符；{{charName}} 同样受支持（见 assembleCoreUpdatePrompt）
+        expect(DEFAULT_CORE_MEMORY_PROMPT).toContain("{{char}}");
+        expect(DEFAULT_CORE_MEMORY_PROMPT).toContain("{{charProfile}}");
         expect(DEFAULT_CORE_MEMORY_PROMPT).toContain("{{previous}}");
         expect(DEFAULT_CORE_MEMORY_PROMPT).toContain("{{events}}");
-        expect(DEFAULT_CORE_MEMORY_PROMPT).not.toContain("{{char}}");
-        // 旧默认提示词仍留在「可自动升级」清单里，用户改过的不会被动
-        expect(LEGACY_CORE_MEMORY_PROMPTS.length).toBeGreaterThanOrEqual(3);
+        expect(DEFAULT_CORE_MEMORY_PROMPT).toContain("{{earliest}}");
+        expect(DEFAULT_CORE_MEMORY_PROMPT).toContain("{{latest}}");
+        // 只要求输出增量 JSON 操作，不要求重写整份档案
+        expect(DEFAULT_CORE_MEMORY_PROMPT).toContain('{"add":[],"update":[],"delete":[]}');
+        expect(DEFAULT_CORE_MEMORY_PROMPT).toContain("不要重新生成整份档案");
+        // 旧默认提示词（含 V1~V4）仍留在「可自动升级」清单里，用户改过的一律原样保留
+        expect(LEGACY_CORE_MEMORY_PROMPTS.length).toBeGreaterThanOrEqual(4);
+        expect(LEGACY_CORE_MEMORY_PROMPTS.every(p => p.trim() !== DEFAULT_CORE_MEMORY_PROMPT.trim())).toBe(true);
     });
 
     it("场景 12：旧版迁移只建空档案 + 记录迁移状态，不删除旧数据", () => {
