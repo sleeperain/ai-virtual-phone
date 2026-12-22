@@ -2,7 +2,7 @@ import JSZip from "jszip";
 import { downloadFile, type DownloadFileOptions } from "../download-utils";
 import { sha256BlobHex } from "../sha256-stream";
 import { CLOUD_CREDENTIAL_KV_KEYS, DATA_MODULES } from "./modules";
-import { clearSource, exportSource, importSource, inspectSource } from "./idb";
+import { clearSource, exportSource, exportSourceChunks, importSource, inspectSource } from "./idb";
 import { createMediaCollector, estimateValueBytes, utf8Bytes, type MediaCollector, type MediaResolver } from "./serializers";
 import type {
   BackupEnvelope,
@@ -257,6 +257,47 @@ export async function buildSingleSourcePayload(
   return { payload, records, warnings };
 }
 
+/** 带媒体采集器的 collector（createMediaCollector 的返回类型） */
+type CollectorWithMedia = MediaCollector & { media: Map<string, Blob> };
+
+export type SourceChunk = {
+  payload: ModulePayload;
+  records: number;
+  warnings: string[];
+  collector?: CollectorWithMedia;
+};
+
+/**
+ * 按数据源流式导出：IndexedDB 数据源会被切成多块（每块 ≤8MB / 100 条），
+ * 调用方拿到一块就打包 / 上传、立刻松手，堆里不再同时住着整个库。
+ * 这与 buildSingleSourcePayload（整源一次返回）语义相同，只是多块。
+ */
+export async function* buildSourceChunks(
+  dataModule: ReturnType<typeof getSelectedModules>[number],
+  sourceIndex: number,
+  options: BackupOptions = {},
+  makeCollector?: () => CollectorWithMedia | undefined,
+): AsyncGenerator<SourceChunk> {
+  const source = dataModule.sources[sourceIndex];
+  if (!source) throw new Error(`找不到 ${dataModule.label} 的第 ${sourceIndex + 1} 个数据源`);
+  const stripping = Boolean(options.excludeMedia) && !MEDIA_KEEP_MODULE_IDS.has(dataModule.id);
+
+  // 剥媒体模式不采集二进制（媒体本来就丢掉），所以不给 collector
+  for await (const chunk of exportSourceChunks(source, stripping ? undefined : makeCollector, stripping)) {
+    let sourcePayload = chunk.payload;
+    if (stripping) sourcePayload = stripMediaFromSource(sourcePayload);
+    const warnings = sourcePayload.type === "indexeddb" && sourcePayload.error
+      ? [`「${dataModule.label}」${sourcePayload.error}`]
+      : [];
+    yield {
+      payload: { moduleId: dataModule.id, sources: [sourcePayload] },
+      records: chunk.records,
+      warnings,
+      collector: chunk.collector as CollectorWithMedia | undefined,
+    };
+  }
+}
+
 export async function buildBackupEnvelope(moduleIds?: DataModuleId[], options: BackupOptions = {}): Promise<BackupEnvelope> {
   return buildEnvelope(moduleIds, options);
 }
@@ -366,31 +407,39 @@ export async function createBackupBlob(moduleIds?: DataModuleId[], options: Back
     let moduleRecords = 0;
     let moduleBytes = 0;
     for (let sourceIndex = 0; sourceIndex < dataModule.sources.length; sourceIndex += 1) {
-      // One collector per source. writtenMedia still dedupes identical objects
+      // One collector per chunk. writtenMedia still dedupes identical objects
       // across the complete archive.
-      const collector = createMediaCollector();
-      const built = await buildSingleSourcePayload(dataModule, sourceIndex, options, collector);
-      warnings.push(...built.warnings);
-      moduleRecords += built.records;
+      // 大库分块：每读到一块（≤8MB）就立刻序列化 → 交给 zip → 松手，
+      // 不再把整个对象仓库一次性读进内存。
+      let chunkIndex = 0;
+      for await (const chunk of buildSourceChunks(dataModule, sourceIndex, options, createMediaCollector)) {
+        const collector = chunk.collector;
+        warnings.push(...chunk.warnings);
+        moduleRecords += chunk.records;
 
-      let json: string | null = JSON.stringify(built.payload);
-      built.payload = null as unknown as ModulePayload;
-      const jsonBytes = utf8Bytes(json);
-      const sourceBlob = new Blob([json], { type: "application/json" });
-      json = null;
-      zip.file(`modules/${dataModule.id}/${String(sourceIndex).padStart(3, "0")}.json`, sourceBlob);
+        let json: string | null = JSON.stringify(chunk.payload);
+        (chunk as { payload: ModulePayload | null }).payload = null;
+        const jsonBytes = utf8Bytes(json);
+        const sourceBlob = new Blob([json], { type: "application/json" });
+        json = null;
+        const suffix = chunkIndex === 0 ? "" : `-c${chunkIndex}`;
+        zip.file(`modules/${dataModule.id}/${String(sourceIndex).padStart(3, "0")}${suffix}.json`, sourceBlob);
 
-      let mediaBytes = 0;
-      for (const [ref, mediaBlob] of collector.media) {
-        mediaBytes += mediaBlob.size;
-        if (writtenMedia.has(ref)) continue;
-        writtenMedia.add(ref);
-        zip.file(`media/${ref}.bin`, mediaBlob, { compression: "STORE" });
+        let mediaBytes = 0;
+        if (collector) {
+          for (const [ref, mediaBlob] of collector.media) {
+            mediaBytes += mediaBlob.size;
+            if (writtenMedia.has(ref)) continue;
+            writtenMedia.add(ref);
+            zip.file(`media/${ref}.bin`, mediaBlob, { compression: "STORE" });
+          }
+          collector.media.clear();
+        }
+        moduleBytes += jsonBytes + mediaBytes;
+        chunkIndex += 1;
+        doneSources += 1;
+        reportProgress(Math.min(90, (doneSources / totalSources) * 90), "modules");
       }
-      collector.media.clear();
-      moduleBytes += jsonBytes + mediaBytes;
-      doneSources += 1;
-      reportProgress((doneSources / totalSources) * 90, "modules");
     }
 
     if (dataModule.critical && moduleRecords === 0) {

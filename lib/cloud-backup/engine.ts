@@ -1,4 +1,4 @@
-import { buildSingleSourcePayload, getBackupModules } from "../data-management/backup";
+import { buildSourceChunks, getBackupModules } from "../data-management/backup";
 import { importSource } from "../data-management/idb";
 import { createMediaCollector, utf8Bytes, type MediaResolver } from "../data-management/serializers";
 import type { DataModuleId, ModulePayload } from "../data-management/types";
@@ -392,7 +392,9 @@ async function runCloudBackupInternal(
   config: CloudBackupConfig,
   options: CloudBackupOptions,
 ): Promise<CloudBackupRunResult> {
-  const onProgress = options.onProgress ?? (() => {});
+  // 分块导出后实际"单元"数会多于预估的 totalSources，进度可能算出 >100，这里统一封顶。
+  const rawOnProgress = options.onProgress ?? (() => {});
+  const onProgress = (p: CloudProgress) => rawOnProgress({ percent: Math.max(0, Math.min(100, p.percent)), detail: p.detail });
   await ensureBucket(config);
 
   // Streaming build: handle ONE module at a time (read → stringify → hash →
@@ -434,66 +436,77 @@ async function runCloudBackupInternal(
     let moduleBytes = 0;
     let moduleRecords = 0;
 
+    // 每个数据源可能切成多块（大 IndexedDB 库）：每块独立哈希、独立上传、独立复用。
+    let sourceOrdinal = 0;
     for (let sourceIndex = 0; sourceIndex < dataModule.sources.length; sourceIndex += 1) {
-      const sourceLabel = dataModule.sources[sourceIndex].label ?? `数据源 ${sourceIndex + 1}`;
-      const spanStart = 2 + (completedSources / totalSources) * 90;
-      const span = 90 / totalSources;
-      onProgress({ percent: spanStart, detail: `读取 ${label} · ${sourceLabel}…` });
+      const baseLabel = dataModule.sources[sourceIndex].label ?? `数据源 ${sourceIndex + 1}`;
+      let sourceChunkIndex = 0;
+      for await (const chunk of buildSourceChunks(dataModule, sourceIndex, { excludeMedia: options.excludeMedia }, createMediaCollector)) {
+        const sourceLabel = sourceChunkIndex === 0 ? baseLabel : `${baseLabel}（续 ${sourceChunkIndex}）`;
+        const spanStart = 2 + (completedSources / totalSources) * 90;
+        const span = 90 / totalSources;
+        onProgress({ percent: spanStart, detail: `读取 ${label} · ${sourceLabel}…` });
 
-      const collector = createMediaCollector();
-      const built = await buildSingleSourcePayload(dataModule, sourceIndex, { excludeMedia: options.excludeMedia }, collector);
-      if (built.warnings.length > 0) throw new Error(built.warnings.join("；"));
-      let json: string | null = JSON.stringify(built.payload);
-      built.payload = null as unknown as typeof built.payload;
-      const hash = await sha256TextHex(json);
-      const mediaBytes = Array.from(collector.media.values()).reduce((sum, blob) => sum + blob.size, 0);
-      const bytes = utf8Bytes(json) + mediaBytes;
+        if (chunk.warnings.length > 0) throw new Error(chunk.warnings.join("；"));
+        const collector = chunk.collector;
+        let json: string | null = JSON.stringify(chunk.payload);
+        (chunk as { payload: ModulePayload | null }).payload = null;
+        const hash = await sha256TextHex(json);
+        const mediaBytes = collector
+          ? Array.from(collector.media.values()).reduce((sum, blob) => sum + blob.size, 0)
+          : 0;
+        const bytes = utf8Bytes(json) + mediaBytes;
 
-      let parts = existing.get(`${dataModule.id}|${hash}`);
-      if (!parts || parts.length === 0) {
-        onProgress({ percent: spanStart + span * 0.3, detail: `压缩 ${label} · ${sourceLabel}…` });
-        const sourceBlob = new Blob([json], { type: "application/json" });
-        json = null;
-        const gz = await gzipBlob(sourceBlob);
-        const slices = sliceBlob(gz, MAX_OBJECT_BYTES);
-        parts = [];
-        for (let k = 0; k < slices.length; k += 1) {
-          onProgress({ percent: spanStart + span * (0.4 + 0.5 * (k / slices.length)), detail: `上传 ${label} · ${sourceLabel} · 分片 ${k + 1}/${slices.length}` });
-          const object = `modules/${dataModule.id}/${hash}.${k}.gz`;
-          await putObject(config, object, slices[k], "application/gzip");
-          parts.push(object);
-        }
-        uploadedModuleIds.add(dataModule.id);
-      } else {
-        json = null;
-      }
-
-      const mediaRefs = Array.from(collector.media.keys());
-      for (let mediaIndex = 0; mediaIndex < mediaRefs.length; mediaIndex += 1) {
-        const ref = mediaRefs[mediaIndex];
-        moduleMediaRefs.add(ref);
-        const blob = collector.media.get(ref)!;
-        let mediaParts = existingMedia.get(ref);
-        if (!mediaParts || mediaParts.length === 0) {
-          mediaParts = await uploadMediaObject(config, ref, blob, (chunkIndex, chunkTotal) => {
-            onProgress({
-              percent: spanStart + span * 0.92,
-              detail: chunkTotal > 1
-                ? `上传 ${label} 媒体 ${mediaIndex + 1}/${mediaRefs.length} · 分片 ${chunkIndex + 1}/${chunkTotal}`
-                : `上传 ${label} 媒体 ${mediaIndex + 1}/${mediaRefs.length}`,
-            });
-          });
-          existingMedia.set(ref, mediaParts);
+        let parts = existing.get(`${dataModule.id}|${hash}`);
+        if (!parts || parts.length === 0) {
+          onProgress({ percent: spanStart + span * 0.3, detail: `压缩 ${label} · ${sourceLabel}…` });
+          const sourceBlob = new Blob([json], { type: "application/json" });
+          json = null;
+          const gz = await gzipBlob(sourceBlob);
+          const slices = sliceBlob(gz, MAX_OBJECT_BYTES);
+          parts = [];
+          for (let k = 0; k < slices.length; k += 1) {
+            onProgress({ percent: spanStart + span * (0.4 + 0.5 * (k / slices.length)), detail: `上传 ${label} · ${sourceLabel} · 分片 ${k + 1}/${slices.length}` });
+            const object = `modules/${dataModule.id}/${hash}.${k}.gz`;
+            await putObject(config, object, slices[k], "application/gzip");
+            parts.push(object);
+          }
           uploadedModuleIds.add(dataModule.id);
+        } else {
+          json = null;
         }
-        manifestMedia.set(ref, { ref, bytes: blob.size, parts: mediaParts });
-      }
 
-      sourceManifests.push({ index: sourceIndex, label: sourceLabel, records: built.records, bytes, hash, parts, mediaRefs });
-      sourceHashes.push(`${sourceIndex}:${hash}`);
-      moduleBytes += bytes;
-      moduleRecords += built.records;
-      completedSources += 1;
+        const mediaRefs = collector ? Array.from(collector.media.keys()) : [];
+        if (collector) {
+          for (let mediaIndex = 0; mediaIndex < mediaRefs.length; mediaIndex += 1) {
+            const ref = mediaRefs[mediaIndex];
+            moduleMediaRefs.add(ref);
+            const blob = collector.media.get(ref)!;
+            let mediaParts = existingMedia.get(ref);
+            if (!mediaParts || mediaParts.length === 0) {
+              mediaParts = await uploadMediaObject(config, ref, blob, (uploadedIndex, chunkTotal) => {
+                onProgress({
+                  percent: spanStart + span * 0.92,
+                  detail: chunkTotal > 1
+                    ? `上传 ${label} 媒体 ${mediaIndex + 1}/${mediaRefs.length} · 分片 ${uploadedIndex + 1}/${chunkTotal}`
+                    : `上传 ${label} 媒体 ${mediaIndex + 1}/${mediaRefs.length}`,
+                });
+              });
+              existingMedia.set(ref, mediaParts);
+              uploadedModuleIds.add(dataModule.id);
+            }
+            manifestMedia.set(ref, { ref, bytes: blob.size, parts: mediaParts });
+          }
+        }
+
+        sourceManifests.push({ index: sourceOrdinal, label: sourceLabel, records: chunk.records, bytes, hash, parts, mediaRefs });
+        sourceHashes.push(`${sourceOrdinal}:${hash}`);
+        moduleBytes += bytes;
+        moduleRecords += chunk.records;
+        completedSources += 1;
+        sourceOrdinal += 1;
+        sourceChunkIndex += 1;
+      }
     }
 
     const hash = await sha256TextHex(sourceHashes.join("|"));

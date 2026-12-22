@@ -363,6 +363,173 @@ export async function exportSource(source: DataSource, collector?: MediaCollecto
   return exportLocalStorageSource(source, collector);
 }
 
+// ── 分块导出（大库防 OOM）─────────────────────────────────────────────
+// exportIndexedDbSource() 会把一个对象仓库的全部记录先读进数组，再整份
+// JSON.stringify：几百 MB 的库（聊天图 / 媒体缓存）瞬时峰值是数据本身的
+// 2~3 倍，移动端 Chrome 超限直接杀页——表现就是「进度条没到 100% 网页崩溃」，
+// 而且不留任何报错。
+// 这里按主键游标分页：一次只读一块（≤8MB 或 ≤100 条），序列化完就交给调用方，
+// 调用方打包 / 上传后立刻松手，堆里任何时刻只有一块数据。
+// 每块仍是一个完整合法的 SourceBackup（单 store、记录是连续的一段），
+// 导入侧逐块 importSource 追加即可，格式与旧备份完全兼容。
+const IDB_CHUNK_MAX_RECORDS = 100;
+const IDB_CHUNK_MAX_BYTES = 8 * 1024 * 1024;
+
+type StoreChunkRead = {
+  records: StoreRecordBackup[];
+  lastKey?: IDBValidKey;
+  done: boolean;
+};
+
+async function readStoreChunk(
+  db: IDBDatabase,
+  storeName: string,
+  afterKey: IDBValidKey | undefined,
+): Promise<StoreChunkRead> {
+  const transaction = db.transaction(storeName, "readonly");
+  const store = transaction.objectStore(storeName);
+  const range = afterKey === undefined ? undefined : IDBKeyRange.lowerBound(afterKey, true);
+  const request = range ? store.openCursor(range) : store.openCursor();
+  const records: StoreRecordBackup[] = [];
+  let lastKey: IDBValidKey | undefined;
+  let bytes = 0;
+  let exhausted = false;
+
+  await new Promise<void>((resolve, reject) => {
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) {
+        exhausted = true;
+        resolve();
+        return;
+      }
+      records.push({ key: cursor.primaryKey, value: cursor.value });
+      lastKey = cursor.primaryKey as IDBValidKey;
+      bytes += estimateValueBytes(cursor.primaryKey) + estimateValueBytes(cursor.value);
+      if (records.length >= IDB_CHUNK_MAX_RECORDS || bytes >= IDB_CHUNK_MAX_BYTES) {
+        // 到这里为止，下一块用 lastKey 作为开区间下界继续
+        resolve();
+        return;
+      }
+      cursor.continue();
+    };
+    request.onerror = () => reject(request.error);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+
+  return { records, lastKey, done: exhausted };
+}
+
+export type ExportedSourceChunk = {
+  payload: SourceBackup;
+  records: number;
+  collector?: MediaCollector;
+};
+
+/**
+ * 流式导出：逐个数据块 yield，块与块之间不重叠。
+ * KV / localStorage 本身就有几 MB 上限，仍然是一块返回。
+ */
+export async function* exportSourceChunks(
+  source: DataSource,
+  makeCollector?: () => MediaCollector | undefined,
+  excludeMedia = false,
+): AsyncGenerator<ExportedSourceChunk> {
+  if (source.type !== "indexeddb") {
+    const collector = makeCollector?.();
+    const payload = source.type === "kv"
+      ? await exportKvSource(source, collector)
+      : await exportLocalStorageSource(source, collector);
+    yield { payload, records: payload.records.length, collector };
+    return;
+  }
+
+  const db = await openDb(source.dbName);
+  if (!db) {
+    // 打不开 ≠ 没数据：无版本 open 对不存在的库会新建空库并成功返回，
+    // 走到这里说明是真报错（被浏览器清除中/损坏/被占用）。必须带出错误，
+    // 否则会打出一个"看起来成功、实际缺整库"的备份（用户实报踩坑）。
+    yield {
+      payload: {
+        type: "indexeddb",
+        dbName: source.dbName,
+        stores: [],
+        error: `无法打开数据库 ${source.dbName}（可能已被浏览器清除或损坏）`,
+      },
+      records: 0,
+    };
+    return;
+  }
+
+  try {
+    const storeNames = getStoreNames(db, source);
+    for (const storeName of storeNames) {
+      // 元信息必须在事务还活着时同步读完（store.index() 在事务结束后会抛）
+      let meta: { keyPath: string | string[] | null; autoIncrement: boolean; indexes: StoreIndexBackup[] };
+      try {
+        const metaTx = db.transaction(storeName, "readonly");
+        const store = metaTx.objectStore(storeName);
+        meta = {
+          keyPath: store.keyPath as string | string[] | null,
+          autoIncrement: store.autoIncrement,
+          indexes: Array.from(store.indexNames).map((indexName) => {
+            const index = store.index(indexName);
+            return {
+              name: index.name,
+              keyPath: index.keyPath as string | string[],
+              unique: index.unique,
+              multiEntry: index.multiEntry,
+            };
+          }),
+        };
+      } catch (error) {
+        yield {
+          payload: {
+            type: "indexeddb",
+            dbName: source.dbName,
+            stores: [],
+            error: `无法读取对象仓库 ${storeName}（${error instanceof Error ? error.message : String(error)}）`,
+          },
+          records: 0,
+        };
+        continue;
+      }
+
+      let afterKey: IDBValidKey | undefined;
+      while (true) {
+        const chunk = await readStoreChunk(db, storeName, afterKey);
+        if (chunk.records.length === 0) break;
+        const collector = makeCollector?.();
+        const serialized: StoreRecordBackup[] = [];
+        for (let index = 0; index < chunk.records.length; index += 1) {
+          const record = chunk.records[index];
+          // 逐条序列化并立刻松开原始记录引用：原始值 + 序列化结果不能两份同时活着
+          chunk.records[index] = undefined as unknown as StoreRecordBackup;
+          serialized.push({
+            key: await serializeValue(record.key),
+            value: await serializeValue(record.value, collector, { excludeMedia }),
+          });
+        }
+        yield {
+          payload: {
+            type: "indexeddb",
+            dbName: source.dbName,
+            stores: [{ name: storeName, keyPath: meta.keyPath, autoIncrement: meta.autoIncrement, indexes: meta.indexes, records: serialized }],
+          },
+          records: serialized.length,
+          collector,
+        };
+        if (chunk.done) break;
+        afterKey = chunk.lastKey;
+        if (afterKey === undefined) break; // 兜底：没有主键就没法继续翻页
+      }
+    }
+  } finally {
+    db.close();
+  }
+}
+
 export async function inspectSource(source: DataSource): Promise<SourceStats> {
   if (source.type === "indexeddb") {
     const db = await openDb(source.dbName);
