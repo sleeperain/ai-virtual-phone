@@ -5,7 +5,7 @@ import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileTex
 import { ConfirmDialog } from "@/components/ui/modal";
 import { MemoryTimeline } from "./memory-timeline";
 // 覆盖式核心记忆（当前生效档案）面板：嵌在「核心记忆」页签内，不新增独立入口
-import { CoreProfilePanel } from "./core-profile-panel";
+import { CoreProfilePanel, type CoreProfileActions } from "./core-profile-panel";
 import { Toggle } from "@/components/ui/form";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
@@ -429,6 +429,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     /** 底部 tab 栏右侧「+」操作菜单是否展开 */
     const [tabActionMenuOpen, setTabActionMenuOpen] = useState(false);
     const tabActionMenuRef = useRef<HTMLDivElement | null>(null);
+    /** 核心记忆面板的操作（更新 / 完整重建 / 新增认知 / 历史版本）：面板注入，底部羽毛菜单调用 */
+    const coreProfileActionsRef = useRef<CoreProfileActions | null>(null);
 
     /** 跳转后高亮闪烁的目标条目 id（例如从被接替的条目跳到新版本） */
     const [flashTargetId, setFlashTargetId] = useState<string | null>(null);
@@ -1761,6 +1763,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             loadCharacterList();
                         }}
                         showNotice={showNotice}
+                        actionsRef={coreProfileActionsRef}
                     />
                 )}
                 {/* 核心记忆页签的空状态由上面的档案面板负责（它自己会说「当前核心记忆为空」），
@@ -2420,8 +2423,42 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                 )}
                                 {activeTab === "core" && (
                                     <>
-                                        {/* 新的核心记忆是「认知条目」，单条增改删在上面当前档案面板里做；
-                                            这里只保留针对旧版追加记录的清空（同样走最近删除，可恢复） */}
+                                        {/* 核心记忆的 4 个入口统一收在这个羽毛菜单里：更新 / 完整重建 / 新增一条认知 / 历史版本。
+                                            单条认知的编辑、锁定、删除仍在面板内做。 */}
+                                        <button
+                                            type="button"
+                                            className="mem-tab-action-item"
+                                            disabled={!coreProfileActionsRef.current || coreProfileActionsRef.current.busy}
+                                            onClick={() => { setTabActionMenuOpen(false); coreProfileActionsRef.current?.update(); }}
+                                        >
+                                            <Zap size={15} strokeWidth={1.8} />
+                                            <span>{coreProfileActionsRef.current?.busyLabel || "更新核心记忆"}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="mem-tab-action-item"
+                                            disabled={!coreProfileActionsRef.current || coreProfileActionsRef.current.busy}
+                                            onClick={() => { setTabActionMenuOpen(false); coreProfileActionsRef.current?.rebuild(); }}
+                                        >
+                                            <Archive size={15} strokeWidth={1.8} />
+                                            <span>完整重建</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="mem-tab-action-item"
+                                            onClick={() => { setTabActionMenuOpen(false); coreProfileActionsRef.current?.toggleAdd(); }}
+                                        >
+                                            <Plus size={15} strokeWidth={1.8} />
+                                            <span>新增一条认知</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className="mem-tab-action-item"
+                                            onClick={() => { setTabActionMenuOpen(false); coreProfileActionsRef.current?.toggleHistory(); }}
+                                        >
+                                            <History size={15} strokeWidth={1.8} />
+                                            <span>{coreProfileActionsRef.current?.historyOpen ? "收起历史版本" : "历史版本"}</span>
+                                        </button>
                                         <button
                                             type="button"
                                             className="mem-tab-action-item is-danger"
@@ -3019,8 +3056,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                     <div className="menu-item">
                         <MemorySettingsIcon icon={Brain} color={BINDING_ACCENTS.embedding} />
                         <div className="menu-label-group">
-                            <span className="menu-label">核心记忆自动总结</span>
-                            <span className="menu-desc">每隔一定条数长期记忆，自动整理为核心记忆</span>
+                            <span className="menu-label">核心记忆自动更新</span>
+                            <span className="menu-desc">每隔一定条数长期记忆，自动增量更新核心记忆</span>
                         </div>
                         <div className="menu-right">
                             <Toggle checked={config.autoBuildCoreEnabled ?? true} onChange={(v) => {
@@ -3179,8 +3216,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                     <MemorySettingsSliderItem
                         icon={Brain}
                         color={BINDING_ACCENTS.embedding}
-                        label="核心记忆总结间隔"
-                        desc="每 N 条长期记忆自动触发核心记忆总结"
+                        label="核心记忆更新间隔"
+                        desc="每 N 条长期记忆自动触发核心记忆更新"
                         value={config.coreSummarizationInterval ?? 5}
                         min={1}
                         max={20}

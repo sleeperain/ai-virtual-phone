@@ -5,7 +5,7 @@
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, Edit3, History, Lock, Plus, RotateCcw, Trash2, Unlock, X, Zap } from "lucide-react";
+import { Check, Edit3, Lock, RotateCcw, Trash2, Unlock, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
 import { isEntryTrashed } from "@/lib/memory-trash";
@@ -39,12 +39,34 @@ import {
     runCoreMemoryRebuild,
 } from "@/lib/core-memory-builder";
 
+/**
+ * 面板对外暴露的操作：记忆库底部羽毛按钮的菜单里直接调用这几个方法，
+ * 面板内部不再摆按钮（4 个入口统一收进那个菜单）。
+ */
+export type CoreProfileActions = {
+    /** 用尚未处理的长期记忆更新当前核心档案 */
+    update: () => void;
+    /** 完整重建（先弹确认，展示条数与预计调用次数） */
+    rebuild: () => void;
+    /** 打开/收起「新增一条认知」表单 */
+    toggleAdd: () => void;
+    /** 打开/收起历史版本列表 */
+    toggleHistory: () => void;
+    /** 正在执行更新/重建（菜单项据此置灰） */
+    busy: boolean;
+    /** 更新/重建进行中的文字提示（如「第 2/5 批」） */
+    busyLabel: string;
+    historyOpen: boolean;
+};
+
 type Props = {
     characterId: string;
     characterName: string;
     /** 数据变更后通知外层刷新（记忆列表/统计等） */
     onChanged?: () => void;
     showNotice?: (message: string) => void;
+    /** 把面板的操作暴露给外层（羽毛菜单）调用 */
+    actionsRef?: { current: CoreProfileActions | null };
 };
 
 const REASON_LABELS: Record<string, string> = {
@@ -97,7 +119,7 @@ function MiniBtn({ onClick, disabled, outline, children }: {
     );
 }
 
-export function CoreProfilePanel({ characterId, characterName, onChanged, showNotice }: Props) {
+export function CoreProfilePanel({ characterId, characterName, onChanged, showNotice, actionsRef }: Props) {
     const [profile, setProfile] = useState<CoreProfile | null>(null);
     const [progress, setProgress] = useState<CoreMemoryProgress | null>(null);
     const [versions, setVersions] = useState<CoreProfileVersion[]>([]);
@@ -260,6 +282,21 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         }
     };
 
+    // 把操作交给外层（底部羽毛按钮菜单）调用：面板里不再摆这 4 个按钮
+    useEffect(() => {
+        if (!actionsRef) return;
+        actionsRef.current = {
+            update: () => { void handleUpdate(); },
+            rebuild: () => { void handleRebuildPlan(); },
+            toggleAdd: () => setAdding(open => !open),
+            toggleHistory: () => setHistoryOpen(open => !open),
+            busy: Boolean(busy),
+            busyLabel: busy === "rebuild" ? (rebuildProgress || "重建中...") : (busy === "update" ? "更新中..." : ""),
+            historyOpen,
+        };
+        return () => { actionsRef.current = null; };
+    });
+
     const startEdit = (id: string, content: string, category: CoreCategory) => {
         setEditingId(id);
         setEditingContent(content);
@@ -336,16 +373,11 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                     {entries.length} 条认知 · 约 {capacity.chars}/{capacity.maxChars} 字
                     {progress?.lastSuccessfulGenerationAt ? ` · 上次更新 ${formatTime(progress.lastSuccessfulGenerationAt)}` : ""}
                 </div>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    <MiniBtn onClick={() => void handleUpdate()} disabled={!!busy}>
-                        <Zap size={12} />
-                        {busy === "update" ? "更新中..." : "用新长期记忆更新"}
-                    </MiniBtn>
-                    <MiniBtn onClick={() => void handleRebuildPlan()} disabled={!!busy}>
-                        <History size={12} />
-                        {busy === "rebuild" ? (rebuildProgress || "重建中...") : "完整重建"}
-                    </MiniBtn>
-                </div>
+                {(busy === "update" || busy === "rebuild") && (
+                    <div className="ts-11 text-secondary">
+                        {busy === "rebuild" ? (rebuildProgress || "正在完整重建...") : "正在更新核心记忆..."}
+                    </div>
+                )}
             </div>
 
             {/* 状态 / 容量提醒 */}
@@ -365,7 +397,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                         {busy === "migrate" ? "迁移中..." : "迁移为只读历史"}
                     </button>
                     <div style={{ marginTop: 4 }}>
-                        迁移只建立新档案并把旧记录转为只读历史，不会删除旧数据；需要重建认知可以用上面的「完整重建」。
+                        迁移只建立新档案并把旧记录转为只读历史，不会删除旧数据；需要重建认知可以用右上角羽毛按钮里的「完整重建」。
                     </div>
                 </div>
             )}
@@ -376,6 +408,89 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
             )}
 
             {message && <div className="ts-11 text-secondary">{message}</div>}
+
+            {/* 新增一条认知（由羽毛菜单的「新增一条认知」打开，放在列表上方免得被条目挡住） */}
+            {adding && (
+                <div style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+                    <span className="ts-11 text-secondary">新增一条认知</span>
+                    <select
+                        className="ui-input ui-input-inline ts-12"
+                        value={newCategory}
+                        onChange={e => setNewCategory(e.target.value as CoreCategory)}
+                    >
+                        {CORE_CATEGORIES.map(c => (
+                            <option key={c} value={c}>{CORE_CATEGORY_LABELS[c]}</option>
+                        ))}
+                    </select>
+                    <textarea
+                        className="ui-input ts-12"
+                        rows={2}
+                        placeholder={`例如：${characterName}不打算再替别人决定自己的事。`}
+                        value={newContent}
+                        onChange={e => setNewContent(e.target.value)}
+                    />
+                    <div style={{ display: "flex", gap: 6 }}>
+                        <MiniBtn outline={false} onClick={submitAdd}>
+                            <Check size={12} />保存
+                        </MiniBtn>
+                        <MiniBtn onClick={() => { setAdding(false); setNewContent(""); }}>
+                            <X size={12} />取消
+                        </MiniBtn>
+                    </div>
+                </div>
+            )}
+
+            {/* 历史版本列表（由羽毛菜单的「历史版本」打开） */}
+            {historyOpen && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    {versions.length === 0
+                        ? <div className="ts-11 text-secondary">还没有历史版本。</div>
+                        : versions.map(v => {
+                            const view = buildCoreChangeView(v);
+                            const expanded = expandedVersion === v.version;
+                            return (
+                                <div key={v.version} style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8 }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                                        <span className="ts-12">
+                                            v{v.version} · {REASON_LABELS[v.reason] ?? v.reason} · {formatTime(v.createdAt)}
+                                            {v.changeCounts
+                                                ? ` · 增${v.changeCounts.added} 改${v.changeCounts.updated} 删${v.changeCounts.deleted}`
+                                                : ""}
+                                        </span>
+                                        <span style={{ display: "flex", gap: 6 }}>
+                                            <MiniBtn onClick={() => setExpandedVersion(expanded ? null : v.version)}>
+                                                {expanded ? "收起" : "详情"}
+                                            </MiniBtn>
+                                            {profile && v.version !== profile.version && (
+                                                <MiniBtn onClick={() => setRestoreTarget(v)} disabled={!!busy}>
+                                                    <RotateCcw size={12} />恢复此版本
+                                                </MiniBtn>
+                                            )}
+                                        </span>
+                                    </div>
+                                    {v.note && <div className="ts-11 text-secondary">{v.note}</div>}
+                                    {expanded && (
+                                        <div style={{ marginTop: 6 }}>
+                                            <div className="ts-11 text-secondary">
+                                                本次涉及长期记忆：{v.timeSpan || "—"}
+                                                {v.processedMemoryIds?.length ? `（${v.processedMemoryIds.length} 条）` : ""}
+                                            </div>
+                                            {!view.isEmpty && (
+                                                <pre className="ts-11" style={{ whiteSpace: "pre-wrap", margin: "6px 0 0" }}>
+                                                    {describeCoreChangeView(view)}
+                                                </pre>
+                                            )}
+                                            <div className="ts-11 text-secondary" style={{ marginTop: 6 }}>该版本完整快照：</div>
+                                            <pre className="ts-11" style={{ whiteSpace: "pre-wrap", margin: "4px 0 0" }}>
+                                                {formatCoreProfileForInjection(v.entries) || "（空）"}
+                                            </pre>
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                </div>
+            )}
 
             {/* 当前档案正文：按分类展示 */}
             {entries.length === 0 ? (
@@ -449,104 +564,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                     ))}
                 </div>
             )}
-
-            {/* 底部操作：新增 / 历史版本 两个入口并排一行 */}
-            {!adding && (
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    <MiniBtn onClick={() => setAdding(true)}>
-                        <Plus size={12} />新增一条认知
-                    </MiniBtn>
-                    <MiniBtn onClick={() => setHistoryOpen(o => !o)}>
-                        <History size={12} />{historyOpen ? "收起历史版本" : `历史版本（${versions.length}）`}
-                    </MiniBtn>
-                </div>
-            )}
-
-            {/* 单条新增 */}
-            {adding && (
-                <div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                        <select
-                            className="ui-input ui-input-inline ts-12"
-                            value={newCategory}
-                            onChange={e => setNewCategory(e.target.value as CoreCategory)}
-                        >
-                            {CORE_CATEGORIES.map(c => (
-                                <option key={c} value={c}>{CORE_CATEGORY_LABELS[c]}</option>
-                            ))}
-                        </select>
-                        <textarea
-                            className="ui-input ts-12"
-                            rows={2}
-                            placeholder={`例如：${characterName}不打算再替别人决定自己的事。`}
-                            value={newContent}
-                            onChange={e => setNewContent(e.target.value)}
-                        />
-                        <div style={{ display: "flex", gap: 6 }}>
-                            <MiniBtn outline={false} onClick={submitAdd}>
-                                <Check size={12} />保存
-                            </MiniBtn>
-                            <MiniBtn onClick={() => { setAdding(false); setNewContent(""); }}>
-                                <X size={12} />取消
-                            </MiniBtn>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* 历史版本列表 */}
-            <div>
-                {historyOpen && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                        {versions.length === 0
-                            ? <div className="ts-11 text-secondary">还没有历史版本。</div>
-                            : versions.map(v => {
-                                const view = buildCoreChangeView(v);
-                                const expanded = expandedVersion === v.version;
-                                return (
-                                    <div key={v.version} style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8 }}>
-                                        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                                            <span className="ts-12">
-                                                v{v.version} · {REASON_LABELS[v.reason] ?? v.reason} · {formatTime(v.createdAt)}
-                                                {v.changeCounts
-                                                    ? ` · 增${v.changeCounts.added} 改${v.changeCounts.updated} 删${v.changeCounts.deleted}`
-                                                    : ""}
-                                            </span>
-                                            <span style={{ display: "flex", gap: 6 }}>
-                                                <MiniBtn onClick={() => setExpandedVersion(expanded ? null : v.version)}>
-                                                    {expanded ? "收起" : "详情"}
-                                                </MiniBtn>
-                                                {profile && v.version !== profile.version && (
-                                                    <MiniBtn onClick={() => setRestoreTarget(v)} disabled={!!busy}>
-                                                        <RotateCcw size={12} />恢复此版本
-                                                    </MiniBtn>
-                                                )}
-                                            </span>
-                                        </div>
-                                        {v.note && <div className="ts-11 text-secondary">{v.note}</div>}
-                                        {expanded && (
-                                            <div style={{ marginTop: 6 }}>
-                                                <div className="ts-11 text-secondary">
-                                                    本次涉及长期记忆：{v.timeSpan || "—"}
-                                                    {v.processedMemoryIds?.length ? `（${v.processedMemoryIds.length} 条）` : ""}
-                                                </div>
-                                                {!view.isEmpty && (
-                                                    <pre className="ts-11" style={{ whiteSpace: "pre-wrap", margin: "6px 0 0" }}>
-                                                        {describeCoreChangeView(view)}
-                                                    </pre>
-                                                )}
-                                                <div className="ts-11 text-secondary" style={{ marginTop: 6 }}>该版本完整快照：</div>
-                                                <pre className="ts-11" style={{ whiteSpace: "pre-wrap", margin: "4px 0 0" }}>
-                                                    {formatCoreProfileForInjection(v.entries) || "（空）"}
-                                                </pre>
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                    </div>
-                )}
-            </div>
 
             {/* 确认框 */}
             {deleteTarget && (
