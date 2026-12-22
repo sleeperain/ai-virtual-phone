@@ -280,6 +280,21 @@ export function splitMultiTopicSummaries(rawOutput: string): string[] {
 }
 
 /**
+ * 模型按提示词约定输出「暂无新增长期记忆」之类的「本轮没有值得保存的信息」。
+ * 这类提示不是一条记忆：既不能入库，也不能参与去重/检索。
+ * 只认很短的纯提示（≤16 字），避免把正常记忆正文误杀。
+ */
+export function isNoNewLongTermOutput(raw: string): boolean {
+    const clean = stripMemoryStructuredSections(raw || "")
+        .replace(/[\s\u3000，,。.！!？?：:；;、"'"'“”‘’()（）【】\[\]]/g, "");
+    if (!clean || clean.length > 16) return false;
+    const matched = /^(本周期|本轮|本次|这一周期|今天|当天)?(暂无|无新增|无|没有)(.*)$/.exec(clean);
+    if (!matched) return false;
+    const rest = matched[3] || "";
+    return /^(新增)?(新增长期记忆|长期记忆|新记忆|新增记忆|值得保存的信息|可保存的信息|新内容|可保存内容|新碎片|记忆|新增|内容)$/.test(rest);
+}
+
+/**
  * Convert an ISO timestamp into local date key "YYYY-MM-DD".
  */
 function toLocalDayKey(isoStr: string): string {
@@ -440,7 +455,11 @@ export async function runSummarizationPipeline(
 
     // Enforce our core rules even when the user has a custom summarization prompt:
     const ruleEnforcement = `\n\n【硬性事实与格式要求（最高优先级）】：\n1. **严格核对角色性别代词与玩笑边界**：严格依据角色设定使用正确的「他/她」（男性角色严禁写成「她」）；凡是调侃、玩笑、打比方、假设（如“调侃他扮作某人也没人看出”），必须写明是“调侃/开玩笑”，严禁脱离语境改写成“曾经真实做过某事”！\n2. **按独立话题拆条，严禁强加因果**：同一天或同一场景中发生的多件互不相关的事、不同机制或独立话题，必须用单独一行的 \`---\` 拆成多条独立记忆；除非原始记录中明确写明了因果或前提关系，否则严禁将两件独立的事合并成一条，也严禁自行补出原文不存在的因果关联。\n3. **记忆正文中严禁出现任何日期或具体时间**（如“10月23日”、“上午”、“18:03”等一律不写，系统会自动记录该记忆所属日期）。\n4. 每条记忆末尾必须各自单独输出两行：\n**重要性**：（1-10的整数）\n**检索关键词**：关键词1、关键词2、关键词3\n5. **禁止凭空补出因果与动机**：除非事件记录里原文明确写了因果（「因为…所以…」「为了…」），否则严禁在记忆里出现「为了、因为、于是、结果、这才、是为了、借此、从而」这类因果连词。只允许陈述「谁做了什么、说了什么、发生了什么反应」，不允许解释「为什么这么做」。两件事发生在同一时段，不等于其中一件是为了另一件。\n6. **宁短勿编**：事件记录里没有的信息一个都不许补（包括天气、地点、时间、心理活动、过往经历、第三方人物）。如果某条记录提供的信息不足 40 字，就写多短算多短，绝不为了凑字数加戏。`;
-    if (!promptTemplate.includes("假戏真做") && !promptTemplate.includes("玩笑边界")) {
+    // 新版默认提示词（「长期记忆整理助手」那版）已经把拆条、日期、重要性/关键词、
+    // 事实准确性、禁止虚构因果等硬性要求写全，不再追加旧版 enforcement 段，免得两套规则互相打架。
+    const isCurrentDefaultPrompt = promptTemplate.includes("你是长期记忆整理助手")
+        && promptTemplate.includes("暂无新增长期记忆");
+    if (!isCurrentDefaultPrompt && !promptTemplate.includes("假戏真做") && !promptTemplate.includes("玩笑边界")) {
         promptTemplate += ruleEnforcement;
     }
 
@@ -453,6 +472,8 @@ export async function runSummarizationPipeline(
 
     let summarizedDayCount = 0;
     let savedEntryCount = 0;
+    // 模型判定「本轮无新增内容」的天数：这些天不产出条目，但同样算已处理
+    let noChangeDayCount = 0;
     let lastError = "";
     let latestSummarizedTs = "";
     // 本轮（这一次总结任务）亲手创建/合并过的条目 id。
@@ -503,6 +524,18 @@ export async function runSummarizationPipeline(
         const rawSummary = result.content.trim();
         const topicBlocks = splitMultiTopicSummaries(rawSummary);
 
+        // 模型判定「这一轮没有值得保存的信息」：不要把「暂无新增长期记忆」这句提示
+        // 当成一条长期记忆存下来。这一天仍然算「已处理」（水位照常推进），
+        // 否则同一批事件下次会被原样重跑一遍。
+        if (topicBlocks.length > 0 && topicBlocks.every(block => isNoNewLongTermOutput(block))) {
+            latestSummarizedTs = latest;
+            summarizedDayCount += 1;
+            noChangeDayCount += 1;
+            continue;
+        }
+        // 混在正常记忆之间的同类提示块也一并剔除，只保留真正的记忆正文
+        const usableTopicBlocks = topicBlocks.filter(block => !isNoNewLongTermOutput(block));
+
         // Determine dominant sourceApp for this day's entries
         const sourceCounts = new Map<string, number>();
         for (const e of dayEntries) {
@@ -538,7 +571,7 @@ export async function runSummarizationPipeline(
             embeddingInput: string;
         }> = [];
 
-        for (const block of topicBlocks) {
+        for (const block of usableTopicBlocks) {
             const { keywords, importance } = extractMemoryStructuredMeta(block);
             const cleanSummaryBody = stripMemoryStructuredSections(block) || stripInlineMemoryTimeMarkers(block);
             if (!cleanSummaryBody) continue;
@@ -716,7 +749,9 @@ export async function runSummarizationPipeline(
         incrementCoreMemoryCounter(characterId);
     }
 
-    if (summarizedDayCount === 0 || savedEntryCount === 0) {
+    // 整天都「暂无新增长期记忆」是合法结果（普通日常闲聊不该产生长期记忆）：
+    // 只要至少处理过一天就算成功（水位照常推进，避免下次重复跑同一批事件）。
+    if (summarizedDayCount === 0 || (savedEntryCount === 0 && noChangeDayCount === 0)) {
         return { success: false, error: lastError || "未能生成有效的记忆总结" };
     }
 

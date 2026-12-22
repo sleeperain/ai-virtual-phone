@@ -6,7 +6,7 @@ import {
     DEFAULT_MEMORY_CONFIG,
     DEFAULT_SUMMARIZATION_PROMPT,
     DEFAULT_CORE_MEMORY_PROMPT,
-    LEGACY_DEFAULT_SUMMARIZATION_PROMPT,
+    LEGACY_SUMMARIZATION_PROMPTS,
     LEGACY_CORE_MEMORY_PROMPTS,
 } from "./memory-types";
 import { kvGet, kvSet, registerKvMigration, registerDynamicPrefix } from "./kv-db";
@@ -242,7 +242,10 @@ export async function getMemoryCountByType(
  */
 function migrateStoredPrompts(config: MemoryConfig): MemoryConfig {
     const next = { ...config };
-    if ((next.summarizationPrompt ?? "").trim() === LEGACY_DEFAULT_SUMMARIZATION_PROMPT.trim()) {
+    const storedSummarizationPrompt = (next.summarizationPrompt ?? "").trim();
+    if (storedSummarizationPrompt === "" || LEGACY_SUMMARIZATION_PROMPTS.some(p => p.trim() === storedSummarizationPrompt)) {
+        // 空 = 从没配过；与任一版旧默认文本完全一致 = 用户从没改过 → 自动升级到新版默认提示词。
+        // 用户自己改过的（对不上任何一版默认文本）一律原样保留，一个字符都不动。
         next.summarizationPrompt = DEFAULT_SUMMARIZATION_PROMPT;
     }
     const storedCorePrompt = (next.coreMemoryPrompt ?? "").trim();
