@@ -190,7 +190,7 @@ export function getStoryRenderSignature(characterId: string, overrides?: StoryEx
 export async function generateStoryCompletion(
   characterId: string,
   history: StoryMessage[],
-  options?: { sessionFoldTags?: string; sessionContextExcludedTags?: string; signal?: AbortSignal; bindings?: StoryExtraBindings; extra?: boolean },
+  options?: { sessionFoldTags?: string; sessionContextExcludedTags?: string; signal?: AbortSignal; bindings?: StoryExtraBindings; extra?: boolean; injectShortTerm?: boolean },
 ): Promise<StoryGenerationResult> {
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) {
@@ -201,7 +201,7 @@ export async function generateStoryCompletion(
   const { apiConfig, preset, regexes, renderRegexes, worldBooks, regexSignature, summaryTag } = resolveStoryConfigs(characterId, options?.bindings, sessionId);
   const effectiveFoldTags = options?.sessionFoldTags?.trim() || DEFAULT_STORY_FOLD_TAGS;
   const effectiveContextExcludedTags = options?.sessionContextExcludedTags?.trim() || DEFAULT_STORY_CONTEXT_EXCLUDED_TAGS;
-  const llmMessages = await buildStoryPromptMessages(characterId, history, preset, regexes, worldBooks, effectiveContextExcludedTags);
+  const llmMessages = await buildStoryPromptMessages(characterId, history, preset, regexes, worldBooks, effectiveContextExcludedTags, options?.injectShortTerm !== false);
 
   const userIdentity = resolveUserIdentity(characterId, "story");
   const macroEngine = new MacroEngine(character.name, userIdentity?.name ?? "用户");
@@ -358,7 +358,8 @@ function buildBehindPromptMessages(
   sessionId?: string,
   userIdentity?: { name?: string; gender?: string; age?: string; occupation?: string; bio?: string; customSettings?: string } | null,
 ): LLMMessage[] {
-  const behind = history.filter((message) => message.behind === true);
+  // 幕后的报错提示也是 behind 的 system 消息，但它是给人看的，不能当成对话发给模型
+  const behind = history.filter((message) => message.behind === true && message.role !== "system");
   // 世界书按幕后最近的对话做关键词激活（常驻条目不看关键词）
   const activation = behind.slice(-10).map((message) => message.rawContent).join("\n");
   const bookSections: string[] = [];
@@ -421,7 +422,7 @@ export async function generateStoryContinuation(
   history: StoryMessage[],
   partial: StoryMessage,
   continuePrompt: string,
-  options?: { sessionFoldTags?: string; sessionContextExcludedTags?: string; signal?: AbortSignal; bindings?: StoryExtraBindings; extra?: boolean },
+  options?: { sessionFoldTags?: string; sessionContextExcludedTags?: string; signal?: AbortSignal; bindings?: StoryExtraBindings; extra?: boolean; injectShortTerm?: boolean },
 ): Promise<StoryGenerationResult> {
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) {
@@ -441,7 +442,7 @@ export async function generateStoryContinuation(
     renderedContent: continuePrompt,
     createdAt: new Date().toISOString(),
   };
-  const llmMessages = await buildStoryPromptMessages(characterId, [...history, instruction], preset, regexes, worldBooks, effectiveContextExcludedTags);
+  const llmMessages = await buildStoryPromptMessages(characterId, [...history, instruction], preset, regexes, worldBooks, effectiveContextExcludedTags, options?.injectShortTerm !== false);
 
   const userIdentity = resolveUserIdentity(characterId, "story");
   const macroEngine = new MacroEngine(character.name, userIdentity?.name ?? "用户");
@@ -475,6 +476,7 @@ async function buildStoryPromptMessages(
   regexes: RegexConfig[],
   worldBooks: WorldBookConfig[],
   contextExcludedTags: string = DEFAULT_STORY_CONTEXT_EXCLUDED_TAGS,
+  injectShortTerm = true,
 ): Promise<LLMMessage[]> {
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) {
@@ -497,6 +499,12 @@ async function buildStoryPromptMessages(
   ]);
 
   const now = new Date();
+  // 侧栏里的「注入短期记忆」关掉时：不带其它 App 的动态 / 近期事件，
+  // 哪怕预设里 shortTermMemory 那条开着也不注入；本窗口的剧情历史照常带上
+  const effectiveRecentBlocks = injectShortTerm ? recentBlocks : [];
+  const effectiveRecentItems = injectShortTerm
+    ? unifiedRecentItems
+    : unifiedRecentItems.filter((item) => item.kind === "history");
 
   return assemblePromptPayload({
     character,
@@ -511,15 +519,15 @@ async function buildStoryPromptMessages(
     coreMemories: coreMemories ? formatCoreMemories(coreMemories) : "",
     longTermMemories: memories ? formatLongTermMemories(memories) : "",
     worldBookActivationContext: wbActivationContext,
-    recentBlocks,
-    unifiedRecentItems,
+    recentBlocks: effectiveRecentBlocks,
+    unifiedRecentItems: effectiveRecentItems,
   });
 }
 
 export async function previewStoryPromptPayload(
   characterId: string,
   history: StoryMessage[],
-  options?: { sessionContextExcludedTags?: string; bindings?: StoryExtraBindings; extra?: boolean },
+  options?: { sessionContextExcludedTags?: string; bindings?: StoryExtraBindings; extra?: boolean; injectShortTerm?: boolean },
 ): Promise<StoryPreviewResult> {
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) {
@@ -527,7 +535,7 @@ export async function previewStoryPromptPayload(
   }
   const { apiConfig, preset, regexes, worldBooks } = resolveStoryConfigs(characterId, options?.bindings);
   const effectiveContextExcludedTags = options?.sessionContextExcludedTags?.trim() || DEFAULT_STORY_CONTEXT_EXCLUDED_TAGS;
-  const built = await buildStoryPromptMessages(characterId, history, preset, regexes, worldBooks, effectiveContextExcludedTags);
+  const built = await buildStoryPromptMessages(characterId, history, preset, regexes, worldBooks, effectiveContextExcludedTags, options?.injectShortTerm !== false);
   // 日历、备忘录、经期是真正发请求时由 llm.request 加进去的，预览也跑一遍才和实际一致
   const hooked = await applyLlmRequestHooksForPreview(preset, built, "story", { characterId, appTags: storyAppTags(options?.extra) });
   return {

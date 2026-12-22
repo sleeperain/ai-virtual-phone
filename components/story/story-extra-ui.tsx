@@ -1144,6 +1144,8 @@ export function StoryCommandSettingsSection({
   onButtonVisibleChange,
   behind,
   onBehindChange,
+  injectShortTerm,
+  onInjectShortTermChange,
   suggestion,
   onSuggestionChange,
   onInjectSuggestion,
@@ -1158,6 +1160,9 @@ export function StoryCommandSettingsSection({
   /** 当前这个窗口的幕后开关 */
   behind: boolean;
   onBehindChange: (on: boolean) => void;
+  /** 生成时要不要注入短期记忆（其它 App 的动态等）；关掉后预设里开着也不注入 */
+  injectShortTerm: boolean;
+  onInjectShortTermChange: (on: boolean) => void;
   /** 这个窗口待注入的剧情修改意见（幕后给的，或者自己写的） */
   suggestion: string;
   onSuggestionChange: (text: string) => void;
@@ -1224,6 +1229,18 @@ export function StoryCommandSettingsSection({
         <i aria-hidden="true" />
       </button>
       <div className="story-bg-row-help">打开后进入这个窗口单独的幕后页面，和正文分开；幕后说的话不进正文上下文，也不进记忆区</div>
+      <button
+        type="button"
+        className="story-template-toggle"
+        role="switch"
+        aria-checked={injectShortTerm}
+        data-on={injectShortTerm ? "true" : undefined}
+        onClick={() => onInjectShortTermChange(!injectShortTerm)}
+      >
+        <span>注入短期记忆（其它 App 的动态等）</span>
+        <i aria-hidden="true" />
+      </button>
+      <div className="story-bg-row-help">关掉后就算预设里开着「短期记忆」也不会注入；本窗口的剧情历史照常带上</div>
       <StorySuggestionEditor
         suggestion={suggestion}
         onChange={onSuggestionChange}

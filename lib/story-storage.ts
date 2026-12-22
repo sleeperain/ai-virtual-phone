@@ -83,6 +83,8 @@ export type StorySession = {
   behind?: boolean;
   /** 幕后给出的「后续剧情修改意见」，等着注入正文提示词（侧栏里可改、可丢弃） */
   storySuggestion?: string;
+  /** 生成正文时要不要注入短期记忆（其它 App 的动态等）；没设过默认注入 */
+  injectShortTerm?: boolean;
   lastMessageId?: string;
   lastMessagePreview?: string;
 };

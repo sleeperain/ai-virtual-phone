@@ -236,6 +236,7 @@ function storyLookFor(session: StorySession, setId: string) {
     ...(look.paperHidden !== undefined ? { paperHidden: look.paperHidden } : {}),
     ...(look.fontAsset !== undefined ? { fontAsset: look.fontAsset } : {}),
     ...(look.textColor !== undefined ? { textColor: look.textColor } : {}),
+    ...(look.injectShortTerm !== undefined ? { injectShortTerm: look.injectShortTerm } : {}),
   };
 }
 
@@ -253,6 +254,8 @@ function storyDayDisplaySettings(session: StorySession, main?: StorySession) {
     paperHidden: session.paperHidden ?? main?.paperHidden ?? false,
     fontAsset: session.fontAsset ?? main?.fontAsset ?? "",
     textColor: session.textColor ?? main?.textColor ?? "",
+    /** 生成时要不要注入短期记忆（其它 App 的动态等）；番外没单独设过跟正篇，默认注入 */
+    injectShortTerm: session.injectShortTerm ?? main?.injectShortTerm ?? true,
   };
 }
 
@@ -693,6 +696,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   const behind = currentSession?.behind === true;
   // 幕后回复里摘出来的剧情修改意见，等用户在侧栏里改好、注入正文
   const storySuggestion = currentSession?.storySuggestion || "";
+  // 生成正文时是否注入短期记忆（其它 App 的动态等）；默认开
+  const injectShortTerm = display?.injectShortTerm !== false;
   // 幕后是一个单独的页面：开着幕后只看幕后的对话，关着只看正文，两边互不混
   const displayMessages = useMemo(
     () => (behind ? messages.filter((message) => message.behind) : messages.filter((message) => !message.behind)),
@@ -1252,6 +1257,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         : await generateStoryCompletion(characterId, historyForGeneration, {
             sessionFoldTags: display?.foldTags,
             sessionContextExcludedTags: display?.contextExcludedTags,
+            injectShortTerm: display?.injectShortTerm !== false,
             signal: generationRun.controller.signal,
             bindings,
             extra,
@@ -1299,6 +1305,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
       pushStoryMessage({
         sessionId,
         role: "system",
+        // 幕后的报错留在幕后页：正文页看不到（否则用户还以为没事发生）
+        ...(behindMode ? { behind: true } : {}),
         rawContent: errText,
         renderedContent: errText,
       });
@@ -1584,6 +1592,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
       const result = await generateStoryCompletion(characterId, isExtra ? storyExtraHistory(contextMessages) : contextMessages, {
         sessionFoldTags: display?.foldTags,
         sessionContextExcludedTags: display?.contextExcludedTags,
+        injectShortTerm: display?.injectShortTerm !== false,
         signal: generationRun.controller.signal,
         bindings: extraBindings,
         extra: isExtra,
@@ -1644,6 +1653,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         {
           sessionFoldTags: display?.foldTags,
           sessionContextExcludedTags: display?.contextExcludedTags,
+          injectShortTerm: display?.injectShortTerm !== false,
           signal: generationRun.controller.signal,
           bindings: extraBindings,
           extra: isExtra,
@@ -1809,6 +1819,12 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
           onBehindChange={(on) => {
             if (!currentSession) return;
             updateStorySession(currentSession.id, { behind: on ? true : undefined });
+            setStorageVersion((value) => value + 1);
+          }}
+          injectShortTerm={injectShortTerm}
+          onInjectShortTermChange={(on) => {
+            if (!currentSession) return;
+            updateStorySession(currentSession.id, { injectShortTerm: on });
             setStorageVersion((value) => value + 1);
           }}
           suggestion={storySuggestion}
