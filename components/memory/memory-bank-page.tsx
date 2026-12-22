@@ -1665,7 +1665,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
 
                         {/* 分组：搜索栏下方一行、靠最右的「全部 ›」。
                             菜单是浮层（绝对定位盖在列表上方，不把列表顶下去）：
-                            [全部] → 「2026年」加粗 → 该年的月份按钮 */}
+                            [全部] → 「2026年」加粗标题（只是分组名，不可点） → 该年的月份按钮 */}
                         {isLongTerm && (
                             <div className="mem-group-wrap" ref={groupMenuRef}>
                                 <div className="mem-group-row">
@@ -1704,17 +1704,10 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                             <p className="mem-group-empty">没有可分组的时间</p>
                                         ) : availableYearGroups.map(group => (
                                             <div key={group.year} className="mem-group-year-block">
-                                                <button
-                                                    type="button"
-                                                    className="mem-group-year-label"
-                                                    data-selected={longTermYearFilter === group.year && longTermMonthFilter === null ? "" : undefined}
-                                                    onClick={() => {
-                                                        setLongTermMonthFilter(null);
-                                                        setLongTermYearFilter(prev => prev === group.year ? null : group.year);
-                                                    }}
-                                                >
+                                                {/* 年份只是分组标题，不是筛选条件：点它不会只显示当年 */}
+                                                <span className="mem-group-year-label">
                                                     {group.year}年
-                                                </button>
+                                                </span>
                                                 <div className="mem-group-month-grid">
                                                     {group.months.map(month => (
                                                         <button

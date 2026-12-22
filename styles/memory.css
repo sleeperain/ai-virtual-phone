@@ -430,8 +430,8 @@
    不描边，只用下阴影做出悬浮的立体感。
    内容从上到下：
      [全部]
-     2026年（加粗的年份标题，可点选整年）
-     [十二月][十一月]…（该年有记忆的月份，一行 6 个的网格）
+     2026年（加粗的年份标题，只是分组名，点它不筛）
+     [十二月][十一月]…（该年有记忆的月份，一行 6 个的网格，选中=筛该年该月）
    未选中的按钮只画边框线，选中的铺底色、不画边框。
    结构（components/memory/memory-bank-page.tsx）：
      .mem-group-wrap                 position: relative（浮层的定位基准）
@@ -531,27 +531,16 @@
   gap: 8px;
 }
 
+/* 年份：纯分组标题，不可点、没有选中态 */
 .mem-group-year-label {
   align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--c-text-title);
-  font-family: inherit;
   font-size: calc(13px * var(--app-text-scale, 1));
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: 0.01em;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mem-group-year-label[data-selected] {
-  color: var(--c-icon-active);
-}
-
-.mem-group-year-label:active {
-  opacity: 0.6;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* 月份按钮：一行 6 个 */
