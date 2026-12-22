@@ -1071,6 +1071,10 @@ export function prepareShortTermContext(
         /** 分应用截断量按哪个应用算。默认就是 appId；只有少数功能（比如阅读批注
          *  借用 chat 的装配方式）需要和装配用的 appId 分开。 */
         budgetAppId?: string;
+        /** 剧情专用：用户在侧栏里打开了「注入短期记忆」时传 true，
+         *  连聊天流水 / 线下摘要（含共读记录）也一并进剧情上下文，并且不再吃 1200 token 的聊天事件上限。
+         *  不传（默认）时沿用原来的硬排除：剧情上下文不注入任何聊天类事件。 */
+        includeChatSources?: boolean;
     },
 ): {
     recentBlocks: RecentBlock[];
@@ -1101,12 +1105,14 @@ export function prepareShortTermContext(
     const historyPriority = appId === "story";
     // 剧情里聊天/线下事件另设上限：番外这类刚开局的历史很短，剩余额度很大，
     // 不设限就会被聊天摘要灌满（表现就是动不动提聊天里的事，IF 线也照提）。
+    // includeChatSources（用户在侧栏打开了「注入短期记忆」）时这条上限不生效。
     const STORY_CHAT_EVENT_TOKEN_CAP = 1200;
-    // 剧情与聊天是两个不同场景，剧情上下文不注入聊天流水与线下摘要。
+    // 剧情与聊天是两个不同场景，默认剧情上下文不注入聊天流水与线下摘要。
     // 除了占额度，更严重的是：番外这类新开局没有自己的历史，模型只能照着上下文里
     // 仅有的内容写，于是把聊天里的人和事当成本次设定，甚至照抄线下聊天的
     // <content>/<summary> 输出格式。跨场景记忆交给长期记忆，短期上下文保持本场景纯净。
-    const excludeChatSources = appId === "story";
+    // 例外：用户在剧情侧栏里打开了「注入短期记忆」开关（includeChatSources），这时按用户意愿放行。
+    const excludeChatSources = appId === "story" && !options?.includeChatSources;
     const history = options?.history?.length
         ? options.history
         : (options?.chatAsHistory ? loadDirectChatHistoryForPrompt(characterId) : []);
@@ -1295,7 +1301,10 @@ export function prepareShortTermContext(
         // ……剩余额度再按从新到旧给事件，其中聊天/线下（含线下摘要）另吃自己的上限。
         const isChatSourceEntry = (entryId: string): boolean =>
             entryMeta.get(entryId)?.entry.sourceApp === "chat";
-        let chatRemaining = Math.min(STORY_CHAT_EVENT_TOKEN_CAP, remaining);
+        // 用户主动打开了「注入短期记忆」：聊天类事件不再另设上限，和其它事件一样只受总预算约束
+        let chatRemaining = options?.includeChatSources
+            ? Number.POSITIVE_INFINITY
+            : Math.min(STORY_CHAT_EVENT_TOKEN_CAP, remaining);
         for (let i = pool.length - 1; i >= 0; i--) {
             const p = pool[i];
             if (p.kind !== "entry") continue;

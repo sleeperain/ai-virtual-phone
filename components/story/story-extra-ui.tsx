@@ -1237,10 +1237,10 @@ export function StoryCommandSettingsSection({
         data-on={injectShortTerm ? "true" : undefined}
         onClick={() => onInjectShortTermChange(!injectShortTerm)}
       >
-        <span>注入短期记忆（其它 App 的动态等）</span>
+        <span>注入短期记忆（聊天流水、其它 App 的动态等）</span>
         <i aria-hidden="true" />
       </button>
-      <div className="story-bg-row-help">关掉后就算预设里开着「短期记忆」也不会注入；本窗口的剧情历史照常带上</div>
+      <div className="story-bg-row-help">打开后聊天流水、线下摘要和其它 App 的近期动态都会进剧情上下文（还受预设的「短期记忆」条目与记忆来源设置约束）；关掉后就算预设里开着也不注入，本窗口的剧情历史照常带上</div>
       <StorySuggestionEditor
         suggestion={suggestion}
         onChange={onSuggestionChange}

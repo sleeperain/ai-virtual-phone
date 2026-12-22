@@ -491,6 +491,8 @@ async function buildStoryPromptMessages(
   const { recentBlocks, truncatedHistory, wbActivationContext, unifiedRecentItems } = prepareShortTermContext(characterId, "story", {
     userName: userIdentity?.name ?? "用户",
     history: historyMessages,
+    // 侧栏里打开了「注入短期记忆」：连聊天流水 / 线下摘要也一并注入剧情上下文
+    includeChatSources: injectShortTerm,
   });
 
   const [memories, coreMemories] = await Promise.all([
