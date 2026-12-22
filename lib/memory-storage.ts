@@ -247,6 +247,14 @@ function migrateStoredPrompts(config: MemoryConfig): MemoryConfig {
     }
     const storedCorePrompt = (next.coreMemoryPrompt ?? "").trim();
     if (LEGACY_CORE_MEMORY_PROMPTS.some(legacy => legacy.trim() === storedCorePrompt)) {
+        // 存的就是当年默认文本 → 用户没改过，直接升级到新版（覆盖式档案 + JSON 增量）默认提示词
+        next.coreMemoryPrompt = DEFAULT_CORE_MEMORY_PROMPT;
+    } else if (storedCorePrompt.length > 0 && next.coreMemoryPromptProtocol !== "json_delta_v1") {
+        // 用户自定义的核心记忆提示词：**一个字符都不改**。
+        // 只打一个协议升级标记 —— 生成时会在这段文本末尾追加程序固定的 JSON 输出协议，
+        // 让旧式「输出一整段纯文本」的模板也能产出可校验的增量操作，用户随时可以自己改回。
+        next.coreMemoryPromptProtocol = "json_delta_v1";
+    } else if (storedCorePrompt.length === 0) {
         next.coreMemoryPrompt = DEFAULT_CORE_MEMORY_PROMPT;
     }
     return next;

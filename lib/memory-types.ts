@@ -32,6 +32,18 @@ export type MemoryConfig = {
     shortTermTokenBudgetByApp?: Record<string, number>;
     coreMemoryTokenBudget: number;          // token limit for injected core memories
     longTermTokenBudget: number;            // token limit for injected long-term memories
+    /** 核心认知档案容量上限（正文字符数，默认 1200）：只用于提醒与容量整理依据，绝不按条目截断 */
+    coreMemoryMaxChars?: number;
+    /** 核心记忆历史版本保留数量（默认 30）：只丢最旧的历史版本，不动当前档案与长期记忆 */
+    coreMemoryHistoryLimit?: number;
+    /** 结构化输出解析失败时的格式修复重试次数（默认 1） */
+    coreMemoryDeltaRetries?: number;
+    /** 单次核心记忆更新最多处理多少条长期记忆，超出按时间顺序分批（默认 40） */
+    coreMemoryBatchSize?: number;
+    /** 「大规模修改保护」的最小档案规模：档案少于该值时不做删除比例保护 */
+    coreMemoryGuardMinEntries?: number;
+    /** 已升级为 JSON 增量协议的标记（用于识别协议升级前保存的自定义提示词，不覆盖用户文本） */
+    coreMemoryPromptProtocol?: string;
     summarizationPrompt: string;            // user-editable prompt template for memory summarization
     coreMemoryPrompt: string;               // user-editable prompt template for core-memory extraction
     vnSummaryPrompt: string;                // user-editable prompt for VN chapter summarization
@@ -220,7 +232,7 @@ export const LEGACY_CORE_MEMORY_PROMPTS: string[] = [
  * 相对 V2 追加「只写一条主线」的硬要求与正反例 —— V2 里的三方向清单被模型当成
  * 「每条都要点到」，于是把一周期的事逐条罗列成流水账。
  */
-export const DEFAULT_CORE_MEMORY_PROMPT = `你是一个核心记忆整理助手。你的任务是从角色自己的角度，记下这段时间里角色心里发生了什么变化，用大白话写出来。
+export const LEGACY_DEFAULT_CORE_MEMORY_PROMPT_V3 = `你是一个核心记忆整理助手。你的任务是从角色自己的角度，记下这段时间里角色心里发生了什么变化，用大白话写出来。
 
 角色：{{char}}
 {{charProfile}}
@@ -268,6 +280,63 @@ export const DEFAULT_CORE_MEMORY_PROMPT = `你是一个核心记忆整理助手�
 ${MEMORY_PLAIN_LANGUAGE_RULES}
 
 核心记忆总结：`;
+
+/**
+ * 新版默认核心记忆提示词（V4 · 覆盖式核心档案 + 增量编辑）。
+ *
+ * 与前三版的结构性区别：
+ *   核心记忆不再是「按周期追加的一段总结」，而是**一份当前有效认知档案**（独立条目，带 ID）。
+ *   因此这里只写「认知提炼规则」（用户可自由改写语言风格），
+ *   而「JSON 输出协议 / 字段要求 / ID 规则」由 lib/core-memory-profile.ts 的
+ *   CORE_MEMORY_OUTPUT_PROTOCOL 固定追加，用户改提示词改不坏解析。
+ *
+ * Placeholders: {{charName}}（兼容 {{char}}）、{{charProfile}}、{{previous}}、{{events}}（兼容 {{longTermMemories}}）、{{earliest}}、{{latest}}
+ */
+export const DEFAULT_CORE_MEMORY_PROMPT = `你是{{charName}}的「核心认知档案」整理助手。你负责维护一份**当前仍然有效**的认知档案：它是{{charName}}在经历之后形成的、现在仍然成立的认识、感情、态度和处事原则。
+
+角色：{{charName}}
+{{charProfile}}
+本周期范围：{{earliest}} 至 {{latest}}
+
+═══ 唯一的记忆主体 ═══
+- 这份档案只属于{{charName}}一个人。其他人的想法、情绪、判断一律不得记成{{charName}}的认知。
+- 视角用第三人称「{{charName}}……」，不要写成{{charName}}的第一人称独白。
+
+═══ 已有核心档案（每条都有 id、分类和正文，未在本次操作中涉及的条目会原样保留）═══
+{{previous}}
+
+═══ 本周期需要判断的新增长期记忆（每条都有长期记忆 id）═══
+{{events}}
+
+═══ 核心记忆该写什么 ═══
+- 只写长期记忆里没有的东西：{{charName}}对这些事得出的看法、对别人和对自己的判断、关系定位、处事的底线与取舍、还没消化掉的疑虑。
+- 长期记忆已经记下了事件经过、谁说了什么、约定、身份和日程。这些一律不复述，也不要写成剧情摘要。非要交代背景时，最多半句话带过（如「自那次争执之后」）。
+- 不重复角色设定里的性格描述，不保存短期情绪、日常寒暄和普通约定。
+- {{charName}}是有主体性的人：允许负面判断、失望、警惕和疏远；不要替{{charName}}补写事件里没有依据的动机，也不要无依据地放大或美化感情。
+- 形成稳定判断要有依据：至少两次不同事件，或{{charName}}一次明确完整的表态。单次争吵、玩笑、打趣、番外、梦境、情绪化发言不足以形成稳定认知。
+- 对已有认知的程度、对象和适用范围要保持准确：是「对某个人」还是「对所有人」，是「偶尔」还是「一贯」，不要扩大也不要缩小。
+
+═══ 怎么改这份档案 ═══
+- 内容没有实际变化时不要改写它：同一个意思换种说法不算变化。
+- 已有认知只讲了一半、现在要补全 → update 那一条（保留原 id），并写清补全后的完整正文。
+- 说反了、过期了、被明确推翻 → update 成新的说法，或 delete 掉（写明原因）。
+- 有新的、会持续影响{{charName}}的看法 → add 一条。
+- 两条说的是同一件事、内容重复 → delete 掉被覆盖的那条。
+- **本周期没有任何值得修改的认知时，输出空的 add / update / delete**。这是完全正常的结果：普通的吃饭、聊天、开玩笑不产生核心变化，不要硬凑。
+- 已经标注「锁定」的条目不得 update 或 delete。
+
+═══ 容量 ═══
+- 整份档案的目标长度约 600 至 1200 个中文字，单条通常 20 至 80 字。
+- 接近容量时优先合并重复、删掉已失效的判断、清理已经解决的问题；不得因为某条形成得早就删掉它。
+- 不要一次新增很多条；每次只要挑真正有持续影响的来写。
+
+${MEMORY_PLAIN_LANGUAGE_RULES}
+
+请严格按输出协议作答：只输出一个 JSON 对象（add / update / delete 三个数组），不要输出其它任何内容。`;
+
+// V3 已冻结为历史版本，补进「旧默认提示词」清单：
+// 存的是当年默认文本 → 说明用户从没自己改过，可自动升级到 V4；用户改过的一律原样保留。
+LEGACY_CORE_MEMORY_PROMPTS.push(LEGACY_DEFAULT_CORE_MEMORY_PROMPT_V3);
 
 /**
  * Prompt template for cleaning and splitting user-entered manual long text into atomic topic entries.
@@ -320,6 +389,12 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
     shortTermTokenBudgetByApp: {},
     coreMemoryTokenBudget: 100000,
     longTermTokenBudget: 4000,
+    coreMemoryMaxChars: 1200,
+    coreMemoryHistoryLimit: 30,
+    coreMemoryDeltaRetries: 1,
+    coreMemoryBatchSize: 40,
+    coreMemoryGuardMinEntries: 6,
+    coreMemoryPromptProtocol: "json_delta_v1",
     summarizationPrompt: DEFAULT_SUMMARIZATION_PROMPT,
     coreMemoryPrompt: DEFAULT_CORE_MEMORY_PROMPT,
     vnSummaryPrompt: "",

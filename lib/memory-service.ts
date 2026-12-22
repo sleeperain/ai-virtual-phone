@@ -10,6 +10,12 @@ import { extractMemoryStructuredMeta } from "./memory-summarizer";
 import { sortMemoriesByDateThenImportance } from "./memory-injector";
 import { effectiveImportance, isEntrySuperseded } from "./memory-revision";
 import { filterRecallableEntries } from "./memory-entry-state";
+import {
+    CORE_MEMORY_INJECTION_INTRO,
+    formatCoreProfileForInjection,
+    loadCoreProfile,
+    resolveCoreMemoryMode,
+} from "./core-memory-profile";
 
 /**
  * Retrieve relevant long-term memories for prompt injection.
@@ -103,6 +109,44 @@ export async function retrieveCoreMemoriesForPrompt(
     characterId: string,
     config: MemoryConfig,
 ): Promise<MemoryEntry[]> {
+    // ── 覆盖式核心记忆：只有「当前生效档案」进上下文 ──
+    // 历史版本永不参与注入；即使某一版历史条目与当前对话语义更贴，也不召回。
+    const mode = resolveCoreMemoryMode(characterId);
+    if (mode === "profile") {
+        const profile = loadCoreProfile(characterId);
+        if (!profile || profile.entries.length === 0) return [];
+        const body = formatCoreProfileForInjection(profile.entries);
+        if (!body) return [];
+        const content = `${CORE_MEMORY_INJECTION_INTRO}\n\n${body}`;
+        const tokens = estimateTokens(content) + 4;
+        if (tokens > config.coreMemoryTokenBudget) {
+            // 核心记忆默认完整注入：这里只提醒，**绝不按条目截断**（截断会丢认知）
+            console.warn(
+                `[CoreMemory] 当前核心档案约占 ${tokens} tokens，超过核心记忆预算 ${config.coreMemoryTokenBudget}，仍完整注入，建议整理档案。`,
+            );
+        }
+        // 包成一条「合成条目」交给现有的注入管线：所有上下文入口（聊天/重新生成/续写等）
+        // 走的是同一条 retrieveCoreMemoriesForPrompt → formatCoreMemories 路径，行为天然一致。
+        const synthetic: MemoryEntry = {
+            id: `core_profile_${characterId}`,
+            characterId,
+            sourceApp: "chat",
+            type: "core",
+            content,
+            importance: 1,
+            createdAt: profile.updatedAt,
+            updatedAt: profile.updatedAt,
+            metadata: {
+                origin: "core_profile",
+                active: true,
+                coreProfileVersion: profile.version,
+                eventDate: profile.updatedAt.slice(0, 10),
+            },
+        };
+        return [synthetic];
+    }
+
+    // ── 旧版追加式核心记忆（尚未迁移）：保持原样，绝不会与新版档案同时注入 ──
     const coreEntries = filterRecallableEntries(await loadMemoryEntriesByType(characterId, "core"));
     if (coreEntries.length === 0) return [];
 

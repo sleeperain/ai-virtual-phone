@@ -79,6 +79,13 @@ export function formatLongTermMemories(memories: MemoryEntry[]): string {
 export function formatCoreMemories(memories: MemoryEntry[]): string {
     if (memories.length === 0) return "";
 
+    // 覆盖式核心记忆：当前生效档案已按分类整理成自然文本（含语义说明），
+    // 原样注入 —— 不加日期前缀、不加项目符号、不附任何 ID/版本号/修改日志。
+    const profileEntry = memories.find(entry => entry.metadata?.origin === "core_profile");
+    if (profileEntry) {
+        return String(profileEntry.content ?? "").trim();
+    }
+
     // 与长期记忆保持一致：被弃用（进了回收站）的核心记忆不再注入。
     // 这里原先直接排序输出，没走 filterRecallableEntries，导致核心记忆被弃用后仍会进 Prompt。
     const recallable = filterRecallableEntries(memories);

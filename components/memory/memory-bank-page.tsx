@@ -4,6 +4,8 @@ import { Component, useState, useEffect, useCallback, useRef, type CSSProperties
 import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Feather, Edit3, X, Check, ChevronLeft, ChevronRight, ChevronDown, Filter, SlidersHorizontal, Sparkles, RotateCcw, RotateCw, History, type LucideIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { MemoryTimeline } from "./memory-timeline";
+// 覆盖式核心记忆（当前生效档案）面板：嵌在「核心记忆」页签内，不新增独立入口
+import { CoreProfilePanel } from "./core-profile-panel";
 import { Toggle } from "@/components/ui/form";
 import { loadCharacters } from "@/lib/character-storage";
 import type { Character } from "@/lib/character-types";
@@ -955,31 +957,28 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         if (!selectedCharId || rebuildingCore) return;
         setRebuildingCore(true);
         try {
-            const lastCoreSummarizedAt = getLastCoreSummarizedTimestamp(selectedCharId);
-            const longTermEntries = (await loadMemoryEntriesByType(selectedCharId, "long_term")).filter(e => !isEntryTrashed(e));
-            const pendingLongTermCount = longTermEntries.filter(entry =>
-                !lastCoreSummarizedAt || entry.createdAt > lastCoreSummarizedAt
-            ).length;
-            if (pendingLongTermCount === 0) {
-                showNotice(lastCoreSummarizedAt ? "没有新的长期记忆需要总结" : "没有可用于总结核心记忆的长期记忆");
-                return;
-            }
-
+            // 普通更新：只吃「尚未处理」的长期记忆，用增量操作（add/update/delete）维护
+            // 当前生效的核心认知档案；没有待处理记忆、或本轮没有值得改的认知都属正常。
             const result = await runCoreMemoryPipeline(selectedCharId, selectedChar?.name ?? "");
+            const legacyCursor = getLastCoreSummarizedTimestamp(selectedCharId);
             if (result.success) {
-                if (result.skippedNoChange) {
-                    showNotice("本周期无新增核心变化，已保留上一轮核心记忆");
+                if (result.statusKind === "skipped_no_pending") {
+                    showNotice(legacyCursor
+                        ? "暂无待处理的长期记忆"
+                        : "暂无待处理的长期记忆（该角色还没有长期记忆，或已全部处理过）");
+                } else if (result.skippedNoChange) {
+                    showNotice("更新成功，本周期没有核心认知变化（原核心档案保持不动）");
                 } else {
-                    showNotice(result.rebuiltCount ? `核心记忆已更新（${result.rebuiltCount}条）` : "核心记忆已更新");
+                    showNotice(`核心记忆已更新：新增 ${result.added ?? 0} 条、修改 ${result.updated ?? 0} 条、删除 ${result.deleted ?? 0} 条`);
                 }
                 loadDetailData(selectedCharId);
                 loadCharacterList();
             } else {
-                showNotice(result.error || "核心记忆重建失败");
+                showNotice(result.error || "核心记忆更新失败，原有核心记忆未受影响");
             }
         } catch (err) {
-            console.error("[MemoryBank] Manual core rebuild failed:", err);
-            showNotice("核心记忆重建失败: " + String(err));
+            console.error("[MemoryBank] Manual core update failed:", err);
+            showNotice("核心记忆更新失败: " + String(err));
         } finally {
             setRebuildingCore(false);
         }
@@ -1614,6 +1613,11 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
 
         return (
             <>
+                {type === "core" && entries.length > 0 && (
+                    <div className="ts-11 text-secondary" style={{ padding: "4px 4px 0", fontWeight: 600 }}>
+                        旧版「按周期追加」的核心记忆（只读历史）：不再参与角色扮演注入，可在上方迁移为只读历史或用「完整重建」重建认知。
+                    </div>
+                )}
                 {entries.length > 0 && (
                     <>
                         {/* 顶部操作按钮已收进底部 tab 栏右侧的「+」菜单，这里只留搜索栏 */}
@@ -1746,13 +1750,28 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                         onClick={() => setEntryMenuId(null)}
                     />
                 )}
+                {/* 核心记忆页签的默认内容：当前生效的认知档案（按分类展示、可单条增改删、
+                    可更新/重建/看历史版本）。下方原有列表退为旧版只读历史数据。 */}
+                {type === "core" && selectedCharId && (
+                    <CoreProfilePanel
+                        characterId={selectedCharId}
+                        characterName={selectedChar?.name ?? "角色"}
+                        onChanged={() => {
+                            if (selectedCharId) void loadDetailData(selectedCharId);
+                            loadCharacterList();
+                        }}
+                        showNotice={showNotice}
+                    />
+                )}
                 {entries.length === 0 ? (
                     <div className="mem-empty-card">
                         <p>{emptyText}</p>
-                        <button className="mem-empty-add-btn" onClick={() => openCreateMemoryEditor(type)}>
-                            <Plus size={14} />
-                            <span>新增{label}</span>
-                        </button>
+                        {type === "long_term" ? (
+                            <button className="mem-empty-add-btn" onClick={() => openCreateMemoryEditor(type)}>
+                                <Plus size={14} />
+                                <span>新增{label}</span>
+                            </button>
+                        ) : null}
                     </div>
                 ) : displayEntries.length === 0 ? (
                     <div className="mem-empty-card">
@@ -2401,21 +2420,15 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                 )}
                                 {activeTab === "core" && (
                                     <>
-                                        <button
-                                            type="button"
-                                            className="mem-tab-action-item"
-                                            onClick={() => { setTabActionMenuOpen(false); openCreateMemoryEditor("core"); }}
-                                        >
-                                            <Plus size={15} strokeWidth={1.8} />
-                                            <span>新增核心记忆</span>
-                                        </button>
+                                        {/* 新的核心记忆是「认知条目」，单条增改删在上面当前档案面板里做；
+                                            这里只保留针对旧版追加记录的清空（同样走最近删除，可恢复） */}
                                         <button
                                             type="button"
                                             className="mem-tab-action-item is-danger"
                                             onClick={() => { setTabActionMenuOpen(false); setConfirmClearAll("core"); }}
                                         >
                                             <Trash2 size={15} strokeWidth={1.8} />
-                                            <span>全部移入最近删除</span>
+                                            <span>旧版核心记忆全部移入最近删除</span>
                                         </button>
                                     </>
                                 )}
@@ -2865,8 +2878,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             <div className="menu-item">
                                 <MemorySettingsIcon icon={Brain} color={BINDING_ACCENTS.embedding} />
                                 <div className="menu-label-group">
-                                    <span className="menu-label">核心记忆手动总结</span>
-                                    <span className="menu-desc">将长期记忆整理为核心记忆</span>
+                                    <span className="menu-label">核心记忆手动更新</span>
+                                    <span className="menu-desc">用尚未处理的长期记忆增量更新当前核心认知档案</span>
                                 </div>
                                 <div className="menu-right">
                                     <button
@@ -2875,7 +2888,7 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                         disabled={rebuildingCore}
                                     >
                                         <Archive size={12} className="mr-1" />
-                                        {rebuildingCore ? "处理中..." : "重建"}
+                                        {rebuildingCore ? "处理中..." : "更新"}
                                     </button>
                                 </div>
                             </div>
@@ -3217,9 +3230,10 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                     <div className="menu-item">
                         <MemorySettingsIcon icon={FileText} color={BINDING_ACCENTS.embedding} />
                         <div className="menu-label-group">
-                            <span className="menu-label">核心记忆总结提示词</span>
+                            <span className="menu-label">核心记忆更新提示词</span>
                             <span className="menu-desc">
-                                变量：{"{{char}}"} 角色、{"{{earliest}}"} 起始时间、{"{{latest}}"} 结束时间、{"{{previous}}"} 上一轮核心记忆、{"{{events}}"} 长期记忆集合
+                                变量：{"{{char}}"} / {"{{charName}}"} 角色、{"{{earliest}}"} 起始时间、{"{{latest}}"} 结束时间、{"{{previous}}"} 当前核心档案（含条目 id）、{"{{events}}"} 待处理长期记忆（含 id）。
+                                这里只写「认知提炼规则」；JSON 输出协议由程序固定追加，可放心改写语言风格，但请不要删掉 {"{{previous}}"} 与 {"{{events}}"} 占位符。
                             </span>
                         </div>
                         {!isCoreDefault && (
