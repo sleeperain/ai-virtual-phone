@@ -2331,6 +2331,9 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                             </button>
                         ))}
                     </div>
+                    {/* 「+」菜单只在这三页有意义（短期 / 共享事件是只读视图，没有操作），
+                        那两页整块都不渲染，胶囊自然占满整行 */}
+                    {(activeTab === "long" || activeTab === "core" || activeTab === "trash") && (
                     <div className="mem-tabbar-action" ref={tabActionMenuRef}>
                         <button
                             type="button"
@@ -2440,12 +2443,10 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                         <p className="mem-tab-action-empty">最近删除里没有可操作的记忆</p>
                                     )
                                 )}
-                                {(activeTab === "short" || activeTab === "shared") && (
-                                    <p className="mem-tab-action-empty">这一页没有操作</p>
-                                )}
                             </div>
                         )}
                     </div>
+                    )}
                 </div>
 
                 {/* Manual memory editor */}

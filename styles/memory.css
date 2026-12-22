@@ -652,10 +652,12 @@
   display: flex;
   align-items: center;
   justify-content: space-around;
-  /* 原来整条 tab 栏几乎占满屏宽；收到行宽的 64%（仍 < 2/3），比上一版略大一点。
-     必须写死 flex-basis：里面 tab 项是 flex:1 1 0，不给定宽度会塌成 0 */
-  flex: 0 0 64%;
-  width: 64%;
+  /* 胶囊宽度跟行宽联动：有「+」按钮的三页自动让出按钮那一格，
+     没有按钮的页（短期 / 共享事件）自然铺满整行。
+     用 flex:1 1 auto 而不是固定百分比：既不会在有按钮时溢出，
+     也不必写死一个在窄屏上会挤爆的数值 */
+  flex: 1 1 auto;
+  min-width: 0;
   height: 58px;
   padding: 5px 7px;
   border-radius: 999px;
