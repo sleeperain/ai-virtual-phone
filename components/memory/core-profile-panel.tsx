@@ -5,7 +5,7 @@
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { Check, Edit3, History, Info, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
+import { Check, Edit3, FileText, History, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
 import type { MemoryEntry } from "@/lib/memory-types";
@@ -564,7 +564,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                         data-first=""
                         onClick={() => setActiveTabRaw("info")}
                     >
-                        <Info size={13} strokeWidth={1.9} />
+                        <FileText size={13} strokeWidth={1.9} />
                     </button>
                     {groups.map((group, idx) => (
                         <button
