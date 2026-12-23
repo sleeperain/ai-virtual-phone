@@ -47,7 +47,11 @@ import {
     updateCoreEntryManually,
     validateCoreDelta,
 } from "@/lib/core-memory-profile";
-import { DEFAULT_CORE_MEMORY_PROMPT, LEGACY_CORE_MEMORY_PROMPTS } from "@/lib/memory-types";
+import {
+    DEFAULT_CORE_MEMORY_PROMPT,
+    DEFAULT_MEMORY_CONFIG,
+    LEGACY_CORE_MEMORY_PROMPTS,
+} from "@/lib/memory-types";
 
 const CHAR = "char_a";
 const CHAR_B = "char_b";
@@ -531,8 +535,11 @@ describe("并发、容量、协议与迁移", () => {
         expect(DEFAULT_CORE_MEMORY_PROMPT).toContain('{"add":[],"update":[],"delete":[]}');
         expect(DEFAULT_CORE_MEMORY_PROMPT).toContain("不要重新生成整份档案");
         // 旧默认提示词（含 V1~V4）仍留在「可自动升级」清单里，用户改过的一律原样保留
-        expect(LEGACY_CORE_MEMORY_PROMPTS.length).toBeGreaterThanOrEqual(4);
+        expect(LEGACY_CORE_MEMORY_PROMPTS.length).toBeGreaterThanOrEqual(5);
         expect(LEGACY_CORE_MEMORY_PROMPTS.every(p => p.trim() !== DEFAULT_CORE_MEMORY_PROMPT.trim())).toBe(true);
+        // 容量口径：默认提示词与配置默认值都是 12000 字
+        expect(DEFAULT_CORE_MEMORY_PROMPT).toContain("约为12000个中文字");
+        expect(DEFAULT_MEMORY_CONFIG.coreMemoryMaxChars).toBe(12000);
     });
 
     it("场景 12：旧版迁移只建空档案 + 记录迁移状态，不删除旧数据", () => {

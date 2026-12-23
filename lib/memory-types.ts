@@ -32,7 +32,7 @@ export type MemoryConfig = {
     shortTermTokenBudgetByApp?: Record<string, number>;
     coreMemoryTokenBudget: number;          // token limit for injected core memories
     longTermTokenBudget: number;            // token limit for injected long-term memories
-    /** 核心认知档案容量上限（正文字符数，默认 1200）：只用于提醒与容量整理依据，绝不按条目截断 */
+    /** 核心认知档案容量上限（正文字符数，默认 12000）：只用于提醒与容量整理依据，绝不按条目截断 */
     coreMemoryMaxChars?: number;
     /** 核心记忆历史版本保留数量（默认 30）：只丢最旧的历史版本，不动当前档案与长期记忆 */
     coreMemoryHistoryLimit?: number;
@@ -589,7 +589,8 @@ ${MEMORY_PLAIN_LANGUAGE_RULES}
 LEGACY_CORE_MEMORY_PROMPTS.push(LEGACY_DEFAULT_CORE_MEMORY_PROMPT_V3, LEGACY_DEFAULT_CORE_MEMORY_PROMPT_V4);
 
 /**
- * 新版默认核心记忆提示词（V5 · 覆盖式核心档案 + 增量编辑）。
+ * 第五版默认核心记忆提示词（V5 · 覆盖式核心档案 + 增量编辑，已冻结为历史版本，不再修改：
+ * 容量口径为 1200 字；新版见下面的 DEFAULT_CORE_MEMORY_PROMPT，容量为 12000 字）。
  *
  * 只写「认知提炼规则与判断方法」（用户可自由改写的部分）；
  * 「JSON 输出协议 / 字段要求 / ID 规则」由 lib/core-memory-profile.ts 的
@@ -599,7 +600,7 @@ LEGACY_CORE_MEMORY_PROMPTS.push(LEGACY_DEFAULT_CORE_MEMORY_PROMPT_V3, LEGACY_DEF
  * Placeholders: {{char}}（{{charName}} 同样可用）、{{charProfile}}、{{previous}}、
  * {{events}}（{{longTermMemories}} 同样可用）、{{earliest}}、{{latest}}
  */
-export const DEFAULT_CORE_MEMORY_PROMPT = `你是{{char}}的核心认知档案维护助手。
+export const LEGACY_DEFAULT_CORE_MEMORY_PROMPT_V5 = `你是{{char}}的核心认知档案维护助手。
 
 你的任务是维护一份代表{{char}}当前真实认识、感情、态度和个人经验的认知档案。
 
@@ -1340,6 +1341,19 @@ export const DEFAULT_CORE_MEMORY_PROMPT = `你是{{char}}的核心认知档案�
 
 不要输出完整档案，不要重复输出未变化的认知，不要输出Markdown代码块、分析过程、筛选理由、前言或其他协议之外的内容。`;
 
+// V5 已冻结为历史版本（容量口径从 1200 字改为 12000 字），补进「旧默认提示词」清单：
+// 存的是当年默认文本 → 说明用户从没自己改过，可自动升级；用户改过的一律原样保留。
+LEGACY_CORE_MEMORY_PROMPTS.push(LEGACY_DEFAULT_CORE_MEMORY_PROMPT_V5);
+
+/**
+ * 新版默认核心记忆提示词（V6）：正文与 V5 完全一致，只把「完整档案参考容量」
+ * 从 1200 字改成 12000 字，与 coreMemoryMaxChars 的默认值保持一致。
+ */
+export const DEFAULT_CORE_MEMORY_PROMPT = LEGACY_DEFAULT_CORE_MEMORY_PROMPT_V5.replace(
+    "完整核心档案的参考容量约为1200个中文字。",
+    "完整核心档案的参考容量约为12000个中文字。",
+);
+
 /**
  * Prompt template for cleaning and splitting user-entered manual long text into atomic topic entries.
  * Placeholders: {{char}}, {{eventDate}}, {{content}}
@@ -1391,7 +1405,7 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
     shortTermTokenBudgetByApp: {},
     coreMemoryTokenBudget: 100000,
     longTermTokenBudget: 4000,
-    coreMemoryMaxChars: 1200,
+    coreMemoryMaxChars: 12000,
     coreMemoryHistoryLimit: 30,
     coreMemoryDeltaRetries: 1,
     coreMemoryBatchSize: 40,

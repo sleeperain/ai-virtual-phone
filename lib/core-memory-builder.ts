@@ -198,7 +198,7 @@ function buildCorePrompt(
     const charProfile = buildCharacterSummaryProfile(characterId, characterName) || "";
     const previous = formatExistingCoreForPrompt(profile.entries);
     const events = formatPendingForPrompt(items);
-    const capacity = buildCoreCapacityReport(profile.entries, config.coreMemoryMaxChars ?? 1200);
+    const capacity = buildCoreCapacityReport(profile.entries, config.coreMemoryMaxChars ?? 12000);
     const capacityNote = capacity.nearLimit
         ? `【容量提醒】当前档案约 ${capacity.chars} 字，已接近目标上限（${capacity.maxChars} 字）：`
         + "请优先合并重复条目、删除已失效的判断，不要为了腾出空间随意删掉仍然重要的认知。"
@@ -430,7 +430,7 @@ export async function runCoreMemoryPipeline(
             window.dispatchEvent(new CustomEvent("core-memory-updated", { detail: { characterId } }));
         }
 
-        const capacity = buildCoreCapacityReport(nextProfile.entries, config.coreMemoryMaxChars ?? 1200);
+        const capacity = buildCoreCapacityReport(nextProfile.entries, config.coreMemoryMaxChars ?? 12000);
         return {
             success: true,
             rebuiltCount: 1,
@@ -1162,7 +1162,7 @@ export async function describeCoreMemoryState(characterId: string): Promise<{
     const progress = loadCoreProgress(characterId);
     const config = loadMemoryConfig();
     const entries = profile?.entries ?? [];
-    const capacity = buildCoreCapacityReport(entries, config.coreMemoryMaxChars ?? 1200);
+    const capacity = buildCoreCapacityReport(entries, config.coreMemoryMaxChars ?? 12000);
     const pending = pickPendingLongTerm(await loadCandidateLongTerm(characterId), progress);
     const status = progress.lastStatus === "failed"
         ? describeCoreUpdateStatus("failed").message

@@ -286,7 +286,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const groups = useMemo(() => groupCoreEntries(entries), [entries]);
     const capacity = useMemo(() => {
         const cfg = loadMemoryConfig();
-        return buildCoreCapacityReport(entries, cfg.coreMemoryMaxChars ?? 1200);
+        return buildCoreCapacityReport(entries, cfg.coreMemoryMaxChars ?? 12000);
     }, [entries]);
 
     const notify = (text: string) => {
