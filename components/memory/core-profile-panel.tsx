@@ -120,17 +120,31 @@ function MiniBtn({ onClick, disabled, outline, danger, children }: {
     );
 }
 
-/** 纯文字按钮（蓝色带下划线）：「点击查看」「展开 / 收起」这类 */
+/**
+ * 纯文字按钮（蓝色带下划线）：「点击查看」「展开 / 收起」这类。
+ * 字号**不写死在样式里**——由所在行/自身 className 的 ts-* 决定；
+ * 之前用 `font: inherit` 时父容器没有字号类，按钮会继承 body 默认字号（约 14px），
+ * 比旁边的 ts-12 标题大一截，看起来没有层级。
+ */
 const textLinkStyle: CSSProperties = {
     background: "none",
     border: "none",
     padding: 0,
     margin: 0,
-    font: "inherit",
+    fontFamily: "inherit",
     color: "#3b82f6",
     textDecoration: "underline",
     cursor: "pointer",
 };
+
+/**
+ * 字号层级（全部用 app 的 ts-* 刻度，跟随「文字缩放」设置）：
+ *   区标题  ts-14 + 粗体      —— 分类标题、历史版本
+ *   正文    ts-13            —— 认知正文、版本号
+ *   说明    ts-11 text-secondary —— 依据 N 条长期记忆、来源、日期
+ *   按钮    ts-11（MiniBtn）  —— 编辑 / 锁定 / 删除 / 查看详情
+ *   链接按钮 ts-12 / ts-11    —— 与所在行保持同级
+ */
 
 export function CoreProfilePanel({ characterId, characterName, onChanged, showNotice, actionsRef }: Props) {
     const [profile, setProfile] = useState<CoreProfile | null>(null);
@@ -393,12 +407,19 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
 
     return (
         <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-            {/* 顶部概况：版本 / 字数 / 上次更新，三行左对齐 */}
+            {/* 顶部概况：版本 / 字数 / 上次更新，三行左对齐（标签用次级色、值用主色，同字号） */}
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                <div className="ts-12">当前版本：{profile && profile.version > 0 ? `v${profile.version}` : "—"}</div>
-                <div className="ts-12">字数统计：{capacity.chars}/{capacity.maxChars}</div>
-                <div className="ts-12">
-                    上次更新：{progress?.lastSuccessfulGenerationAt ? formatTime(progress.lastSuccessfulGenerationAt) : "—"}
+                <div className="ts-13">
+                    <span className="text-secondary">当前版本：</span>
+                    {profile && profile.version > 0 ? `v${profile.version}` : "—"}
+                </div>
+                <div className="ts-13">
+                    <span className="text-secondary">字数统计：</span>
+                    {capacity.chars}/{capacity.maxChars}
+                </div>
+                <div className="ts-13">
+                    <span className="text-secondary">上次更新：</span>
+                    {progress?.lastSuccessfulGenerationAt ? formatTime(progress.lastSuccessfulGenerationAt) : "—"}
                 </div>
                 {(busy === "update" || busy === "rebuild") && (
                     <div className="ts-11 text-secondary">
@@ -439,7 +460,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
             {/* 新增一条认知（由羽毛菜单的「新增一条认知」打开，放在列表上方免得被条目挡住） */}
             {adding && (
                 <div style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-                    <span className="ts-11 text-secondary">新增一条认知</span>
+                    <span className="ts-14" style={{ fontWeight: 700 }}>新增一条认知</span>
                     <select
                         className="ui-input ui-input-inline ts-12"
                         value={newCategory}
@@ -467,9 +488,9 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             )}
 
-            {/* 共 X 条认知（右对齐） */}
+            {/* 共 X 条认知（右对齐，说明级字号） */}
             {entries.length > 0 && (
-                <div className="ts-12 text-secondary" style={{ textAlign: "right" }}>
+                <div className="ts-11 text-secondary" style={{ textAlign: "right" }}>
                     共 {entries.length} 条认知
                 </div>
             )}
@@ -483,7 +504,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                     {groups.map(group => (
                         <div key={group.category}>
-                            <div className="ts-12" style={{ fontWeight: 700, marginBottom: 4 }}>
+                            <div className="ts-14" style={{ fontWeight: 700, marginBottom: 4 }}>
                                 {group.label}
                             </div>
                             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -521,7 +542,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                 </div>
                                             ) : (
                                                 <>
-                                                    <div className="ts-12" style={{ whiteSpace: "pre-wrap" }}>
+                                                    <div className="ts-13" style={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
                                                         {entry.content}
                                                         {entry.locked ? <Lock size={11} style={{ marginLeft: 6, opacity: 0.6 }} /> : null}
                                                     </div>
@@ -532,6 +553,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                                 ，
                                                                 <button
                                                                     type="button"
+                                                                    className="ts-11"
                                                                     style={textLinkStyle}
                                                                     onClick={() => void toggleEvidence(entry.id)}
                                                                 >
@@ -575,23 +597,30 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             )}
 
-            {/* 历史版本：右端纯文字按钮「展开 / 收起」，展开后在下方列出各版本 */}
+            {/* 历史版本：区标题（与分类标题同级）＋右端纯文字按钮「展开 / 收起」 */}
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <span className="ts-12">历史版本</span>
-                <button type="button" style={textLinkStyle} onClick={() => setHistoryOpen(open => !open)}>
+                <span className="ts-14" style={{ fontWeight: 700 }}>历史版本</span>
+                <button
+                    type="button"
+                    className="ts-11"
+                    style={textLinkStyle}
+                    onClick={() => setHistoryOpen(open => !open)}
+                >
                     {historyOpen ? "收起" : "展开"}
                 </button>
             </div>
             {historyOpen && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     {versions.length === 0
-                        ? <div className="ts-11 text-secondary">还没有历史版本。</div>
+                        ? <div className="ts-12 text-secondary">还没有历史版本。</div>
                         : versions.map(v => {
                             const view = buildCoreChangeView(v);
                             const expanded = expandedVersion === v.version;
                             return (
                                 <div key={v.version} style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8 }}>
-                                    <div className="ts-12">版本号：v{v.version}</div>
+                                    <div className="ts-13">
+                                        <span className="text-secondary">版本号：</span>v{v.version}
+                                    </div>
                                     <div className="ts-11 text-secondary">来源：{REASON_LABELS[v.reason] ?? v.reason}</div>
                                     <div className="ts-11 text-secondary">更新/重建日期：{formatTime(v.createdAt)}</div>
                                     <div className="ts-11 text-secondary">
