@@ -67,8 +67,8 @@ export type CoreProfileActions = {
     rebuildResumable: boolean;
 };
 
-/** 页签 key：两个纯图标页签（档案信息 / 历史版本）＋五个认知分类 */
-type CoreTab = "info" | "history" | CoreCategory;
+/** 页签 key：纯图标的「档案信息」页签 ＋ 五个认知分类 */
+type CoreTab = "info" | CoreCategory;
 
 type Props = {
     characterId: string;
@@ -236,6 +236,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const [newCategory, setNewCategory] = useState<CoreCategory>("others");
     const [deleteTarget, setDeleteTarget] = useState<{ id: string; content: string } | null>(null);
     const [restoreTarget, setRestoreTarget] = useState<CoreProfileVersion | null>(null);
+    const [historyOpen, setHistoryOpen] = useState(false);
     const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
     const [rebuildPlan, setRebuildPlan] = useState<{
         totalPending: number;
@@ -289,7 +290,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const groups = useMemo(() => groupCoreEntries(entries), [entries]);
     /**
      * 页签当前选中项：null = 默认选第一个分类（「对他人的认识」）。
-     * 除了五个分类，还有两个纯图标页签：info（档案信息）/ history（历史版本）。
+     * 除了五个分类，还有一个纯图标页签：info（档案信息）。
      */
     const [activeTabRaw, setActiveTabRaw] = useState<CoreTab | null>(null);
     const capacity = useMemo(() => {
@@ -297,13 +298,13 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         return buildCoreCapacityReport(entries, cfg.coreMemoryMaxChars ?? 12000);
     }, [entries]);
     // 选中的分类可能因为删条目 / 改分类而消失 → 退回第一个有内容的分类（没有就退回信息页签）
-    const resolvedTab: CoreTab = activeTabRaw === "info" || activeTabRaw === "history"
-        ? activeTabRaw
+    const resolvedTab: CoreTab = activeTabRaw === "info"
+        ? "info"
         : (activeTabRaw && groups.some(g => g.category === activeTabRaw)
             ? activeTabRaw
             : (groups[0]?.category ?? "info"));
     const currentCategory: CoreCategory | null =
-        resolvedTab === "info" || resolvedTab === "history" ? null : resolvedTab;
+        resolvedTab === "info" ? null : resolvedTab;
     const currentGroup = currentCategory
         ? (groups.find(g => g.category === currentCategory) ?? null)
         : null;
@@ -547,8 +548,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
             )}
 
             {/* 浏览器式页签：最前是纯图标的「档案信息」页签（放原来页签行前面的那些文字：
-                版本 / 字数 / 状态 / 各种提示），中间五个认知分类（文字 + 浅灰「×」装饰），
-                最后是纯图标的「历史版本」页签。默认选中的仍是第一个分类「对他人的认识」。 */}
+                版本 / 字数 / 状态 / 各种提示），后面是五个认知分类（文字 + 浅灰「×」装饰）。
+                历史版本仍然是下方单独的卡片。默认选中的是第一个分类「对他人的认识」。 */}
             <div className="core-cat-block">
                 <div className="core-cat-tabs" role="tablist" aria-label="核心记忆">
                     {/* 档案信息（纯图标页签，不带 ×） */}
@@ -565,7 +566,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                     >
                         <Info size={13} strokeWidth={1.9} />
                     </button>
-                    {groups.map(group => (
+                    {groups.map((group, idx) => (
                         <button
                             key={group.category}
                             type="button"
@@ -573,6 +574,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                             className="core-cat-tab"
                             aria-selected={resolvedTab === group.category}
                             data-active={resolvedTab === group.category ? "" : undefined}
+                            data-last={idx === groups.length - 1 ? "" : undefined}
                             onClick={() => setActiveTabRaw(group.category)}
                         >
                             {group.label}
@@ -582,20 +584,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                             </span>
                         </button>
                     ))}
-                    {/* 历史版本（纯图标页签，不带 ×） */}
-                    <button
-                        type="button"
-                        role="tab"
-                        className="core-cat-tab core-cat-tab-icon"
-                        aria-label="历史版本"
-                        title="历史版本"
-                        aria-selected={resolvedTab === "history"}
-                        data-active={resolvedTab === "history" ? "" : undefined}
-                        data-last=""
-                        onClick={() => setActiveTabRaw("history")}
-                    >
-                        <History size={13} strokeWidth={1.9} />
-                    </button>
                 </div>
 
                 {/* 档案信息页签：版本 / 字数 / 上次更新 / 状态 / 各种提示 */}
@@ -769,11 +757,26 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                         </div>
                 )}
 
-                {/* 历史版本页签：一张卡片，卡片内各版本用细分割线隔开 */}
-                {resolvedTab === "history" && (
-                    <div className="g-card core-cat-panel" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
-                        {searchBar}
-                        <div style={{ display: "flex", flexDirection: "column" }}>
+            </div>
+
+            {/* 历史版本：单独一张卡片，标题前带 SVG 图标；卡片内各版本用细分割线隔开 */}
+            <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <span className="ts-14" style={{ fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <History size={14} strokeWidth={1.9} />
+                        历史版本
+                    </span>
+                    <button
+                        type="button"
+                        className="ts-11"
+                        style={textLinkStyle}
+                        onClick={() => setHistoryOpen(open => !open)}
+                    >
+                        {historyOpen ? "收起" : "展开"}
+                    </button>
+                </div>
+                {historyOpen && (
+                <div style={{ display: "flex", flexDirection: "column", marginTop: 6 }}>
                     {versions.length === 0
                         ? <div className="ts-12 text-secondary">还没有历史版本。</div>
                         : versions.map((v, idx) => {
@@ -826,8 +829,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                 </div>
                             );
                         })}
-                        </div>
-                    </div>
+                </div>
                 )}
             </div>
 
