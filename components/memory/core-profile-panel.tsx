@@ -454,10 +454,11 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     };
 
     return (
-        // 拆掉最外层那张 g-card 大外框：内容直接在「核心」页签的滚动区里排下去
+        // 最外层不再套一个 g-card：改成一个模块（分类 / 概况 / 历史版本）一张卡片，
+        // 卡片之间用 gap 隔开，内容直接在「核心」页签的滚动区里排下去
         <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
             {/* 顶部概况：版本 / 字数 / 上次更新，三行左对齐（标签用次级色、值用主色，同字号） */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 2 }}>
                 <div className="ts-13">
                     <span className="text-secondary">当前版本：</span>
                     {profile && profile.version > 0 ? `v${profile.version}` : "—"}
@@ -554,19 +555,27 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                     当前核心记忆为空。这不是错误 —— 核心记忆只记录真正有持续影响的认识。
                 </div>
             ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                     {groups.map(group => (
-                        <div key={group.category}>
-                            <div className="ts-14" style={{ fontWeight: 700, marginBottom: 4 }}>
+                        // 一个分类 = 一张卡片（模块），卡片内的条目不再各自套框，
+                        // 只用细分割线隔开（见下面的 borderTop）
+                        <div key={group.category} className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
+                            <div className="ts-14" style={{ fontWeight: 700, marginBottom: 6 }}>
                                 {group.label}
                             </div>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                                {group.entries.map(entry => {
+                            <div style={{ display: "flex", flexDirection: "column" }}>
+                                {group.entries.map((entry, idx) => {
                                     const evidenceEntries = evidenceOpenId === entry.id
                                         ? (evidencePool ?? []).filter(e => entry.evidenceIds.includes(e.id))
                                         : [];
                                     return (
-                                        <div key={entry.id} style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8 }}>
+                                        <div
+                                            key={entry.id}
+                                            style={{
+                                                padding: "8px 0",
+                                                borderTop: idx === 0 ? "none" : "1px solid rgba(128,128,128,.18)",
+                                            }}
+                                        >
                                             {editingId === entry.id ? (
                                                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                                                     <select
@@ -648,27 +657,34 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             )}
 
-            {/* 历史版本：区标题（与分类标题同级）＋右端纯文字按钮「展开 / 收起」 */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <span className="ts-14" style={{ fontWeight: 700 }}>历史版本</span>
-                <button
-                    type="button"
-                    className="ts-11"
-                    style={textLinkStyle}
-                    onClick={() => setHistoryOpen(open => !open)}
-                >
-                    {historyOpen ? "收起" : "展开"}
-                </button>
-            </div>
-            {historyOpen && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {/* 历史版本：也是「一个模块 = 一张卡片」；卡片内各版本用细分割线隔开 */}
+            <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <span className="ts-14" style={{ fontWeight: 700 }}>历史版本</span>
+                    <button
+                        type="button"
+                        className="ts-11"
+                        style={textLinkStyle}
+                        onClick={() => setHistoryOpen(open => !open)}
+                    >
+                        {historyOpen ? "收起" : "展开"}
+                    </button>
+                </div>
+                {historyOpen && (
+                <div style={{ display: "flex", flexDirection: "column", marginTop: 6 }}>
                     {versions.length === 0
                         ? <div className="ts-12 text-secondary">还没有历史版本。</div>
-                        : versions.map(v => {
+                        : versions.map((v, idx) => {
                             const view = buildCoreChangeView(v);
                             const expanded = expandedVersion === v.version;
                             return (
-                                <div key={v.version} style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8 }}>
+                                <div
+                                    key={v.version}
+                                    style={{
+                                        padding: "8px 0",
+                                        borderTop: idx === 0 ? "none" : "1px solid rgba(128,128,128,.18)",
+                                    }}
+                                >
                                     <div className="ts-13">
                                         <span className="text-secondary">版本号：</span>v{v.version}
                                     </div>
@@ -709,7 +725,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                             );
                         })}
                 </div>
-            )}
+                )}
+            </div>
 
             {/* 确认框 */}
             {deleteTarget && (
