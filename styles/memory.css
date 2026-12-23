@@ -1013,7 +1013,11 @@
   position: relative;
   z-index: 0;
   flex: 0 0 auto;
-  padding: 7px 14px;
+  /* 文字 + 右侧那个浅灰 ×，行内对齐 */
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px 7px 14px;
   border: 1px solid transparent;
   border-bottom: none;
   border-radius: 10px 10px 0 0;
@@ -1037,6 +1041,56 @@
   background: var(--c-panel, #fff);
   color: var(--c-text-title, #2C3440);
   font-weight: 700;
+}
+
+/* 页签文字右侧的「×」：浅灰装饰按钮（只是画上去，点了不关标签） */
+.core-cat-tab-close {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: var(--c-icon, #A0A3A8);
+  opacity: 0.85;
+}
+
+/* 选中页签里的 × 压深一点，才看得清 */
+.core-cat-tab[data-active] .core-cat-tab-close {
+  color: var(--c-text, #797E85);
+}
+
+/* 分类面板顶部的搜索框装饰（仿浏览器地址栏）：
+   浅灰底、方形、8px 圆角；左端放大镜 SVG + memory.float.com，右端空心五角星 */
+.core-cat-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c-icon, #A0A3A8) 14%, transparent);
+  color: var(--c-text, #797E85);
+  font-size: calc(11.5px * var(--app-text-scale, 1));
+  line-height: 1.3;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.core-cat-search > svg {
+  flex: 0 0 auto;
+  color: var(--c-icon, #A0A3A8);
+}
+
+.core-cat-search-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 选中页签左右下角的「外翻圆弧」（反比例曲线那种）：

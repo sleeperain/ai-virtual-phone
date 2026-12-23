@@ -5,7 +5,7 @@
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { Check, Edit3, Lock, MoreHorizontal, RotateCcw, Trash2, Unlock, X } from "lucide-react";
+import { Check, Edit3, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
 import type { MemoryEntry } from "@/lib/memory-types";
@@ -627,12 +627,23 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                 onClick={() => setActiveCategory(group.category)}
                             >
                                 {group.label}
+                                {/* 页签文字右侧的浅灰「×」（纯装饰，不参与交互） */}
+                                <span className="core-cat-tab-close" aria-hidden="true">
+                                    <X size={10} strokeWidth={2.2} />
+                                </span>
                             </button>
                         ))}
                     </div>
                     {currentGroup && (
                         // 选中分类的内容：一张卡片，条目之间用细分割线隔开
                         <div className="g-card core-cat-panel" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
+                            {/* 搜索框装饰（仿浏览器地址栏，纯装饰不参与交互）：
+                                左端放大镜 SVG + memory.float.com，右端空心五角星 */}
+                            <div className="core-cat-search" aria-hidden="true">
+                                <Search size={12} strokeWidth={1.9} />
+                                <span className="core-cat-search-text">memory.float.com</span>
+                                <Star size={12} strokeWidth={1.7} fill="none" aria-label="收藏" />
+                            </div>
                             <div style={{ display: "flex", flexDirection: "column" }}>
                                 {currentGroup.entries.map((entry, idx) => {
                                     const evidenceEntries = evidenceOpenId === entry.id
