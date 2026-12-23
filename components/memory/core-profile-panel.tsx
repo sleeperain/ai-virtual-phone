@@ -608,6 +608,9 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             ) : (
                 <>
+                    {/* 页签与下方卡片放在同一个 gap=0 的块里：外层容器的 gap 会把它们撑开 8px，
+                        那样页签和卡片就接不上了 */}
+                    <div className="core-cat-block">
                     <div className="core-cat-tabs" role="tablist" aria-label="核心记忆分类">
                         {groups.map(group => (
                             <button
@@ -717,6 +720,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                             </div>
                         </div>
                     )}
+                    </div>
                 </>
             )}
 

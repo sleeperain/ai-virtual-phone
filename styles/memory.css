@@ -974,11 +974,19 @@
      .g-card.core-cat-panel   选中分类的内容卡片（顶边直角，和页签接上）
    ══════════════════════════════════════════ */
 
+/* 页签 + 内容卡片的容器：gap=0（外层容器的 8px gap 会把两者撑开，接不上） */
+.core-cat-block {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .core-cat-tabs {
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  padding: 0 2px;
+  /* 两端各留 12px：选中页签下方的「外翻圆弧」会伸出页签本身 10px，不留边会被滚动容器裁掉 */
+  padding: 0 12px;
   /* 让选中页签的底边压住下面卡片的顶边，看不出接缝 */
   margin-bottom: -1px;
   overflow-x: auto;
@@ -1021,6 +1029,42 @@
   background: var(--c-panel, #fff);
   color: var(--c-text-title, #2C3440);
   font-weight: 700;
+}
+
+/* 选中页签左右下角的「外翻圆弧」（反比例曲线那种）：
+   在页签左右两侧各贴一个 r×r 的小方块，用径向渐变把「方块减去以顶角为圆心的
+   四分之一圆」那一块涂成页签底色 —— 看上去就是页签的底边向外弯出去、
+   和下面卡片的顶边连成一体。 */
+.core-cat-tab[data-active]::before,
+.core-cat-tab[data-active]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  /* 9.5 → 10 留半像素羽化，避免圆弧边缘出现锯齿 */
+  background: radial-gradient(
+    circle at 0 0,
+    transparent 0,
+    transparent 9.5px,
+    var(--c-panel, #fff) 10px
+  );
+}
+
+.core-cat-tab[data-active]::before {
+  left: -10px;
+}
+
+.core-cat-tab[data-active]::after {
+  right: -10px;
+  /* 右侧镜像：圆心移到方块右上角 */
+  background: radial-gradient(
+    circle at 100% 0,
+    transparent 0,
+    transparent 9.5px,
+    var(--c-panel, #fff) 10px
+  );
 }
 
 /* 选中分类的内容卡片：顶边做成直角，跟页签连成一体 */
