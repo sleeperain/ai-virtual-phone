@@ -70,6 +70,10 @@ import {
     isChangeLogEmpty,
     loadCoreProfile,
     loadCoreProgress,
+    loadCoreRebuildSession,
+    saveCoreRebuildSession,
+    clearCoreRebuildSession,
+    type CoreRebuildSession,
     loadLegacyCoreMigrationState,
     parseCoreDeltaOutput,
     saveLegacyCoreMigrationState,
@@ -513,17 +517,58 @@ export type CoreRebuildProgress = {
     processedCount: number;
 };
 
+export type CoreRebuildPlan = {
+    totalPending: number;
+    batches: number;
+    earliest: string;
+    latest: string;
+    /** 上次中断留下的续跑进度：resumable=true 时按钮显示「继续重建」 */
+    resumable?: boolean;
+    /** 已处理条数 / 总条数（仅在 resumable 时有意义） */
+    doneCount?: number;
+    totalCount?: number;
+    /** 上次中断的原因 */
+    lastError?: string;
+};
+
 export type CoreRebuildResult = CorePipelineResult & {
     batches?: number;
     rebuiltEntries?: number;
     planOnly?: boolean;
-    plan?: { totalPending: number; batches: number; earliest: string; latest: string };
+    plan?: CoreRebuildPlan;
+    /** 本次是从上次中断处续跑的 */
+    resumed?: boolean;
 };
+
+/** 读取某角色是否还有中断未续完的「完整重建」 */
+export function getCoreRebuildResumeInfo(characterId: string): {
+    resumable: boolean;
+    doneCount: number;
+    totalCount: number;
+    lastError?: string;
+    updatedAt?: string;
+} {
+    const session = loadCoreRebuildSession(characterId);
+    if (!session) return { resumable: false, doneCount: 0, totalCount: 0 };
+    const total = session.memoryIds.length;
+    const done = Math.min(session.doneCount, total);
+    return {
+        resumable: done < total,
+        doneCount: done,
+        totalCount: total,
+        lastError: session.lastError,
+        updatedAt: session.updatedAt,
+    };
+}
 
 /**
  * 完整重建核心认知档案。
  * 与普通更新的区别：不看处理进度，按长期记忆时间顺序分批**从头**重建一份临时档案；
  * 重建过程中当前生效档案一直可用（不提前清空），任一批失败就整体放弃、原档案不受影响。
+ *
+ * 续跑：每成功处理完一批就把「临时档案 + 边界」落盘（CoreRebuildSession）。
+ * 中途失败 / 页面关掉 / 网络断了，下次调用会从那一批接着跑，
+ * 不必把已经花过 token 的批次重跑一遍（除非显式传 restart: true 放弃进度重来）。
  */
 export async function runCoreMemoryRebuild(
     characterId: string,
@@ -533,30 +578,109 @@ export async function runCoreMemoryRebuild(
         to?: string;
         /** 只看计划（条数/批数/预计调用次数），不发起任何模型调用 */
         planOnly?: boolean;
+        /** 放弃上次中断的进度，从头重建 */
+        restart?: boolean;
         onProgress?: (progress: CoreRebuildProgress) => void;
     },
 ): Promise<CoreRebuildResult> {
     const config = loadMemoryConfig();
     const batchSize = Math.max(1, config.coreMemoryBatchSize ?? 40);
     const allLongTerm = await loadCandidateLongTerm(characterId);
-    const pending = pickPendingLongTerm(allLongTerm, loadCoreProgress(characterId), {
-        ignoreProgress: true,
-        from: options?.from,
-        to: options?.to,
-    });
-    const batches: CoreTimelineItem[][] = [];
-    for (let i = 0; i < pending.length; i += batchSize) batches.push(pending.slice(i, i + batchSize));
-    const { earliest, latest } = rangeOf(pending);
+    const byId = new Map(allLongTerm.map(entry => [entry.id, entry] as const));
+
+    // 上次中断留下的续跑状态（指定了日期范围或要求从头重建时不续跑）
+    const existingSession = !options?.restart && !options?.from && !options?.to
+        ? loadCoreRebuildSession(characterId)
+        : null;
+    const resumed = Boolean(existingSession && existingSession.doneCount < existingSession.memoryIds.length);
+
+    let pending: CoreTimelineItem[];
+    let batches: CoreTimelineItem[][];
+    /** 每个待处理条目在「本次重建的固定 id 列表」里的下标（决定批边界推到哪） */
+    let batchIndices: number[][];
+    let earliest: string;
+    let latest: string;
+    let doneBoundary = 0;
+    let processedCount = 0;
+    let totalCount = 0;
+    let temp: CoreProfile;
+
+    if (resumed && existingSession) {
+        // 续跑：沿用上次固定下来的 id 列表与边界，只跑还没跑的那一段
+        const sourceIds = existingSession.memoryIds;
+        const pairs: { idx: number; item: CoreTimelineItem }[] = [];
+        for (let idx = existingSession.doneCount; idx < sourceIds.length; idx += 1) {
+            const entry = byId.get(sourceIds[idx]);
+            if (entry) pairs.push({ idx, item: toTimelineItem(entry) });
+        }
+        pending = pairs.map(p => p.item);
+        batches = [];
+        batchIndices = [];
+        for (let i = 0; i < pairs.length; i += batchSize) {
+            const slice = pairs.slice(i, i + batchSize);
+            batches.push(slice.map(p => p.item));
+            batchIndices.push(slice.map(p => p.idx));
+        }
+        earliest = existingSession.earliest || rangeOf(pending).earliest;
+        latest = existingSession.latest || rangeOf(pending).latest;
+        doneBoundary = existingSession.doneCount;
+        processedCount = existingSession.processedCount;
+        totalCount = existingSession.memoryIds.length;
+        temp = existingSession.tempProfile;
+    } else {
+        const allPending = pickPendingLongTerm(allLongTerm, loadCoreProgress(characterId), {
+            ignoreProgress: true,
+            from: options?.from,
+            to: options?.to,
+        });
+        pending = allPending;
+        batches = [];
+        batchIndices = [];
+        for (let i = 0; i < pending.length; i += batchSize) {
+            batches.push(pending.slice(i, i + batchSize));
+            batchIndices.push(pending.slice(i, i + batchSize).map((_, offset) => i + offset));
+        }
+        const range = rangeOf(pending);
+        earliest = range.earliest;
+        latest = range.latest;
+        totalCount = pending.length;
+        const baseProfile = loadCoreProfile(characterId) ?? createEmptyProfile(characterId);
+        temp = {
+            ...baseProfile,
+            version: 0,
+            entries: [],
+            // 接着旧档案的序号往后发新 ID，避免与历史版本里的 C001… 撞号
+            nextEntrySeq: Math.max(1, baseProfile.nextEntrySeq || 1),
+        };
+    }
 
     if (options?.planOnly) {
         return {
             success: true,
             planOnly: true,
-            plan: { totalPending: pending.length, batches: batches.length, earliest, latest },
+            plan: {
+                totalPending: totalCount,
+                batches: batches.length,
+                earliest,
+                latest,
+                resumable: resumed,
+                doneCount: doneBoundary,
+                totalCount,
+                lastError: existingSession?.lastError,
+            },
             statusKind: "skipped_no_pending",
         };
     }
     if (pending.length === 0) {
+        if (resumed && totalCount > 0) {
+            // 续跑时剩余的记忆都已被删除：把上次进度落成正式档案（或用现有临时档案收尾）
+            const committedNow = await finalizeRebuild(
+                characterId, temp, totalCount, earliest, latest, config,
+                existingSession?.memoryIds ?? [], null, true,
+            );
+            if (committedNow.ok) clearCoreRebuildSession(characterId);
+            return committedNow.result;
+        }
         return { success: false, error: "没有可用于重建核心记忆的长期记忆", statusKind: "failed" };
     }
     const apiConfig = resolveSummarizationApiConfig(characterId);
@@ -568,38 +692,68 @@ export async function runCoreMemoryRebuild(
     }
     coreBuildingSet.add(characterId);
 
-    try {
-        // 临时档案：从空档案开始逐批应用增量，全程不碰当前生效档案
-        const baseProfile = loadCoreProfile(characterId) ?? createEmptyProfile(characterId);
-        let temp: CoreProfile = {
-            ...baseProfile,
-            version: 0,
-            entries: [],
-            // 接着旧档案的序号往后发新 ID，避免与历史版本里的 C001… 撞号
-            nextEntrySeq: Math.max(1, baseProfile.nextEntrySeq || 1),
-        };
-        let processedCount = 0;
-        let doneBatches = 0;
-        let lastChangeLog = null as ReturnType<typeof applyCoreDelta>["changeLog"] | null;
+    // 本次重建固定的记忆 id 顺序：续跑时沿用上次那份，保证边界对得上
+    const orderedIds = resumed && existingSession
+        ? [...existingSession.memoryIds]
+        : pending.map(i => i.id);
+    const allProcessedIds = resumed && existingSession ? existingSession.memoryIds : orderedIds;
+    const totalBatchesAll = Math.max(1, Math.ceil(allProcessedIds.length / batchSize));
 
-        for (const batch of batches) {
+    const persistSession = (lastError?: string) => {
+        const session: CoreRebuildSession = {
+            characterId,
+            memoryIds: allProcessedIds,
+            doneCount: doneBoundary,
+            tempProfile: temp,
+            processedCount,
+            totalBatches: totalBatchesAll,
+            earliest,
+            latest,
+            startedAt: existingSession?.startedAt ?? new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            lastError,
+        };
+        saveCoreRebuildSession(session);
+    };
+
+    try {
+        let lastChangeLog = null as ReturnType<typeof applyCoreDelta>["changeLog"] | null;
+        let doneBatches = Math.ceil(doneBoundary / batchSize);
+
+        for (let batchIdx = 0; batchIdx < batches.length; batchIdx += 1) {
+            const batch = batches[batchIdx];
             const batchIds = new Set(batch.map(i => i.id));
             const prompt = buildCorePrompt(config, characterId, characterName, temp, batch);
             const outcome = await requestCoreDelta(
                 apiConfig, prompt, characterName, characterId, temp, batchIds, config, "核心记忆重建",
             );
             if (!outcome.ok) {
-                return failedResult(`第 ${doneBatches + 1}/${batches.length} 批重建失败：${outcome.error}（原核心记忆未受影响）`);
+                // 失败：把当前已完成进度存下来（下次「继续重建」从这一批接着跑），
+                // 当前生效档案完全没动过
+                const errText = `第 ${doneBatches + 1}/${totalBatchesAll} 批重建失败：${outcome.error}（原核心记忆未受影响）`;
+                persistSession(outcome.error);
+                return failedResult(errText);
             }
             const applied = applyCoreDelta(temp, outcome.ops, { version: temp.version + 1 });
             temp = { ...applied.profile, version: temp.version + 1 };
             lastChangeLog = applied.changeLog;
             processedCount += batch.length;
             doneBatches += 1;
-            options?.onProgress?.({ totalBatches: batches.length, doneBatches, processedCount });
+            // 每成功一批就落盘进度：页面关掉 / 刷新 / 断网后还能续上。
+            // 边界取「本批最后一个条目在固定 id 列表里的下标 + 1」，这样即使中间
+            // 有记忆被删掉（对不上号），边界也不会算歪。
+            const lastIdx = Math.max(...batchIndices[batchIdx]);
+            doneBoundary = Math.min(allProcessedIds.length, lastIdx + 1);
+            persistSession();
+            options?.onProgress?.({
+                totalBatches: totalBatchesAll,
+                doneBatches,
+                processedCount,
+            });
         }
 
         if (temp.entries.length === 0) {
+            clearCoreRebuildSession(characterId);
             return {
                 success: false,
                 error: "重建没有产出任何核心认知，已保留原有档案",
@@ -607,65 +761,114 @@ export async function runCoreMemoryRebuild(
             };
         }
 
-        const now = new Date().toISOString();
-        const nextVersion = baseProfile.version + 1;
-        temp = {
-            ...temp,
-            version: nextVersion,
-            updatedAt: now,
-            updatedBy: "auto",
-            entries: temp.entries.map(e => ({ ...e, createdVersion: nextVersion, updatedVersion: nextVersion })),
-        };
-        const snapshot = buildVersionSnapshot(
-            temp,
-            "rebuild",
-            lastChangeLog,
-            config.coreMemoryHistoryLimit ?? DEFAULT_CORE_VERSION_HISTORY_LIMIT,
-            {
-                timeSpan: `${earliest} ~ ${latest}`,
-                processedMemoryIds: pending.map(i => i.id),
-                note: `完整重建（${batches.length} 批 / ${processedCount} 条长期记忆）`,
-            },
+        const finalized = await finalizeRebuild(
+            characterId, temp, allProcessedIds.length, earliest, latest, config, allProcessedIds,
+            lastChangeLog, resumed,
         );
-        const committed = commitCoreProfile(
-            characterId,
-            temp,
-            snapshot,
-            config.coreMemoryHistoryLimit ?? DEFAULT_CORE_VERSION_HISTORY_LIMIT,
-        );
-        if (!committed.ok) return failedResult(committed.error || "核心记忆重建保存失败");
-
-        // 重建成功：把已纳入重建范围的长期记忆一次性标记为已处理，
-        // 这样下一轮普通更新不会把这些旧记忆再判断一遍
-        const progress = loadCoreProgress(characterId);
-        commitCoreProgress(
-            characterId,
-            mergeCoreProgressProcessed(
-                progress,
-                pending.map(item => ({ id: item.id, timestamp: item.timestamp })),
-                now,
-                "success",
-            ),
-        );
-
-        if (typeof window !== "undefined") {
-            window.dispatchEvent(new CustomEvent("core-memory-updated", { detail: { characterId } }));
+        if (!finalized.ok) {
+            persistSession(finalized.result.error);
+            return finalized.result;
         }
-        return {
-            success: true,
-            rebuiltCount: 1,
-            processedCount,
-            batches: batches.length,
-            rebuiltEntries: temp.entries.length,
-            version: nextVersion,
-            statusKind: "success",
-        };
+        clearCoreRebuildSession(characterId);
+        return finalized.result;
     } catch (err) {
+        persistSession((err as Error)?.message || String(err));
         return failedResult(`核心记忆重建异常：${(err as Error)?.message || String(err)}`);
     } finally {
         coreBuildingSet.delete(characterId);
     }
 }
+
+/**
+ * 重建收尾：把临时档案发布成新的当前版本，并把本次范围标记为已处理。
+ * 只有全部批次都跑完才会走到这里。
+ */
+async function finalizeRebuild(
+    characterId: string,
+    temp: CoreProfile,
+    totalCount: number,
+    earliest: string,
+    latest: string,
+    config: MemoryConfig,
+    memoryIds: string[],
+    changeLog: ReturnType<typeof applyCoreDelta>["changeLog"] | null,
+    resumed?: boolean,
+): Promise<{ ok: boolean; result: CoreRebuildResult }> {
+    if (temp.entries.length === 0) {
+        return {
+            ok: false,
+            result: {
+                success: false,
+                error: "重建没有产出任何核心认知，已保留原有档案",
+                statusKind: "failed",
+            },
+        };
+    }
+    const baseProfile = loadCoreProfile(characterId) ?? createEmptyProfile(characterId);
+    const now = new Date().toISOString();
+    const nextVersion = baseProfile.version + 1;
+    const finalProfile: CoreProfile = {
+        ...temp,
+        version: nextVersion,
+        updatedAt: now,
+        updatedBy: "auto",
+        entries: temp.entries.map(e => ({ ...e, createdVersion: nextVersion, updatedVersion: nextVersion })),
+    };
+    const snapshot = buildVersionSnapshot(
+        finalProfile,
+        "rebuild",
+        changeLog,
+        config.coreMemoryHistoryLimit ?? DEFAULT_CORE_VERSION_HISTORY_LIMIT,
+        {
+            timeSpan: `${earliest} ~ ${latest}`,
+            processedMemoryIds: memoryIds,
+            note: `完整重建（${totalCount} 条长期记忆${resumed ? "，含断点续跑" : ""}）`,
+        },
+    );
+    const committed = commitCoreProfile(
+        characterId,
+        finalProfile,
+        snapshot,
+        config.coreMemoryHistoryLimit ?? DEFAULT_CORE_VERSION_HISTORY_LIMIT,
+    );
+    if (!committed.ok) {
+        return { ok: false, result: failedResult(committed.error || "核心记忆重建保存失败") };
+    }
+
+    // 重建成功：把已纳入重建范围的长期记忆一次性标记为已处理，
+    // 这样下一轮普通更新不会把这些旧记忆再判断一遍
+    // 已处理以 processedIds（ID 索引）为主判据；时间水位这里不推（重建/续跑时不一定拿得到原时间戳），
+    // 只要 ID 索引里有记录，下一次普通更新就不会把这些记忆重跑一遍。
+    const progress = loadCoreProgress(characterId);
+    commitCoreProgress(
+        characterId,
+        mergeCoreProgressProcessed(
+            progress,
+            memoryIds.map(id => ({ id, timestamp: "" })),
+            now,
+            "success",
+        ),
+    );
+
+    if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("core-memory-updated", { detail: { characterId } }));
+    }
+    return {
+        ok: true,
+        result: {
+            success: true,
+            rebuiltCount: 1,
+            processedCount: memoryIds.length,
+            batches: Math.ceil(memoryIds.length / Math.max(1, config.coreMemoryBatchSize ?? 40)) || 1,
+            rebuiltEntries: finalProfile.entries.length,
+            version: nextVersion,
+            statusKind: "success",
+            resumed,
+        },
+    };
+}
+
+
 
 // ─────────────────────────────────────────────────────────────
 // 旧版追加式核心记忆迁移

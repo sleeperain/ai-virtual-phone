@@ -32,9 +32,11 @@ import {
     loadCoreProfile,
     loadCoreProgress,
     loadLegacyCoreMigrationState,
+    clearCoreRebuildSession,
     updateCoreEntryManually,
 } from "@/lib/core-memory-profile";
 import {
+    getCoreRebuildResumeInfo,
     migrateLegacyCoreMemory,
     restoreCoreProfileVersion,
     runCoreMemoryRebuild,
@@ -62,6 +64,8 @@ export type CoreProfileActions = {
     busy: boolean;
     /** 更新/重建进行中的文字提示（如「第 2/5 批」） */
     busyLabel: string;
+    /** 上次「完整重建」中途断了：菜单项文字改为「继续重建」 */
+    rebuildResumable: boolean;
 };
 
 type Props = {
@@ -232,7 +236,18 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const [restoreTarget, setRestoreTarget] = useState<CoreProfileVersion | null>(null);
     const [historyOpen, setHistoryOpen] = useState(false);
     const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
-    const [rebuildPlan, setRebuildPlan] = useState<{ totalPending: number; batches: number; earliest: string; latest: string } | null>(null);
+    const [rebuildPlan, setRebuildPlan] = useState<{
+        totalPending: number;
+        batches: number;
+        earliest: string;
+        latest: string;
+        resumable?: boolean;
+        doneCount?: number;
+        totalCount?: number;
+        lastError?: string;
+    } | null>(null);
+    /** 上次「完整重建」中断留下的续跑进度（决定菜单项显示「完整重建」还是「继续重建」） */
+    const [resumeInfo, setResumeInfo] = useState(() => getCoreRebuildResumeInfo(characterId));
     /** 「依据X条长期记忆，点击查看」：当前展开依据的认知 id 与它的长期记忆正文 */
     const [evidenceOpenId, setEvidenceOpenId] = useState<string | null>(null);
     const [evidencePool, setEvidencePool] = useState<MemoryEntry[] | null>(null);
@@ -253,6 +268,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         const legacyEntries = (await loadMemoryEntriesByType(characterId, "core"))
             .filter(e => !isEntryTrashed(e) && e.metadata?.origin === "core_summary");
         setLegacyCount(legacyEntries.length);
+        setResumeInfo(getCoreRebuildResumeInfo(characterId));
     }, [characterId]);
 
     useEffect(() => { void refresh(); }, [refresh]);
@@ -321,12 +337,27 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
 
     const handleRebuildConfirm = async () => {
         if (busy) return;
+        // 计划里带了 resumable：那是接着上次中断的位置跑；否则才是从头重建
+        const restart = !rebuildPlan?.resumable;
         setRebuildPlan(null);
-        const res = await runCoreRebuildOp(characterId, characterName);
+        const res = await runCoreRebuildOp(characterId, characterName, { restart });
         showNotice?.(res.message);
         setMessage("");
         void refresh();
         onChanged?.();
+    };
+
+    /** 放弃上次中断的重建进度，从头再来 */
+    const handleDiscardResume = async () => {
+        if (busy) return;
+        setLocalBusy("plan");
+        try {
+            clearCoreRebuildSession(characterId);
+            setResumeInfo(getCoreRebuildResumeInfo(characterId));
+            notify("已丢弃上次未完成的进度，下次「完整重建」会从头开始");
+        } finally {
+            setLocalBusy("");
+        }
     };
 
     const handleMigrate = async () => {
@@ -370,6 +401,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
             busyLabel: opState.kind === "rebuild"
                 ? (opState.label || "重建中...")
                 : (opState.kind === "update" ? (opState.label || "更新中...") : ""),
+            rebuildResumable: resumeInfo.resumable,
         };
         return () => { actionsRef.current = null; };
     });
@@ -482,6 +514,25 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
 
             {/* 状态 / 容量提醒 */}
             <div className="ts-11 text-secondary">{statusLine()}</div>
+
+            {/* 上次「完整重建」中途断了：提示还剩多少没跑，并给出继续 / 放弃两个去处 */}
+            {resumeInfo.resumable && !opBusy && (
+                <div className="ts-11 text-secondary" style={{ padding: 8, border: "1px dashed rgba(128,128,128,.35)", borderRadius: 8 }}>
+                    上次「完整重建」中断在 {resumeInfo.doneCount}/{resumeInfo.totalCount} 条。
+                    {resumeInfo.lastError ? `（${resumeInfo.lastError}）` : ""}
+                    <div style={{ marginTop: 4 }}>
+                        右上角羽毛按钮里的「继续重建」会从断点接着跑，已跑完的批次不会重复消耗；
+                        <button
+                            type="button"
+                            className="ts-11"
+                            style={{ ...textLinkStyle, marginLeft: 4 }}
+                            onClick={() => void handleDiscardResume()}
+                        >
+                            丢弃进度从头开始
+                        </button>
+                    </div>
+                </div>
+            )}
             {capacity.overLimit && (
                 <div className="ts-11" style={{ color: "var(--color-warning, #b45309)" }}>
                     档案已超过目标容量（约 {capacity.chars} 字 / 上限 {capacity.maxChars} 字）：系统不会自动截断，
@@ -746,12 +797,21 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 />
             )}
             {rebuildPlan && (
-                <ConfirmDialog
-                    title="完整重建核心记忆？"
-                    message={`将按时间顺序分批重建：共 ${rebuildPlan.totalPending} 条长期记忆，约需 ${rebuildPlan.batches} 次模型调用（${rebuildPlan.earliest} ~ ${rebuildPlan.latest}）。\n\n重建期间当前核心记忆仍可正常使用，任何一批失败都会整体放弃、原档案不受影响。`}
-                    onConfirm={() => void handleRebuildConfirm()}
-                    onCancel={() => setRebuildPlan(null)}
-                />
+                rebuildPlan.resumable ? (
+                    <ConfirmDialog
+                        title="继续重建核心记忆？"
+                        message={`上次已经处理了 ${rebuildPlan.doneCount ?? 0}/${rebuildPlan.totalCount ?? 0} 条长期记忆，这次只跑剩下的 ${rebuildPlan.totalPending} 条（约 ${rebuildPlan.batches} 次模型调用）。\n\n已处理过的批次不会重复消耗；原核心记忆在重建完成前始终保持可用。`}
+                        onConfirm={() => void handleRebuildConfirm()}
+                        onCancel={() => setRebuildPlan(null)}
+                    />
+                ) : (
+                    <ConfirmDialog
+                        title="完整重建核心记忆？"
+                        message={`将按时间顺序分批重建：共 ${rebuildPlan.totalPending} 条长期记忆，约需 ${rebuildPlan.batches} 次模型调用（${rebuildPlan.earliest} ~ ${rebuildPlan.latest}）。\n\n重建期间当前核心记忆仍可正常使用；中途失败会保留已完成进度，可点「继续重建」接着跑，原档案不受影响。`}
+                        onConfirm={() => void handleRebuildConfirm()}
+                        onCancel={() => setRebuildPlan(null)}
+                    />
+                )
             )}
         </div>
     );

@@ -11,7 +11,11 @@
 // 只负责状态与提示文案；真正的生成在 lib/core-memory-builder.ts。
 
 import { describeCoreUpdateStatus } from "./core-memory-profile";
-import { runCoreMemoryPipeline, runCoreMemoryRebuild } from "./core-memory-builder";
+import {
+    getCoreRebuildResumeInfo,
+    runCoreMemoryPipeline,
+    runCoreMemoryRebuild,
+} from "./core-memory-builder";
 
 export type CoreOpKind = "" | "update" | "rebuild";
 
@@ -100,29 +104,49 @@ export async function runCoreUpdateOp(
     }
 }
 
-/** 完整重建：分批从头重建，全部成功才切换为当前档案 */
+/**
+ * 完整重建；上次跑到一半断了（失败 / 关页面 / 断网）会自动从断点接着跑，
+ * 已经跑完的批次不会重跑。传 restart=true 才是彻底从头开始。
+ */
 export async function runCoreRebuildOp(
     characterId: string,
     characterName: string,
+    options?: { restart?: boolean },
 ): Promise<{ success: boolean; message: string }> {
     if (!characterId) return { success: false, message: "缺少角色" };
     if (getCoreOpState(characterId).kind) {
         return { success: false, message: "核心记忆正在处理中，请稍候" };
     }
-    patchCoreOpState(characterId, { kind: "rebuild", label: "正在完整重建...", message: "" });
+    const resumeInfo = options?.restart ? null : getCoreRebuildResumeInfo(characterId);
+    const resuming = Boolean(resumeInfo?.resumable);
+    patchCoreOpState(characterId, {
+        kind: "rebuild",
+        label: resuming ? "正在继续重建..." : "正在完整重建...",
+        message: "",
+    });
     try {
         const res = await runCoreMemoryRebuild(characterId, characterName, {
+            restart: options?.restart,
             onProgress: p => patchCoreOpState(characterId, {
                 label: `第 ${p.doneBatches}/${p.totalBatches} 批（${p.processedCount} 条长期记忆）`,
             }),
         });
-        const message = res.success
-            ? `完整重建完成：共 ${res.rebuiltEntries} 条认知（${res.batches} 批）`
-            : (res.error || "重建失败，原有核心记忆未受影响");
+        let message: string;
+        if (res.success) {
+            message = `完整重建完成：共 ${res.rebuiltEntries} 条认知（${res.batches} 批）`;
+        } else {
+            const after = getCoreRebuildResumeInfo(characterId);
+            const base = res.error || "重建失败，原有核心记忆未受影响";
+            message = after.resumable
+                ? `${base}｜已处理 ${after.doneCount}/${after.totalCount} 条，可点「继续重建」接着跑`
+                : base;
+        }
         patchCoreOpState(characterId, { kind: "", label: "", message });
         return { success: res.success, message };
     } catch (err) {
-        const message = `核心记忆重建失败：${(err as Error)?.message || String(err)}`;
+        const after = getCoreRebuildResumeInfo(characterId);
+        const message = `核心记忆重建失败：${(err as Error)?.message || String(err)}`
+            + (after.resumable ? `｜已处理 ${after.doneCount}/${after.totalCount} 条，可点「继续重建」接着跑` : "");
         patchCoreOpState(characterId, { kind: "", label: "", message });
         return { success: false, message };
     }

@@ -2455,7 +2455,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                             onClick={() => { setTabActionMenuOpen(false); coreProfileActionsRef.current?.rebuild(); }}
                                         >
                                             <Archive size={15} strokeWidth={1.8} />
-                                            <span>完整重建</span>
+                                            {/* 上次重建中途断了 → 这里改成「继续重建」，点它从断点接着跑 */}
+                                            <span>{coreProfileActionsRef.current?.rebuildResumable ? "继续重建" : "完整重建"}</span>
                                         </button>
                                         <button
                                             type="button"

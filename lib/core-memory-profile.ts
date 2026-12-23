@@ -11,7 +11,7 @@
 // 存储：走 kv-db（键按 characterId 隔离，与现有记忆共享的隔离范围保持一致：
 // 现有记忆表以 characterId 为唯一归属键，不区分会话/存档，所以核心档案也按 characterId 隔离）。
 
-import { kvGet, kvSet, registerDynamicPrefix } from "./kv-db";
+import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
 
 // ── 分类 ──
 
@@ -118,11 +118,14 @@ const PROFILE_PREFIX = "ai_phone_core_profile_v1_";
 const VERSIONS_PREFIX = "ai_phone_core_versions_v1_";
 const PROGRESS_PREFIX = "ai_phone_core_progress_v1_";
 const LEGACY_MIGRATION_PREFIX = "ai_phone_core_migration_v1_";
+/** 「完整重建」中断后留下的续跑状态（逐批保存，成功后清除） */
+const REBUILD_SESSION_PREFIX = "ai_phone_core_rebuild_v1_";
 
 registerDynamicPrefix(PROFILE_PREFIX);
 registerDynamicPrefix(VERSIONS_PREFIX);
 registerDynamicPrefix(PROGRESS_PREFIX);
 registerDynamicPrefix(LEGACY_MIGRATION_PREFIX);
+registerDynamicPrefix(REBUILD_SESSION_PREFIX);
 
 /** 历史版本默认保留数量（超出后按最旧丢弃；不会动当前档案，也不会动长期记忆） */
 export const DEFAULT_CORE_VERSION_HISTORY_LIMIT = 30;
@@ -223,6 +226,53 @@ export function loadCoreProgress(characterId: string): CoreMemoryProgress {
 
 export function loadCoreMemoryState(characterId: string): CoreMemoryState {
     return { profile: loadCoreProfile(characterId), progress: loadCoreProgress(characterId) };
+}
+
+// ── 完整重建的续跑状态（中断后可接着跑，不必从头再来） ──
+
+export type CoreRebuildSession = {
+    characterId: string;
+    /** 本次重建要处理的所有长期记忆 id（按时间顺序固定下来，续跑沿用同一份范围） */
+    memoryIds: string[];
+    /** 已成功处理掉的前 N 条（= 已处理批次的边界） */
+    doneCount: number;
+    /** 已应用过的增量结果（临时档案，续跑时从这里继续） */
+    tempProfile: CoreProfile;
+    /** 已处理计数（与 doneCount 对应，供进度提示用） */
+    processedCount: number;
+    totalBatches: number;
+    earliest: string;
+    latest: string;
+    startedAt: string;
+    updatedAt: string;
+    /** 上一次失败的原因（给界面显示「上次中断：…」） */
+    lastError?: string;
+};
+
+export function loadCoreRebuildSession(characterId: string): CoreRebuildSession | null {
+    if (!characterId) return null;
+    const parsed = safeParse<CoreRebuildSession>(kvGet(REBUILD_SESSION_PREFIX + characterId));
+    if (!parsed || typeof parsed !== "object") return null;
+    if (!Array.isArray(parsed.memoryIds) || !parsed.tempProfile) return null;
+    const temp = normalizeProfile(parsed.tempProfile as CoreProfile, characterId);
+    return {
+        ...parsed,
+        memoryIds: parsed.memoryIds.map(String),
+        doneCount: Number.isFinite(parsed.doneCount) ? Math.max(0, Number(parsed.doneCount)) : 0,
+        processedCount: Number.isFinite(parsed.processedCount) ? Math.max(0, Number(parsed.processedCount)) : 0,
+        totalBatches: Number.isFinite(parsed.totalBatches) ? Number(parsed.totalBatches) : 1,
+        tempProfile: temp,
+    };
+}
+
+export function saveCoreRebuildSession(session: CoreRebuildSession): void {
+    kvSet(REBUILD_SESSION_PREFIX + session.characterId, JSON.stringify(session));
+}
+
+/** 清除续跑状态（重建成功 / 用户放弃 / 从头重建时调用） */
+export function clearCoreRebuildSession(characterId: string): void {
+    if (!characterId) return;
+    kvRemove(REBUILD_SESSION_PREFIX + characterId);
 }
 
 // ── 写入 ──
