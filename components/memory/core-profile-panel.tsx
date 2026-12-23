@@ -32,7 +32,6 @@ import {
     loadCoreProfile,
     loadCoreProgress,
     loadLegacyCoreMigrationState,
-    clearCoreRebuildSession,
     updateCoreEntryManually,
 } from "@/lib/core-memory-profile";
 import {
@@ -64,7 +63,7 @@ export type CoreProfileActions = {
     busy: boolean;
     /** 更新/重建进行中的文字提示（如「第 2/5 批」） */
     busyLabel: string;
-    /** 上次「完整重建」中途断了：菜单项文字改为「继续重建」 */
+    /** 上次「完整重建」中途断了：菜单项文字改为「从头开始重建」（继续重建的入口在提示里） */
     rebuildResumable: boolean;
 };
 
@@ -245,6 +244,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         doneCount?: number;
         totalCount?: number;
         lastError?: string;
+        /** true = 这次是「从头开始重建」（丢弃断点进度） */
+        restart?: boolean;
     } | null>(null);
     /** 上次「完整重建」中断留下的续跑进度（决定菜单项显示「完整重建」还是「继续重建」） */
     const [resumeInfo, setResumeInfo] = useState(() => getCoreRebuildResumeInfo(characterId));
@@ -284,10 +285,17 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
 
     const entries = profile?.entries ?? [];
     const groups = useMemo(() => groupCoreEntries(entries), [entries]);
+    /** 分类页签当前选中的分类（null = 用第一个有内容的分类） */
+    const [activeCategory, setActiveCategory] = useState<CoreCategory | null>(null);
     const capacity = useMemo(() => {
         const cfg = loadMemoryConfig();
         return buildCoreCapacityReport(entries, cfg.coreMemoryMaxChars ?? 12000);
     }, [entries]);
+    // 选中的分类可能因为删条目 / 改分类而消失 → 退回第一个有内容的分类
+    const currentCategory: CoreCategory | null = activeCategory && groups.some(g => g.category === activeCategory)
+        ? activeCategory
+        : (groups[0]?.category ?? null);
+    const currentGroup = groups.find(g => g.category === currentCategory) ?? null;
 
     const notify = (text: string) => {
         setMessage(text);
@@ -320,16 +328,21 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         onChanged?.();
     };
 
-    const handleRebuildPlan = async () => {
+    /**
+     * 生成重建计划（不发起模型调用）。
+     * restart=true → 丢弃上次中断的进度，彻底从头重建（羽毛菜单的「从头开始重建」）；
+     * restart=false → 有中断进度就去续跑，没有就是从头（提示里的「继续重建核心记忆」）。
+     */
+    const handleRebuildPlan = async (restart = false) => {
         if (busy) return;
         setLocalBusy("plan");
         try {
-            const res = await runCoreMemoryRebuild(characterId, characterName, { planOnly: true });
+            const res = await runCoreMemoryRebuild(characterId, characterName, { planOnly: true, restart });
             if (!res.success || !res.plan) {
                 notify(res.error || "无法生成重建计划");
                 return;
             }
-            setRebuildPlan(res.plan);
+            setRebuildPlan({ ...res.plan, restart });
         } finally {
             setLocalBusy("");
         }
@@ -337,27 +350,13 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
 
     const handleRebuildConfirm = async () => {
         if (busy) return;
-        // 计划里带了 resumable：那是接着上次中断的位置跑；否则才是从头重建
-        const restart = !rebuildPlan?.resumable;
+        const restart = Boolean(rebuildPlan?.restart);
         setRebuildPlan(null);
         const res = await runCoreRebuildOp(characterId, characterName, { restart });
         showNotice?.(res.message);
         setMessage("");
         void refresh();
         onChanged?.();
-    };
-
-    /** 放弃上次中断的重建进度，从头再来 */
-    const handleDiscardResume = async () => {
-        if (busy) return;
-        setLocalBusy("plan");
-        try {
-            clearCoreRebuildSession(characterId);
-            setResumeInfo(getCoreRebuildResumeInfo(characterId));
-            notify("已丢弃上次未完成的进度，下次「完整重建」会从头开始");
-        } finally {
-            setLocalBusy("");
-        }
     };
 
     const handleMigrate = async () => {
@@ -395,7 +394,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         if (!actionsRef) return;
         actionsRef.current = {
             update: () => { void handleUpdate(); },
-            rebuild: () => { void handleRebuildPlan(); },
+            // 菜单里的这一项永远是「从头开始重建」：有断点进度也丢掉，从头再来
+            rebuild: () => { void handleRebuildPlan(true); },
             toggleAdd: () => setAdding(open => !open),
             busy: Boolean(busy),
             busyLabel: opState.kind === "rebuild"
@@ -521,15 +521,16 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                     上次「完整重建」中断在 {resumeInfo.doneCount}/{resumeInfo.totalCount} 条。
                     {resumeInfo.lastError ? `（${resumeInfo.lastError}）` : ""}
                     <div style={{ marginTop: 4 }}>
-                        右上角羽毛按钮里的「继续重建」会从断点接着跑，已跑完的批次不会重复消耗；
+                        已跑完的批次不会重复消耗：
                         <button
                             type="button"
                             className="ts-11"
                             style={{ ...textLinkStyle, marginLeft: 4 }}
-                            onClick={() => void handleDiscardResume()}
+                            onClick={() => void handleRebuildPlan(false)}
                         >
-                            丢弃进度从头开始
+                            继续重建核心记忆
                         </button>
+                        <span>（羽毛菜单里的「从头开始重建」会丢弃进度重新来过）</span>
                     </div>
                 </div>
             )}
@@ -600,22 +601,33 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             )}
 
-            {/* 当前档案正文：按分类展示 */}
+            {/* 当前档案正文：分类做成浏览器式页签，点哪个页签只显示那个分类的内容 */}
             {entries.length === 0 ? (
                 <div className="ts-12 text-secondary">
                     当前核心记忆为空。这不是错误 —— 核心记忆只记录真正有持续影响的认识。
                 </div>
             ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    {groups.map(group => (
-                        // 一个分类 = 一张卡片（模块），卡片内的条目不再各自套框，
-                        // 只用细分割线隔开（见下面的 borderTop）
-                        <div key={group.category} className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
-                            <div className="ts-14" style={{ fontWeight: 700, marginBottom: 6 }}>
+                <>
+                    <div className="core-cat-tabs" role="tablist" aria-label="核心记忆分类">
+                        {groups.map(group => (
+                            <button
+                                key={group.category}
+                                type="button"
+                                role="tab"
+                                className="core-cat-tab"
+                                aria-selected={group.category === currentCategory}
+                                data-active={group.category === currentCategory ? "" : undefined}
+                                onClick={() => setActiveCategory(group.category)}
+                            >
                                 {group.label}
-                            </div>
+                            </button>
+                        ))}
+                    </div>
+                    {currentGroup && (
+                        // 选中分类的内容：一张卡片，条目之间用细分割线隔开
+                        <div className="g-card core-cat-panel" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
                             <div style={{ display: "flex", flexDirection: "column" }}>
-                                {group.entries.map((entry, idx) => {
+                                {currentGroup.entries.map((entry, idx) => {
                                     const evidenceEntries = evidenceOpenId === entry.id
                                         ? (evidencePool ?? []).filter(e => entry.evidenceIds.includes(e.id))
                                         : [];
@@ -704,8 +716,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                 })}
                             </div>
                         </div>
-                    ))}
-                </div>
+                    )}
+                </>
             )}
 
             {/* 历史版本：也是「一个模块 = 一张卡片」；卡片内各版本用细分割线隔开 */}
@@ -806,8 +818,12 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                     />
                 ) : (
                     <ConfirmDialog
-                        title="完整重建核心记忆？"
-                        message={`将按时间顺序分批重建：共 ${rebuildPlan.totalPending} 条长期记忆，约需 ${rebuildPlan.batches} 次模型调用（${rebuildPlan.earliest} ~ ${rebuildPlan.latest}）。\n\n重建期间当前核心记忆仍可正常使用；中途失败会保留已完成进度，可点「继续重建」接着跑，原档案不受影响。`}
+                        title={rebuildPlan.restart && resumeInfo.resumable ? "从头开始重建核心记忆？" : "完整重建核心记忆？"}
+                        message={`将按时间顺序分批重建：共 ${rebuildPlan.totalPending} 条长期记忆，约需 ${rebuildPlan.batches} 次模型调用（${rebuildPlan.earliest} ~ ${rebuildPlan.latest}）。`
+                            + (rebuildPlan.restart && resumeInfo.resumable
+                                ? `\n\n注意：上次中断的进度（已处理 ${resumeInfo.doneCount}/${resumeInfo.totalCount} 条）会被丢弃，已跑过的批次需要重新消耗。`
+                                : "")
+                            + "\n\n重建期间当前核心记忆仍可正常使用；中途失败会保留已完成进度，可点「继续重建核心记忆」接着跑，原档案不受影响。"}
                         onConfirm={() => void handleRebuildConfirm()}
                         onCancel={() => setRebuildPlan(null)}
                     />
