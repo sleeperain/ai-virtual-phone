@@ -2423,8 +2423,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                 )}
                                 {activeTab === "core" && (
                                     <>
-                                        {/* 核心记忆的 4 个入口统一收在这个羽毛菜单里：更新 / 完整重建 / 新增一条认知 / 历史版本。
-                                            单条认知的编辑、锁定、删除仍在面板内做。 */}
+                                        {/* 核心记忆的入口收在这个羽毛菜单里：更新核心记忆 / 完整重建 / 新增一条认知。
+                                            单条认知的编辑、锁定、删除，以及「历史版本」的展开入口都在面板内做。 */}
                                         <button
                                             type="button"
                                             className="mem-tab-action-item"
@@ -2450,14 +2450,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                         >
                                             <Plus size={15} strokeWidth={1.8} />
                                             <span>新增一条认知</span>
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="mem-tab-action-item"
-                                            onClick={() => { setTabActionMenuOpen(false); coreProfileActionsRef.current?.toggleHistory(); }}
-                                        >
-                                            <History size={15} strokeWidth={1.8} />
-                                            <span>{coreProfileActionsRef.current?.historyOpen ? "收起历史版本" : "历史版本"}</span>
                                         </button>
                                         <button
                                             type="button"

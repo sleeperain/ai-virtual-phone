@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties, type Rea
 import { Check, Edit3, Lock, RotateCcw, Trash2, Unlock, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
+import type { MemoryEntry } from "@/lib/memory-types";
+import { stripMemoryStructuredSections } from "@/lib/memory-summarizer";
 import { isEntryTrashed } from "@/lib/memory-trash";
 import {
     CORE_CATEGORIES,
@@ -50,13 +52,10 @@ export type CoreProfileActions = {
     rebuild: () => void;
     /** 打开/收起「新增一条认知」表单 */
     toggleAdd: () => void;
-    /** 打开/收起历史版本列表 */
-    toggleHistory: () => void;
     /** 正在执行更新/重建（菜单项据此置灰） */
     busy: boolean;
     /** 更新/重建进行中的文字提示（如「第 2/5 批」） */
     busyLabel: string;
-    historyOpen: boolean;
 };
 
 type Props = {
@@ -99,18 +98,20 @@ const miniBtnStyle: CSSProperties = {
     gap: 4,
 };
 
-function MiniBtn({ onClick, disabled, outline, children }: {
+function MiniBtn({ onClick, disabled, outline, danger, children }: {
     onClick: () => void;
     disabled?: boolean;
     /** false = 主按钮样式（用于「更新/重建」这类主操作） */
     outline?: boolean;
+    /** true = 危险操作：文字与图标都为红色（「删除」） */
+    danger?: boolean;
     children: ReactNode;
 }) {
     return (
         <button
             type="button"
             className={`ui-btn ${outline === false ? "ui-btn-primary" : "ui-btn-outline"}`}
-            style={miniBtnStyle}
+            style={danger ? { ...miniBtnStyle, color: "#ef4444" } : miniBtnStyle}
             onClick={onClick}
             disabled={disabled}
         >
@@ -118,6 +119,18 @@ function MiniBtn({ onClick, disabled, outline, children }: {
         </button>
     );
 }
+
+/** 纯文字按钮（蓝色带下划线）：「点击查看」「展开 / 收起」这类 */
+const textLinkStyle: CSSProperties = {
+    background: "none",
+    border: "none",
+    padding: 0,
+    margin: 0,
+    font: "inherit",
+    color: "#3b82f6",
+    textDecoration: "underline",
+    cursor: "pointer",
+};
 
 export function CoreProfilePanel({ characterId, characterName, onChanged, showNotice, actionsRef }: Props) {
     const [profile, setProfile] = useState<CoreProfile | null>(null);
@@ -139,6 +152,10 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
     const [rebuildPlan, setRebuildPlan] = useState<{ totalPending: number; batches: number; earliest: string; latest: string } | null>(null);
     const [rebuildProgress, setRebuildProgress] = useState("");
+    /** 「依据X条长期记忆，点击查看」：当前展开依据的认知 id 与它的长期记忆正文 */
+    const [evidenceOpenId, setEvidenceOpenId] = useState<string | null>(null);
+    const [evidencePool, setEvidencePool] = useState<MemoryEntry[] | null>(null);
+    const [evidenceLoading, setEvidenceLoading] = useState(false);
 
     const historyLimit = useMemo(() => {
         const cfg = loadMemoryConfig();
@@ -289,13 +306,28 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
             update: () => { void handleUpdate(); },
             rebuild: () => { void handleRebuildPlan(); },
             toggleAdd: () => setAdding(open => !open),
-            toggleHistory: () => setHistoryOpen(open => !open),
             busy: Boolean(busy),
             busyLabel: busy === "rebuild" ? (rebuildProgress || "重建中...") : (busy === "update" ? "更新中..." : ""),
-            historyOpen,
         };
         return () => { actionsRef.current = null; };
     });
+
+    /** 展开/收起某条认知「依据的长期记忆」 */
+    const toggleEvidence = async (entryId: string) => {
+        if (evidenceOpenId === entryId) {
+            setEvidenceOpenId(null);
+            return;
+        }
+        setEvidenceOpenId(entryId);
+        if (evidencePool !== null) return;
+        setEvidenceLoading(true);
+        try {
+            const all = await loadMemoryEntriesByType(characterId, "long_term");
+            setEvidencePool(all.filter(e => !isEntryTrashed(e)));
+        } finally {
+            setEvidenceLoading(false);
+        }
+    };
 
     const startEdit = (id: string, content: string, category: CoreCategory) => {
         setEditingId(id);
@@ -361,17 +393,12 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
 
     return (
         <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-            {/* 顶部：标题 / 统计各占一行，按钮单独一行（原先标题和两个按钮抢一行，标题被挤成窄条折行） */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <span className="menu-label" style={{ fontWeight: 700 }}>当前核心记忆</span>
-                    {profile && profile.version > 0 && (
-                        <span className="ts-11 text-secondary" style={{ opacity: 0.8 }}>v{profile.version}</span>
-                    )}
-                </div>
-                <div className="ts-11 text-secondary">
-                    {entries.length} 条认知 · 约 {capacity.chars}/{capacity.maxChars} 字
-                    {progress?.lastSuccessfulGenerationAt ? ` · 上次更新 ${formatTime(progress.lastSuccessfulGenerationAt)}` : ""}
+            {/* 顶部概况：版本 / 字数 / 上次更新，三行左对齐 */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <div className="ts-12">当前版本：{profile && profile.version > 0 ? `v${profile.version}` : "—"}</div>
+                <div className="ts-12">字数统计：{capacity.chars}/{capacity.maxChars}</div>
+                <div className="ts-12">
+                    上次更新：{progress?.lastSuccessfulGenerationAt ? formatTime(progress.lastSuccessfulGenerationAt) : "—"}
                 </div>
                 {(busy === "update" || busy === "rebuild") && (
                     <div className="ts-11 text-secondary">
@@ -440,7 +467,121 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             )}
 
-            {/* 历史版本列表（由羽毛菜单的「历史版本」打开） */}
+            {/* 共 X 条认知（右对齐） */}
+            {entries.length > 0 && (
+                <div className="ts-12 text-secondary" style={{ textAlign: "right" }}>
+                    共 {entries.length} 条认知
+                </div>
+            )}
+
+            {/* 当前档案正文：按分类展示 */}
+            {entries.length === 0 ? (
+                <div className="ts-12 text-secondary">
+                    当前核心记忆为空。这不是错误 —— 核心记忆只记录真正有持续影响的认识。
+                </div>
+            ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    {groups.map(group => (
+                        <div key={group.category}>
+                            <div className="ts-12" style={{ fontWeight: 700, marginBottom: 4 }}>
+                                {group.label}
+                            </div>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                {group.entries.map(entry => {
+                                    const evidenceEntries = evidenceOpenId === entry.id
+                                        ? (evidencePool ?? []).filter(e => entry.evidenceIds.includes(e.id))
+                                        : [];
+                                    return (
+                                        <div key={entry.id} style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8 }}>
+                                            {editingId === entry.id ? (
+                                                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                                    <select
+                                                        className="ui-input ui-input-inline ts-12"
+                                                        value={editingCategory}
+                                                        onChange={e => setEditingCategory(e.target.value as CoreCategory)}
+                                                    >
+                                                        {CORE_CATEGORIES.map(c => (
+                                                            <option key={c} value={c}>{CORE_CATEGORY_LABELS[c]}</option>
+                                                        ))}
+                                                    </select>
+                                                    <textarea
+                                                        className="ui-input ts-12"
+                                                        rows={3}
+                                                        value={editingContent}
+                                                        onChange={e => setEditingContent(e.target.value)}
+                                                    />
+                                                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
+                                                        <MiniBtn outline={false} onClick={saveEdit}>
+                                                            <Check size={12} />保存
+                                                        </MiniBtn>
+                                                        <MiniBtn onClick={() => setEditingId(null)}>
+                                                            <X size={12} />取消
+                                                        </MiniBtn>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <>
+                                                    <div className="ts-12" style={{ whiteSpace: "pre-wrap" }}>
+                                                        {entry.content}
+                                                        {entry.locked ? <Lock size={11} style={{ marginLeft: 6, opacity: 0.6 }} /> : null}
+                                                    </div>
+                                                    <div className="ts-11 text-secondary" style={{ marginTop: 4 }}>
+                                                        依据 {entry.evidenceIds.length} 条长期记忆
+                                                        {entry.evidenceIds.length > 0 && (
+                                                            <>
+                                                                ，
+                                                                <button
+                                                                    type="button"
+                                                                    style={textLinkStyle}
+                                                                    onClick={() => void toggleEvidence(entry.id)}
+                                                                >
+                                                                    {evidenceOpenId === entry.id ? "收起" : "点击查看"}
+                                                                </button>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                    {evidenceOpenId === entry.id && (
+                                                        <div style={{ marginTop: 4, paddingLeft: 8, borderLeft: "2px solid rgba(128,128,128,.3)" }}>
+                                                            {evidenceLoading ? (
+                                                                <div className="ts-11 text-secondary">加载中...</div>
+                                                            ) : evidenceEntries.length === 0 ? (
+                                                                <div className="ts-11 text-secondary">找不到对应的长期记忆（可能已被删除）。</div>
+                                                            ) : evidenceEntries.map(ev => (
+                                                                <div key={ev.id} className="ts-11 text-secondary" style={{ whiteSpace: "pre-wrap", padding: "2px 0" }}>
+                                                                    · {stripMemoryStructuredSections(ev.content) || ev.content}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                                                        <MiniBtn onClick={() => startEdit(entry.id, entry.content, entry.category)}>
+                                                            <Edit3 size={12} />编辑
+                                                        </MiniBtn>
+                                                        <MiniBtn onClick={() => toggleLock(entry.id, !entry.locked)}>
+                                                            {entry.locked ? <><Unlock size={12} />解锁</> : <><Lock size={12} />锁定</>}
+                                                        </MiniBtn>
+                                                        <MiniBtn danger onClick={() => setDeleteTarget({ id: entry.id, content: entry.content })}>
+                                                            <Trash2 size={12} />删除
+                                                        </MiniBtn>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {/* 历史版本：右端纯文字按钮「展开 / 收起」，展开后在下方列出各版本 */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <span className="ts-12">历史版本</span>
+                <button type="button" style={textLinkStyle} onClick={() => setHistoryOpen(open => !open)}>
+                    {historyOpen ? "收起" : "展开"}
+                </button>
+            </div>
             {historyOpen && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                     {versions.length === 0
@@ -450,25 +591,23 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                             const expanded = expandedVersion === v.version;
                             return (
                                 <div key={v.version} style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8 }}>
-                                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                                        <span className="ts-12">
-                                            v{v.version} · {REASON_LABELS[v.reason] ?? v.reason} · {formatTime(v.createdAt)}
-                                            {v.changeCounts
-                                                ? ` · 增${v.changeCounts.added} 改${v.changeCounts.updated} 删${v.changeCounts.deleted}`
-                                                : ""}
-                                        </span>
-                                        <span style={{ display: "flex", gap: 6 }}>
-                                            <MiniBtn onClick={() => setExpandedVersion(expanded ? null : v.version)}>
-                                                {expanded ? "收起" : "详情"}
-                                            </MiniBtn>
-                                            {profile && v.version !== profile.version && (
-                                                <MiniBtn onClick={() => setRestoreTarget(v)} disabled={!!busy}>
-                                                    <RotateCcw size={12} />恢复此版本
-                                                </MiniBtn>
-                                            )}
-                                        </span>
+                                    <div className="ts-12">版本号：v{v.version}</div>
+                                    <div className="ts-11 text-secondary">来源：{REASON_LABELS[v.reason] ?? v.reason}</div>
+                                    <div className="ts-11 text-secondary">更新/重建日期：{formatTime(v.createdAt)}</div>
+                                    <div className="ts-11 text-secondary">
+                                        变动情况：增 {v.changeCounts?.added ?? 0} / 改 {v.changeCounts?.updated ?? 0} / 删 {v.changeCounts?.deleted ?? 0}
                                     </div>
                                     {v.note && <div className="ts-11 text-secondary">{v.note}</div>}
+                                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                                        <MiniBtn onClick={() => setExpandedVersion(expanded ? null : v.version)}>
+                                            {expanded ? "收起详情" : "查看详情"}
+                                        </MiniBtn>
+                                        {profile && v.version !== profile.version && (
+                                            <MiniBtn onClick={() => setRestoreTarget(v)} disabled={!!busy}>
+                                                <RotateCcw size={12} />恢复此版本
+                                            </MiniBtn>
+                                        )}
+                                    </div>
                                     {expanded && (
                                         <div style={{ marginTop: 6 }}>
                                             <div className="ts-11 text-secondary">
@@ -489,79 +628,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                 </div>
                             );
                         })}
-                </div>
-            )}
-
-            {/* 当前档案正文：按分类展示 */}
-            {entries.length === 0 ? (
-                <div className="ts-12 text-secondary">
-                    当前核心记忆为空。这不是错误 —— 核心记忆只记录真正有持续影响的认识。
-                </div>
-            ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                    {groups.map(group => (
-                        <div key={group.category}>
-                            <div className="ts-11 text-secondary" style={{ fontWeight: 600, marginBottom: 4 }}>
-                                【{group.label}】
-                            </div>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                                {group.entries.map(entry => (
-                                    <div key={entry.id} style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8 }}>
-                                        {editingId === entry.id ? (
-                                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                                                <select
-                                                    className="ui-input ui-input-inline ts-12"
-                                                    value={editingCategory}
-                                                    onChange={e => setEditingCategory(e.target.value as CoreCategory)}
-                                                >
-                                                    {CORE_CATEGORIES.map(c => (
-                                                        <option key={c} value={c}>{CORE_CATEGORY_LABELS[c]}</option>
-                                                    ))}
-                                                </select>
-                                                <textarea
-                                                    className="ui-input ts-12"
-                                                    rows={3}
-                                                    value={editingContent}
-                                                    onChange={e => setEditingContent(e.target.value)}
-                                                />
-                                                <div style={{ display: "flex", gap: 6 }}>
-                                                    <MiniBtn outline={false} onClick={saveEdit}>
-                                                        <Check size={12} />保存
-                                                    </MiniBtn>
-                                                    <MiniBtn onClick={() => setEditingId(null)}>
-                                                        <X size={12} />取消
-                                                    </MiniBtn>
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <>
-                                                <div className="ts-12" style={{ whiteSpace: "pre-wrap" }}>
-                                                    {entry.content}
-                                                    {entry.locked ? <Lock size={11} style={{ marginLeft: 6, opacity: 0.6 }} /> : null}
-                                                </div>
-                                                <div className="ts-11 text-secondary" style={{ marginTop: 4 }}>
-                                                    {entry.source === "manual" ? "手动" : "自动"} · 建于 v{entry.createdVersion}
-                                                    {entry.updatedVersion !== entry.createdVersion ? ` · 改于 v${entry.updatedVersion}` : ""}
-                                                    {entry.evidenceIds.length > 0 ? ` · 依据 ${entry.evidenceIds.length} 条长期记忆` : ""}
-                                                </div>
-                                                <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
-                                                    <MiniBtn onClick={() => startEdit(entry.id, entry.content, entry.category)}>
-                                                        <Edit3 size={12} />编辑
-                                                    </MiniBtn>
-                                                    <MiniBtn onClick={() => toggleLock(entry.id, !entry.locked)}>
-                                                        {entry.locked ? <><Unlock size={12} />解锁</> : <><Lock size={12} />锁定</>}
-                                                    </MiniBtn>
-                                                    <MiniBtn onClick={() => setDeleteTarget({ id: entry.id, content: entry.content })}>
-                                                        <Trash2 size={12} />删除
-                                                    </MiniBtn>
-                                                </div>
-                                            </>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    ))}
                 </div>
             )}
 
