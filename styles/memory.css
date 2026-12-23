@@ -962,6 +962,79 @@
 }
 
 /* ══════════════════════════════════════════
+   长期记忆列表的条目菜单（编辑 / 重新总结 / 删除）
+   ──────────────────────────────────────────
+   和核心记忆的「⋯」菜单（.core-entry-menu*）统一外观：
+   同样的圆角、底色、阴影、字号、行高与危险项配色。
+   选择器带上 .mem-entry-menu-wrap 提高优先级，
+   盖掉 components.css 里早先那套样式（memory.css 后加载，同优先级也会胜出）。
+   ══════════════════════════════════════════ */
+
+.mem-entry-menu-wrap .mem-entry-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  bottom: auto;
+  left: auto;
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  min-width: 132px;
+  padding: 6px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--c-panel, #fff);
+  box-shadow:
+    0 12px 26px -8px color-mix(in srgb, #000 24%, transparent),
+    0 3px 8px -6px color-mix(in srgb, #000 14%, transparent);
+  animation: mem-group-menu-in 0.16s ease-out;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.mem-entry-menu-wrap .mem-entry-menu > button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--c-text-title);
+  font-family: inherit;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mem-entry-menu-wrap .mem-entry-menu > button + button {
+  margin-top: 2px;
+}
+
+.mem-entry-menu-wrap .mem-entry-menu > button:active {
+  background: color-mix(in srgb, var(--c-text) 8%, transparent);
+}
+
+.mem-entry-menu-wrap .mem-entry-menu > button svg {
+  flex: 0 0 auto;
+  color: var(--c-icon);
+}
+
+.mem-entry-menu-wrap .mem-entry-menu > button.is-danger {
+  color: var(--c-danger, #e5484d);
+}
+
+.mem-entry-menu-wrap .mem-entry-menu > button.is-danger svg {
+  color: var(--c-danger, #e5484d);
+}
+
+/* ══════════════════════════════════════════
    核心记忆：分类页签（浏览器标签页风格）
    ──────────────────────────────────────────
    对他人的认识 / 关系与感情 / 对自己的认识 / 个人意愿与处事原则 / 尚未解决的重要问题
@@ -1041,6 +1114,19 @@
   background: var(--c-panel, #fff);
   color: var(--c-text-title, #2C3440);
   font-weight: 700;
+}
+
+/* 纯图标页签（档案信息 / 历史版本）：正方形一点，只有图标、没有文字和 × */
+.core-cat-tab.core-cat-tab-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  padding: 7px 0;
+  gap: 0;
+}
+
+.core-cat-tab-icon > svg {
+  display: block;
 }
 
 /* 页签文字右侧的「×」：浅灰装饰按钮（只是画上去，点了不关标签） */

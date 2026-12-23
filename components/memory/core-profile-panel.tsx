@@ -5,7 +5,7 @@
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { Check, Edit3, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
+import { Check, Edit3, History, Info, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
 import type { MemoryEntry } from "@/lib/memory-types";
@@ -66,6 +66,9 @@ export type CoreProfileActions = {
     /** 上次「完整重建」中途断了：菜单项文字改为「从头开始重建」（继续重建的入口在提示里） */
     rebuildResumable: boolean;
 };
+
+/** 页签 key：两个纯图标页签（档案信息 / 历史版本）＋五个认知分类 */
+type CoreTab = "info" | "history" | CoreCategory;
 
 type Props = {
     characterId: string;
@@ -233,7 +236,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const [newCategory, setNewCategory] = useState<CoreCategory>("others");
     const [deleteTarget, setDeleteTarget] = useState<{ id: string; content: string } | null>(null);
     const [restoreTarget, setRestoreTarget] = useState<CoreProfileVersion | null>(null);
-    const [historyOpen, setHistoryOpen] = useState(false);
     const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
     const [rebuildPlan, setRebuildPlan] = useState<{
         totalPending: number;
@@ -285,17 +287,26 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
 
     const entries = profile?.entries ?? [];
     const groups = useMemo(() => groupCoreEntries(entries), [entries]);
-    /** 分类页签当前选中的分类（null = 用第一个有内容的分类） */
-    const [activeCategory, setActiveCategory] = useState<CoreCategory | null>(null);
+    /**
+     * 页签当前选中项：null = 默认选第一个分类（「对他人的认识」）。
+     * 除了五个分类，还有两个纯图标页签：info（档案信息）/ history（历史版本）。
+     */
+    const [activeTabRaw, setActiveTabRaw] = useState<CoreTab | null>(null);
     const capacity = useMemo(() => {
         const cfg = loadMemoryConfig();
         return buildCoreCapacityReport(entries, cfg.coreMemoryMaxChars ?? 12000);
     }, [entries]);
-    // 选中的分类可能因为删条目 / 改分类而消失 → 退回第一个有内容的分类
-    const currentCategory: CoreCategory | null = activeCategory && groups.some(g => g.category === activeCategory)
-        ? activeCategory
-        : (groups[0]?.category ?? null);
-    const currentGroup = groups.find(g => g.category === currentCategory) ?? null;
+    // 选中的分类可能因为删条目 / 改分类而消失 → 退回第一个有内容的分类（没有就退回信息页签）
+    const resolvedTab: CoreTab = activeTabRaw === "info" || activeTabRaw === "history"
+        ? activeTabRaw
+        : (activeTabRaw && groups.some(g => g.category === activeTabRaw)
+            ? activeTabRaw
+            : (groups[0]?.category ?? "info"));
+    const currentCategory: CoreCategory | null =
+        resolvedTab === "info" || resolvedTab === "history" ? null : resolvedTab;
+    const currentGroup = currentCategory
+        ? (groups.find(g => g.category === currentCategory) ?? null)
+        : null;
 
     const notify = (text: string) => {
         setMessage(text);
@@ -485,84 +496,18 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         return "尚未更新过。";
     };
 
+    /** 搜索框装饰（仿浏览器地址栏，纯装饰不参与交互）：左端放大镜 + 域名，右端空心五角星 */
+    const searchBar = (
+        <div className="core-cat-search" aria-hidden="true">
+            <Search size={12} strokeWidth={1.9} />
+            <span className="core-cat-search-text">memory.float.com</span>
+            <Star size={12} strokeWidth={1.7} fill="none" aria-label="收藏" />
+        </div>
+    );
+
     return (
-        // 最外层不再套一个 g-card：分类（模块）与历史版本各自一张卡片，
-        // 顶部概况与状态行是纯文字、不进卡片；内容直接排在「核心」页签的滚动区里
+        // 最外层不再套一个 g-card：每个页签一张卡片，内容直接排在「核心」页签的滚动区里
         <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
-            {/* 顶部概况：版本 / 字数 / 上次更新，三行左对齐（纯文字，不套卡片） */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                <div className="ts-13">
-                    <span className="text-secondary">当前版本：</span>
-                    {profile && profile.version > 0 ? `v${profile.version}` : "—"}
-                </div>
-                <div className="ts-13">
-                    <span className="text-secondary">字数统计：</span>
-                    {capacity.chars}/{capacity.maxChars}
-                </div>
-                <div className="ts-13">
-                    <span className="text-secondary">上次更新：</span>
-                    {progress?.lastSuccessfulGenerationAt ? formatTime(progress.lastSuccessfulGenerationAt) : "—"}
-                </div>
-                {opBusy && (
-                    <div className="ts-11 text-secondary">
-                        {opState.kind === "rebuild"
-                            ? (opState.label || "正在完整重建...")
-                            : (opState.label || "正在更新核心记忆...")}
-                    </div>
-                )}
-            </div>
-
-            {/* 状态 / 容量提醒 */}
-            <div className="ts-11 text-secondary">{statusLine()}</div>
-
-            {/* 上次「完整重建」中途断了：提示还剩多少没跑，并给出继续 / 放弃两个去处 */}
-            {resumeInfo.resumable && !opBusy && (
-                <div className="ts-11 text-secondary" style={{ padding: 8, border: "1px dashed rgba(128,128,128,.35)", borderRadius: 8 }}>
-                    上次「完整重建」中断在 {resumeInfo.doneCount}/{resumeInfo.totalCount} 条。
-                    {resumeInfo.lastError ? `（${resumeInfo.lastError}）` : ""}
-                    <div style={{ marginTop: 4 }}>
-                        已跑完的批次不会重复消耗：
-                        <button
-                            type="button"
-                            className="ts-11"
-                            style={{ ...textLinkStyle, marginLeft: 4 }}
-                            onClick={() => void handleRebuildPlan(false)}
-                        >
-                            继续重建核心记忆
-                        </button>
-                        <span>（羽毛菜单里的「从头开始重建」会丢弃进度重新来过）</span>
-                    </div>
-                </div>
-            )}
-            {capacity.overLimit && (
-                <div className="ts-11" style={{ color: "var(--color-warning, #b45309)" }}>
-                    档案已超过目标容量（约 {capacity.chars} 字 / 上限 {capacity.maxChars} 字）：系统不会自动截断，
-                    建议删掉已失效的条目或合并重复条目。
-                </div>
-            )}
-
-            {/* 未迁移的旧版记录提示（保留旧数据，绝不静默删） */}
-            {legacyCount > 0 && !migrated && (
-                <div className="ts-11 text-secondary" style={{ padding: 8, border: "1px dashed rgba(128,128,128,.35)", borderRadius: 8 }}>
-                    还有 {legacyCount} 条旧版「按周期追加」的核心记忆正在参与角色注入。
-                    <button className="ui-chip" style={{ marginLeft: 8, padding: "3px 8px", fontSize: 11 }} onClick={() => void handleMigrate()} disabled={busy}>
-                        {localBusy === "migrate" ? "迁移中..." : "迁移为只读历史"}
-                    </button>
-                    <div style={{ marginTop: 4 }}>
-                        迁移只建立新档案并把旧记录转为只读历史，不会删除旧数据；需要重建认知可以用右上角羽毛按钮里的「完整重建」。
-                    </div>
-                </div>
-            )}
-            {legacyCount > 0 && migrated && (
-                <div className="ts-11 text-secondary">
-                    已迁移：{legacyCount} 条旧版核心记忆已转为只读历史（列表在下方），不再参与角色扮演注入。
-                </div>
-            )}
-
-            {(opState.message || message) && (
-                <div className="ts-11 text-secondary">{opState.message || message}</div>
-            )}
-
             {/* 新增一条认知（由羽毛菜单的「新增一条认知」打开，放在列表上方免得被条目挡住） */}
             {adding && (
                 <div style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 6 }}>
@@ -601,49 +546,137 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             )}
 
-            {/* 当前档案正文：分类做成浏览器式页签，点哪个页签只显示那个分类的内容 */}
-            {entries.length === 0 ? (
-                <div className="ts-12 text-secondary">
-                    当前核心记忆为空。这不是错误 —— 核心记忆只记录真正有持续影响的认识。
+            {/* 浏览器式页签：最前是纯图标的「档案信息」页签（放原来页签行前面的那些文字：
+                版本 / 字数 / 状态 / 各种提示），中间五个认知分类（文字 + 浅灰「×」装饰），
+                最后是纯图标的「历史版本」页签。默认选中的仍是第一个分类「对他人的认识」。 */}
+            <div className="core-cat-block">
+                <div className="core-cat-tabs" role="tablist" aria-label="核心记忆">
+                    {/* 档案信息（纯图标页签，不带 ×） */}
+                    <button
+                        type="button"
+                        role="tab"
+                        className="core-cat-tab core-cat-tab-icon"
+                        aria-label="档案信息"
+                        title="档案信息"
+                        aria-selected={resolvedTab === "info"}
+                        data-active={resolvedTab === "info" ? "" : undefined}
+                        data-first=""
+                        onClick={() => setActiveTabRaw("info")}
+                    >
+                        <Info size={13} strokeWidth={1.9} />
+                    </button>
+                    {groups.map(group => (
+                        <button
+                            key={group.category}
+                            type="button"
+                            role="tab"
+                            className="core-cat-tab"
+                            aria-selected={resolvedTab === group.category}
+                            data-active={resolvedTab === group.category ? "" : undefined}
+                            onClick={() => setActiveTabRaw(group.category)}
+                        >
+                            {group.label}
+                            {/* 页签文字右侧的浅灰「×」（纯装饰，不参与交互） */}
+                            <span className="core-cat-tab-close" aria-hidden="true">
+                                <X size={10} strokeWidth={2.2} />
+                            </span>
+                        </button>
+                    ))}
+                    {/* 历史版本（纯图标页签，不带 ×） */}
+                    <button
+                        type="button"
+                        role="tab"
+                        className="core-cat-tab core-cat-tab-icon"
+                        aria-label="历史版本"
+                        title="历史版本"
+                        aria-selected={resolvedTab === "history"}
+                        data-active={resolvedTab === "history" ? "" : undefined}
+                        data-last=""
+                        onClick={() => setActiveTabRaw("history")}
+                    >
+                        <History size={13} strokeWidth={1.9} />
+                    </button>
                 </div>
-            ) : (
-                <>
-                    {/* 页签与下方卡片放在同一个 gap=0 的块里：外层容器的 gap 会把它们撑开 8px，
-                        那样页签和卡片就接不上了 */}
-                    <div className="core-cat-block">
-                    <div className="core-cat-tabs" role="tablist" aria-label="核心记忆分类">
-                        {/* data-first / data-last：第一个页签的左侧、最后一个页签的右侧
-                            不画外翻圆弧 —— 那边直接贴着卡片侧边对齐，不向外弯出去 */}
-                        {groups.map((group, idx) => (
-                            <button
-                                key={group.category}
-                                type="button"
-                                role="tab"
-                                className="core-cat-tab"
-                                aria-selected={group.category === currentCategory}
-                                data-active={group.category === currentCategory ? "" : undefined}
-                                data-first={idx === 0 ? "" : undefined}
-                                data-last={idx === groups.length - 1 ? "" : undefined}
-                                onClick={() => setActiveCategory(group.category)}
-                            >
-                                {group.label}
-                                {/* 页签文字右侧的浅灰「×」（纯装饰，不参与交互） */}
-                                <span className="core-cat-tab-close" aria-hidden="true">
-                                    <X size={10} strokeWidth={2.2} />
-                                </span>
-                            </button>
-                        ))}
-                    </div>
-                    {currentGroup && (
-                        // 选中分类的内容：一张卡片，条目之间用细分割线隔开
-                        <div className="g-card core-cat-panel" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
-                            {/* 搜索框装饰（仿浏览器地址栏，纯装饰不参与交互）：
-                                左端放大镜 SVG + memory.float.com，右端空心五角星 */}
-                            <div className="core-cat-search" aria-hidden="true">
-                                <Search size={12} strokeWidth={1.9} />
-                                <span className="core-cat-search-text">memory.float.com</span>
-                                <Star size={12} strokeWidth={1.7} fill="none" aria-label="收藏" />
+
+                {/* 档案信息页签：版本 / 字数 / 上次更新 / 状态 / 各种提示 */}
+                {resolvedTab === "info" && (
+                    <div className="g-card core-cat-panel" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+                        {searchBar}
+                        <div className="ts-13">
+                            <span className="text-secondary">当前版本：</span>
+                            {profile && profile.version > 0 ? `v${profile.version}` : "—"}
+                        </div>
+                        <div className="ts-13">
+                            <span className="text-secondary">字数统计：</span>
+                            {capacity.chars}/{capacity.maxChars}
+                        </div>
+                        <div className="ts-13">
+                            <span className="text-secondary">上次更新：</span>
+                            {progress?.lastSuccessfulGenerationAt ? formatTime(progress.lastSuccessfulGenerationAt) : "—"}
+                        </div>
+                        {opBusy && (
+                            <div className="ts-11 text-secondary">
+                                {opState.kind === "rebuild"
+                                    ? (opState.label || "正在完整重建...")
+                                    : (opState.label || "正在更新核心记忆...")}
                             </div>
+                        )}
+                        <div className="ts-11 text-secondary">{statusLine()}</div>
+                        {entries.length === 0 && (
+                            <div className="ts-12 text-secondary">
+                                当前核心记忆为空。这不是错误 —— 核心记忆只记录真正有持续影响的认识。
+                            </div>
+                        )}
+                        {capacity.overLimit && (
+                            <div className="ts-11" style={{ color: "var(--color-warning, #b45309)" }}>
+                                档案已超过目标容量（约 {capacity.chars} 字 / 上限 {capacity.maxChars} 字）：系统不会自动截断，
+                                建议删掉已失效的条目或合并重复条目。
+                            </div>
+                        )}
+                        {resumeInfo.resumable && !opBusy && (
+                            <div className="ts-11 text-secondary" style={{ padding: 8, border: "1px dashed rgba(128,128,128,.35)", borderRadius: 8 }}>
+                                上次「完整重建」中断在 {resumeInfo.doneCount}/{resumeInfo.totalCount} 条。
+                                {resumeInfo.lastError ? `（${resumeInfo.lastError}）` : ""}
+                                <div style={{ marginTop: 4 }}>
+                                    已跑完的批次不会重复消耗：
+                                    <button
+                                        type="button"
+                                        className="ts-11"
+                                        style={{ ...textLinkStyle, marginLeft: 4 }}
+                                        onClick={() => void handleRebuildPlan(false)}
+                                    >
+                                        继续重建核心记忆
+                                    </button>
+                                    <span>（羽毛菜单里的「从头开始重建」会丢弃进度重新来过）</span>
+                                </div>
+                            </div>
+                        )}
+                        {legacyCount > 0 && !migrated && (
+                            <div className="ts-11 text-secondary" style={{ padding: 8, border: "1px dashed rgba(128,128,128,.35)", borderRadius: 8 }}>
+                                还有 {legacyCount} 条旧版「按周期追加」的核心记忆正在参与角色注入。
+                                <button className="ui-chip" style={{ marginLeft: 8, padding: "3px 8px", fontSize: 11 }} onClick={() => void handleMigrate()} disabled={busy}>
+                                    {localBusy === "migrate" ? "迁移中..." : "迁移为只读历史"}
+                                </button>
+                                <div style={{ marginTop: 4 }}>
+                                    迁移只建立新档案并把旧记录转为只读历史，不会删除旧数据；需要重建认知可以用右上角羽毛按钮里的「完整重建」。
+                                </div>
+                            </div>
+                        )}
+                        {legacyCount > 0 && migrated && (
+                            <div className="ts-11 text-secondary">
+                                已迁移：{legacyCount} 条旧版核心记忆已转为只读历史，不再参与角色扮演注入。
+                            </div>
+                        )}
+                        {(opState.message || message) && (
+                            <div className="ts-11 text-secondary">{opState.message || message}</div>
+                        )}
+                    </div>
+                )}
+
+                {currentGroup && (
+                        // 选中的分类：一张卡片，条目之间用细分割线隔开
+                        <div className="g-card core-cat-panel" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
+                            {searchBar}
                             <div style={{ display: "flex", flexDirection: "column" }}>
                                 {currentGroup.entries.map((entry, idx) => {
                                     const evidenceEntries = evidenceOpenId === entry.id
@@ -734,26 +767,13 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                 })}
                             </div>
                         </div>
-                    )}
-                    </div>
-                </>
-            )}
+                )}
 
-            {/* 历史版本：也是「一个模块 = 一张卡片」；卡片内各版本用细分割线隔开 */}
-            <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                    <span className="ts-14" style={{ fontWeight: 700 }}>历史版本</span>
-                    <button
-                        type="button"
-                        className="ts-11"
-                        style={textLinkStyle}
-                        onClick={() => setHistoryOpen(open => !open)}
-                    >
-                        {historyOpen ? "收起" : "展开"}
-                    </button>
-                </div>
-                {historyOpen && (
-                <div style={{ display: "flex", flexDirection: "column", marginTop: 6 }}>
+                {/* 历史版本页签：一张卡片，卡片内各版本用细分割线隔开 */}
+                {resolvedTab === "history" && (
+                    <div className="g-card core-cat-panel" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
+                        {searchBar}
+                        <div style={{ display: "flex", flexDirection: "column" }}>
                     {versions.length === 0
                         ? <div className="ts-12 text-secondary">还没有历史版本。</div>
                         : versions.map((v, idx) => {
@@ -806,7 +826,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                 </div>
                             );
                         })}
-                </div>
+                        </div>
+                    </div>
                 )}
             </div>
 
