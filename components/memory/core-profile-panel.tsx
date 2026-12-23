@@ -5,7 +5,7 @@
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { Check, Edit3, FileText, History, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
+import { Archive, Check, Edit3, History, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
 import type { MemoryEntry } from "@/lib/memory-types";
@@ -540,13 +540,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             )}
 
-            {/* 共 X 条认知（右对齐，说明级字号） */}
-            {entries.length > 0 && (
-                <div className="ts-11 text-secondary" style={{ textAlign: "right" }}>
-                    共 {entries.length} 条认知
-                </div>
-            )}
-
             {/* 浏览器式页签：最前是纯图标的「档案信息」页签（放原来页签行前面的那些文字：
                 版本 / 字数 / 状态 / 各种提示），后面是五个认知分类（文字 + 浅灰「×」装饰）。
                 历史版本仍然是下方单独的卡片。默认选中的是第一个分类「对他人的认识」。 */}
@@ -564,7 +557,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                         data-first=""
                         onClick={() => setActiveTabRaw("info")}
                     >
-                        <FileText size={13} strokeWidth={1.9} />
+                        <Archive size={13} strokeWidth={1.9} />
                     </button>
                     {groups.map((group, idx) => (
                         <button
@@ -597,6 +590,10 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                         <div className="ts-13">
                             <span className="text-secondary">字数统计：</span>
                             {capacity.chars}/{capacity.maxChars}
+                        </div>
+                        <div className="ts-13">
+                            <span className="text-secondary">认知总计：</span>
+                            {entries.length}
                         </div>
                         <div className="ts-13">
                             <span className="text-secondary">上次更新：</span>
