@@ -5,7 +5,7 @@
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, Edit3, Lock, RotateCcw, Trash2, Unlock, X } from "lucide-react";
+import { Check, Edit3, Lock, MoreHorizontal, RotateCcw, Trash2, Unlock, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
 import type { MemoryEntry } from "@/lib/memory-types";
@@ -98,25 +98,77 @@ const miniBtnStyle: CSSProperties = {
     gap: 4,
 };
 
-function MiniBtn({ onClick, disabled, outline, danger, children }: {
+function MiniBtn({ onClick, disabled, outline, children }: {
     onClick: () => void;
     disabled?: boolean;
-    /** false = 主按钮样式（用于「更新/重建」这类主操作） */
+    /** false = 主按钮样式（用于「保存」这类主操作） */
     outline?: boolean;
-    /** true = 危险操作：文字与图标都为红色（「删除」） */
-    danger?: boolean;
     children: ReactNode;
 }) {
     return (
         <button
             type="button"
             className={`ui-btn ${outline === false ? "ui-btn-primary" : "ui-btn-outline"}`}
-            style={danger ? { ...miniBtnStyle, color: "#ef4444" } : miniBtnStyle}
+            style={miniBtnStyle}
             onClick={onClick}
             disabled={disabled}
         >
             {children}
         </button>
+    );
+}
+
+/** 每条认知的「⋯」菜单：编辑 / 锁定 / 删除。按钮下方空间不够时自动朝上弹 */
+function CoreEntryMenu({ locked, onEdit, onToggleLock, onDelete }: {
+    locked: boolean;
+    onEdit: () => void;
+    onToggleLock: () => void;
+    onDelete: () => void;
+}) {
+    const [open, setOpen] = useState(false);
+    const [placement, setPlacement] = useState<"down" | "up">("down");
+    const close = () => setOpen(false);
+
+    return (
+        <div className="core-entry-menu-wrap">
+            <button
+                type="button"
+                className="core-entry-menu-btn"
+                aria-label="编辑 / 锁定 / 删除"
+                aria-expanded={open}
+                onClick={event => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    // 菜单项 3 个 + 内边距 ≈ 140px：下方放不下就改朝上
+                    setPlacement(window.innerHeight - rect.bottom < 150 ? "up" : "down");
+                    setOpen(prev => !prev);
+                }}
+            >
+                <MoreHorizontal size={16} strokeWidth={1.9} />
+            </button>
+            {open && (
+                <>
+                    <button type="button" className="core-entry-menu-backdrop" aria-label="关闭菜单" onClick={close} />
+                    <div
+                        className="core-entry-menu"
+                        data-placement={placement}
+                        onClick={event => event.stopPropagation()}
+                    >
+                        <button type="button" className="core-entry-menu-item" onClick={() => { close(); onEdit(); }}>
+                            <Edit3 size={13} />
+                            <span>编辑</span>
+                        </button>
+                        <button type="button" className="core-entry-menu-item" onClick={() => { close(); onToggleLock(); }}>
+                            {locked ? <Unlock size={13} /> : <Lock size={13} />}
+                            <span>{locked ? "解锁" : "锁定"}</span>
+                        </button>
+                        <button type="button" className="core-entry-menu-item is-danger" onClick={() => { close(); onDelete(); }}>
+                            <Trash2 size={13} />
+                            <span>删除</span>
+                        </button>
+                    </div>
+                </>
+            )}
+        </div>
     );
 }
 
@@ -546,21 +598,30 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                         {entry.content}
                                                         {entry.locked ? <Lock size={11} style={{ marginLeft: 6, opacity: 0.6 }} /> : null}
                                                     </div>
-                                                    <div className="ts-11 text-secondary" style={{ marginTop: 4 }}>
-                                                        依据 {entry.evidenceIds.length} 条长期记忆
-                                                        {entry.evidenceIds.length > 0 && (
-                                                            <>
-                                                                ，
-                                                                <button
-                                                                    type="button"
-                                                                    className="ts-11"
-                                                                    style={textLinkStyle}
-                                                                    onClick={() => void toggleEvidence(entry.id)}
-                                                                >
-                                                                    {evidenceOpenId === entry.id ? "收起" : "点击查看"}
-                                                                </button>
-                                                            </>
-                                                        )}
+                                                    {/* 依据行 + 右端「⋯」菜单（编辑 / 锁定 / 删除都收在这个菜单里） */}
+                                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4 }}>
+                                                        <div className="ts-12 text-secondary" style={{ flex: 1, minWidth: 0 }}>
+                                                            依据 {entry.evidenceIds.length} 条长期记忆
+                                                            {entry.evidenceIds.length > 0 && (
+                                                                <>
+                                                                    ，
+                                                                    <button
+                                                                        type="button"
+                                                                        className="ts-12"
+                                                                        style={textLinkStyle}
+                                                                        onClick={() => void toggleEvidence(entry.id)}
+                                                                    >
+                                                                        {evidenceOpenId === entry.id ? "收起" : "点击查看"}
+                                                                    </button>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                        <CoreEntryMenu
+                                                            locked={Boolean(entry.locked)}
+                                                            onEdit={() => startEdit(entry.id, entry.content, entry.category)}
+                                                            onToggleLock={() => toggleLock(entry.id, !entry.locked)}
+                                                            onDelete={() => setDeleteTarget({ id: entry.id, content: entry.content })}
+                                                        />
                                                     </div>
                                                     {evidenceOpenId === entry.id && (
                                                         <div style={{ marginTop: 4, paddingLeft: 8, borderLeft: "2px solid rgba(128,128,128,.3)" }}>
@@ -575,17 +636,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                             ))}
                                                         </div>
                                                     )}
-                                                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
-                                                        <MiniBtn onClick={() => startEdit(entry.id, entry.content, entry.category)}>
-                                                            <Edit3 size={12} />编辑
-                                                        </MiniBtn>
-                                                        <MiniBtn onClick={() => toggleLock(entry.id, !entry.locked)}>
-                                                            {entry.locked ? <><Unlock size={12} />解锁</> : <><Lock size={12} />锁定</>}
-                                                        </MiniBtn>
-                                                        <MiniBtn danger onClick={() => setDeleteTarget({ id: entry.id, content: entry.content })}>
-                                                            <Trash2 size={12} />删除
-                                                        </MiniBtn>
-                                                    </div>
                                                 </>
                                             )}
                                         </div>

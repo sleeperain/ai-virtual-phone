@@ -848,5 +848,118 @@
   }
 }
 
+/* ══════════════════════════════════════════
+   核心记忆（当前认知档案）：每条认知右端的「⋯」菜单
+   ──────────────────────────────────────────
+   编辑 / 锁定 / 删除不再排成三个大按钮，收进这个小菜单里，
+   与「依据 N 条长期记忆，点击查看」同一行、靠最右。
+   菜单贴在按钮下方；下方空间不够时 data-placement="up" 改朝上弹。
+   结构（components/memory/core-profile-panel.tsx 的 CoreEntryMenu）：
+     .core-entry-menu-wrap
+       > .core-entry-menu-btn            ⋯ 按钮
+       + .core-entry-menu-backdrop       点外面关闭（全屏透明）
+       + .core-entry-menu[data-placement] > .core-entry-menu-item
+   ══════════════════════════════════════════ */
+
+.core-entry-menu-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+
+.core-entry-menu-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--c-icon);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.core-entry-menu-btn:active {
+  background: color-mix(in srgb, var(--c-icon) 14%, transparent);
+}
+
+.core-entry-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.core-entry-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  min-width: 132px;
+  padding: 6px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--c-panel, #fff);
+  box-shadow:
+    0 12px 26px -8px color-mix(in srgb, #000 24%, transparent),
+    0 3px 8px -6px color-mix(in srgb, #000 14%, transparent);
+  animation: mem-group-menu-in 0.16s ease-out;
+}
+
+/* 下方放不下：改朝上弹 */
+.core-entry-menu[data-placement="up"] {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.core-entry-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--c-text-title);
+  font-family: inherit;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.core-entry-menu-item + .core-entry-menu-item {
+  margin-top: 2px;
+}
+
+.core-entry-menu-item:active {
+  background: color-mix(in srgb, var(--c-text) 8%, transparent);
+}
+
+.core-entry-menu-item svg {
+  flex: 0 0 auto;
+  color: var(--c-icon);
+}
+
+.core-entry-menu-item.is-danger {
+  color: var(--c-danger, #e5484d);
+}
+
+.core-entry-menu-item.is-danger svg {
+  color: var(--c-danger, #e5484d);
+}
+
 
 
