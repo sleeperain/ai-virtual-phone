@@ -4,7 +4,7 @@
 // 核心记忆（覆盖式核心认知档案）面板 —— 嵌在记忆库「核心记忆」页签里，
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Check, Edit3, Lock, MoreHorizontal, RotateCcw, Trash2, Unlock, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
@@ -37,9 +37,15 @@ import {
 import {
     migrateLegacyCoreMemory,
     restoreCoreProfileVersion,
-    runCoreMemoryPipeline,
     runCoreMemoryRebuild,
 } from "@/lib/core-memory-builder";
+import {
+    getCoreOpServerState,
+    getCoreOpState,
+    runCoreRebuildOp,
+    runCoreUpdateOp,
+    subscribeCoreOp,
+} from "@/lib/core-memory-ops";
 
 /**
  * 面板对外暴露的操作：记忆库底部羽毛按钮的菜单里直接调用这几个方法，
@@ -204,7 +210,17 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const [versions, setVersions] = useState<CoreProfileVersion[]>([]);
     const [legacyCount, setLegacyCount] = useState(0);
     const [migrated, setMigrated] = useState(false);
-    const [busy, setBusy] = useState<"" | "update" | "rebuild" | "migrate" | "restore" | "save">("");
+    // 更新 / 重建的运行状态放在模块级 store：切走页签（面板卸载）也不会丢，
+    // 切回来还能看到「正在更新…」和结果提示（见 lib/core-memory-ops.ts）
+    const opState = useSyncExternalStore(
+        subscribeCoreOp,
+        useCallback(() => getCoreOpState(characterId), [characterId]),
+        getCoreOpServerState,
+    );
+    const opBusy = opState.kind !== "";
+    /** 面板内的其它短操作（生成重建计划 / 迁移 / 恢复 / 保存） */
+    const [localBusy, setLocalBusy] = useState<"" | "plan" | "migrate" | "restore" | "save">("");
+    const busy = opBusy || Boolean(localBusy);
     const [message, setMessage] = useState("");
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editingContent, setEditingContent] = useState("");
@@ -217,7 +233,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const [historyOpen, setHistoryOpen] = useState(false);
     const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
     const [rebuildPlan, setRebuildPlan] = useState<{ totalPending: number; batches: number; earliest: string; latest: string } | null>(null);
-    const [rebuildProgress, setRebuildProgress] = useState("");
     /** 「依据X条长期记忆，点击查看」：当前展开依据的认知 id 与它的长期记忆正文 */
     const [evidenceOpenId, setEvidenceOpenId] = useState<string | null>(null);
     const [evidencePool, setEvidencePool] = useState<MemoryEntry[] | null>(null);
@@ -278,31 +293,20 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         onChanged?.();
     };
 
+    // 更新 / 重建：真正的运行状态在模块级 store（lib/core-memory-ops.ts），
+    // 切走页签、面板卸载也照常跑完；回来能接着看到进度与结论。
     const handleUpdate = async () => {
         if (busy) return;
-        setBusy("update");
-        try {
-            const res = await runCoreMemoryPipeline(characterId, characterName);
-            if (!res.success) {
-                notify(res.error || "更新失败，原有核心记忆未受影响");
-            } else if (res.statusKind === "skipped_no_pending") {
-                notify(describeCoreUpdateStatus("skipped_no_pending").message);
-            } else if (res.skippedNoChange) {
-                notify(describeCoreUpdateStatus("success_no_change").message);
-            } else {
-                notify(describeCoreUpdateStatus("success", { added: res.added, updated: res.updated, deleted: res.deleted }).message
-                    + (res.capacityWarning ? `（${res.capacityWarning}）` : ""));
-            }
-        } finally {
-            setBusy("");
-            void refresh();
-            onChanged?.();
-        }
+        const res = await runCoreUpdateOp(characterId, characterName);
+        showNotice?.(res.message);
+        setMessage("");
+        void refresh();
+        onChanged?.();
     };
 
     const handleRebuildPlan = async () => {
         if (busy) return;
-        setBusy("rebuild");
+        setLocalBusy("plan");
         try {
             const res = await runCoreMemoryRebuild(characterId, characterName, { planOnly: true });
             if (!res.success || !res.plan) {
@@ -311,38 +315,28 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
             }
             setRebuildPlan(res.plan);
         } finally {
-            setBusy("");
+            setLocalBusy("");
         }
     };
 
     const handleRebuildConfirm = async () => {
         if (busy) return;
         setRebuildPlan(null);
-        setBusy("rebuild");
-        setRebuildProgress("");
-        try {
-            const res = await runCoreMemoryRebuild(characterId, characterName, {
-                onProgress: p => setRebuildProgress(`第 ${p.doneBatches}/${p.totalBatches} 批（${p.processedCount} 条长期记忆）`),
-            });
-            notify(res.success
-                ? `完整重建完成：共 ${res.rebuiltEntries} 条认知（${res.batches} 批）`
-                : (res.error || "重建失败，原有核心记忆未受影响"));
-        } finally {
-            setBusy("");
-            setRebuildProgress("");
-            void refresh();
-            onChanged?.();
-        }
+        const res = await runCoreRebuildOp(characterId, characterName);
+        showNotice?.(res.message);
+        setMessage("");
+        void refresh();
+        onChanged?.();
     };
 
     const handleMigrate = async () => {
         if (busy) return;
-        setBusy("migrate");
+        setLocalBusy("migrate");
         try {
             const res = await migrateLegacyCoreMemory(characterId);
             notify(res.success ? (res.message || "迁移完成") : (res.error || "迁移失败"));
         } finally {
-            setBusy("");
+            setLocalBusy("");
             void refresh();
             onChanged?.();
         }
@@ -352,14 +346,14 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         const target = restoreTarget;
         setRestoreTarget(null);
         if (!target) return;
-        setBusy("restore");
+        setLocalBusy("restore");
         try {
             const res = await restoreCoreProfileVersion(characterId, target.version);
             notify(res.success
                 ? `已把 v${target.version} 的内容恢复为当前核心记忆（新版本 v${res.newVersion}，历史版本全部保留）`
                 : (res.error || "恢复失败"));
         } finally {
-            setBusy("");
+            setLocalBusy("");
             void refresh();
             onChanged?.();
         }
@@ -373,7 +367,9 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
             rebuild: () => { void handleRebuildPlan(); },
             toggleAdd: () => setAdding(open => !open),
             busy: Boolean(busy),
-            busyLabel: busy === "rebuild" ? (rebuildProgress || "重建中...") : (busy === "update" ? "更新中..." : ""),
+            busyLabel: opState.kind === "rebuild"
+                ? (opState.label || "重建中...")
+                : (opState.kind === "update" ? (opState.label || "更新中...") : ""),
         };
         return () => { actionsRef.current = null; };
     });
@@ -474,9 +470,11 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                     <span className="text-secondary">上次更新：</span>
                     {progress?.lastSuccessfulGenerationAt ? formatTime(progress.lastSuccessfulGenerationAt) : "—"}
                 </div>
-                {(busy === "update" || busy === "rebuild") && (
+                {opBusy && (
                     <div className="ts-11 text-secondary">
-                        {busy === "rebuild" ? (rebuildProgress || "正在完整重建...") : "正在更新核心记忆..."}
+                        {opState.kind === "rebuild"
+                            ? (opState.label || "正在完整重建...")
+                            : (opState.label || "正在更新核心记忆...")}
                     </div>
                 )}
             </div>
@@ -494,8 +492,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
             {legacyCount > 0 && !migrated && (
                 <div className="ts-11 text-secondary" style={{ padding: 8, border: "1px dashed rgba(128,128,128,.35)", borderRadius: 8 }}>
                     还有 {legacyCount} 条旧版「按周期追加」的核心记忆正在参与角色注入。
-                    <button className="ui-chip" style={{ marginLeft: 8, padding: "3px 8px", fontSize: 11 }} onClick={() => void handleMigrate()} disabled={!!busy}>
-                        {busy === "migrate" ? "迁移中..." : "迁移为只读历史"}
+                    <button className="ui-chip" style={{ marginLeft: 8, padding: "3px 8px", fontSize: 11 }} onClick={() => void handleMigrate()} disabled={busy}>
+                        {localBusy === "migrate" ? "迁移中..." : "迁移为只读历史"}
                     </button>
                     <div style={{ marginTop: 4 }}>
                         迁移只建立新档案并把旧记录转为只读历史，不会删除旧数据；需要重建认知可以用右上角羽毛按钮里的「完整重建」。
@@ -508,7 +506,9 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             )}
 
-            {message && <div className="ts-11 text-secondary">{message}</div>}
+            {(opState.message || message) && (
+                <div className="ts-11 text-secondary">{opState.message || message}</div>
+            )}
 
             {/* 新增一条认知（由羽毛菜单的「新增一条认知」打开，放在列表上方免得被条目挡住） */}
             {adding && (

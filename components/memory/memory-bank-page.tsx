@@ -580,6 +580,20 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         setLongTermEntries(prev => patchList(prev, "long_term"));
     }, []);
 
+    // 核心记忆更新/重建完成后（可能是在别的页签跑完的）：刷新当前角色的详情数据与首页统计。
+    // 核心记忆面板切走页签会卸载，靠这个事件把结果补回界面，不然回来还是一片“没变化”。
+    useEffect(() => {
+        const onCoreUpdated = (ev: Event) => {
+            const detail = (ev as CustomEvent).detail as { characterId?: string } | undefined;
+            if (!selectedCharId) return;
+            if (detail?.characterId && detail.characterId !== selectedCharId) return;
+            void loadDetailData(selectedCharId);
+            loadCharacterList();
+        };
+        window.addEventListener("core-memory-updated", onCoreUpdated);
+        return () => window.removeEventListener("core-memory-updated", onCoreUpdated);
+    }, [selectedCharId, loadDetailData, loadCharacterList]);
+
     // 换标签页 / 换角色 / 换搜索条件 / 换分组时，列表退回第一屏
     useEffect(() => {
         setEntryPageLimit(MEMORY_ENTRY_PAGE_SIZE);
