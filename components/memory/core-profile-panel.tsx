@@ -458,7 +458,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     };
 
     return (
-        <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+        // 拆掉最外层那张 g-card 大外框：内容直接在「核心」页签的滚动区里排下去
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
             {/* 顶部概况：版本 / 字数 / 上次更新，三行左对齐（标签用次级色、值用主色，同字号） */}
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 <div className="ts-13">
