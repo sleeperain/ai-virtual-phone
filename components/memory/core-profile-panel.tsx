@@ -454,11 +454,11 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     };
 
     return (
-        // 最外层不再套一个 g-card：改成一个模块（分类 / 概况 / 历史版本）一张卡片，
-        // 卡片之间用 gap 隔开，内容直接在「核心」页签的滚动区里排下去
+        // 最外层不再套一个 g-card：分类（模块）与历史版本各自一张卡片，
+        // 顶部概况与状态行是纯文字、不进卡片；内容直接排在「核心」页签的滚动区里
         <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
-            {/* 顶部概况：版本 / 字数 / 上次更新，三行左对齐（标签用次级色、值用主色，同字号） */}
-            <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 2 }}>
+            {/* 顶部概况：版本 / 字数 / 上次更新，三行左对齐（纯文字，不套卡片） */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 <div className="ts-13">
                     <span className="text-secondary">当前版本：</span>
                     {profile && profile.version > 0 ? `v${profile.version}` : "—"}
