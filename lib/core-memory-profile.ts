@@ -213,6 +213,34 @@ export function getCoreVersion(characterId: string, version: number): CoreProfil
     return listCoreVersions(characterId).find(v => v.version === version) ?? null;
 }
 
+/**
+ * 手动删掉一条历史版本（只删这一个历史快照）。
+ * 当前生效档案不动、长期记忆不动；别的历史版本也不动。
+ */
+export function deleteCoreVersion(characterId: string, version: number): { ok: boolean; error?: string } {
+    if (!characterId) return { ok: false, error: "缺少角色" };
+    const versions = listCoreVersions(characterId);
+    const rest = versions.filter(v => v.version !== version);
+    if (rest.length === versions.length) return { ok: false, error: `找不到版本 v${version}` };
+    try {
+        persistVersions(characterId, rest);
+        return { ok: true };
+    } catch (err) {
+        return { ok: false, error: `删除历史版本失败：${(err as Error)?.message || String(err)}` };
+    }
+}
+
+/** 清空该角色的全部历史版本（当前生效档案不受影响） */
+export function clearCoreVersions(characterId: string): { ok: boolean; error?: string } {
+    if (!characterId) return { ok: false, error: "缺少角色" };
+    try {
+        persistVersions(characterId, []);
+        return { ok: true };
+    } catch (err) {
+        return { ok: false, error: `清空历史版本失败：${(err as Error)?.message || String(err)}` };
+    }
+}
+
 export function loadCoreProgress(characterId: string): CoreMemoryProgress {
     if (!characterId) return emptyProgress();
     const parsed = safeParse<CoreMemoryProgress>(kvGet(progressKey(characterId)));

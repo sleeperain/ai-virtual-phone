@@ -34,7 +34,7 @@ export type MemoryConfig = {
     longTermTokenBudget: number;            // token limit for injected long-term memories
     /** 核心认知档案容量上限（正文字符数，默认 12000）：只用于提醒与容量整理依据，绝不按条目截断 */
     coreMemoryMaxChars?: number;
-    /** 核心记忆历史版本保留数量（默认 30）：只丢最旧的历史版本，不动当前档案与长期记忆 */
+    /** 核心记忆历史版本保留数量（默认 10）：只丢最旧的历史版本，不动当前档案与长期记忆 */
     coreMemoryHistoryLimit?: number;
     /** 结构化输出解析失败时的格式修复重试次数（默认 1） */
     coreMemoryDeltaRetries?: number;
@@ -1406,7 +1406,7 @@ export const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
     coreMemoryTokenBudget: 100000,
     longTermTokenBudget: 4000,
     coreMemoryMaxChars: 12000,
-    coreMemoryHistoryLimit: 30,
+    coreMemoryHistoryLimit: 10,
     coreMemoryDeltaRetries: 1,
     coreMemoryBatchSize: 40,
     coreMemoryGuardMinEntries: 6,

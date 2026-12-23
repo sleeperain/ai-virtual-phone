@@ -5,7 +5,7 @@
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { Archive, Check, Edit3, History, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
+import { AlertCircle, Archive, Check, Edit3, History, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
 import type { MemoryEntry } from "@/lib/memory-types";
@@ -24,6 +24,8 @@ import {
     buildCoreCapacityReport,
     commitCoreProfile,
     deleteCoreEntryManually,
+    deleteCoreVersion,
+    clearCoreVersions,
     describeCoreChangeView,
     describeCoreUpdateStatus,
     formatCoreProfileForInjection,
@@ -110,18 +112,20 @@ const miniBtnStyle: CSSProperties = {
     gap: 4,
 };
 
-function MiniBtn({ onClick, disabled, outline, children }: {
+function MiniBtn({ onClick, disabled, outline, danger, children }: {
     onClick: () => void;
     disabled?: boolean;
     /** false = 主按钮样式（用于「保存」这类主操作） */
     outline?: boolean;
+    /** true = 危险操作：文字与图标标红（「删除」） */
+    danger?: boolean;
     children: ReactNode;
 }) {
     return (
         <button
             type="button"
             className={`ui-btn ${outline === false ? "ui-btn-primary" : "ui-btn-outline"}`}
-            style={miniBtnStyle}
+            style={danger ? { ...miniBtnStyle, color: "var(--c-danger, #e5484d)" } : miniBtnStyle}
             onClick={onClick}
             disabled={disabled}
         >
@@ -238,6 +242,9 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const [restoreTarget, setRestoreTarget] = useState<CoreProfileVersion | null>(null);
     const [historyOpen, setHistoryOpen] = useState(false);
     const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
+    /** 待确认删除的历史版本（单个） / 是否确认清空全部历史版本 */
+    const [deleteVersionTarget, setDeleteVersionTarget] = useState<CoreProfileVersion | null>(null);
+    const [clearVersionsConfirm, setClearVersionsConfirm] = useState(false);
     const [rebuildPlan, setRebuildPlan] = useState<{
         totalPending: number;
         batches: number;
@@ -481,6 +488,34 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         if (!profile) return;
         const result = updateCoreEntryManually(profile, id, { locked }, historyLimit);
         commitManual(result, locked ? "已锁定：自动更新不会再修改或删除这条认知" : "已解锁");
+    };
+
+    /** 手动删掉一个历史版本（当前档案与其余历史版本不动） */
+    const confirmDeleteVersion = () => {
+        const target = deleteVersionTarget;
+        setDeleteVersionTarget(null);
+        if (!target) return;
+        const res = deleteCoreVersion(characterId, target.version);
+        if (!res.ok) {
+            notify(res.error || "删除历史版本失败");
+            return;
+        }
+        if (expandedVersion === target.version) setExpandedVersion(null);
+        notify(`已删除历史版本 v${target.version}（当前核心记忆与长期记忆不受影响）`);
+        void refresh();
+    };
+
+    /** 清空该角色的全部历史版本 */
+    const confirmClearVersions = () => {
+        setClearVersionsConfirm(false);
+        const res = clearCoreVersions(characterId);
+        if (!res.ok) {
+            notify(res.error || "清空历史版本失败");
+            return;
+        }
+        setExpandedVersion(null);
+        notify("已清空全部历史版本（当前核心记忆与长期记忆不受影响）");
+        void refresh();
     };
 
     const statusLine = () => {
@@ -763,14 +798,27 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                         <History size={14} strokeWidth={1.9} />
                         历史版本
                     </span>
-                    <button
-                        type="button"
-                        className="ts-11"
-                        style={textLinkStyle}
-                        onClick={() => setHistoryOpen(open => !open)}
-                    >
-                        {historyOpen ? "收起" : "展开"}
-                    </button>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                        {versions.length > 0 && (
+                            <button
+                                type="button"
+                                className="ts-11"
+                                style={{ ...textLinkStyle, color: "var(--c-danger, #e5484d)" }}
+                                onClick={() => setClearVersionsConfirm(true)}
+                                disabled={busy}
+                            >
+                                清空
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="ts-11"
+                            style={textLinkStyle}
+                            onClick={() => setHistoryOpen(open => !open)}
+                        >
+                            {historyOpen ? "收起" : "展开"}
+                        </button>
+                    </span>
                 </div>
                 {historyOpen && (
                 <div style={{ display: "flex", flexDirection: "column", marginTop: 6 }}>
@@ -805,6 +853,9 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                 <RotateCcw size={12} />恢复此版本
                                             </MiniBtn>
                                         )}
+                                        <MiniBtn danger onClick={() => setDeleteVersionTarget(v)} disabled={!!busy}>
+                                            <Trash2 size={12} />删除
+                                        </MiniBtn>
                                     </div>
                                     {expanded && (
                                         <div style={{ marginTop: 6 }}>
@@ -845,6 +896,28 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                     message="所选版本的内容会复制成一个新的当前版本，之后的历史版本全部保留；长期记忆的处理进度不会回退（不会重新跑一遍旧总结）。"
                     onConfirm={() => void handleRestoreConfirm()}
                     onCancel={() => setRestoreTarget(null)}
+                />
+            )}
+            {deleteVersionTarget && (
+                <ConfirmDialog
+                    title={`删除历史版本 v${deleteVersionTarget.version}？`}
+                    message={`将只删掉这一个历史快照（${REASON_LABELS[deleteVersionTarget.reason] ?? deleteVersionTarget.reason} · ${formatTime(deleteVersionTarget.createdAt)}）。\n\n当前生效的核心记忆、其他历史版本与长期记忆都不受影响；删除后无法恢复。`}
+                    icon={AlertCircle}
+                    variant="danger"
+                    confirmLabel="删除"
+                    onConfirm={confirmDeleteVersion}
+                    onCancel={() => setDeleteVersionTarget(null)}
+                />
+            )}
+            {clearVersionsConfirm && (
+                <ConfirmDialog
+                    title="清空全部历史版本？"
+                    message={`将删掉全部 ${versions.length} 个历史快照。\n\n当前生效的核心记忆、长期记忆都不受影响；清空后无法恢复。`}
+                    icon={AlertCircle}
+                    variant="danger"
+                    confirmLabel="清空"
+                    onConfirm={confirmClearVersions}
+                    onCancel={() => setClearVersionsConfirm(false)}
                 />
             )}
             {rebuildPlan && (
