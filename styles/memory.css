@@ -985,8 +985,10 @@
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  /* 两端各留 12px：选中页签下方的「外翻圆弧」会伸出页签本身 10px，不留边会被滚动容器裁掉 */
-  padding: 0 12px;
+  /* 不留左右内边距：第一个页签的左边要与卡片左侧对齐。
+     外翻圆弧只画在「非首尾」的内侧边上（见 data-first / data-last），
+     全部落在滚动容器内部，不会伸出去被裁掉 */
+  padding: 0;
   /* 让选中页签的底边压住下面卡片的顶边，看不出接缝 */
   margin-bottom: -1px;
   overflow-x: auto;
@@ -1065,6 +1067,13 @@
     transparent 9.5px,
     var(--c-panel, #fff) 10px
   );
+}
+
+/* 第一个页签的左侧、最后一个页签的右侧：不画外翻圆弧。
+   这两边本来就是贴着卡片侧边的，直接对齐就行，不需要向外弯出去 */
+.core-cat-tab[data-active][data-first]::before,
+.core-cat-tab[data-active][data-last]::after {
+  display: none;
 }
 
 /* 选中分类的内容卡片：顶边做成直角，跟页签连成一体 */

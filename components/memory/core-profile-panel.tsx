@@ -612,7 +612,9 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                         那样页签和卡片就接不上了 */}
                     <div className="core-cat-block">
                     <div className="core-cat-tabs" role="tablist" aria-label="核心记忆分类">
-                        {groups.map(group => (
+                        {/* data-first / data-last：第一个页签的左侧、最后一个页签的右侧
+                            不画外翻圆弧 —— 那边直接贴着卡片侧边对齐，不向外弯出去 */}
+                        {groups.map((group, idx) => (
                             <button
                                 key={group.category}
                                 type="button"
@@ -620,6 +622,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                 className="core-cat-tab"
                                 aria-selected={group.category === currentCategory}
                                 data-active={group.category === currentCategory ? "" : undefined}
+                                data-first={idx === 0 ? "" : undefined}
+                                data-last={idx === groups.length - 1 ? "" : undefined}
                                 onClick={() => setActiveCategory(group.category)}
                             >
                                 {group.label}
