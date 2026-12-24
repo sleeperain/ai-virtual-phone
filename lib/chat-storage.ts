@@ -12,7 +12,12 @@ import { loadCharacters } from "./character-storage";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { emitChatPluginEvent, runChatPluginTransformSync } from "./chat-plugin-hooks";
 import { applyBackpackMarkers, hasBackpackMarker, stripBackpackMarkers } from "./backpack-markers";
-import { resolveCharacterName, type BackpackItem } from "./backpack-storage";
+import {
+    mutateBackpackItems,
+    resolveCharacterIdByName,
+    resolveCharacterName,
+    type BackpackItem,
+} from "./backpack-storage";
 import { parseAIResponse } from "./rich-message-parser";
 import { formatRichMediaForHistory } from "./llm-prompt-assembler";
 import { extractTextToolDirectiveText } from "./text-tool-protocol";
@@ -182,6 +187,8 @@ export type ChatMessage = {
         giftDeliveredAt?: string;// 到货时间
         giftSentAt?: string;     // 送出时间
         giftReceiverName?: string; // 收礼人显示名（背包送出时记录）
+        /** 背包转出生成的卡片才会带：那件物品已经在背包里了，收卡片时不要再记一件 */
+        giftBackpackItemId?: string;
         paymentRequestId?: string; // 代付请求 ID
         shoppingOrderId?: string;  // 代付关联购物订单 ID
         paymentRequestAmountLabel?: string; // 代付金额展示
@@ -1290,6 +1297,9 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     _messagesCache.push(newMsg);
     dbPutMessage(newMsg);
 
+    // 角色发来的礼物卡片：礼物同时记进收货方的背包（私聊进我的背包，群里送给谁就进谁的）
+    settleGiftCardIntoBackpack(newMsg);
+
     // Auto update session last message only for records that can produce a list preview.
     // 优化：直接增量更新内存会话缓存并异步写单条，避免每次发送都走 loadChatSessions +
     // saveChatSessions 触发全量会话预览重算（会话/消息多了以后会明显卡顿）。
@@ -1335,6 +1345,72 @@ function resolveBackpackActor(msg: { sessionId: string; senderCharacterId?: stri
     return "";
 }
 
+/**
+ * 角色发来的礼物卡片落进背包。
+ *
+ * 角色送礼有两条路：
+ *   1. 背包标记 [给予用户:…] —— 物品从他自己的背包转过来，走 applyBackpackMarkers；
+ *   2. 回复里写 [礼物:商品名]（群聊可带收礼人 [礼物:商品名:收礼人]）—— 只解析出一张卡片。
+ * 第 2 条以前卡片发出来就到此为止，东西没进任何人的背包：聊天里看得见礼物，
+ * 打开背包什么都没有。这里补上落库 —— 卡片入账时，礼物同时记进收货方的背包。
+ *
+ * 由背包转出生成的卡片带 giftBackpackItemId（那件东西早就在背包里了），跳过，避免记成两件。
+ */
+function settleGiftCardIntoBackpack(message: ChatMessage): void {
+    if (message.role !== "assistant" || message.mediaType !== "gift") return;
+    const data = message.mediaData;
+    if (!data || data.giftBackpackItemId) return;
+    const title = String(data.giftName || data.label || "").trim();
+    if (!title) return;
+
+    const giverId = message.senderCharacterId || resolveBackpackActor(message);
+    const giverName = String(message.senderName || resolveCharacterName(giverId) || "角色").trim();
+
+    // 私聊卡片没有 recipientName（收礼人就是用户）；群里卡片自带收礼人名字：
+    // 认得出是别的角色就记到那个角色的背包，用户本人 / 认不出来就记进我的背包。
+    let recipient: "user" | "character" = "user";
+    let recipientCharacterId = "";
+    const recipientName = String(data.recipientName || "").trim();
+    if (recipientName) {
+        let userName = "";
+        try {
+            userName = String(resolveUserIdentity()?.name || "").trim();
+        } catch {
+            /* 身份读不出来就按用户处理 */
+        }
+        const targetId = resolveCharacterIdByName(recipientName);
+        if (targetId && targetId !== giverId && recipientName !== userName) {
+            recipient = "character";
+            recipientCharacterId = targetId;
+        }
+    }
+
+    const now = Date.now();
+    mutateBackpackItems(items => {
+        const itemId = `bp_card_${message.id}`;
+        if (items.some(it => it.id === itemId)) return; // 幂等：同一条卡片只记一件
+        items.unshift({
+            id: itemId,
+            title,
+            source: giverName,
+            value: "--",
+            date: formatRichTimeLabel(),
+            note: "",
+            customImage: "",
+            previewIcon: data.giftPreviewIcon,
+            tone: data.giftTone as BackpackItem["tone"],
+            recipient,
+            characterId: recipientCharacterId,
+            injected: recipient === "character",
+            visibleTo: [],
+            isManual: false,
+            isRoleAdded: true,
+            userEdited: true,
+            timestamp: now,
+        });
+    });
+}
+
 /** 角色送出物品后在会话里补一张礼物卡片（放入/转送不产生卡片） */
 function queueBackpackGiftCards(sessionId: string, characterId: string, items: BackpackItem[]): void {
     if (typeof window === "undefined") return;
@@ -1363,6 +1439,8 @@ function queueBackpackGiftCards(sessionId: string, characterId: string, items: B
                     mediaData: {
                         giftOrderId: gift.orderId,
                         giftItemId: gift.itemId,
+                        // 这件东西已经从背包转出去了，收卡片时别再记一遍（见 settleGiftCardIntoBackpack）
+                        giftBackpackItemId: gift.id,
                         giftName: gift.title,
                         giftMerchantLabel: gift.source,
                         giftPriceLabel: gift.value === "--" ? "" : gift.value,

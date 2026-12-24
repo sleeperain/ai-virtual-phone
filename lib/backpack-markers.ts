@@ -13,6 +13,7 @@ import {
     mutateBackpackItems,
     parseBackpackTime,
     resolveCharacterIdByName,
+    resolveCharacterName,
 } from "./backpack-storage";
 import type { BackpackItem } from "./backpack-types";
 
@@ -213,24 +214,58 @@ export function applyBackpackMarkers(text: string, characterId: string): Backpac
     let mutated = false;
     const givenIds: string[] = [];
 
+    // 本轮回复里已经送出去的物品名（归一化）：
+    // 同一条回复重复写同一个标记时不再建第二件，避免一个名字冒出两份。
+    const handedNames = new Set<string>();
+
     mutateBackpackItems(items => {
         output = output.replace(RE_GIVE, (_full, nameRaw) => {
             const name = String(nameRaw || "").trim();
             if (!name) return "";
+            const normName = normalizeItemName(name);
+            if (normName && handedNames.has(normName)) return "";
+
             const idx = findOwnItemIndex(items, characterId, name);
-            if (idx >= 0) {
-                const item = items[idx];
-                items[idx] = {
-                    ...item,
+            const now = Date.now();
+            if (idx < 0) {
+                // 角色背包里找不到同名物品：不能默默把标记吃掉。
+                // 以前这里直接 return ""，结果他台词里说「送你一个礼物」，
+                // 用户既拿不到东西也看不到礼物卡片。改成按他说的名字建一件，
+                // 直接归到用户背包——角色亲口送出的礼物必须落到实处。
+                items.unshift({
+                    id: `bp_role_gift_${now}_${Math.random().toString(36).slice(2, 8)}`,
+                    title: name,
+                    source: resolveCharacterName(characterId) || "未标注",
+                    value: "--",
+                    date: formatBackpackTime(now),
+                    note: "",
+                    customImage: "",
                     recipient: "user",
                     characterId: "",
-                    visibleTo: [],
                     injected: false,
-                    timestamp: Date.now(),
-                };
-                givenIds.push(item.id);
+                    visibleTo: [],
+                    isManual: false,
+                    isRoleAdded: true,
+                    userEdited: true,
+                    timestamp: now,
+                });
+                givenIds.push(items[0].id);
+                if (normName) handedNames.add(normName);
                 mutated = true;
+                return "";
             }
+            const item = items[idx];
+            items[idx] = {
+                ...item,
+                recipient: "user",
+                characterId: "",
+                visibleTo: [],
+                injected: false,
+                timestamp: now,
+            };
+            givenIds.push(item.id);
+            if (normName) handedNames.add(normName);
+            mutated = true;
             return "";
         });
 
