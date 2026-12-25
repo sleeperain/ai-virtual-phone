@@ -1143,10 +1143,12 @@
 }
 
 /* ══════ 列表末尾的「点击加载更多」 ══════
-   接在卡片后面、仍属那一张白卡：卡片底色照旧是白的，
-   按钮自己是一块方形尖角的浅灰条，四周留边（上下 12px、左右 6px），
-   文字是偏灰的浅蓝。手记列表与片刻纪事共用这一个类。 */
+   结构上是两层的：外面那圈白底（.diary-hub-entries 的底色）就是按钮的卡片，
+   顶部一条细分割线把它和上面的日记分开；卡片里面才是按钮本体——
+   一块方形尖角的浅灰条，四周留边（上下 12px、左右 6px）。
+   手记列表与片刻纪事共用这一个类（个人主页的「显示更多日记」不走这里）。 */
 .diary-list-more-btn {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1169,6 +1171,20 @@
   letter-spacing: 0.2px;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+/* 顶部细分割线：把这一块和上面的日记卡片分起来。
+   按钮自己左右各缩进 6px，所以线用伪元素画，靠负偏移撑满整张卡片宽度
+   （-12px 正好落在上边距的外沿，也就是卡片上一条日记的下边界处） */
+.diary-list-more-btn::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: -6px;
+  right: -6px;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.06);
+  pointer-events: none;
 }
 
 /* 按下不变底色：只是文字变成「加载中」，所以这里不加 :active 背景变化 */
