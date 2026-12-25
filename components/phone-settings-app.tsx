@@ -628,6 +628,10 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                         <Toggle checked={quickActionEnabled} onChange={handleQuickActionChange} className="settings-toggle-control" />
                                     </span>
                                 </div>
+                            </div>
+                            {/* 设置悬浮球单独一条：不和上面两个悬浮球开关挤在同一张卡里。
+                                图标已去掉，但保留 .card-icon 空占位，文字仍与上面的行对齐。 */}
+                            <div className="menu-group settings-tools-menu" style={{ marginTop: 10 }}>
                                 <div
                                     className="menu-item settings-tools-menu-item"
                                     role="button"
@@ -641,9 +645,7 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                                         }
                                     }}
                                 >
-                                    <span className="card-icon card-icon-glass">
-                                        <SlidersHorizontal size={20} strokeWidth={1.8} />
-                                    </span>
+                                    <span className="card-icon card-icon-glass" aria-hidden="true" />
                                     <span className="settings-tools-menu-copy">
                                         <span className="menu-label appearance-menu-item-label">设置悬浮球</span>
                                         <span className="menu-desc settings-tools-menu-desc">九宫格内容、功能增删与显隐</span>
