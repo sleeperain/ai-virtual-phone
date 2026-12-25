@@ -570,6 +570,16 @@ export function OrbMenu({
         }
     }, [recentPage, recentPages.length]);
 
+    // 宫格收起时把「最近打开」的页码归零。
+    // 面板是 open ? 渲染 : null，收起就整个卸载，再打开时横滑轨道是全新 DOM，
+    // scrollLeft 天然回到 0（第一页）；但 recentPage 这个 state 还留着上次翻到的
+    // 页码——于是就出现「卡片停在第一页、底下指示点却亮在第二/第三页」。
+    // 轨道反正每次都是从头开始，页码也跟着归零，两边才对得上。
+    useEffect(() => {
+        if (open) return;
+        setRecentPage(0);
+    }, [open]);
+
     // 面板位置：最近打开卡片 + 指示点 + 九宫格整体作为一个面板定位。
     // 球靠左就往右弹，靠右就往左弹（永远朝屏幕中间展开）。
     const gridRows = Math.max(3, Math.ceil((items.length + (canAdd ? 1 : 0)) / 3));
