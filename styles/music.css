@@ -5056,6 +5056,36 @@
     left: 13px;
 }
 
+/* 左上角专辑封面：圆形裁切，播放时匀速旋转；
+   暂停时只把 animation-play-state 设成 paused，停在当前角度而不是跳回 0 度 */
+.music-float-open-cover {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+    box-shadow:
+        0 0 0 1.5px rgba(255, 255, 255, 0.75),
+        0 1px 4px rgba(0, 0, 0, 0.18);
+    animation: music-float-cover-spin 6s linear infinite;
+    animation-play-state: paused;
+    will-change: transform;
+}
+
+.music-float-open-cover[data-playing] {
+    animation-play-state: running;
+}
+
+@keyframes music-float-cover-spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 .music-float-close {
     right: 13px;
 }

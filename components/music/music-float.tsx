@@ -59,6 +59,8 @@ export default function MusicFloat({ hidden }: { hidden?: boolean }) {
     const [expanded, setExpanded] = useState(false);
     const [locked, setLocked] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
+    /** 封面加载失败的地址：记下来退回音符图标，免得一直显示破图 */
+    const [coverFailedSrc, setCoverFailedSrc] = useState<string | null>(null);
 
     const [lyricColor, setLyricColor] = useState<string>(() => {
         if (typeof window === "undefined") return MORANDI_COLORS[0].value;
@@ -338,6 +340,9 @@ export default function MusicFloat({ hidden }: { hidden?: boolean }) {
 
     const currentTime = player.currentTime;
     const duration = player.duration;
+    // 左上角改成圆形专辑封面；没有封面（或图加载失败）就退回原来的音符图标
+    const rawCoverSrc = typeof player.currentTrack.coverUrl === "string" ? player.currentTrack.coverUrl : "";
+    const albumCoverSrc = rawCoverSrc && rawCoverSrc !== coverFailedSrc ? rawCoverSrc : "";
 
     let activeIdx = -1;
     for (let i = lyrics.length - 1; i >= 0; i--) {
@@ -410,11 +415,23 @@ export default function MusicFloat({ hidden }: { hidden?: boolean }) {
                         title="打开音乐播放页"
                         aria-label="打开音乐播放页"
                     >
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M9 18V5l12-2v13" />
-                            <circle cx="6" cy="18" r="3" />
-                            <circle cx="18" cy="16" r="3" />
-                        </svg>
+                        {albumCoverSrc ? (
+                            // 左上角 = 圆形专辑封面：播放时转，暂停时停在当前角度
+                            <img
+                                className="music-float-open-cover"
+                                src={albumCoverSrc}
+                                alt=""
+                                draggable={false}
+                                {...(player.isPlaying ? { "data-playing": "" } : {})}
+                                onError={() => setCoverFailedSrc(albumCoverSrc)}
+                            />
+                        ) : (
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M9 18V5l12-2v13" />
+                                <circle cx="6" cy="18" r="3" />
+                                <circle cx="18" cy="16" r="3" />
+                            </svg>
+                        )}
                     </button>
                     <button
                         type="button"
