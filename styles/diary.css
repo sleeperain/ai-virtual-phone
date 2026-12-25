@@ -1143,19 +1143,24 @@
 }
 
 /* ══════ 列表末尾的「点击加载更多」 ══════
-   直接接在卡片后面、和卡片同属一张白卡：上边一条细分割线 + 一道浅灰条，
+   接在卡片后面、仍属那一张白卡：卡片底色照旧是白的，
+   按钮自己是一块方形尖角的浅灰条，四周留边（上下 12px、左右 6px），
    文字是偏灰的浅蓝。手记列表与片刻纪事共用这一个类。 */
 .diary-list-more-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 46px;
-  padding: 0 16px;
+  /* 撑满卡片内容宽、但不参与 flex 伸缩：配合左右 margin 正好内缩 */
+  align-self: stretch;
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 44px;
+  margin: 12px 6px;
+  padding: 0 12px;
   border: 0;
-  border-top: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 0;
-  background: #f6f7f9;
+  /* 比原来的 #f6f7f9 更浅一档，不再显得发乌 */
+  background: #fafbfc;
   color: #a0b6c5;
   font-family: var(--app-font-family);
   font-size: calc(13px * var(--app-text-scale, 1));
@@ -1169,6 +1174,9 @@
 /* 按下不变底色：只是文字变成「加载中」，所以这里不加 :active 背景变化 */
 .diary-list-more-btn:disabled {
   cursor: default;
+  /* 加载中也不把底色压暗 */
+  background: #fafbfc;
+  opacity: 1;
 }
 
 /* 手记列表最后一条下方的收尾留白：12px 白底，卡片自己的下框线就是它们之间的那条细分割线。
