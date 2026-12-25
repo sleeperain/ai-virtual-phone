@@ -1141,6 +1141,9 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         <div ref={containerRef} className="flex flex-col gap-[24px] h-full">
             <input type="file" accept=".json" className="hidden" ref={fileInputRef} onChange={handleImport} />
             <input type="file" accept=".json" className="hidden" ref={entryFileInputRef} onChange={handleEntryImportFile} />
+            <div className="flex items-center">
+                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-black">Presets</h2>
+            </div>
             {viewMode === "list" ? (
                 <>
                     {presets.length === 0 ? (

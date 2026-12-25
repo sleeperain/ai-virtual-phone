@@ -316,6 +316,9 @@ export function WeixinSettings({ onOpenCloudServices }: { onOpenCloudServices?: 
 
     return (
         <div className="flex flex-col gap-[24px] h-full">
+            <div className="flex items-center">
+                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-black">WeChat Bots</h2>
+            </div>
             <div className="settings-section-head flex justify-between items-center gap-3">
                 <p className="settings-menu-section-title">WeChat Bots</p>
                 {!addStep && (

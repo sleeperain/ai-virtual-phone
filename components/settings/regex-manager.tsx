@@ -697,6 +697,9 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         <div ref={rxContainerRef} className="flex flex-col gap-5 h-full">
             <input type="file" accept=".json" className="hidden" ref={fileInputRef} onChange={handleImport} />
             <input type="file" accept=".json" className="hidden" ref={ruleFileInputRef} onChange={handleRuleImportFile} />
+            <div className="flex items-center">
+                <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-black">Regex Rules</h2>
+            </div>
             {viewMode === "list" ? (
                 currentFolder ? (
                     <>
