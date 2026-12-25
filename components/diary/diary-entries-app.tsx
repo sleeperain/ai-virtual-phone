@@ -44,6 +44,7 @@ import type {
 } from "@/lib/diary-entry-types";
 import { cancelDiaryReply, scheduleDiaryReply } from "@/lib/diary-reply-service";
 import { resolveUserIdentity } from "@/lib/settings-storage";
+import { PERSONA_SWITCHED_EVENT } from "@/lib/persona-scope";
 import { characterHandle } from "@/lib/character-handle";
 import { loadDiaryImages } from "@/lib/diary-image-storage";
 import type { UserIdentity } from "@/components/settings/user-identity";
@@ -251,11 +252,19 @@ export function DiaryEntriesApp({
   useEffect(() => {
     setCharacters(loadCharacters());
     refreshEntries();
-    // 发布卡片左上角那个 26×26 头像跟着「当前账号」走
-    const syncIdentity = () => setUserIdentity(resolveUserIdentity(undefined, "diary"));
+    // 发布卡片左上角那个 26×26 头像跟着「当前账号」走。
+    // 日记按用户身份分开存，所以账号一变，列表也要跟着重读一份
+    const syncIdentity = () => {
+      setUserIdentity(resolveUserIdentity(undefined, "diary"));
+      refreshEntries();
+    };
     syncIdentity();
     window.addEventListener("settings-identities-updated", syncIdentity);
-    return () => window.removeEventListener("settings-identities-updated", syncIdentity);
+    window.addEventListener(PERSONA_SWITCHED_EVENT, syncIdentity);
+    return () => {
+      window.removeEventListener("settings-identities-updated", syncIdentity);
+      window.removeEventListener(PERSONA_SWITCHED_EVENT, syncIdentity);
+    };
   }, [refreshEntries]);
 
   // 定时 / 回应 / 字体 / 署名这些设置都搬进用户设置页了，这里只跟着刷新列表

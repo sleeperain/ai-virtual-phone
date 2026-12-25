@@ -16,7 +16,8 @@ import { buildTwoLevelMomentThreads } from "./moments-comment-threading";
 import { loadVnProjectionEntries } from "./vn-storage";
 import { loadMapProjectionEntries, loadMapSharedProjectionEntries } from "./map-storage";
 import { loadGameProjectionEntries } from "./game-storage";
-import { loadDiaryEntries, resolveDiaryUserSignature } from "./diary-entry-storage";
+import { loadDiaryEntries, loadDiaryEntriesForIdentity, resolveDiaryUserSignature } from "./diary-entry-storage";
+import { resolveCharacterIdentityId } from "./persona-scope";
 import { canCharacterSeeUserDiary, type DiaryEntry, type DiaryEntryBlock } from "./diary-entry-types";
 import { loadNoteWallProjectionEntries } from "./notewall-memory";
 import { loadXiaohongshuProjectionEntries } from "./xiaohongshu-memory";
@@ -709,11 +710,22 @@ export function loadNativeTimeline(
     //   用户日记的 characterId 只是存储归属（借列表第一位角色挂上去），不能拿它当"写给谁"。
     // 另外角色自己写日记时（appId === "diary"）绝不掺用户日记——那种情况是角色记录自己的
     // 生活，混进用户日记会让它变成回应用户的日记。
-    const diaryEntries = loadDiaryEntries().filter(entry => {
+    // 账号隔离：日记按用户身份分开存，这里只读「这个角色绑定的那个账号」名下的那份。
+    // 另一个账号写的日记（哪怕设了「公开」）完全不在这一份里，角色也就读不到。
+    const diaryOwnerIdentityId = (() => {
+        try {
+            return resolveCharacterIdentityId(characterId) || "";
+        } catch {
+            return "";
+        }
+    })();
+    const diaryEntries = (diaryOwnerIdentityId
+        ? loadDiaryEntriesForIdentity(diaryOwnerIdentityId)
+        : loadDiaryEntries()).filter(entry => {
         if (options?.afterTimestamp && entry.createdAt <= options.afterTimestamp) return false;
         if (entry.authorType === "user") {
             if (options?.appId === "diary") return false;
-            return canCharacterSeeUserDiary(entry, characterId);
+            return canCharacterSeeUserDiary(entry, characterId, diaryOwnerIdentityId);
         }
         return entry.characterId === characterId;
     });

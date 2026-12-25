@@ -10,6 +10,8 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { formatDiaryEntryContext, parseDiaryEntryContent, type ParsedDiaryEntry } from "./diary-entry-utils";
 import type { DiaryEntry, DiaryEntryTrigger } from "./diary-entry-types";
+import { loadDiaryEntriesForIdentity } from "./diary-entry-storage";
+import { resolveCharacterIdentityId } from "./persona-scope";
 import { beginDiaryGeneration, endDiaryGeneration } from "./diary-generating-tracker";
 
 type ResolvedDiaryEntryGeneration = {
@@ -63,7 +65,19 @@ async function resolveDiaryEntryGeneration(
   // 角色写自己的日记只参考角色自己写过的日记，绝不掺进用户手写的「我的日记」——
   // 否则角色写日记很容易变成回应用户日记，而不是像平常一样正常记录自己的生活。
   // 用户日记该不该被角色知道，由聊天时的记忆/近期动态注入负责，与这里无关。
-  const ownEntries = entries.filter(entry => entry.authorType !== "user");
+  //
+  // 日记按用户身份分开存：这里只读「这个角色绑定的那个账号」名下的那份日记，
+  // 别的账号的日记（包括角色自己的）完全读不到。
+  const scopedEntries = (() => {
+    try {
+      const ownerIdentityId = resolveCharacterIdentityId(character.id) || "";
+      if (ownerIdentityId) return loadDiaryEntriesForIdentity(ownerIdentityId);
+    } catch {
+      /* 绑定读不出来就退回调用方传进来的那份 */
+    }
+    return entries;
+  })();
+  const ownEntries = scopedEntries.filter(entry => entry.authorType !== "user");
 
   const [memories, coreMemories] = await Promise.all([
     retrieveMemoriesForPrompt(character.id, prepared.wbActivationContext, memConfig).catch(() => []),

@@ -21,6 +21,7 @@ import {
   resolveDiaryUserSignature,
 } from "./diary-entry-storage";
 import { canCharacterSeeUserDiary, type DiaryEntry } from "./diary-entry-types";
+import { resolveCharacterIdentityId } from "./persona-scope";
 import { bgSetInterval, bgSetTimeout } from "./bg-timer";
 
 const PENDING_KEY = "ai_phone_diary_reply_pending_v1";
@@ -260,7 +261,14 @@ async function checkPendingReplies(): Promise<void> {
  */
 function stillVisibleTo(entry: DiaryEntry, characterId: string): boolean {
   if (entry.authorType !== "user") return false;
-  return canCharacterSeeUserDiary(entry, characterId);
+  // 除了可见范围，还要看账号：日记属于哪个账号，就只有绑在那个账号上的角色能看
+  let characterOwner = "";
+  try {
+    characterOwner = resolveCharacterIdentityId(characterId) || "";
+  } catch {
+    characterOwner = "";
+  }
+  return canCharacterSeeUserDiary(entry, characterId, characterOwner);
 }
 
 // ── 对外：日记创建后调用这个，按规则决定要不要安排回应 ────
@@ -277,6 +285,18 @@ export function scheduleDiaryReply(entry: DiaryEntry): void {
     ? (entry.visibleTo ?? []).find(id => canCharacterSeeUserDiary(entry, id)) ?? ""
     : entry.characterId;
   if (!recipientId) return;
+  // 账号隔离：接收回应的角色必须和这篇日记属于同一个账号，
+  // 否则就是让另一个账号的角色凭空知道了这篇日记
+  const entryOwnerIdentityId = (entry.ownerIdentityId ?? "").trim();
+  if (entryOwnerIdentityId) {
+    let recipientIdentityId = "";
+    try {
+      recipientIdentityId = resolveCharacterIdentityId(recipientId) || "";
+    } catch {
+      recipientIdentityId = "";
+    }
+    if (recipientIdentityId && recipientIdentityId !== entryOwnerIdentityId) return;
+  }
 
   const rules = loadDiaryReplyRules();
   const rule = resolveDiaryReplyRule(rules, recipientId);

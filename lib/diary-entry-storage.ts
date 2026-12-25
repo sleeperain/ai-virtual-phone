@@ -1,4 +1,4 @@
-import { kvGet, kvRemove, kvSet, registerKvMigration } from "./kv-db";
+import { kvGet, kvRemove, kvSet, registerDynamicPrefix, registerKvMigration } from "./kv-db";
 import {
   DEFAULT_DIARY_ENTRY_TIMER_SETTINGS,
   DEFAULT_DIARY_REPLY_RULES,
@@ -15,9 +15,12 @@ import {
   type DiaryReplyMode,
   type DiaryReplyRules,
 } from "./diary-entry-types";
-import { resolveUserIdentity } from "./settings-storage";
+import { loadUserIdentities, resolveActiveUserIdentityId, resolveUserIdentity } from "./settings-storage";
+import { resolveCharacterIdentityId } from "./persona-scope";
 
 const ENTRIES_KEY = "ai_phone_diary_entries_v1";
+/** 按用户身份分区的日记键前缀：每个账号（用户身份）各存一份，互不相混 */
+const ENTRIES_KEY_PREFIX = `${ENTRIES_KEY}::`;
 const TIMER_KEY = "ai_phone_diary_entry_timer_settings_v1";
 const REPLY_RULES_KEY = "ai_phone_diary_reply_rules_v1";
 /** 上次填过的「我」的 ID，新写日记时自动带出来 */
@@ -36,6 +39,8 @@ export const MOMENT_USER_FONT_ASSET_KEY = "ai_phone_moment_user_font_asset_v1";
 export const MOMENT_CHAR_FONT_ASSET_KEY = "ai_phone_moment_char_font_asset_v1";
 
 registerKvMigration(ENTRIES_KEY);
+// 分区后的动态键（ai_phone_diary_entries_v1::<身份id>）也要从 localStorage 迁进 KV 库
+registerDynamicPrefix(ENTRIES_KEY_PREFIX);
 registerKvMigration(TIMER_KEY);
 registerKvMigration(REPLY_RULES_KEY);
 registerKvMigration(DIARY_USERNAME_KEY);
@@ -336,6 +341,8 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
     id,
     characterId,
     characterName: cleanText(record.characterName ?? record.character_name, 80) || "角色",
+    // 老数据没有这个字段：读到分区键时会被补上所属账号（见 loadDiaryEntriesForIdentity）
+    ownerIdentityId: cleanText(record.ownerIdentityId ?? record.owner_identity_id, 120) || undefined,
     // 老数据没有这个字段：一律当成角色自己写的日记，跟以前行为一致。
     authorType: normalizeAuthorType(record.authorType ?? record.author_type),
     username: cleanText(record.username ?? record.userId ?? record.user_id, 40),
@@ -362,11 +369,14 @@ export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
   };
 }
 
-export function loadDiaryEntries(): DiaryEntry[] {
-  if (typeof window === "undefined") return [];
+/** 每个用户身份（账号）各一份日记：键名带身份 id，彼此完全分开 */
+function entriesKeyFor(identityId: string): string {
+  return `${ENTRIES_KEY_PREFIX}${identityId}`;
+}
+
+function parseStoredEntries(raw: string | null | undefined): DiaryEntry[] {
+  if (!raw) return [];
   try {
-    const raw = kvGet(ENTRIES_KEY);
-    if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -378,23 +388,133 @@ export function loadDiaryEntries(): DiaryEntry[] {
   }
 }
 
-export function saveDiaryEntries(entries: DiaryEntry[]): void {
-  if (typeof window === "undefined") return;
+function serializeEntries(entries: DiaryEntry[]): string {
   const normalized = entries
     .map(normalizeDiaryEntry)
     .filter((entry): entry is DiaryEntry => Boolean(entry))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 500);
-  kvSet(ENTRIES_KEY, JSON.stringify(normalized));
+  return JSON.stringify(normalized);
+}
+
+/** 当前正在用的用户身份（账号）id；一个身份都没有时返回空串 */
+export function resolveActiveDiaryIdentityId(): string {
+  try {
+    return String(resolveActiveUserIdentityId() ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * 老版本把全部日记都存在同一个键里（不分账号）。
+ * 第一次用到分区存储时，把它们整批搬到「现在正在用的」这个身份名下——
+ * 按用户确认过的口径：旧日记归当前账号，之后新写的才按账号分开。
+ * 搬完就删掉旧键；一个身份都没有时什么都不做（保持原样，不会丢数据）。
+ */
+let legacyDiaryMigrated = false;
+function migrateLegacyDiaryEntries(identityId: string): void {
+  if (legacyDiaryMigrated) return;
+  const id = String(identityId || "").trim();
+  if (!id) return;
+  legacyDiaryMigrated = true;
+  if (typeof window === "undefined") return;
+  const legacyRaw = kvGet(ENTRIES_KEY);
+  if (!legacyRaw) return;
+  const legacyEntries = parseStoredEntries(legacyRaw);
+  const targetKey = entriesKeyFor(id);
+  const existing = parseStoredEntries(kvGet(targetKey));
+  const seen = new Set(existing.map(entry => entry.id));
+  const merged = [
+    ...existing,
+    ...legacyEntries
+      .filter(entry => !seen.has(entry.id))
+      .map(entry => ({ ...entry, ownerIdentityId: id })),
+  ];
+  kvSet(targetKey, serializeEntries(merged));
+  kvRemove(ENTRIES_KEY);
+}
+
+/** 读某个用户身份名下的全部日记（别的账号的读不到）。id 为空时回落到老键 */
+export function loadDiaryEntriesForIdentity(identityId: string): DiaryEntry[] {
+  if (typeof window === "undefined") return [];
+  const id = String(identityId || "").trim();
+  if (!id) return parseStoredEntries(kvGet(ENTRIES_KEY));
+  migrateLegacyDiaryEntries(id);
+  return parseStoredEntries(kvGet(entriesKeyFor(id)))
+    .map(entry => (entry.ownerIdentityId ? entry : { ...entry, ownerIdentityId: id }));
+}
+
+/** 写某个用户身份名下的日记（整份覆盖，其它账号那份不受影响） */
+export function saveDiaryEntriesForIdentity(identityId: string, entries: DiaryEntry[]): void {
+  if (typeof window === "undefined") return;
+  const id = String(identityId || "").trim();
+  if (!id) {
+    kvSet(ENTRIES_KEY, serializeEntries(entries));
+    return;
+  }
+  migrateLegacyDiaryEntries(id);
+  kvSet(entriesKeyFor(id), serializeEntries(entries.map(entry => ({ ...entry, ownerIdentityId: id }))));
+}
+
+/** 当前账号的日记 */
+export function loadDiaryEntries(): DiaryEntry[] {
+  if (typeof window === "undefined") return [];
+  return loadDiaryEntriesForIdentity(resolveActiveDiaryIdentityId());
+}
+
+export function saveDiaryEntries(entries: DiaryEntry[]): void {
+  if (typeof window === "undefined") return;
+  saveDiaryEntriesForIdentity(resolveActiveDiaryIdentityId(), entries);
+}
+
+/**
+ * 新日记归哪个账号：
+ *   - 角色写的 → 跟着角色走（角色绑定在哪个账号，日记就存到那个账号名下）；
+ *   - 用户写的 → 当前正在用的账号。
+ */
+function resolveDiaryOwnerIdentityId(input: DiaryEntryInput): string {
+  const explicit = cleanText(input.ownerIdentityId, 120);
+  if (explicit) return explicit;
+  if (normalizeAuthorType(input.authorType) === "character") {
+    try {
+      const bound = resolveCharacterIdentityId(cleanText(input.characterId, 120));
+      if (bound) return bound;
+    } catch {
+      /* 绑定读不出来就按当前账号 */
+    }
+  }
+  return resolveActiveDiaryIdentityId();
+}
+
+/** 这条日记存在哪个账号名下：先看当前账号，找不到再逐个数（角色日记可能跟着角色绑定的账号） */
+function locateDiaryEntryIdentityId(entryId: string): string {
+  const active = resolveActiveDiaryIdentityId();
+  if (!active) return "";
+  const candidates = [active];
+  try {
+    for (const identity of loadUserIdentities()) {
+      const id = String(identity?.id ?? "").trim();
+      if (id && !candidates.includes(id)) candidates.push(id);
+    }
+  } catch {
+    /* 身份列表读不出来就只找当前账号 */
+  }
+  for (const id of candidates) {
+    if (loadDiaryEntriesForIdentity(id).some(entry => entry.id === entryId)) return id;
+  }
+  return active;
 }
 
 export function createDiaryEntry(input: DiaryEntryInput): DiaryEntry {
   const now = new Date().toISOString();
   const body = cleanMultilineText(input.body, 6000);
+  const ownerIdentityId = resolveDiaryOwnerIdentityId(input);
   const entry: DiaryEntry = {
     id: generateId("diary_entry"),
     characterId: cleanText(input.characterId, 120),
     characterName: cleanText(input.characterName, 80) || "角色",
+    ownerIdentityId: ownerIdentityId || undefined,
     authorType: normalizeAuthorType(input.authorType),
     username: cleanText(input.username, 40),
     visibility: normalizeVisibility(input.visibility),
@@ -414,14 +534,17 @@ export function createDiaryEntry(input: DiaryEntryInput): DiaryEntry {
     // 新条目还没被改过
     updatedHistory: [],
   };
-  saveDiaryEntries([entry, ...loadDiaryEntries()]);
+  // 只写进它所属那个账号的那一份，别的账号完全不受影响
+  saveDiaryEntriesForIdentity(ownerIdentityId, [entry, ...loadDiaryEntriesForIdentity(ownerIdentityId)]);
   return entry;
 }
 
 /** 编辑一篇已存在的日记（角色日记订正、用户日记改稿都走这个）；找不到时返回 null。*/
 export function updateDiaryEntry(id: string, patch: DiaryEntryPatch): DiaryEntry | null {
   if (!id) return null;
-  const entries = loadDiaryEntries();
+  // 日记存在它所属的那个账号名下，改的时候去那一份里找，不去动别的账号
+  const storeIdentityId = locateDiaryEntryIdentityId(id);
+  const entries = loadDiaryEntriesForIdentity(storeIdentityId);
   const index = entries.findIndex(entry => entry.id === id);
   if (index < 0) return null;
   const current = entries[index];
@@ -464,13 +587,15 @@ export function updateDiaryEntry(id: string, patch: DiaryEntryPatch): DiaryEntry
     lastEditSilent: Boolean(patch.silent),
   };
   entries[index] = updated;
-  saveDiaryEntries(entries);
+  saveDiaryEntriesForIdentity(storeIdentityId, entries);
   return updated;
 }
 
 export function deleteDiaryEntry(id: string): void {
   if (!id) return;
-  saveDiaryEntries(loadDiaryEntries().filter(entry => entry.id !== id));
+  const storeIdentityId = locateDiaryEntryIdentityId(id);
+  const rest = loadDiaryEntriesForIdentity(storeIdentityId).filter(entry => entry.id !== id);
+  saveDiaryEntriesForIdentity(storeIdentityId, rest);
 }
 
 export function loadDiaryReplyRules(): DiaryReplyRules {

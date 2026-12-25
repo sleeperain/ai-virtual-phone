@@ -38,6 +38,8 @@ export type DiaryEntry = {
   id: string;
   characterId: string;
   characterName: string;
+  /** 这篇日记属于哪个用户身份（账号）。日记按身份分开存，一个账号看不到另一个的 */
+  ownerIdentityId?: string;
   /** "character"（角色写自己的日记，默认，兼容老数据）| "user"（用户手写，给角色看的日记） */
   authorType: DiaryEntryAuthorType;
   /** 仅 authorType === "user" 时有意义：作者名下方那行灰色 ID（不带 @ 存入，展示时补） */
@@ -79,10 +81,16 @@ export type DiaryEntry = {
  * 角色自己写的日记不走这里，属于角色本人。
  */
 export function canCharacterSeeUserDiary(
-  entry: Pick<DiaryEntry, "visibility" | "visibleTo">,
+  entry: Pick<DiaryEntry, "visibility" | "visibleTo"> & { ownerIdentityId?: string },
   characterId: string,
+  characterOwnerIdentityId?: string,
 ): boolean {
   if (!characterId) return false;
+  // 账号之间的日记互不相通：日记属于哪个账号，就只给「绑定在那个账号上」的角色看。
+  // 哪怕这篇是「公开」，也不跨账号——公开只在这个账号自己的角色之间生效。
+  const entryOwner = (entry.ownerIdentityId ?? "").trim();
+  const characterOwner = (characterOwnerIdentityId ?? "").trim();
+  if (entryOwner && characterOwner && entryOwner !== characterOwner) return false;
   const visibility = entry.visibility ?? "private";
   if (visibility === "public") return true;
   if (visibility === "partial") return (entry.visibleTo ?? []).includes(characterId);
@@ -92,6 +100,8 @@ export function canCharacterSeeUserDiary(
 export type DiaryEntryInput = {
   characterId: string;
   characterName: string;
+  /** 不传就按「角色写的跟角色绑定的账号走、用户写的跟当前账号走」自动定 */
+  ownerIdentityId?: string;
   authorType?: DiaryEntryAuthorType;
   username?: string;
   visibility?: DiaryEntryVisibility;
