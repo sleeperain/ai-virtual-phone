@@ -232,16 +232,24 @@ export function DiaryProfilePage({
     setLoadingMoreDays(false);
   }, [character?.id, identity?.id]);
 
-  // 把这一页里所有相册图片的 dataURL 读出来：只读一次，图片多也不会每篇各读一遍
+  // 只把「这次真的会渲染的那几天」里的相册图片读出来。
+  // 以前是整份日记里的图片一次全读：日记一多就白读几十上百张图的 dataURL，
+  // 进主页那一下会明显卡住。现在跟着分页走，点「显示更多日记」才再读新增那几天的。
   useEffect(() => {
-    const ids = shownEntries.flatMap(entry => entryContent(entry).assetIds);
+    const ids = visibleDays.flatMap(day => day.entries.flatMap(entry => entryContent(entry).assetIds));
     if (ids.length === 0) return;
+    // 已经读过的不用重复读（分页是往后追加，前面的图还在）
+    const missing = ids.filter(id => !diaryImages[id]);
+    if (missing.length === 0) return;
     let cancelled = false;
-    void loadDiaryImages(ids).then(map => {
+    void loadDiaryImages(missing).then(map => {
       if (!cancelled) setDiaryImages(prev => ({ ...prev, ...map }));
     });
     return () => { cancelled = true; };
-  }, [shownEntries]);
+    // diaryImages 不进依赖：它只是「已经读过哪些」的备忘录，
+    // 放进依赖会因为读到图又触发一次自身，白跑一轮
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visibleDays]);
   // 照片数 = 这些日记里配图块的个数
   const photoCount = useMemo(
     () => shownEntries.reduce(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Bookmark, Bot, ChevronLeft, Clock3, Heart, Share, Trash2 } from "lucide-react";
 
 import { ReadingShareDialog } from "@/components/reading/reading-share-dialog";
@@ -164,32 +164,44 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
     return () => window.removeEventListener(MOMENTS_UPDATED_EVENT, refresh);
   }, []);
 
-  // 聊天纸条里的小图（表情、转账等）：直接把当前列表里所有需要的资源都读出来。
-  // 注意别再依赖 activeBook——书架视图删掉后它恒为 null，会导致小图一张都不显示。
+  // 按时间倒序排好的全部纸条，以及这次真的会渲染出来的前 N 张
+  const sortedMoments = useMemo(
+    () => [...moments].sort((a, b) => momentTime(b) - momentTime(a)),
+    [moments],
+  );
+  const visibleMoments = useMemo(
+    () => sortedMoments.slice(0, momentLimit),
+    [sortedMoments, momentLimit],
+  );
+
+  // 聊天纸条里的小图（表情、转账等）：只读「这次真的会渲染的那几张」用到的。
+  // 以前是把所有纸条的图一次全读——纸条一多，进页那一下要读几十张图，
+  // 明显卡。现在跟着分页走，点「点击加载更多」才再读新增那几张的图。
+  // 已经读出来的图留在 assetUrls 里不重复读，卸载时统一回收。
+  const assetUrlsRef = useRef<Record<string, string>>({});
+  assetUrlsRef.current = assetUrls;
   useEffect(() => {
-    const keys = moments.flatMap(moment => (moment.lines ?? []).flatMap(line => (line.kind === "snap" ? [line.asset] : [])));
-    if (keys.length === 0) {
-      setAssetUrls({});
-      return;
-    }
+    const keys = Array.from(new Set(
+      visibleMoments.flatMap(moment => (moment.lines ?? []).flatMap(line => (line.kind === "snap" ? [line.asset] : []))),
+    )).filter(key => !assetUrlsRef.current[key]);
+    if (keys.length === 0) return;
     let cancelled = false;
-    const made: string[] = [];
     void Promise.all(keys.map(async key => [key, await loadMomentAsset(key)] as const)).then((entries) => {
       if (cancelled) return;
       const next: Record<string, string> = {};
       for (const [key, blob] of entries) {
         if (!blob) continue;
-        const url = URL.createObjectURL(blob);
-        made.push(url);
-        next[key] = url;
+        next[key] = URL.createObjectURL(blob);
       }
-      setAssetUrls(next);
+      if (Object.keys(next).length > 0) setAssetUrls(prev => ({ ...prev, ...next }));
     });
-    return () => {
-      cancelled = true;
-      made.forEach(url => URL.revokeObjectURL(url));
-    };
-  }, [moments]);
+    return () => { cancelled = true; };
+  }, [visibleMoments]);
+
+  // 离开本页时把生成过的 objectURL 一次性回收
+  useEffect(() => () => {
+    Object.values(assetUrlsRef.current).forEach(url => URL.revokeObjectURL(url));
+  }, []);
 
   const openChatShot = useCallback(async (moment: Moment) => {
     const blob = moment.shotAsset ? await loadMomentAsset(moment.shotAsset) : null;
@@ -308,10 +320,7 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
                 <p>在剧情正篇、番外里长按一段，点「收藏」就会收到这里。</p>
               </div>
             ) : (
-              [...moments]
-                .sort((a, b) => momentTime(b) - momentTime(a))
-                .slice(0, momentLimit)
-                .map((moment) => {
+              visibleMoments.map((moment) => {
                   const char = characters.find(c => c.id === moment.characterId);
                   // 和手记一致：ID 用角色名的拼音（同名自动补序号），不再显示手机号格式的微信号
                   const charHandle = characterHandle(char);
@@ -361,7 +370,7 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
                 })
             )}
             {/* 「点击加载更多」：渲染满 10 张、后面还有才出现，直接接在卡片后面 */}
-            {moments.length > momentLimit || loadingMoreMoments ? (
+            {sortedMoments.length > momentLimit || loadingMoreMoments ? (
               <button
                 type="button"
                 className="diary-list-more-btn"

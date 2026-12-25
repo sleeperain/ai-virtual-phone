@@ -388,6 +388,30 @@ function parseStoredEntries(raw: string | null | undefined): DiaryEntry[] {
   }
 }
 
+/**
+ * 解析结果的缓存：按「键 + 原始字符串」记忆。
+ *
+ * 日记一多（几百篇），每次进页面 / 每次开关弹窗都 JSON.parse + 逐篇规范化
+ * 就是最重的一笔开销；而底层 kv 是同步缓存、内容没变时字符串引用也一样，
+ * 这里命中缓存就可以整段跳过解析。
+ *
+ * 返回的是数组的浅拷贝：调用方（updateDiaryEntry 的 entries[index] = …、
+ * filter 出来的新数组）改的是自己那份，不会污染缓存。
+ */
+const entriesParseCache = new Map<string, { raw: string; entries: DiaryEntry[] }>();
+
+function parseStoredEntriesCached(cacheKey: string, raw: string | null | undefined): DiaryEntry[] {
+  if (!raw) {
+    entriesParseCache.delete(cacheKey);
+    return [];
+  }
+  const hit = entriesParseCache.get(cacheKey);
+  if (hit && hit.raw === raw) return hit.entries.slice();
+  const parsed = parseStoredEntries(raw);
+  entriesParseCache.set(cacheKey, { raw, entries: parsed });
+  return parsed.slice();
+}
+
 function serializeEntries(entries: DiaryEntry[]): string {
   const normalized = entries
     .map(normalizeDiaryEntry)
@@ -446,9 +470,10 @@ function migrateLegacyDiaryEntries(): void {
 export function loadDiaryEntriesForIdentity(identityId: string): DiaryEntry[] {
   if (typeof window === "undefined") return [];
   const id = String(identityId || "").trim();
-  if (!id) return parseStoredEntries(kvGet(ENTRIES_KEY));
+  if (!id) return parseStoredEntriesCached(ENTRIES_KEY, kvGet(ENTRIES_KEY));
   migrateLegacyDiaryEntries();
-  return parseStoredEntries(kvGet(entriesKeyFor(id)))
+  const key = entriesKeyFor(id);
+  return parseStoredEntriesCached(key, kvGet(key))
     .map(entry => (entry.ownerIdentityId ? entry : { ...entry, ownerIdentityId: id }));
 }
 
