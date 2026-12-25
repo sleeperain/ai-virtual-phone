@@ -29,6 +29,7 @@ import { DIARY_ENTRIES_UPDATED_EVENT } from "@/lib/diary-entry-timer-service";
 import {
   createDiaryEntry,
   deleteDiaryEntry,
+  loadDiaryDefaultVisibility,
   loadDiaryEntries,
   loadDiaryUsername,
   saveDiarySignature,
@@ -68,8 +69,9 @@ const DIARY_HUB_TABS: { id: DiaryHubTab; label: string }[] = [
 
 const DIARY_VISIBILITY_LABELS: Record<DiaryEntryVisibility, string> = {
   private: "私密",
-  public: "公开",
+  friends: "仅好友",
   partial: "仅部分人可见",
+  public: "公开",
 };
 
 function formatRelativeTime(value: string): string {
@@ -218,7 +220,8 @@ export function DiaryEntriesApp({
   // 页签上方那张发布卡片
   const [publishTitle, setPublishTitle] = useState("");
   const [publishBody, setPublishBody] = useState("");
-  const [publishVisibility, setPublishVisibility] = useState<DiaryEntryVisibility>("private");
+  // 新日记的默认权限在「用户设置 → 隐私」里配，进来就用它
+  const [publishVisibility, setPublishVisibility] = useState<DiaryEntryVisibility>(() => loadDiaryDefaultVisibility());
   const [publishVisibleTo, setPublishVisibleTo] = useState<string[]>([]);
   const [permissionOpen, setPermissionOpen] = useState(false);
   // 标题输入行默认收起，点正文/输入后才展开
@@ -446,7 +449,8 @@ export function DiaryEntriesApp({
     });
     setPublishTitle("");
     setPublishBody("");
-    setPublishVisibility("private");
+    // 发完回到默认权限（而不是写死私密），和设置里配的一致
+    setPublishVisibility(loadDiaryDefaultVisibility());
     setPublishVisibleTo([]);
     setPermissionOpen(false);
     setComposeTitleOpen(false);

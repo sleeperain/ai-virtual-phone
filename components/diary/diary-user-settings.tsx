@@ -10,13 +10,17 @@ import {
   DIARY_ENTRY_TIMER_SETTINGS_UPDATED_EVENT,
 } from "@/lib/diary-entry-timer-service";
 import {
+  DIARY_DEFAULT_VISIBILITY_OPTIONS,
+  loadDiaryDefaultVisibility,
   loadDiaryEntryTimerSettings,
   loadDiaryReplyRules,
+  saveDiaryDefaultVisibility,
   saveDiaryEntryTimerSettings,
   saveDiaryReplyRules,
 } from "@/lib/diary-entry-storage";
 import type {
   DiaryEntryTimerSettings,
+  DiaryEntryVisibility,
   DiaryFontKind,
   DiaryReplyMode,
   DiaryReplyRules,
@@ -52,6 +56,14 @@ const DIARY_REPLY_MODE_LABELS: Record<DiaryReplyMode, string> = {
   immediate: "立即回应",
   delay: "延时回应",
   merge: "和下次互动合并",
+};
+
+/** 「新日记默认权限」三个选项的显示名 */
+const DIARY_DEFAULT_VISIBILITY_LABELS: Record<DiaryEntryVisibility, string> = {
+  public: "公开",
+  friends: "仅好友",
+  private: "私密",
+  partial: "仅部分人可见",
 };
 
 const DIARY_REPLY_MODE_OPTIONS: DiaryReplyMode[] = ["none", "immediate", "delay", "merge"];
@@ -96,6 +108,8 @@ export function DiaryUserSettingsPage({
 }: DiaryUserSettingsPageProps) {
   const [timer, setTimer] = useState<DiaryEntryTimerSettings>(() => loadDiaryEntryTimerSettings());
   const [rules, setRules] = useState<DiaryReplyRules>(() => loadDiaryReplyRules());
+  /** 新日记默认权限：公开 / 仅好友 / 私密 */
+  const [defaultVisibility, setDefaultVisibility] = useState<DiaryEntryVisibility>(() => loadDiaryDefaultVisibility());
   const [profiles, setProfiles] = useState<MomentProfiles>(() => loadMomentProfiles());
   // 署名头像（阅读图片库里的 blob → objectURL）
   const [avatars, setAvatars] = useState<Record<MomentProfileOwner, string>>({});
@@ -135,6 +149,11 @@ export function DiaryUserSettingsPage({
   const updateRules = useCallback((next: DiaryReplyRules) => {
     setRules(next);
     saveDiaryReplyRules(next);
+  }, []);
+
+  const updateDefaultVisibility = useCallback((next: DiaryEntryVisibility) => {
+    setDefaultVisibility(next);
+    saveDiaryDefaultVisibility(next);
   }, []);
 
   // 署名头像：角色换了或者刚传完一张，就重新读一遍
@@ -312,6 +331,26 @@ export function DiaryUserSettingsPage({
 
             {tab === "privacy" ? (
               <>
+                <section className="diary-settings-section">
+                  <strong className="diary-settings-section-title">新日记默认权限</strong>
+                  <div className="diary-entry-setting-grid">
+                    <label className="diary-entry-toggle-row" style={{ gridColumn: "1 / -1" }}>
+                      <span>新日记默认权限</span>
+                      <select
+                        value={defaultVisibility}
+                        onChange={event => updateDefaultVisibility(event.target.value as DiaryEntryVisibility)}
+                      >
+                        {DIARY_DEFAULT_VISIBILITY_OPTIONS.map(mode => (
+                          <option key={mode} value={mode}>{DIARY_DEFAULT_VISIBILITY_LABELS[mode]}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <p className="diary-settings-hint">
+                    写新日记时默认带上的可见范围，写的时候仍然可以单独改。
+                  </p>
+                </section>
+
                 <section className="diary-settings-section">
                   <div className="diary-entry-setting-grid">
                     <label

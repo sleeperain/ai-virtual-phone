@@ -30,6 +30,7 @@ import {
   probeDiaryImageStorage,
   saveDiaryImage,
 } from "@/lib/diary-image-storage";
+import { loadDiaryDefaultVisibility } from "@/lib/diary-entry-storage";
 import { appToastId, showAppToast } from "@/lib/app-toast";
 
 export type ComposeTarget =
@@ -58,8 +59,9 @@ type DraftBlock = { localId: string; previewUrl?: string } & DiaryEntryBlock;
 
 const DIARY_VISIBILITY_LABELS: Record<DiaryEntryVisibility, string> = {
   private: "私密",
-  public: "公开",
+  friends: "仅好友",
   partial: "仅部分人可见",
+  public: "公开",
 };
 
 function makeLocalId(): string {
@@ -225,7 +227,10 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   const [draftBlocks, setDraftBlocks] = useState<DraftBlock[]>(() =>
     editingEntry && editingEntry.blocks.length > 0 ? toDraftBlocks(editingEntry.blocks) : [makeEmptyBlock("paragraph")]
   );
-  const [visibility, setVisibility] = useState<DiaryEntryVisibility>(editingEntry?.visibility ?? "private");
+  // 新写一篇：权限默认值取「用户设置 → 隐私 → 新日记默认权限」；编辑旧日记时用它自己原来的
+  const [visibility, setVisibility] = useState<DiaryEntryVisibility>(
+    editingEntry?.visibility ?? loadDiaryDefaultVisibility(),
+  );
   const [visibleTo, setVisibleTo] = useState<string[]>(editingEntry?.visibleTo ?? []);
   const [permissionOpen, setPermissionOpen] = useState(false);
   // 心情 / 天气 / 标签：标题分割线下方、正文上方那两行，编辑旧日记时带出原值

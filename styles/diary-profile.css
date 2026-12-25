@@ -268,9 +268,9 @@
   justify-content: center;
   /* 四项是一行，绝不折行 */
   flex-wrap: nowrap;
-  /* 间距 26px 是按两项调的；四项加上「关注者」这种三字标签，
-     窄屏（320px）会把这一行挤出去，所以收到 16px，四项并排刚好 */
-  gap: 16px;
+  /* 四项之间等距拉开：22px（正好比两项时的 26px 略收，
+     四项并排在窄屏上也放得下） */
+  gap: 22px;
   width: 100%;
   margin: 18px 0 0;
   padding-top: 0;

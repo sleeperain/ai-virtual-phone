@@ -27,6 +27,8 @@ const REPLY_RULES_KEY = "ai_phone_diary_reply_rules_v1";
 const DIARY_USERNAME_KEY = "ai_phone_diary_username_v1";
 /** 写日记的默认署名（在「用户设置 → 署名」里配） */
 const DIARY_SIGNATURE_KEY = "ai_phone_diary_signature_v1";
+/** 新日记默认权限（在「用户设置 → 隐私」里配）：公开 / 仅好友 / 私密 */
+const DIARY_DEFAULT_VISIBILITY_KEY = "ai_phone_diary_default_visibility_v1";
 // "character" 字体沿用日记还没分裂成两本之前就有的老 key，老用户设置过的字体不会丢；
 // "user" 字体是新加的独立一份，跟角色那份互不影响。
 export const DIARY_ENTRY_FONT_ASSET_KEY = "ai_phone_diary_entry_font_asset_v1";
@@ -45,6 +47,7 @@ registerKvMigration(TIMER_KEY);
 registerKvMigration(REPLY_RULES_KEY);
 registerKvMigration(DIARY_USERNAME_KEY);
 registerKvMigration(DIARY_SIGNATURE_KEY);
+registerKvMigration(DIARY_DEFAULT_VISIBILITY_KEY);
 registerKvMigration(DIARY_ENTRY_FONT_ASSET_KEY);
 registerKvMigration(DIARY_ENTRY_FONT_SCALE_KEY);
 registerKvMigration(DIARY_ENTRY_USER_FONT_ASSET_KEY);
@@ -75,7 +78,7 @@ function normalizeAuthorType(value: unknown): DiaryEntryAuthorType {
 
 /** 可见范围：认不出来的（含老数据）一律当「私密」，不意外公开 */
 function normalizeVisibility(value: unknown): DiaryEntryVisibility {
-  return value === "public" || value === "partial" ? value : "private";
+  return value === "public" || value === "partial" || value === "friends" ? value : "private";
 }
 
 function normalizeVisibleTo(value: unknown): string[] {
@@ -265,6 +268,24 @@ export function saveDiarySignature(signature: string): void {
   const value = String(signature ?? "").trim().slice(0, 40);
   if (value) kvSet(DIARY_SIGNATURE_KEY, value);
   else kvRemove(DIARY_SIGNATURE_KEY);
+}
+
+/**
+ * 新日记默认权限：在「用户设置 → 隐私」里三选一（公开 / 仅好友 / 私密）。
+ * 只认这三种；「仅部分人可见」是写的时候现挑人的，不适合当默认值。
+ */
+export const DIARY_DEFAULT_VISIBILITY_OPTIONS: DiaryEntryVisibility[] = ["public", "friends", "private"];
+
+export function loadDiaryDefaultVisibility(): DiaryEntryVisibility {
+  if (typeof window === "undefined") return "private";
+  const raw = kvGet(DIARY_DEFAULT_VISIBILITY_KEY);
+  return raw === "public" || raw === "friends" ? raw : "private";
+}
+
+export function saveDiaryDefaultVisibility(value: DiaryEntryVisibility): void {
+  if (typeof window === "undefined") return;
+  const next: DiaryEntryVisibility = value === "public" || value === "friends" ? value : "private";
+  kvSet(DIARY_DEFAULT_VISIBILITY_KEY, next);
 }
 
 /**

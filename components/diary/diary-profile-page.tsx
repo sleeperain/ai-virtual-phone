@@ -116,6 +116,7 @@ function entryContent(entry: DiaryEntry): EntryContent {
 function visibilityBadge(entry: DiaryEntry): string | null {
   const visibility = entry.visibility ?? "private";
   if (visibility === "public") return null;
+  if (visibility === "friends") return "仅好友";
   return visibility === "partial" ? "仅部分人可见" : "私密";
 }
 
