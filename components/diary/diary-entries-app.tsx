@@ -1228,7 +1228,7 @@ function DiaryEntryWritePanel({ characters, generatingCharacterIds, onGenerateMa
           >
             <span className="note-wall-primary-content">
               {confirming ? <span className="note-wall-primary-spinner" aria-hidden="true" /> : null}
-              <span>{confirming ? <DiaryWritingStatus /> : `确认让 ${selectedImmediateIds.length} 个角色写日记`}</span>
+              <span>{confirming ? <DiaryWritingStatus /> : `确认（${selectedImmediateIds.length}）`}</span>
             </span>
           </button>
         ) : null}

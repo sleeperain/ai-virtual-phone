@@ -6254,3 +6254,289 @@
   margin-left: var(--my-diary-author-indent);
   margin-right: 0;
 }
+
+/* ═══════════════════════════════════════════════════════════
+   日记 · 写日记悬浮按钮 / 删除日记确认弹窗 /「让TA写一篇」面板
+   —— 原生样式（iFloat）。放在文件最后一节，用同等或更高特异性的
+      选择器覆盖上面已有的旧规则，不改动旧规则本身。
+   ═══════════════════════════════════════════════════════════ */
+
+/* ══════ 日记 App · 写日记悬浮按钮 → 圆形白底蓝图标 ══════ */
+.diary-app .diary-entry-write-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  min-width: 52px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 50%;
+  background: #FFFFFF;
+  color: #8fb2c8;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.14);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+/* 纯图标：隐藏「写日记 / 让TA写」文字 */
+.diary-app .diary-entry-write-btn > span {
+  display: none;
+}
+
+/* 图标用蓝色 */
+.diary-app .diary-entry-write-btn svg {
+  width: 24px;
+  height: 24px;
+  stroke: #8fb2c8;
+  color: #8fb2c8;
+  flex: none;
+}
+
+/* ──「写日记」这一态：原笔记本笔图标藏掉，换成钢笔头（Font Awesome pen-nib）── */
+.diary-app .diary-entry-write-btn:has(svg.lucide-notebook-pen) > svg {
+  display: none;
+}
+
+.diary-app .diary-entry-write-btn:has(svg.lucide-notebook-pen)::before {
+  content: "";
+  flex: none;
+  width: 25px;
+  height: 25px;
+  background-color: #8fb2c8;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512' viewBox='0 0 512 512'%3E%3Cpath fill='%23000' d='m368.4 18.3l-55.7 55.8l125.2 125.2l55.7-55.7c21.9-21.9 21.9-57.3 0-79.2l-46-46.1c-21.9-21.9-57.3-21.9-79.2 0M288 94.6l-9.2 2.8l-144.1 43.2c-19.9 6-35.7 21.2-42.3 41L3.8 445.8c-3.8 11.3-1 23.9 7.3 32.4l153.6-153.5c-3-6.3-4.7-13.3-4.7-20.7c0-26.5 21.5-48 48-48s48 21.5 48 48s-21.5 48-48 48c-7.4 0-14.4-1.7-20.7-4.7L33.7 500.9c8.6 8.3 21.1 11.2 32.4 7.3l264.3-88.6c19.7-6.6 35-22.4 41-42.3l43.2-144.1l2.7-9.2z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='512' viewBox='0 0 512 512'%3E%3Cpath fill='%23000' d='m368.4 18.3l-55.7 55.8l125.2 125.2l55.7-55.7c21.9-21.9 21.9-57.3 0-79.2l-46-46.1c-21.9-21.9-57.3-21.9-79.2 0M288 94.6l-9.2 2.8l-144.1 43.2c-19.9 6-35.7 21.2-42.3 41L3.8 445.8c-3.8 11.3-1 23.9 7.3 32.4l153.6-153.5c-3-6.3-4.7-13.3-4.7-20.7c0-26.5 21.5-48 48-48s48 21.5 48 48s-21.5 48-48 48c-7.4 0-14.4-1.7-20.7-4.7L33.7 500.9c8.6 8.3 21.1 11.2 32.4 7.3l264.3-88.6c19.7-6.6 35-22.4 41-42.3l43.2-144.1l2.7-9.2z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* 按下反馈 */
+.diary-app .diary-entry-write-btn:active {
+  transform: scale(0.94);
+  background: #F5F8FA;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
+}
+
+.diary-app .diary-entry-write-btn:disabled {
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+/* ══════ 删除日记确认弹窗 ══════ */
+/* 白底（.nw-delete-confirm 是和片刻纪事共用的类，这里限定在日记 App 内，不动别的页面） */
+.diary-app .nw-delete-confirm {
+  background: #FFFFFF;
+}
+
+/* 藏掉垃圾桶图标（整枚圆形图标底一并收起） */
+.diary-app .nw-delete-confirm .nw-delete-confirm-icon {
+  display: none;
+}
+
+/* 弹窗本身是 grid + justify-items:center，标题与说明文字一起撑满并左对齐 */
+.diary-app .nw-delete-confirm h2,
+.diary-app .nw-delete-confirm p {
+  justify-self: stretch;
+  width: 100%;
+  text-align: left;
+}
+
+/* 按钮所在行：靠右 */
+.diary-app .nw-delete-confirm > div:last-child {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+/* 纯文字按钮：无底、无边框、无阴影、无圆角 */
+.diary-app .nw-delete-confirm > div:last-child .nw-secondary-btn,
+.diary-app .nw-delete-confirm > div:last-child .nw-danger-btn {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+}
+
+/* 点击时的淡淡反馈 */
+.diary-app .nw-delete-confirm > div:last-child .nw-secondary-btn:active,
+.diary-app .nw-delete-confirm > div:last-child .nw-danger-btn:active {
+  background: rgba(67, 54, 35, 0.06);
+}
+
+.diary-app .nw-delete-confirm > div:last-child .nw-danger-btn .note-wall-primary-content {
+  text-align: center;
+}
+
+/* ══════ 日记 App ·「让TA写一篇」面板 ══════ */
+/* 可换行的 flex：标题块 / 角色网格各占一整行，末行放「取消」+「确认…」 */
+.diary-entry-write-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  background: #FFFFFF;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 0;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.18);
+  color: #1A1A1A;
+}
+
+/* header 不参与布局，让里面的标题块与「取消」按钮直接成为面板的子项 */
+.diary-entry-write-panel > header {
+  display: contents;
+}
+
+/* 标题 + 说明：占第一整行 */
+.diary-entry-write-panel > header > div {
+  flex: 0 0 100%;
+  order: 1;
+  width: 100%;
+}
+
+.diary-entry-write-panel > header h2 {
+  color: #1A1A1A;
+  font-size: calc(19px * var(--app-text-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1.3;
+}
+
+.diary-entry-write-panel > header p {
+  color: #8A8A8A;
+  margin-top: 4px;
+  font-size: calc(13px * var(--app-text-scale, 1));
+}
+
+/* 角色网格：第二整行 */
+.diary-entry-write-panel .diary-entry-character-grid {
+  flex: 0 0 100%;
+  order: 2;
+  width: 100%;
+  gap: 10px 8px;
+  margin-top: 16px;
+}
+
+/* 原「×」按钮 → 纯文字「取消」，排在确认按钮左侧 */
+.diary-entry-write-panel > header > .diary-icon-btn {
+  order: 3;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 0;
+  height: 42px;
+  margin-top: 18px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #6B6B6B;
+  font-size: calc(15px * var(--app-text-scale, 1));
+  font-weight: 500;
+  letter-spacing: 0.3px;
+}
+
+.diary-entry-write-panel > header > .diary-icon-btn svg {
+  display: none;
+}
+
+.diary-entry-write-panel > header > .diary-icon-btn::after {
+  content: "取消";
+}
+
+.diary-entry-write-panel > header > .diary-icon-btn:active {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* 角色选择项 */
+.diary-entry-character-grid button {
+  position: relative;
+  padding: 8px 4px 7px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* 头像：圆形，无底色无描边 */
+.diary-entry-character-grid button > span {
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  transition: box-shadow 0.18s ease;
+}
+
+.diary-entry-character-grid button > span img {
+  border-radius: 50%;
+}
+
+/* 未选中：中灰 */
+.diary-entry-character-grid button strong {
+  color: #6B6B6B;
+  font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-weight: 500;
+}
+
+/* 选中态：头像外圈浅灰环（与头像留 2px 间隙）+ 名字变黑加粗 */
+.diary-entry-character-grid button.is-selected {
+  background: transparent;
+  border: 0;
+}
+
+.diary-entry-character-grid button.is-selected > span {
+  background: transparent;
+  border: 0;
+  /* 第一层 2px 白色间隙，第二层 2px 浅灰环 */
+  box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #D4D4D4;
+}
+
+.diary-entry-character-grid button.is-selected strong {
+  color: #1A1A1A;
+  font-weight: 600;
+}
+
+/* 确认按钮：黑底白字，尖角，宽度随文字，靠右，左右内边距 16px。
+   限定在面板内，免得影响日记里别处同名的确认按钮 */
+.diary-entry-write-panel .diary-entry-confirm-btn {
+  order: 4;
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 100%;
+  height: 42px;
+  margin-top: 18px;
+  margin-left: 4px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 0;
+  background: #1A1A1A;
+  color: #FFFFFF;
+  font-size: calc(15px * var(--app-text-scale, 1));
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.diary-entry-write-panel .diary-entry-confirm-btn:active {
+  transform: scale(0.985);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.16);
+}
+
+.diary-entry-write-panel .diary-entry-confirm-btn:disabled:not(.is-loading) {
+  opacity: 0.6;
+}
