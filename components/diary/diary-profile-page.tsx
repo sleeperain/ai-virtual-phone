@@ -15,6 +15,10 @@ import { mdiMapMarker } from "@mdi/js";
 
 import type { UserIdentity } from "@/components/settings/user-identity";
 import type { Character } from "@/lib/character-types";
+import { loadCharacters } from "@/lib/character-storage";
+import { loadChatContacts } from "@/lib/chat-storage";
+import { getCharacterWorldGroup } from "@/lib/character-world-storage";
+import { filterCharactersForActivePersona } from "@/lib/persona-scope";
 import { characterHandle } from "@/lib/character-handle";
 import type { DiaryEntry, DiaryEntryBlock } from "@/lib/diary-entry-types";
 import { loadDiaryImages } from "@/lib/diary-image-storage";
@@ -243,10 +247,59 @@ export function DiaryProfilePage({
   const location = character ? "" : (identity?.location ?? "").trim();
   const avatar = character ? (character.avatar || "") : (identity?.avatarUrl || "");
 
-  // 只统计手记里的日记条数和配图张数（不包含片刻触事）；关注者 / 朋友这一版先不显示
+  /**
+   * 「关注者 / 朋友」两个数，用户主页和角色主页口径不同：
+   *
+   * 用户主页
+   *   关注者 = 和这个账号绑定的角色卡数量（角色归谁看绑定，和角色列表同一套规则）；
+   *   朋友   = 这些角色里，已经在聊天里加为好友（有聊天联系人）的数量——
+   *            绑定了角色卡但还没加好友的不算。
+   *
+   * 角色主页
+   *   关注者 = 它所在世界观（角色卷宗）里的全部角色数量；
+   *   朋友   = 世界观设定里明确和它有关联的角色数量（关系的任一端是它，按对方去重），
+   *            如果用户在聊天里已经和它成为好友，再 +1。
+   */
+  const followerCount = (() => {
+    try {
+      if (!character) {
+        return filterCharactersForActivePersona(loadCharacters()).length;
+      }
+      const group = getCharacterWorldGroup(character.id);
+      return group ? group.memberIds.length : 0;
+    } catch {
+      return 0;
+    }
+  })();
+
+  const friendCount = (() => {
+    try {
+      const contactCharacterIds = new Set(loadChatContacts().map(contact => contact.characterId));
+      if (!character) {
+        return filterCharactersForActivePersona(loadCharacters())
+          .filter(item => contactCharacterIds.has(item.id))
+          .length;
+      }
+      const group = getCharacterWorldGroup(character.id);
+      const related = new Set<string>();
+      for (const relation of group?.relations ?? []) {
+        if (relation.fromCharacterId === character.id) related.add(relation.toCharacterId);
+        else if (relation.toCharacterId === character.id) related.add(relation.fromCharacterId);
+      }
+      related.delete(character.id);
+      // 用户在聊天里已经和这个角色成为朋友，再 +1
+      return related.size + (contactCharacterIds.has(character.id) ? 1 : 0);
+    } catch {
+      return 0;
+    }
+  })();
+
+  // 统计：日记 / 照片（手记里的条数与配图张数）+ 关注者 / 朋友
   const stats = [
     { value: shownEntries.length, label: "日记" },
     { value: photoCount, label: "照片" },
+    { value: followerCount, label: "关注者" },
+    { value: friendCount, label: "朋友" },
   ];
 
   return (
