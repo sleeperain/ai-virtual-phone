@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
@@ -18,7 +18,6 @@ import {
   Type,
   Upload,
   Wallpaper,
-  type LucideIcon,
 } from "lucide-react";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { NightModeCard } from "@/components/night/night-mode-card";
@@ -35,7 +34,6 @@ import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom
 import { subscribeAppPage, takePendingAppPage } from "@/lib/app-page-entries";
 import { toCustomAppIconId, type InstalledCustomApp } from "@/lib/custom-app-types";
 import { PageShell } from "@/components/ui/page-shell";
-import { NativeGroup, NativeList, NativeRow } from "@/components/ui/native-list";
 import { readPwaDisplayPreference, shouldRequestPwaFullscreen, writePwaDisplayPreference } from "@/lib/pwa-display-mode";
 import {
   GRID_COLS,
@@ -195,26 +193,47 @@ const menuIconStyle = (color?: string): CSSProperties => ({
   "--icon-color": color ?? "var(--c-icon)",
 } as CSSProperties);
 
-/**
- * 外观主页单行列表用的细线图标（lucide，19px / stroke 1.8），
- * 与 MENU_ITEMS 里那套彩色玻璃图标各自独立：主页列表统一走细线灰图标，
- * 子页里原来的玻璃图标保持不动。
- */
-const ROW_ICONS: Record<ThemeMenuItemSection, LucideIcon> = {
-  palette: PaintBucket,
-  wallpaper: Wallpaper,
-  icons: LayoutGrid,
-  widgets: AppWindow,
-  widgetSettings: LayoutGrid,
-  splash: Sparkles,
-  splashLockWallpaper: Wallpaper,
-  lockWidgets: AppWindow,
-  case: Smartphone,
-  text: Type,
-  css: Code2,
-  transfer: Download,
-  reset: RotateCcw,
-};
+/** 外观主页的老式卡片行（回退到 12-14 改版之前那套 UI）：.menu-item + .card-icon 业务色底。 */
+function ThemeMenuRow({
+  icon,
+  label,
+  desc,
+  color,
+  control,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  desc?: string;
+  color?: string;
+  control?: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="menu-item appearance-menu-item" onClick={onClick}>
+      <span className="card-icon" style={menuIconStyle(color)}>{icon}</span>
+      <span style={{ display: "flex", flexDirection: "column", gap: 2, flex: "1 1 auto", minWidth: 0, textAlign: "left" }}>
+        <span className="menu-label appearance-menu-item-label">{label}</span>
+        {desc ? <span className="menu-desc">{desc}</span> : null}
+      </span>
+      {control ? (
+        // 控件区吃掉点击：整行可点切换时不会连点两次
+        <span className="menu-right" onClick={event => event.stopPropagation()}>{control}</span>
+      ) : (
+        <span className="menu-right"><IconChevronRight /></span>
+      )}
+    </button>
+  );
+}
+
+function ThemeMenuSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="appearance-menu-section" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <h3 className="appearance-menu-section-title" style={{ margin: 0, paddingLeft: 6 }}>{title}</h3>
+      <div className="menu-group">{children}</div>
+    </div>
+  );
+}
 
 const SECTION_TITLES: Record<Exclude<ThemeSection, "menu">, string> = {
   palette: "\u4E3B\u9898\u8272",
@@ -415,14 +434,7 @@ export function PhoneThemeApp({
     <PageShell
       title={title}
       onBack={handleBack}
-      /* 外层 nv-shell 页壳和设置 App 共用一套（见 styles/phone-native-ui.css）：
-         headerStyle="native" 才会挂上 .nv-shell，返回键「‹ 标题」并排、
-         图标 20px、顶栏墨色、右侧按钮 34×34 全靠它。之前漏了这个属性，
-         外观子页就退回默认页头（箭头方钮 + 标题居中），跟设置子页长得不一样。 */
-      headerStyle="native"
-      /* 只有列表主页（外观这一屏）是「‹ 返回 + 标题居中」；
-         各子页是「‹ 主题色」那种返回键与标题并排的样式，与设置 App 一致。 */
-      centeredTitleHeader={section === "menu"}
+      /* 页头回到改版前的默认样式：返回键纯图标方钮、标题居中 */
       rightAction={
         editableLookSet ? (
           <button type="button" className="look-set-edit-btn" onClick={() => setEditingLookSet(true)}>编辑</button>
@@ -451,7 +463,7 @@ export function PhoneThemeApp({
         ) : null}
         {editingLookSet ? <LookSetEditSheet setId={lookSetId} onClose={() => setEditingLookSet(false)} /> : null}
         {section === "menu" ? (
-          <div className="page-menu appearance-main-menu nv-menu">
+          <div className="page-menu appearance-main-menu">
             {/* 搭配：日间、夜间、自己建的 */}
             <div>
               <div className="look-display-head">
@@ -463,99 +475,91 @@ export function PhoneThemeApp({
               </div>
             </div>
 
-            {/* Section 1: 外观定制 — 单行列表（和「设置」主页同一套行样式） */}
-            <NativeGroup label="Appearance">
-              <NativeList>
-                {MENU_ITEMS.filter(item => ["palette", "wallpaper", "icons", "widgets", "splash"].includes(item.section)).map((item) => (
-                  <NativeRow
-                    key={item.section}
-                    icon={ROW_ICONS[item.section]}
-                    accent={item.color}
-                    label={item.label}
-                    desc={item.desc}
-                    onClick={() => setSection(item.section)}
-                  />
-                ))}
-              </NativeList>
-            </NativeGroup>
+            {/* Section 1: 外观定制 */}
+            <ThemeMenuSection title="Appearance">
+              {MENU_ITEMS.filter(item => ["palette", "wallpaper", "icons", "widgets", "splash"].includes(item.section)).map((item) => (
+                <ThemeMenuRow
+                  key={item.section}
+                  icon={item.icon()}
+                  color={item.color}
+                  label={item.label}
+                  desc={item.desc}
+                  onClick={() => setSection(item.section)}
+                />
+              ))}
+            </ThemeMenuSection>
 
-            {/* Section 2: 系统设置 — 同样走单行列表 */}
-            <NativeGroup label="System Settings">
-              <NativeList>
-                {/* 全屏模式：关掉就用不请求全屏的 standalone，
-                    安卓侧滑 / 下拉手势不会再触发浏览器那个「退出全屏」提示条。 */}
-                <NativeRow
-                  icon={Maximize}
-                  accent={BINDING_ACCENTS.api}
-                  label="全屏模式"
-                  control={<Toggle checked={fullscreenMode} onChange={applyFullscreenMode} />}
-                  onClick={() => applyFullscreenMode(!fullscreenMode)}
-                />
-                {/* 状态栏：整行点开位置调节，右侧开关管显隐 */}
-                <NativeRow
-                  icon={Smartphone}
-                  accent={BINDING_ACCENTS.memory}
-                  label={MENU_ITEMS.find(i => i.section === "case")!.label}
-                  control={
-                    <Toggle
-                      checked={!draft.hideTopBar}
-                      onChange={(next) => {
-                        const profile = { ...draft, hideTopBar: !next };
-                        onDraftChange(profile);
-                        onApply(profile);
-                      }}
-                    />
-                  }
-                  onClick={() => setShowStatusBarAdjust(true)}
-                />
-                <NativeRow
-                  icon={Type}
-                  accent={BINDING_ACCENTS.identity}
-                  label="文字"
-                  onClick={() => setShowTextAdjust(true)}
-                />
-              </NativeList>
-            </NativeGroup>
+            {/* Section 2: 系统设置 */}
+            <ThemeMenuSection title="System Settings">
+              {/* 全屏模式：关掉就用不请求全屏的 standalone，
+                  安卓侧滑 / 下拉手势不会再触发浏览器那个「退出全屏」提示条。 */}
+              <ThemeMenuRow
+                icon={<Maximize size={22} strokeWidth={1.75} />}
+                color={BINDING_ACCENTS.api}
+                label="全屏模式"
+                control={<Toggle checked={fullscreenMode} onChange={applyFullscreenMode} />}
+                onClick={() => applyFullscreenMode(!fullscreenMode)}
+              />
+              {/* 状态栏：整行点开位置调节，右侧开关管显隐 */}
+              <ThemeMenuRow
+                icon={<Smartphone size={22} strokeWidth={1.75} />}
+                color={BINDING_ACCENTS.memory}
+                label={MENU_ITEMS.find(i => i.section === "case")!.label}
+                control={
+                  <Toggle
+                    checked={!draft.hideTopBar}
+                    onChange={(next) => {
+                      const profile = { ...draft, hideTopBar: !next };
+                      onDraftChange(profile);
+                      onApply(profile);
+                    }}
+                  />
+                }
+                onClick={() => setShowStatusBarAdjust(true)}
+              />
+              <ThemeMenuRow
+                icon={<Type size={22} strokeWidth={1.75} />}
+                color={BINDING_ACCENTS.identity}
+                label="文字"
+                onClick={() => setShowTextAdjust(true)}
+              />
+            </ThemeMenuSection>
 
             {/* Section 3: 高级 — CSS 变量 */}
             {(() => {
               const cssItem = MENU_ITEMS.find(i => i.section === "css")!;
               return (
-                <NativeGroup label="Advanced">
-                  <NativeList>
-                    <NativeRow
-                      icon={Code2}
-                      accent={BINDING_ACCENTS.embedding}
-                      label={cssItem.label}
-                      desc={cssItem.desc}
-                      onClick={() => setSection("css")}
-                    />
-                  </NativeList>
-                </NativeGroup>
+                <ThemeMenuSection title="Advanced">
+                  <ThemeMenuRow
+                    icon={cssItem.icon()}
+                    color={cssItem.color}
+                    label={cssItem.label}
+                    desc={cssItem.desc}
+                    onClick={() => setSection("css")}
+                  />
+                </ThemeMenuSection>
               );
             })()}
 
             {/* Section 4: 系统 — 主题包导入导出 / 恢复默认 */}
-            <NativeGroup label="System">
-              <NativeList>
-                {MENU_ITEMS.filter(item => ["transfer", "reset"].includes(item.section)).map((item) => (
-                  <NativeRow
-                    key={item.section}
-                    icon={ROW_ICONS[item.section]}
-                    accent={item.color}
-                    label={item.label}
-                    desc={item.desc}
-                    onClick={() => {
-                      if (item.section === "transfer") {
-                        setShowThemeTransfer(true);
-                      } else {
-                        setConfirmThemeReset(true);
-                      }
-                    }}
-                  />
-                ))}
-              </NativeList>
-            </NativeGroup>
+            <ThemeMenuSection title="System">
+              {MENU_ITEMS.filter(item => ["transfer", "reset"].includes(item.section)).map((item) => (
+                <ThemeMenuRow
+                  key={item.section}
+                  icon={item.icon()}
+                  color={item.color}
+                  label={item.label}
+                  desc={item.desc}
+                  onClick={() => {
+                    if (item.section === "transfer") {
+                      setShowThemeTransfer(true);
+                    } else {
+                      setConfirmThemeReset(true);
+                    }
+                  }}
+                />
+              ))}
+            </ThemeMenuSection>
           </div>
         ) : section === "nightSet" ? (
           <NightSetPage setId={lookSetId} onOpenEntity={(entity) => { setNightEntity(entity); setSection("nightEntity"); }} />
