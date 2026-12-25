@@ -30,7 +30,7 @@ import {
   probeDiaryImageStorage,
   saveDiaryImage,
 } from "@/lib/diary-image-storage";
-import { loadDiaryDefaultVisibility } from "@/lib/diary-entry-storage";
+import { loadDiaryDefaultVisibilitySetting } from "@/lib/diary-entry-storage";
 import { appToastId, showAppToast } from "@/lib/app-toast";
 
 export type ComposeTarget =
@@ -227,11 +227,14 @@ export function DiaryComposePage({ target, characters, defaultSignature, userAva
   const [draftBlocks, setDraftBlocks] = useState<DraftBlock[]>(() =>
     editingEntry && editingEntry.blocks.length > 0 ? toDraftBlocks(editingEntry.blocks) : [makeEmptyBlock("paragraph")]
   );
-  // 新写一篇：权限默认值取「用户设置 → 隐私 → 新日记默认权限」；编辑旧日记时用它自己原来的
+  // 新写一篇：权限默认值取「用户设置 → 隐私 → 新日记默认权限」；
+  // 编辑旧日记时用它自己原来的（含「仅部分人可见」勾的那些人）
   const [visibility, setVisibility] = useState<DiaryEntryVisibility>(
-    editingEntry?.visibility ?? loadDiaryDefaultVisibility(),
+    editingEntry?.visibility ?? loadDiaryDefaultVisibilitySetting().visibility,
   );
-  const [visibleTo, setVisibleTo] = useState<string[]>(editingEntry?.visibleTo ?? []);
+  const [visibleTo, setVisibleTo] = useState<string[]>(
+    editingEntry?.visibleTo ?? loadDiaryDefaultVisibilitySetting().visibleTo,
+  );
   const [permissionOpen, setPermissionOpen] = useState(false);
   // 心情 / 天气 / 标签：标题分割线下方、正文上方那两行，编辑旧日记时带出原值
   const [mood, setMood] = useState(editingEntry?.mood ?? "");

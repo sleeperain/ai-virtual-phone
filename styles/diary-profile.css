@@ -73,6 +73,119 @@
   color: #b9bcc2;
 }
 
+/* ════════ 用户设置 → 隐私：新日记默认权限 ════════
+   这一行本身就是个选择框（复用 .diary-info-input 那套：「资料」页签昵称输入框的样式），
+   点开在下面展开选项列表；「仅部分人可见」展开后直接列人名勾选。 */
+
+.diary-default-visibility-btn {
+  /* 按钮自己要有 flex 才能左字右箭头，其它外观全走 .diary-info-input */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.diary-default-visibility-btn > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.diary-default-visibility-btn > svg {
+  flex: 0 0 auto;
+  color: #a0a3a8;
+}
+
+/* 展开后的选项列表：和输入框同一套浅底 + 细边，贴在选择框下面 */
+.diary-default-visibility-list {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 4px;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgba(24, 30, 34, 0.08),
+    0 2px 6px rgba(24, 30, 34, 0.06);
+}
+
+.diary-default-visibility-item {
+  display: grid;
+  gap: 2px;
+}
+
+/* 一个选项：整行铺满、左对齐，选中态变蓝并加粗 */
+.diary-default-visibility-option {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #4a4f57;
+  font-family: var(--app-font-family);
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.diary-default-visibility-option.is-active {
+  background: rgba(143, 178, 200, 0.16);
+  color: #5f87a1;
+  font-weight: 600;
+}
+
+.diary-default-visibility-option:active {
+  background: rgba(48, 45, 40, 0.06);
+}
+
+/* 「仅部分人可见」下面的人名勾选：从上到下排列，和权限下拉里的勾选名单同一套 */
+.diary-default-visibility-people {
+  display: grid;
+  gap: 2px;
+  padding: 2px 8px 6px;
+}
+
+.diary-default-visibility-people label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  color: #3d4046;
+  font-family: var(--app-font-family);
+  font-size: calc(13px * var(--app-text-scale, 1));
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.diary-default-visibility-people input {
+  flex: 0 0 auto;
+  accent-color: #8fb2c8;
+}
+
+.diary-default-visibility-people label span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.diary-default-visibility-people p {
+  margin: 2px 0;
+  color: #a0a3a8;
+  font-family: var(--app-font-family);
+  font-size: calc(12px * var(--app-text-scale, 1));
+}
+
 /* 头像那一格：左边一枚圆形头像，右边说明 + 换头像/清除两个小按钮 */
 .diary-info-avatar-row {
   display: flex;

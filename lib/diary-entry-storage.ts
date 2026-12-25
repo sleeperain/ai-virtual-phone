@@ -271,21 +271,45 @@ export function saveDiarySignature(signature: string): void {
 }
 
 /**
- * 新日记默认权限：在「用户设置 → 隐私」里三选一（公开 / 仅好友 / 私密）。
- * 只认这三种；「仅部分人可见」是写的时候现挑人的，不适合当默认值。
+ * 新日记默认权限：在「用户设置 → 隐私」里选（公开 / 仅好友 / 仅部分人可见 / 私密）。
+ * 「仅部分人可见」还要连带记住勾了哪些角色，所以整个存成一个对象。
  */
-export const DIARY_DEFAULT_VISIBILITY_OPTIONS: DiaryEntryVisibility[] = ["public", "friends", "private"];
+export const DIARY_DEFAULT_VISIBILITY_OPTIONS: DiaryEntryVisibility[] = ["public", "partial", "private"];
 
-export function loadDiaryDefaultVisibility(): DiaryEntryVisibility {
-  if (typeof window === "undefined") return "private";
-  const raw = kvGet(DIARY_DEFAULT_VISIBILITY_KEY);
-  return raw === "public" || raw === "friends" ? raw : "private";
+export type DiaryDefaultVisibilitySetting = {
+  visibility: DiaryEntryVisibility;
+  /** visibility === "partial" 时默认勾上的角色 id 名单 */
+  visibleTo: string[];
+};
+
+export const DEFAULT_DIARY_DEFAULT_VISIBILITY: DiaryDefaultVisibilitySetting = {
+  visibility: "private",
+  visibleTo: [],
+};
+
+export function loadDiaryDefaultVisibilitySetting(): DiaryDefaultVisibilitySetting {
+  if (typeof window === "undefined") return { ...DEFAULT_DIARY_DEFAULT_VISIBILITY };
+  try {
+    const raw = kvGet(DIARY_DEFAULT_VISIBILITY_KEY);
+    if (!raw) return { ...DEFAULT_DIARY_DEFAULT_VISIBILITY };
+    const parsed = JSON.parse(raw) as { visibility?: unknown; visibleTo?: unknown };
+    const visibility = normalizeVisibility(parsed.visibility);
+    return {
+      visibility,
+      visibleTo: normalizeVisibleTo(parsed.visibleTo),
+    };
+  } catch {
+    return { ...DEFAULT_DIARY_DEFAULT_VISIBILITY };
+  }
 }
 
-export function saveDiaryDefaultVisibility(value: DiaryEntryVisibility): void {
+export function saveDiaryDefaultVisibilitySetting(setting: Partial<DiaryDefaultVisibilitySetting>): void {
   if (typeof window === "undefined") return;
-  const next: DiaryEntryVisibility = value === "public" || value === "friends" ? value : "private";
-  kvSet(DIARY_DEFAULT_VISIBILITY_KEY, next);
+  const next = {
+    visibility: normalizeVisibility(setting.visibility),
+    visibleTo: normalizeVisibleTo(setting.visibleTo),
+  };
+  kvSet(DIARY_DEFAULT_VISIBILITY_KEY, JSON.stringify(next));
 }
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, ChevronRight, Clock3 } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, Clock3 } from "lucide-react";
 
 import type { Character } from "@/lib/character-types";
 import { useDiaryGenerating } from "@/lib/diary-generating-tracker";
@@ -11,10 +11,10 @@ import {
 } from "@/lib/diary-entry-timer-service";
 import {
   DIARY_DEFAULT_VISIBILITY_OPTIONS,
-  loadDiaryDefaultVisibility,
+  loadDiaryDefaultVisibilitySetting,
   loadDiaryEntryTimerSettings,
   loadDiaryReplyRules,
-  saveDiaryDefaultVisibility,
+  saveDiaryDefaultVisibilitySetting,
   saveDiaryEntryTimerSettings,
   saveDiaryReplyRules,
 } from "@/lib/diary-entry-storage";
@@ -108,8 +108,15 @@ export function DiaryUserSettingsPage({
 }: DiaryUserSettingsPageProps) {
   const [timer, setTimer] = useState<DiaryEntryTimerSettings>(() => loadDiaryEntryTimerSettings());
   const [rules, setRules] = useState<DiaryReplyRules>(() => loadDiaryReplyRules());
-  /** 新日记默认权限：公开 / 仅好友 / 私密 */
-  const [defaultVisibility, setDefaultVisibility] = useState<DiaryEntryVisibility>(() => loadDiaryDefaultVisibility());
+  /** 新日记默认权限：公开 / 仅部分人可见 / 私密（仅部分人可见还要记住勾了哪些角色） */
+  const [defaultVisibility, setDefaultVisibility] = useState<DiaryEntryVisibility>(
+    () => loadDiaryDefaultVisibilitySetting().visibility,
+  );
+  const [defaultVisibleTo, setDefaultVisibleTo] = useState<string[]>(
+    () => loadDiaryDefaultVisibilitySetting().visibleTo,
+  );
+  /** 那个选择框是不是展开着 */
+  const [defaultVisibilityOpen, setDefaultVisibilityOpen] = useState(false);
   const [profiles, setProfiles] = useState<MomentProfiles>(() => loadMomentProfiles());
   // 署名头像（阅读图片库里的 blob → objectURL）
   const [avatars, setAvatars] = useState<Record<MomentProfileOwner, string>>({});
@@ -151,10 +158,21 @@ export function DiaryUserSettingsPage({
     saveDiaryReplyRules(next);
   }, []);
 
+  /** 选项点点就切换（不算「取消勾选」，也不关列表——「仅部分人可见」还要接着选人） */
   const updateDefaultVisibility = useCallback((next: DiaryEntryVisibility) => {
     setDefaultVisibility(next);
-    saveDiaryDefaultVisibility(next);
-  }, []);
+    saveDiaryDefaultVisibilitySetting({ visibility: next, visibleTo: defaultVisibleTo });
+  }, [defaultVisibleTo]);
+
+  const toggleDefaultVisibleTo = useCallback((characterId: string) => {
+    setDefaultVisibleTo(prev => {
+      const next = prev.includes(characterId)
+        ? prev.filter(id => id !== characterId)
+        : [...prev, characterId];
+      saveDiaryDefaultVisibilitySetting({ visibility: defaultVisibility, visibleTo: next });
+      return next;
+    });
+  }, [defaultVisibility]);
 
   // 署名头像：角色换了或者刚传完一张，就重新读一遍
   useEffect(() => {
@@ -333,22 +351,56 @@ export function DiaryUserSettingsPage({
               <>
                 <section className="diary-settings-section">
                   <strong className="diary-settings-section-title">新日记默认权限</strong>
-                  <div className="diary-entry-setting-grid">
-                    <label className="diary-entry-toggle-row" style={{ gridColumn: "1 / -1" }}>
-                      <span>新日记默认权限</span>
-                      <select
-                        value={defaultVisibility}
-                        onChange={event => updateDefaultVisibility(event.target.value as DiaryEntryVisibility)}
-                      >
-                        {DIARY_DEFAULT_VISIBILITY_OPTIONS.map(mode => (
-                          <option key={mode} value={mode}>{DIARY_DEFAULT_VISIBILITY_LABELS[mode]}</option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                  <p className="diary-settings-hint">
-                    写新日记时默认带上的可见范围，写的时候仍然可以单独改。
-                  </p>
+                  {/* 这一行本身就是个选择框（样式和「资料」页签的昵称输入框一致），
+                      点开才在下面展开选项列表；「仅部分人可见」展开后直接列人名勾选 */}
+                  <button
+                    type="button"
+                    className="diary-info-input diary-default-visibility-btn"
+                    aria-haspopup="listbox"
+                    aria-expanded={defaultVisibilityOpen}
+                    onClick={() => setDefaultVisibilityOpen(open => !open)}
+                  >
+                    <span>{DIARY_DEFAULT_VISIBILITY_LABELS[defaultVisibility]}</span>
+                    <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" />
+                  </button>
+
+                  {defaultVisibilityOpen ? (
+                    <div className="diary-default-visibility-list" role="listbox">
+                      {DIARY_DEFAULT_VISIBILITY_OPTIONS.map(mode => (
+                        <div key={mode} className="diary-default-visibility-item">
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={defaultVisibility === mode}
+                            className={`diary-default-visibility-option ${
+                              defaultVisibility === mode ? "is-active" : ""
+                            }`}
+                            onClick={() => updateDefaultVisibility(mode)}
+                          >
+                            {DIARY_DEFAULT_VISIBILITY_LABELS[mode]}
+                          </button>
+
+                          {/* 「仅部分人可见」：就在这一项下面把人名列出来勾选 */}
+                          {mode === "partial" && defaultVisibility === "partial" ? (
+                            <div className="diary-default-visibility-people">
+                              {characters.length === 0 ? (
+                                <p>暂无角色可选</p>
+                              ) : characters.map(character => (
+                                <label key={character.id}>
+                                  <input
+                                    type="checkbox"
+                                    checked={defaultVisibleTo.includes(character.id)}
+                                    onChange={() => toggleDefaultVisibleTo(character.id)}
+                                  />
+                                  <span>{character.name}</span>
+                                </label>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                 </section>
 
                 <section className="diary-settings-section">
