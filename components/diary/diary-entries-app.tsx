@@ -69,9 +69,8 @@ const DIARY_HUB_TABS: { id: DiaryHubTab; label: string }[] = [
 
 const DIARY_VISIBILITY_LABELS: Record<DiaryEntryVisibility, string> = {
   private: "私密",
-  friends: "仅好友",
-  partial: "仅部分人可见",
   public: "公开",
+  partial: "仅部分人可见",
 };
 
 function formatRelativeTime(value: string): string {

@@ -78,7 +78,7 @@ function normalizeAuthorType(value: unknown): DiaryEntryAuthorType {
 
 /** 可见范围：认不出来的（含老数据）一律当「私密」，不意外公开 */
 function normalizeVisibility(value: unknown): DiaryEntryVisibility {
-  return value === "public" || value === "partial" || value === "friends" ? value : "private";
+  return value === "public" || value === "partial" ? value : "private";
 }
 
 function normalizeVisibleTo(value: unknown): string[] {
@@ -271,7 +271,7 @@ export function saveDiarySignature(signature: string): void {
 }
 
 /**
- * 新日记默认权限：在「用户设置 → 隐私」里选（公开 / 仅好友 / 仅部分人可见 / 私密）。
+ * 新日记默认权限：在「用户设置 → 隐私」里选（公开 / 仅部分人可见 / 私密）。
  * 「仅部分人可见」还要连带记住勾了哪些角色，所以整个存成一个对象。
  */
 export const DIARY_DEFAULT_VISIBILITY_OPTIONS: DiaryEntryVisibility[] = ["public", "partial", "private"];

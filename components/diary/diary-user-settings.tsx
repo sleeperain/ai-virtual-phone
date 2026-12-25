@@ -61,7 +61,6 @@ const DIARY_REPLY_MODE_LABELS: Record<DiaryReplyMode, string> = {
 /** 「新日记默认权限」三个选项的显示名 */
 const DIARY_DEFAULT_VISIBILITY_LABELS: Record<DiaryEntryVisibility, string> = {
   public: "公开",
-  friends: "仅好友",
   private: "私密",
   partial: "仅部分人可见",
 };

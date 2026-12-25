@@ -59,9 +59,8 @@ type DraftBlock = { localId: string; previewUrl?: string } & DiaryEntryBlock;
 
 const DIARY_VISIBILITY_LABELS: Record<DiaryEntryVisibility, string> = {
   private: "私密",
-  friends: "仅好友",
-  partial: "仅部分人可见",
   public: "公开",
+  partial: "仅部分人可见",
 };
 
 function makeLocalId(): string {

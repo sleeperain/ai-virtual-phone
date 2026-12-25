@@ -10,7 +10,7 @@
 // 真的开口聊天时，把这篇日记顺带塞进那次请求，不产生额外一次 API 调用。
 
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
-import { loadChatContacts, loadChatMessages, loadChatSessions, type ChatMessage, type ChatSession } from "./chat-storage";
+import { loadChatMessages, loadChatSessions, type ChatMessage, type ChatSession } from "./chat-storage";
 import { requestBackgroundChatReply } from "./follow-up-service";
 import { getChatPluginHookBus } from "./chat-plugin-hooks";
 import type { LlmRequestPayload, LlmResponsePayload } from "./chat-plugin-types";
@@ -270,14 +270,7 @@ function stillVisibleTo(entry: DiaryEntry, characterId: string): boolean {
   } catch {
     characterOwner = "";
   }
-  // 「仅好友」那档要看这个角色是不是已经在聊天里成为好友
-  let isChatFriend = false;
-  try {
-    isChatFriend = loadChatContacts().some(contact => contact.characterId === characterId);
-  } catch {
-    isChatFriend = false;
-  }
-  return canCharacterSeeUserDiary(entry, characterId, characterOwner, { isChatFriend });
+  return canCharacterSeeUserDiary(entry, characterId, characterOwner);
 }
 
 // ── 对外：日记创建后调用这个，按规则决定要不要安排回应 ────
@@ -304,23 +297,9 @@ export function scheduleDiaryReply(entry: DiaryEntry): void {
       return true;
     }
   };
-  // 「仅好友」那档：找得到已经和用户成为好友（有聊天联系人）的角色
-  let friendCharacterIds: string[] = [];
-  if (visibility === "friends") {
-    try {
-      friendCharacterIds = loadChatContacts().map(contact => contact.characterId).filter(Boolean);
-    } catch {
-      friendCharacterIds = [];
-    }
-  }
-  const visibleToCharacter = (id: string): boolean => canCharacterSeeUserDiary(entry, id, entryOwnerIdentityId, {
-    isChatFriend: friendCharacterIds.includes(id),
-  });
   const recipientId = visibility === "partial"
-    ? (entry.visibleTo ?? []).find(id => sameAccount(id) && visibleToCharacter(id)) ?? ""
-    : visibility === "friends"
-      ? [entry.characterId, ...friendCharacterIds].find(id => Boolean(id) && sameAccount(id) && visibleToCharacter(id)) ?? ""
-      : entry.characterId;
+    ? (entry.visibleTo ?? []).find(id => sameAccount(id) && canCharacterSeeUserDiary(entry, id, entryOwnerIdentityId)) ?? ""
+    : entry.characterId;
   if (!recipientId) return;
   if (!sameAccount(recipientId)) return;
 

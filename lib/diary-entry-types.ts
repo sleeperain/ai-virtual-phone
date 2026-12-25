@@ -31,8 +31,8 @@ export type DiaryEntryBlock =
       assetCompressedAt?: string;
     };
 
-/** 用户写日记时选的可见范围：私密 / 公开 / 仅部分人可见 / 仅好友 */
-export type DiaryEntryVisibility = "private" | "public" | "partial" | "friends";
+/** 用户写日记时选的可见范围：私密 / 公开 / 仅部分人可见 */
+export type DiaryEntryVisibility = "private" | "public" | "partial";
 
 export type DiaryEntry = {
   id: string;
@@ -84,7 +84,6 @@ export function canCharacterSeeUserDiary(
   entry: Pick<DiaryEntry, "visibility" | "visibleTo"> & { ownerIdentityId?: string },
   characterId: string,
   characterOwnerIdentityId?: string,
-  options?: { isChatFriend?: boolean },
 ): boolean {
   if (!characterId) return false;
   // 账号之间的日记互不相通：日记属于哪个账号，就只给「绑定在那个账号上」的角色看。
@@ -94,8 +93,6 @@ export function canCharacterSeeUserDiary(
   if (entryOwner && characterOwner && entryOwner !== characterOwner) return false;
   const visibility = entry.visibility ?? "private";
   if (visibility === "public") return true;
-  // 仅好友：只有「在聊天里已经和用户成为好友（有聊天联系人）」的角色能看
-  if (visibility === "friends") return Boolean(options?.isChatFriend);
   if (visibility === "partial") return (entry.visibleTo ?? []).includes(characterId);
   return false;
 }

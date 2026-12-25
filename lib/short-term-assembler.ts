@@ -3,7 +3,7 @@
 // a unified timeline. Replaces the old ShortTermEvent IndexedDB approach.
 // Used by: memory-bank-page (UI display), memory-summarizer (summarization input).
 
-import { isCalendarChangeNotice, isReadingDiscussMessage, isSystemInstructionMessage, loadChatSessions, loadChatMessages, loadChatContacts, type ChatMessage } from "./chat-storage";
+import { isCalendarChangeNotice, isReadingDiscussMessage, isSystemInstructionMessage, loadChatSessions, loadChatMessages, type ChatMessage } from "./chat-storage";
 import { buildGroupAdminBracketText } from "./group-admin";
 import { loadMomentPosts, loadMomentComments } from "./moments-storage";
 import { loadCharacters } from "./character-storage";
@@ -719,23 +719,13 @@ export function loadNativeTimeline(
             return "";
         }
     })();
-    // 「仅好友」那档要判断这个角色是不是已经和用户成为好友（有聊天联系人）
-    const diaryIsChatFriend = (() => {
-        try {
-            return loadChatContacts().some(contact => contact.characterId === characterId);
-        } catch {
-            return false;
-        }
-    })();
     const diaryEntries = (diaryOwnerIdentityId
         ? loadDiaryEntriesForIdentity(diaryOwnerIdentityId)
         : loadDiaryEntries()).filter(entry => {
         if (options?.afterTimestamp && entry.createdAt <= options.afterTimestamp) return false;
         if (entry.authorType === "user") {
             if (options?.appId === "diary") return false;
-            return canCharacterSeeUserDiary(entry, characterId, diaryOwnerIdentityId, {
-                isChatFriend: diaryIsChatFriend,
-            });
+            return canCharacterSeeUserDiary(entry, characterId, diaryOwnerIdentityId);
         }
         return entry.characterId === characterId;
     });
