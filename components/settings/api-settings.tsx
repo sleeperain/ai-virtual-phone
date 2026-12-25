@@ -575,6 +575,10 @@ export function ApiSettings() {
                 </>
             ) : (
                 <>
+                    <div className="flex items-center">
+                        <h2 className="m-0 mx-2 ts-28 font-bold italic leading-none text-black">API Settings</h2>
+                    </div>
+
                     {configs.length === 0 && folders.length === 0 ? (
                         <div className="ui-empty">
                             <div className="ui-icon-circle">
