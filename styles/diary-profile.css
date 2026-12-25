@@ -509,6 +509,29 @@
   color: #c94040;
 }
 
+/* 「显示更多日记」：灰色小字纯文字按钮，居在按天的日记列表下方。
+   不加底色、不加边框，点了文字变「加载中...」。 */
+.diary-profile-more-btn {
+  display: block;
+  width: 100%;
+  padding: 10px 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #a0a3a8;
+  font-family: var(--app-font-family);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.4;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.diary-profile-more-btn:disabled {
+  cursor: default;
+}
+
 /* 当天没有内容（理论上不会出现，兜底一句） */
 .diary-profile-empty {
   padding: 26px 16px;

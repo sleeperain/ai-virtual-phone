@@ -229,6 +229,8 @@ export function DiaryEntriesApp({
    */
   const LIST_PAGE_SIZE = 10;
   const [listLimit, setListLimit] = useState(LIST_PAGE_SIZE);
+  /** 「点击加载更多」按下后文字先变「加载中」，下一拍再把后面的条目放出来 */
+  const [loadingMore, setLoadingMore] = useState(false);
 
   // 换页签 / 换账号就回到第一页
   useEffect(() => {
@@ -492,6 +494,16 @@ export function DiaryEntriesApp({
   const activeList = tab === "mine" ? mySortedEntries : friendSortedEntries;
   const visibleEntries = activeList.slice(0, listLimit);
   const hasMoreEntries = activeList.length > listLimit;
+
+  const loadMoreEntries = useCallback(() => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    // 先让文字变成「加载中」，再放数据（这里读的是内存，很快）
+    window.setTimeout(() => {
+      setListLimit(limit => limit + 10);
+      setLoadingMore(false);
+    }, 250);
+  }, [loadingMore]);
 
   // 「切换账号」也是一整页：放在最前面，从哪个页点头像菜单的「登出」进来都先看它
   if (accountSwitchOpen) {
@@ -793,13 +805,14 @@ export function DiaryEntriesApp({
 
             {/* 「点击加载更多」：渲染满 10 张、后面还有才出现，
                 直接接在卡片后面（同属这一张白卡），不另起一块 */}
-            {tab !== "notices" && hasMoreEntries ? (
+            {tab !== "notices" && (hasMoreEntries || loadingMore) ? (
               <button
                 type="button"
                 className="diary-list-more-btn"
-                onClick={() => setListLimit(limit => limit + 10)}
+                disabled={loadingMore}
+                onClick={loadMoreEntries}
               >
-                点击加载更多
+                {loadingMore ? "加载中" : "点击加载更多"}
               </button>
             ) : null}
 

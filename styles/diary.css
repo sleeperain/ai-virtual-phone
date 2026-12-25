@@ -1142,8 +1142,6 @@
   color: #c94040;
 }
 
-/* 手记列表最后一条下方的收尾留白：12px 白底，卡片自己的下框线就是它们之间的那条细分割线。
-   （有这一块之后，最后一张卡不再是 :last-child，正好保留它原本被去掉的下边框） */
 /* ══════ 列表末尾的「点击加载更多」 ══════
    直接接在卡片后面、和卡片同属一张白卡：上边一条细分割线 + 一道浅灰条，
    文字是偏灰的浅蓝。手记列表与片刻纪事共用这一个类。 */
@@ -1166,14 +1164,15 @@
   letter-spacing: 0.2px;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background 0.16s ease, color 0.16s ease;
 }
 
-.diary-list-more-btn:active {
-  background: #eef1f4;
-  color: #8fb2c8;
+/* 按下不变底色：只是文字变成「加载中」，所以这里不加 :active 背景变化 */
+.diary-list-more-btn:disabled {
+  cursor: default;
 }
 
+/* 手记列表最后一条下方的收尾留白：12px 白底，卡片自己的下框线就是它们之间的那条细分割线。
+   （有这一块之后，最后一张卡不再是 :last-child，正好保留它原本被去掉的下边框） */
 .diary-hub-entries-tail {
   height: 12px;
   background: #ffffff;

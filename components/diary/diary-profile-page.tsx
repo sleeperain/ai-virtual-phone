@@ -205,6 +205,11 @@ export function DiaryProfilePage({
   const [deleteCandidate, setDeleteCandidate] = useState<DiaryEntry | null>(null);
   /** 相册上传的真实图片：assetId → dataURL（只读当前页用到的那些） */
   const [diaryImages, setDiaryImages] = useState<Record<string, string>>({});
+  /** 一屏先渲染 10 天（一个日期卡算一天），下面挂「显示更多日记」 */
+  const DAY_PAGE_SIZE = 10;
+  const [dayLimit, setDayLimit] = useState(DAY_PAGE_SIZE);
+  /** 点了「显示更多日记」后文字先变「加载中...」，下一拍再放后面的天 */
+  const [loadingMoreDays, setLoadingMoreDays] = useState(false);
 
   const isMe = !character;
   // 自己的主页取「我写的」，角色的主页取「这一个角色写的」
@@ -217,6 +222,15 @@ export function DiaryProfilePage({
     [character, entries],
   );
   const days = useMemo(() => groupByDay(shownEntries), [shownEntries]);
+  /** 这次渲染出来的那几天 / 后面还有没有 */
+  const visibleDays = days.slice(0, dayLimit);
+  const hasMoreDays = days.length > dayLimit;
+
+  // 换到另一个人的主页（我的 ↔ 某个角色）就回到第一页，避免上一个人的「已展开天数」带过来
+  useEffect(() => {
+    setDayLimit(DAY_PAGE_SIZE);
+    setLoadingMoreDays(false);
+  }, [character?.id, identity?.id]);
 
   // 把这一页里所有相册图片的 dataURL 读出来：只读一次，图片多也不会每篇各读一遍
   useEffect(() => {
@@ -355,7 +369,7 @@ export function DiaryProfilePage({
             <p className="diary-profile-empty">
               {character ? `${character.name}还没有写过日记。` : "还没有日记。写一篇，这里会按天收起来。"}
             </p>
-          ) : days.map((day, dayIndex) => (
+          ) : visibleDays.map((day, dayIndex) => (
             <div key={day.key} className="diary-profile-day-card">
               {/* 第一行：居中日期，左右各一个黄色小圆点（与日期水平间距 5px） */}
               <div className="diary-profile-day-head">
@@ -372,7 +386,7 @@ export function DiaryProfilePage({
                 // 非公开（私密 / 仅部分人可见）才在爱心右边挂一把锁
                 const permission = visibilityBadge(entry);
                 // 最后一篇的三点菜单朝上打开，避免贴着滚动区底部被裁掉
-                const menuUp = dayIndex === days.length - 1 && entryIndex === day.entries.length - 1;
+                const menuUp = dayIndex === visibleDays.length - 1 && entryIndex === day.entries.length - 1;
                 return (
                   <article key={entry.id} className="diary-profile-entry">
                     {/* 配图排在最上面（标题之上）：灰底尖角、文字居中；
@@ -478,6 +492,26 @@ export function DiaryProfilePage({
               })}
             </div>
           ))}
+
+          {/* 「显示更多日记」：一屏先渲染 10 天，后面还有才出现；
+              灰色小字纯文字按钮，点了先变「加载中...」再放后面的天 */}
+          {hasMoreDays || loadingMoreDays ? (
+            <button
+              type="button"
+              className="diary-profile-more-btn"
+              disabled={loadingMoreDays}
+              onClick={() => {
+                if (loadingMoreDays) return;
+                setLoadingMoreDays(true);
+                window.setTimeout(() => {
+                  setDayLimit(limit => limit + DAY_PAGE_SIZE);
+                  setLoadingMoreDays(false);
+                }, 250);
+              }}
+            >
+              {loadingMoreDays ? "加载中..." : "显示更多日记"}
+            </button>
+          ) : null}
         </div>
       </div>
 

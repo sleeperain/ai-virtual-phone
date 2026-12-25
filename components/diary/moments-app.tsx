@@ -103,6 +103,8 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
    */
   const MOMENT_PAGE_SIZE = 10;
   const [momentLimit, setMomentLimit] = useState(MOMENT_PAGE_SIZE);
+  /** 「点击加载更多」按下后文字先变「加载中」，下一拍再把后面的条目放出来 */
+  const [loadingMoreMoments, setLoadingMoreMoments] = useState(false);
   const [profiles, setProfiles] = useState<MomentProfiles>(() => ({ user: { name: "" }, characters: {}, userByCharacter: {} }));
   // 自己设的署名头像（阅读图片库里的 blob → objectURL），没设的不在这里
   const [profileAvatars, setProfileAvatars] = useState<Record<MomentProfileOwner, string>>({});
@@ -359,13 +361,22 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
                 })
             )}
             {/* 「点击加载更多」：渲染满 10 张、后面还有才出现，直接接在卡片后面 */}
-            {moments.length > momentLimit ? (
+            {moments.length > momentLimit || loadingMoreMoments ? (
               <button
                 type="button"
                 className="diary-list-more-btn"
-                onClick={() => setMomentLimit(limit => limit + 10)}
+                disabled={loadingMoreMoments}
+                onClick={() => {
+                  if (loadingMoreMoments) return;
+                  setLoadingMoreMoments(true);
+                  // 先让文字变成「加载中」，再放数据
+                  window.setTimeout(() => {
+                    setMomentLimit(limit => limit + 10);
+                    setLoadingMoreMoments(false);
+                  }, 250);
+                }}
               >
-                点击加载更多
+                {loadingMoreMoments ? "加载中" : "点击加载更多"}
               </button>
             ) : null}
         </div>
