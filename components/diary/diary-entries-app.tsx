@@ -223,6 +223,17 @@ export function DiaryEntriesApp({
   const [permissionOpen, setPermissionOpen] = useState(false);
   // 标题输入行默认收起，点正文/输入后才展开
   const [composeTitleOpen, setComposeTitleOpen] = useState(false);
+  /**
+   * 列表每次渲染的条数上限：先渲染 10 张，末尾挂一个「点击加载更多」，
+   * 点一次再放 10 张。切页签、切换账号、列表被清空时都重置回 10。
+   */
+  const LIST_PAGE_SIZE = 10;
+  const [listLimit, setListLimit] = useState(LIST_PAGE_SIZE);
+
+  // 换页签 / 换账号就回到第一页
+  useEffect(() => {
+    setListLimit(LIST_PAGE_SIZE);
+  }, [tab, userIdentity?.id]);
 
   const notify = useCallback((message: string) => {
     onNotice?.(message);
@@ -476,6 +487,11 @@ export function DiaryEntriesApp({
     () => sortEntriesByTime(entries.filter(entry => entry.authorType === "character")),
     [entries],
   );
+
+  /** 当前页签的完整列表 / 这次渲染出来的那一段 / 后面还有没有 */
+  const activeList = tab === "mine" ? mySortedEntries : friendSortedEntries;
+  const visibleEntries = activeList.slice(0, listLimit);
+  const hasMoreEntries = activeList.length > listLimit;
 
   // 「切换账号」也是一整页：放在最前面，从哪个页点头像菜单的「登出」进来都先看它
   if (accountSwitchOpen) {
@@ -732,7 +748,7 @@ export function DiaryEntriesApp({
               <DiaryHubNoticeList entries={entries} characters={characters} userIdentity={userIdentity} />
             ) : null}
 
-            {tab !== "notices" && (tab === "mine" ? mySortedEntries : friendSortedEntries).length === 0 ? (
+            {tab !== "notices" && activeList.length === 0 ? (
               <div className="diary-entry-empty">
                 <NotebookPen size={34} strokeWidth={1.5} />
                 <h2>{tab === "mine" ? "还没有日记" : "还没有TA的日记"}</h2>
@@ -757,7 +773,7 @@ export function DiaryEntriesApp({
             ) : null}
 
             {tab !== "notices"
-              ? (tab === "mine" ? mySortedEntries : friendSortedEntries).map(entry => (
+              ? visibleEntries.map(entry => (
                 <DiaryEntryCard
                   key={entry.id}
                   entry={entry}
@@ -775,8 +791,20 @@ export function DiaryEntriesApp({
               ))
               : null}
 
+            {/* 「点击加载更多」：渲染满 10 张、后面还有才出现，
+                直接接在卡片后面（同属这一张白卡），不另起一块 */}
+            {tab !== "notices" && hasMoreEntries ? (
+              <button
+                type="button"
+                className="diary-list-more-btn"
+                onClick={() => setListLimit(limit => limit + 10)}
+              >
+                点击加载更多
+              </button>
+            ) : null}
+
             {/* 最后一条下面留 12px 白：和卡片之间一条细分割线，看着仍是卡片的一部分 */}
-            {tab !== "notices" && (tab === "mine" ? mySortedEntries : friendSortedEntries).length > 0 ? (
+            {tab !== "notices" && activeList.length > 0 ? (
               <div className="diary-hub-entries-tail" aria-hidden="true" />
             ) : null}
           </div>

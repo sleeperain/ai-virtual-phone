@@ -97,6 +97,12 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
   const [settingsTab, setSettingsTab] = useState<DiarySettingsTab | null>(null);
   /** 「切换账号」页：头像菜单里点「登出」进来，整页盖在当前页之上 */
   const [accountSwitchOpen, setAccountSwitchOpen] = useState(false);
+  /**
+   * 列表每次渲染的条数上限：先渲染 10 张，末尾挂一个「点击加载更多」，
+   * 点一次再放 10 张。
+   */
+  const MOMENT_PAGE_SIZE = 10;
+  const [momentLimit, setMomentLimit] = useState(MOMENT_PAGE_SIZE);
   const [profiles, setProfiles] = useState<MomentProfiles>(() => ({ user: { name: "" }, characters: {}, userByCharacter: {} }));
   // 自己设的署名头像（阅读图片库里的 blob → objectURL），没设的不在这里
   const [profileAvatars, setProfileAvatars] = useState<Record<MomentProfileOwner, string>>({});
@@ -302,6 +308,7 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
             ) : (
               [...moments]
                 .sort((a, b) => momentTime(b) - momentTime(a))
+                .slice(0, momentLimit)
                 .map((moment) => {
                   const char = characters.find(c => c.id === moment.characterId);
                   // 和手记一致：ID 用角色名的拼音（同名自动补序号），不再显示手机号格式的微信号
@@ -351,6 +358,16 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
                   );
                 })
             )}
+            {/* 「点击加载更多」：渲染满 10 张、后面还有才出现，直接接在卡片后面 */}
+            {moments.length > momentLimit ? (
+              <button
+                type="button"
+                className="diary-list-more-btn"
+                onClick={() => setMomentLimit(limit => limit + 10)}
+              >
+                点击加载更多
+              </button>
+            ) : null}
         </div>
       </main>
 
