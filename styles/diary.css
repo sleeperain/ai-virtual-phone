@@ -6256,9 +6256,11 @@
 }
 
 /* ═══════════════════════════════════════════════════════════
-   日记 · 写日记悬浮按钮 / 删除日记确认弹窗 /「让TA写一篇」面板
+   日记 · 写日记悬浮按钮 / 删除确认弹窗 /「让TA写一篇」面板
    —— 原生样式（iFloat）。放在文件最后一节，用同等或更高特异性的
       选择器覆盖上面已有的旧规则，不改动旧规则本身。
+      .nw-delete-confirm 是日记 App 与片刻纪事（便签墙）共用的弹窗类，
+      两边 DOM 结构一致，这里统一按同一套样式处理。
    ═══════════════════════════════════════════════════════════ */
 
 /* ══════ 日记 App · 写日记悬浮按钮 → 圆形白底蓝图标 ══════ */
@@ -6319,27 +6321,29 @@
   box-shadow: none;
 }
 
-/* ══════ 删除日记确认弹窗 ══════ */
-/* 白底（.nw-delete-confirm 是和片刻纪事共用的类，这里限定在日记 App 内，不动别的页面） */
-.diary-app .nw-delete-confirm {
+/* ══════ 删除确认弹窗（日记 App + 片刻纪事共用） ══════ */
+/* .nw-delete-confirm 在日记（删日记）、片刻纪事（删便签 / 删评论）里都是同一个结构：
+   icon + h2 + p + 按钮行，所以这里不加前缀，两处一起生效。 */
+/* 白底 */
+.nw-delete-confirm {
   background: #FFFFFF;
 }
 
 /* 藏掉垃圾桶图标（整枚圆形图标底一并收起） */
-.diary-app .nw-delete-confirm .nw-delete-confirm-icon {
+.nw-delete-confirm .nw-delete-confirm-icon {
   display: none;
 }
 
 /* 弹窗本身是 grid + justify-items:center，标题与说明文字一起撑满并左对齐 */
-.diary-app .nw-delete-confirm h2,
-.diary-app .nw-delete-confirm p {
+.nw-delete-confirm h2,
+.nw-delete-confirm p {
   justify-self: stretch;
   width: 100%;
   text-align: left;
 }
 
 /* 按钮所在行：靠右 */
-.diary-app .nw-delete-confirm > div:last-child {
+.nw-delete-confirm > div:last-child {
   display: flex;
   justify-content: flex-end;
   align-items: center;
@@ -6349,8 +6353,8 @@
 }
 
 /* 纯文字按钮：无底、无边框、无阴影、无圆角 */
-.diary-app .nw-delete-confirm > div:last-child .nw-secondary-btn,
-.diary-app .nw-delete-confirm > div:last-child .nw-danger-btn {
+.nw-delete-confirm > div:last-child .nw-secondary-btn,
+.nw-delete-confirm > div:last-child .nw-danger-btn {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -6368,12 +6372,12 @@
 }
 
 /* 点击时的淡淡反馈 */
-.diary-app .nw-delete-confirm > div:last-child .nw-secondary-btn:active,
-.diary-app .nw-delete-confirm > div:last-child .nw-danger-btn:active {
+.nw-delete-confirm > div:last-child .nw-secondary-btn:active,
+.nw-delete-confirm > div:last-child .nw-danger-btn:active {
   background: rgba(67, 54, 35, 0.06);
 }
 
-.diary-app .nw-delete-confirm > div:last-child .nw-danger-btn .note-wall-primary-content {
+.nw-delete-confirm > div:last-child .nw-danger-btn .note-wall-primary-content {
   text-align: center;
 }
 
