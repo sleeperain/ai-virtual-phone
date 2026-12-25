@@ -9,6 +9,19 @@
     pointer-events: none;
 }
 
+/* 宫格展开时铺满整屏的透明挡板：「点空白收起」的落点就是它。
+   为什么不只靠 document 监听：指针事件只要被中间任意一层 stopPropagation，
+   document 就收不到，收起就失效了。有个真实元素接住 pointerdown 最稳。
+   它也顺带把这一下点击吃掉，不会在收起的同一下点到下面的桌面图标。 */
+.orb-menu-backdrop {
+    position: absolute;
+    inset: 0;
+    pointer-events: auto;
+    background: transparent;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
 /* ── 主球 ── */
 
 /* 主球：外观沿用原版 .prompt-viewer-float-button（毛玻璃圆球 + 过渡），

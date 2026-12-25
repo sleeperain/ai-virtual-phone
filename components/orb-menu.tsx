@@ -289,22 +289,24 @@ export function OrbMenu({
     }, []);
 
     // 点宫格外面收起（只弹出、还没展开宫格时，点空白处也收回去）
+    //
+    // 必须挂在 window 的「捕获阶段」上：以前挂的是 document 的冒泡阶段，
+    // 只要中途任何一层 handler（桌面滑动、聊天区手势…）对 pointerdown 调了
+    // stopPropagation，事件根本冒不到 document，宫格就收不起来，而且这种失效
+    // 跟界面无关——哪个页面拦了就哪个页面失灵。
+    // 捕获阶段是最先拿到事件的一环，谁也拦不住。
+    // 判定「在不在自家 UI 里」用 .orb-menu-button / .orb-menu-panel 反查，
+    // 不再拿 layerRef 当边界：.orb-menu-layer 是 inset:0 铺满整屏的透明层，
+    // 用它 contains 当「点在自己人身上」的判据本身就是个隐患。
     useEffect(() => {
         if (!open && !popped) return;
         const handlePointerDown = (event: PointerEvent) => {
-            const target = event.target as Node | null;
-            if (!target) return;
-            if (layerRef.current?.contains(target)) return;
+            const target = event.target;
+            if (target instanceof Element && target.closest(".orb-menu-button, .orb-menu-panel")) return;
             closeMenu();
         };
-        // 延后一帧挂载，避免触发本次打开的那一下点击立刻把宫格关掉
-        const timer = window.setTimeout(() => {
-            document.addEventListener("pointerdown", handlePointerDown);
-        }, 0);
-        return () => {
-            window.clearTimeout(timer);
-            document.removeEventListener("pointerdown", handlePointerDown);
-        };
+        window.addEventListener("pointerdown", handlePointerDown, true);
+        return () => window.removeEventListener("pointerdown", handlePointerDown, true);
     }, [open, popped, closeMenu]);
 
     // 切到别的 APP 时把宫格收起来：跳转完还留着一片浮层挡视线
@@ -665,6 +667,19 @@ export function OrbMenu({
 
     return (
         <div className="orb-menu-layer" ref={layerRef}>
+            {/* 宫格展开时铺一层透明挡板：点空白处收起的落点。
+                必须排在主球和面板前面（DOM 顺序即层级），这样面板和球在最上层，
+                点它们不会被挡板截走；挡板自己接住其余一切空白处的 pointerdown。 */}
+            {open ? (
+                <div
+                    className="orb-menu-backdrop"
+                    aria-hidden
+                    onPointerDown={(event) => {
+                        event.stopPropagation();
+                        closeMenu();
+                    }}
+                />
+            ) : null}
             <button
                 ref={buttonRef}
                 type="button"
