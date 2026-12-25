@@ -56,6 +56,7 @@ import { notifyMascotPageContext } from "@/lib/mascot-events";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { normalizeTimeZone } from "@/lib/character-time";
 import { removeCharacterChatReferences } from "@/lib/character-chat-cleanup";
+import { removeCharacterData } from "@/lib/character-data-cleanup";
 
 type ViewType = "list" | "detail";
 
@@ -1377,7 +1378,7 @@ function CharListView({
           <div className="char-punched-hole-note" onClick={(e) => e.stopPropagation()}>
             <h3>销毁确认</h3>
             <p>{deleteConfirm.type === "char"
-              ? "角色档案、联系人及与该角色的单聊记录将一并删除；角色会从群聊成员中移除，但群聊和群聊历史会保留。此操作无法恢复。"
+              ? "角色档案、日记、记忆、联系人及与该角色的单聊记录将一并删除；角色会从群聊成员中移除，但群聊和群聊历史会保留。此操作无法恢复。"
               : "您确定要丢弃该物件吗？此操作将永远无法恢复。"}</p>
             <div className="char-punched-hole-btn-group">
               <button
@@ -1394,6 +1395,8 @@ function CharListView({
                 try {
                   if (target.type === 'char') {
                     await removeCharacterChatReferences(target.id);
+                    // 日记 / 日记回应队列 / 记忆也一并清掉（按 characterId，跨所有账号分区）
+                    await removeCharacterData(target.id);
                     clearCharacterVersions(target.id);
                     onUpdateChars(characters.filter(c => c.id !== target.id));
                     onNotice?.("已销毁调查档案");

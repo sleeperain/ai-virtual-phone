@@ -477,6 +477,85 @@ export function loadDiaryEntryAcrossIdentities(id: string): DiaryEntry | null {
   return loadDiaryEntriesForIdentity(identityId).find(entry => entry.id === entryId) ?? null;
 }
 
+/** 所有可能的日记存放位置：当前账号 + 身份列表里的每个账号 */
+function listDiaryIdentityIds(): string[] {
+  const ids: string[] = [];
+  const active = resolveActiveDiaryIdentityId();
+  if (active) ids.push(active);
+  try {
+    for (const identity of loadUserIdentities()) {
+      const id = String(identity?.id ?? "").trim();
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+  } catch {
+    /* 身份列表读不出来就只处理当前账号 */
+  }
+  return ids;
+}
+
+/** 删掉某个用户身份（账号）名下的全部日记：删账号时调用 */
+export function deleteDiaryEntriesForIdentity(identityId: string): void {
+  const id = String(identityId || "").trim();
+  if (!id || typeof window === "undefined") return;
+  kvRemove(entriesKeyFor(id));
+}
+
+/**
+ * 删掉某个角色相关的日记（删角色时调用）：
+ * - 它自己写的日记（authorType === "character"）整条删掉，横跨所有账号分区；
+ * - 用户写的日记保留，只把这个角色从「仅部分人可见」的名单里摘掉。
+ */
+export function deleteDiaryEntriesForCharacter(characterId: string): void {
+  const id = String(characterId || "").trim();
+  if (!id || typeof window === "undefined") return;
+  migrateLegacyDiaryEntries();
+
+  // 未分区的老键（理论上已迁移完，这里兜一层）
+  const legacy = parseStoredEntries(kvGet(ENTRIES_KEY));
+  if (legacy.length > 0) {
+    let changed = false;
+    const next = legacy
+      .filter(entry => {
+        if (entry.authorType === "character" && entry.characterId === id) {
+          changed = true;
+          return false;
+        }
+        return true;
+      })
+      .map(entry => {
+        if (entry.visibleTo?.includes(id)) {
+          changed = true;
+          return { ...entry, visibleTo: entry.visibleTo.filter(cid => cid !== id) };
+        }
+        return entry;
+      });
+    if (changed) kvSet(ENTRIES_KEY, serializeEntries(next));
+  }
+
+  // 每个账号分区各扫一遍
+  for (const identityId of listDiaryIdentityIds()) {
+    const entries = loadDiaryEntriesForIdentity(identityId);
+    if (entries.length === 0) continue;
+    let changed = false;
+    const next = entries
+      .filter(entry => {
+        if (entry.authorType === "character" && entry.characterId === id) {
+          changed = true;
+          return false;
+        }
+        return true;
+      })
+      .map(entry => {
+        if (entry.visibleTo?.includes(id)) {
+          changed = true;
+          return { ...entry, visibleTo: entry.visibleTo.filter(cid => cid !== id) };
+        }
+        return entry;
+      });
+    if (changed) saveDiaryEntriesForIdentity(identityId, next);
+  }
+}
+
 /** 当前账号的日记 */
 export function loadDiaryEntries(): DiaryEntry[] {
   if (typeof window === "undefined") return [];

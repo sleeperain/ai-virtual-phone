@@ -344,6 +344,14 @@ export function cancelDiaryReply(userEntryId: string): void {
   savePending(loadPending().filter(item => item.userEntryId !== userEntryId));
 }
 
+/** 角色被删除时：把还没触发的回应任务一并清掉，免得继续排在队里空转。*/
+export function cancelDiaryRepliesForCharacter(characterId: string): void {
+  const id = String(characterId || "").trim();
+  if (!id) return;
+  saveMergeQueue(loadMergeQueue().filter(item => item.characterId !== id));
+  savePending(loadPending().filter(item => item.characterId !== id));
+}
+
 // ── hook 总线织入：合并模式 + 立即/延时的兜底注入 ─────────
 
 function handleLlmRequest(payload: LlmRequestPayload): LlmRequestPayload {

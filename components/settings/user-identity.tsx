@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useContext } from "react";
 import { Plus, User, Trash2, FileEdit, AlertCircle, Camera, Link, X, Check } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
 import { loadUserIdentities, saveUserIdentities } from "@/lib/settings-storage";
+import { deleteDiaryEntriesForIdentity } from "@/lib/diary-entry-storage";
 import { Input } from "@/components/ui/form";
 import { ConfirmDialog } from "@/components/ui/modal";
 
@@ -123,6 +124,8 @@ export function UserIdentitySettings() {
     };
 
     const removeIdentity = (id: string) => {
+        // 这个账号名下的日记跟着账号一起删掉（其它账号那份不受影响）
+        deleteDiaryEntriesForIdentity(id);
         const next = identities.filter(i => i.id !== id);
         setIdentities(next);
         if (editingId === id) {
@@ -351,7 +354,7 @@ export function UserIdentitySettings() {
             {confirmDeleteId && (
                 <ConfirmDialog
                     title="确认删除？"
-                    message="删除身份卡片后无法恢复。是否继续？"
+                    message="删除身份卡片后，该账号名下的日记也会一并删除，且无法恢复。是否继续？"
                     icon={AlertCircle}
                     variant="danger"
                     confirmLabel="确认删除"
