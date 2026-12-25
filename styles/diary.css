@@ -6544,3 +6544,121 @@
 .diary-entry-write-panel .diary-entry-confirm-btn:disabled:not(.is-loading) {
   opacity: 0.6;
 }
+
+/* ═══════════════════════════════════════════════════════════
+   头像菜单「登出」+「切换账号」页
+   —— 原生样式（iFloat）。
+   ═══════════════════════════════════════════════════════════ */
+
+/* 头像下拉里「登出」和上面两项之间的细分割线：
+   整行铺满，左右各用负 margin 顶到菜单边缘 */
+.diary-brand-avatar-menu-divider {
+  display: block;
+  height: 1px;
+  margin: 2px -4px;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* 切换账号页：顶部栏 + 下面一整块滚动区 */
+.diary-account-switch-page {
+  display: flex;
+  flex-direction: column;
+}
+
+.diary-account-switch-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 12px calc(24px + var(--safe-area-bottom, 0px));
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 账号列表：仿日记卡片的平铺白卡，但带浅色边框线、圆角 3px，
+   条目之间用一条细分割线分开 */
+.diary-account-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(24, 30, 34, 0.06);
+}
+
+/* 一条身份 = 一个账号：头像 + 昵称/ID + 右侧「登录」 */
+.diary-account-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.diary-account-row + .diary-account-row {
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+/* 头像 54×54 圆形 */
+.diary-account-avatar {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #f1f2f4;
+  color: #a0a3a8;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+.diary-account-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 右侧两行文字：昵称在上、ID 在下 */
+.diary-account-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+/* 第一行：蓝色昵称 */
+.diary-account-name {
+  max-width: 100%;
+  color: #8fb2c8;
+  font-family: var(--app-font-family);
+  font-size: calc(14.5px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 第二行：@ 那一串用户 ID */
+.diary-account-id {
+  max-width: 100%;
+  color: #a0a3a8;
+  font-family: var(--app-font-family);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.4;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 「登录」按钮：外观直接沿用日记页「发送」按钮那套（.diary-hub-send-btn），
+   这里只管它在条目里靠右、不被拉伸 */
+.diary-account-login-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+}

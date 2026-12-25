@@ -73,6 +73,8 @@ type DiaryUserSettingsPageProps = {
   onExit: () => void;
   /** 顶部栏头像菜单里的「个人主页」：退出设置、进个人主页 */
   onOpenProfile?: () => void;
+  /** 顶部栏头像菜单里的「登出」：进「切换账号」页 */
+  onLogout?: () => void;
   onNotice?: (message: string) => void;
 };
 
@@ -89,6 +91,7 @@ export function DiaryUserSettingsPage({
   onSwitch,
   onExit,
   onOpenProfile,
+  onLogout,
   onNotice,
 }: DiaryUserSettingsPageProps) {
   const [timer, setTimer] = useState<DiaryEntryTimerSettings>(() => loadDiaryEntryTimerSettings());
@@ -233,6 +236,7 @@ export function DiaryUserSettingsPage({
         onOpenProfile={onOpenProfile}
         // 已经在本页了，菜单点了就收起，不重复跳转
         onOpenSettings={() => {}}
+        onLogout={onLogout}
       />
 
       <main className="diary-entry-main diary-moment-main diary-settings-main">

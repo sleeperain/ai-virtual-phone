@@ -48,6 +48,7 @@ import { characterHandle } from "@/lib/character-handle";
 import { loadDiaryImages } from "@/lib/diary-image-storage";
 import type { UserIdentity } from "@/components/settings/user-identity";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
+import { DiaryAccountSwitchPage } from "./diary-account-switch-page";
 import { CharacterAvatarGrid, DiaryWritingStatus } from "./diary-character-grid";
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
 import { DiaryComposePage, type ComposeSaveInput, type ComposeTarget } from "./diary-compose-page";
@@ -195,6 +196,8 @@ export function DiaryEntriesApp({
   const [deleteCandidateEntry, setDeleteCandidateEntry] = useState<DiaryEntry | null>(null);
   /** 用户设置页（资料 / 定时 / 隐私 / 字体 / 署名）：null = 没打开，否则是当前页签 */
   const [settingsTab, setSettingsTab] = useState<DiarySettingsTab | null>(null);
+  /** 「切换账号」页：头像菜单里点「登出」进来，整页盖在当前页之上，返回就回到原页 */
+  const [accountSwitchOpen, setAccountSwitchOpen] = useState(false);
   /**
    * 个人主页：null = 没打开；"user" = 我自己的；角色 id = 那个角色的主页。
    * 头像菜单、日记卡片上的头像都能进来；整页覆盖列表。
@@ -462,6 +465,11 @@ export function DiaryEntriesApp({
     [entries],
   );
 
+  // 「切换账号」也是一整页：放在最前面，从哪个页点头像菜单的「登出」进来都先看它
+  if (accountSwitchOpen) {
+    return <DiaryAccountSwitchPage onBack={() => setAccountSwitchOpen(false)} />;
+  }
+
   // 写日记 / 编辑日记也是一整页：顶部栏复用详情页那套，底下是标题、正文、底部工具栏
   if (composeTarget) {
     return (
@@ -493,6 +501,8 @@ export function DiaryEntriesApp({
           setSettingsTab(null);
           setProfileTarget("user");
         }}
+        // 菜单里的「登出」：进「切换账号」页
+        onLogout={() => setAccountSwitchOpen(true)}
         onNotice={notify}
       />
     );
@@ -517,6 +527,8 @@ export function DiaryEntriesApp({
         onOpenSettings={() => setSettingsTab("info")}
         // 角色主页上点菜单里的「个人主页」：切回我自己的主页
         onOpenProfile={() => setProfileTarget("user")}
+        // 菜单里的「登出」：进「切换账号」页
+        onLogout={() => setAccountSwitchOpen(true)}
         // 三点菜单「编辑」：复用写日记页的编辑模式，存完仍回到个人主页
         onEdit={entry => setComposeTarget({ mode: "edit", entry })}
         // 三点菜单「删除」：个人主页里已经确认过一次，这里直接删
@@ -568,6 +580,8 @@ export function DiaryEntriesApp({
         onOpenProfile={() => setProfileTarget("user")}
         // 「设置」：所有设置都收在用户设置页的五个页签里，默认落在「资料」
         onOpenSettings={() => setSettingsTab("info")}
+        // 「登出」：进「切换账号」页
+        onLogout={() => setAccountSwitchOpen(true)}
       />
 
       <main className="diary-entry-main diary-hub-main">

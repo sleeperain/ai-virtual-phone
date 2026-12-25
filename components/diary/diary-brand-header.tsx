@@ -22,6 +22,7 @@ export function DiaryBrandHeader({
   avatarLabel = "账户菜单",
   onOpenSettings,
   onOpenProfile,
+  onLogout,
   backIcon,
   markAriaLabel,
   children,
@@ -35,6 +36,8 @@ export function DiaryBrandHeader({
   onOpenSettings?: () => void;
   /** 菜单里的「个人主页」：排在「设置」上面 */
   onOpenProfile?: () => void;
+  /** 菜单里的「登出」：排在「设置」下面，和上面两项之间有一条细分割线 */
+  onLogout?: () => void;
   /** 左侧用返回箭头代替 iFloat 文字（旧版二级页用法，现在统一显示 iFloat） */
   backIcon?: boolean;
   /** 左侧按钮的无障碍说明：默认跟着 backIcon 走，二级页传「返回」即可 */
@@ -121,6 +124,22 @@ export function DiaryBrandHeader({
               >
                 <span>设置</span>
               </button>
+              {onLogout ? (
+                <>
+                  {/* 细分割线：把「登出」和上面两项分开 */}
+                  <span className="diary-brand-avatar-menu-divider" aria-hidden="true" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onLogout();
+                    }}
+                  >
+                    <span>登出</span>
+                  </button>
+                </>
+              ) : null}
             </div>
           </>
         ) : null}

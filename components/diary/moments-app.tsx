@@ -25,6 +25,7 @@ import {
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { characterHandle } from "@/lib/character-handle";
 import { DiaryBrandHeader, type DiaryBrandView } from "./diary-brand-header";
+import { DiaryAccountSwitchPage } from "./diary-account-switch-page";
 import { DiaryUserSettingsPage, type DiarySettingsTab } from "./diary-user-settings";
 import { useDiaryFont } from "./use-diary-font";
 
@@ -94,6 +95,8 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
   const [deleteCandidate, setDeleteCandidate] = useState<Moment | null>(null);
   /** 用户设置页（定时 / 隐私 / 字体 / 署名）：null = 没打开，否则是当前页签 */
   const [settingsTab, setSettingsTab] = useState<DiarySettingsTab | null>(null);
+  /** 「切换账号」页：头像菜单里点「登出」进来，整页盖在当前页之上 */
+  const [accountSwitchOpen, setAccountSwitchOpen] = useState(false);
   const [profiles, setProfiles] = useState<MomentProfiles>(() => ({ user: { name: "" }, characters: {}, userByCharacter: {} }));
   // 自己设的署名头像（阅读图片库里的 blob → objectURL），没设的不在这里
   const [profileAvatars, setProfileAvatars] = useState<Record<MomentProfileOwner, string>>({});
@@ -234,6 +237,11 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
     return `${userSignature(characterId).name} · ${charSignature(characterId, fallbackName).name}`;
   }, [charSignature, userSignature]);
 
+  // 「切换账号」也是一整页：放在最前面，从哪个页点头像菜单的「登出」进来都先看它
+  if (accountSwitchOpen) {
+    return <DiaryAccountSwitchPage onBack={() => setAccountSwitchOpen(false)} />;
+  }
+
   // 用户设置也是一整页：顶部栏品牌 + 「用户设置」标签行 + 四个等分页签
   if (settingsTab) {
     return (
@@ -247,6 +255,8 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
         onExit={() => setSettingsTab(null)}
         // 设置页头像菜单里的「个人主页」：退出设置、进手记个人主页
         onOpenProfile={onOpenProfile}
+        // 菜单里的「登出」：进「切换账号」页
+        onLogout={() => setAccountSwitchOpen(true)}
         onNotice={notify}
       />
     );
@@ -263,6 +273,8 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
         onOpenSettings={() => setSettingsTab("timer")}
         // 头像下拉里的「个人主页」：切到手记页的个人主页
         onOpenProfile={onOpenProfile}
+        // 头像下拉里的「登出」：进「切换账号」页
+        onLogout={() => setAccountSwitchOpen(true)}
       />
 
       {/* Bookmark 标签跟着内容一起滚：整块 main 就是滚动区，上沿从顶部栏下边线开始 */}

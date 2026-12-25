@@ -171,6 +171,7 @@ export function DiaryProfilePage({
   onSwitch,
   onOpenSettings,
   onOpenProfile,
+  onLogout,
   onEdit,
   onDelete,
 }: {
@@ -186,6 +187,8 @@ export function DiaryProfilePage({
   onOpenSettings: () => void;
   /** 顶部栏头像菜单里的「个人主页」：角色主页上点了切回自己的主页 */
   onOpenProfile?: () => void;
+  /** 顶部栏头像菜单里的「登出」：进「切换账号」页 */
+  onLogout?: () => void;
   /** 三点菜单里的「编辑」：交给上层打开编辑页 */
   onEdit?: (entry: DiaryEntry) => void;
   /** 三点菜单里的「删除」 */
@@ -257,6 +260,7 @@ export function DiaryProfilePage({
         onSwitch={onSwitch}
         onOpenSettings={onOpenSettings}
         onOpenProfile={onOpenProfile}
+        onLogout={onLogout}
       />
 
       <div className="diary-profile-scroll">
