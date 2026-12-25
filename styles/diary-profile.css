@@ -259,22 +259,29 @@
   color: #a0a3a8;
 }
 
-/* 统计：日记 / 照片 / 关注者 / 朋友；数字蓝色略大，文字灰色同签名那一档。
+/* 统计：日记 / 照片 / 关注者 / 朋友 四项固定排在同一行；
+   数字蓝色略大，文字灰色同签名那一档。
    地址行和统计之间不再画分割线 */
 .diary-profile-stats {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: 26px;
+  /* 四项是一行，绝不折行 */
+  flex-wrap: nowrap;
+  /* 间距 26px 是按两项调的；四项加上「关注者」这种三字标签，
+     窄屏（320px）会把这一行挤出去，所以收到 16px，四项并排刚好 */
+  gap: 16px;
   width: 100%;
   margin: 18px 0 0;
   padding-top: 0;
   border-top: 0;
 }
 
-/* 一项统计排成一行：数字在左、文字在右（如「0日记」），两者按基线对齐 */
+/* 一项统计排成一行：数字在左、文字在右（如「0日记」），两者按基线对齐。
+   flex: 0 0 auto —— 不许收缩：收缩时「关注者」这类标签会和数字挤在一起 */
 .diary-profile-stat {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: row;
   align-items: baseline;
   gap: 1px;
