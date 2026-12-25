@@ -322,6 +322,9 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "music-playlist-detail-",
           "ai_phone_custom_app_data_v1:",
           "ai_phone_custom_app_timeline_v1:",
+          // 日记按用户身份分区存（ai_phone_diary_entries_v1::<身份id>）：
+          // 不登记前缀的话，备份/清除都只认老的整份键，分区后的日记会漏掉
+          "ai_phone_diary_entries_v1::",
         ],
       },
     ],

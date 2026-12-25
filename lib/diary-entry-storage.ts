@@ -413,23 +413,30 @@ export function resolveActiveDiaryIdentityId(): string {
  * 搬完就删掉旧键；一个身份都没有时什么都不做（保持原样，不会丢数据）。
  */
 let legacyDiaryMigrated = false;
-function migrateLegacyDiaryEntries(identityId: string): void {
+/**
+ * 迁移目标永远是「现在正在用的」那个账号，不是调用方要读的那个账号。
+ * （角色写日记 / 短期记忆注入也会调这里，它们可能先于手记页跑起来，
+ *  按调用方算会把旧日记迁到别的账号名下。）
+ */
+function migrateLegacyDiaryEntries(): void {
   if (legacyDiaryMigrated) return;
-  const id = String(identityId || "").trim();
-  if (!id) return;
-  legacyDiaryMigrated = true;
   if (typeof window === "undefined") return;
+  const activeId = resolveActiveDiaryIdentityId();
+  // 一个身份都没有：什么都不做，旧键原样留着，等有身份了再迁
+  if (!activeId) return;
   const legacyRaw = kvGet(ENTRIES_KEY);
+  // 没有旧数据就是「没什么可迁」，标记成已完成即可
+  legacyDiaryMigrated = true;
   if (!legacyRaw) return;
   const legacyEntries = parseStoredEntries(legacyRaw);
-  const targetKey = entriesKeyFor(id);
+  const targetKey = entriesKeyFor(activeId);
   const existing = parseStoredEntries(kvGet(targetKey));
   const seen = new Set(existing.map(entry => entry.id));
   const merged = [
     ...existing,
     ...legacyEntries
       .filter(entry => !seen.has(entry.id))
-      .map(entry => ({ ...entry, ownerIdentityId: id })),
+      .map(entry => ({ ...entry, ownerIdentityId: activeId })),
   ];
   kvSet(targetKey, serializeEntries(merged));
   kvRemove(ENTRIES_KEY);
@@ -440,7 +447,7 @@ export function loadDiaryEntriesForIdentity(identityId: string): DiaryEntry[] {
   if (typeof window === "undefined") return [];
   const id = String(identityId || "").trim();
   if (!id) return parseStoredEntries(kvGet(ENTRIES_KEY));
-  migrateLegacyDiaryEntries(id);
+  migrateLegacyDiaryEntries();
   return parseStoredEntries(kvGet(entriesKeyFor(id)))
     .map(entry => (entry.ownerIdentityId ? entry : { ...entry, ownerIdentityId: id }));
 }
@@ -453,8 +460,21 @@ export function saveDiaryEntriesForIdentity(identityId: string, entries: DiaryEn
     kvSet(ENTRIES_KEY, serializeEntries(entries));
     return;
   }
-  migrateLegacyDiaryEntries(id);
+  migrateLegacyDiaryEntries();
   kvSet(entriesKeyFor(id), serializeEntries(entries.map(entry => ({ ...entry, ownerIdentityId: id }))));
+}
+
+/**
+ * 跨账号按 id 找一篇日记。
+ * 回应队列到点的时候，用户可能已经切到别的账号上了：
+ * 那时用「当前账号」去找会找不到、把待回应任务当成日记已删而丢掉。
+ */
+export function loadDiaryEntryAcrossIdentities(id: string): DiaryEntry | null {
+  const entryId = String(id || "").trim();
+  if (!entryId || typeof window === "undefined") return null;
+  const identityId = locateDiaryEntryIdentityId(entryId);
+  if (!identityId) return null;
+  return loadDiaryEntriesForIdentity(identityId).find(entry => entry.id === entryId) ?? null;
 }
 
 /** 当前账号的日记 */

@@ -239,7 +239,16 @@ export function MomentsApp({ onClose, onSwitch, onOpenProfile, onNotice }: Momen
 
   // 「切换账号」也是一整页：放在最前面，从哪个页点头像菜单的「登出」进来都先看它
   if (accountSwitchOpen) {
-    return <DiaryAccountSwitchPage onBack={() => setAccountSwitchOpen(false)} />;
+    return (
+      <DiaryAccountSwitchPage
+        onBack={() => setAccountSwitchOpen(false)}
+        // 切换账号后一律回到日记页（手记列表），不留在片刻纪事
+        onSwitched={() => {
+          setAccountSwitchOpen(false);
+          onSwitch("entries");
+        }}
+      />
+    );
   }
 
   // 用户设置也是一整页：顶部栏品牌 + 「用户设置」标签行 + 四个等分页签

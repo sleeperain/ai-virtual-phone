@@ -44,7 +44,7 @@ import type {
 } from "@/lib/diary-entry-types";
 import { cancelDiaryReply, scheduleDiaryReply } from "@/lib/diary-reply-service";
 import { resolveUserIdentity } from "@/lib/settings-storage";
-import { PERSONA_SWITCHED_EVENT } from "@/lib/persona-scope";
+import { PERSONA_SWITCHED_EVENT, filterCharactersForActivePersona } from "@/lib/persona-scope";
 import { characterHandle } from "@/lib/character-handle";
 import { loadDiaryImages } from "@/lib/diary-image-storage";
 import type { UserIdentity } from "@/components/settings/user-identity";
@@ -250,12 +250,15 @@ export function DiaryEntriesApp({
   }, [notify, refreshEntries]);
 
   useEffect(() => {
-    setCharacters(loadCharacters());
+    // 手记里能挑的角色也跟着当前账号走：日记已经按账号分开存，
+    // 不按账号过滤的话，跨账号的角色会写出「在别的账号名下、当前看不到」的日记
+    setCharacters(filterCharactersForActivePersona(loadCharacters()));
     refreshEntries();
     // 发布卡片左上角那个 26×26 头像跟着「当前账号」走。
-    // 日记按用户身份分开存，所以账号一变，列表也要跟着重读一份
+    // 日记按用户身份分开存，所以账号一变，角色和列表都要跟着重读一份
     const syncIdentity = () => {
       setUserIdentity(resolveUserIdentity(undefined, "diary"));
+      setCharacters(filterCharactersForActivePersona(loadCharacters()));
       refreshEntries();
     };
     syncIdentity();
@@ -476,7 +479,21 @@ export function DiaryEntriesApp({
 
   // 「切换账号」也是一整页：放在最前面，从哪个页点头像菜单的「登出」进来都先看它
   if (accountSwitchOpen) {
-    return <DiaryAccountSwitchPage onBack={() => setAccountSwitchOpen(false)} />;
+    return (
+      <DiaryAccountSwitchPage
+        onBack={() => setAccountSwitchOpen(false)}
+        // 切换账号后一律回到日记页（手记列表的「日记」页签），并把之前开着的子页清掉
+        onSwitched={() => {
+          setAccountSwitchOpen(false);
+          setSettingsTab(null);
+          setProfileTarget(null);
+          setComposeTarget(null);
+          setActiveEntry(null);
+          setTab("mine");
+          refreshEntries();
+        }}
+      />
+    );
   }
 
   // 写日记 / 编辑日记也是一整页：顶部栏复用详情页那套，底下是标题、正文、底部工具栏

@@ -18,7 +18,11 @@ function displayHandle(identity: UserIdentity): string {
  * 顶部栏左侧是返回箭头（退出本页）、居中是标题「切换账号」；
  * 下面一张带浅色边框的小圆角白卡，平铺全部用户身份——一条身份 = 一个账号。
  */
-export function DiaryAccountSwitchPage({ onBack }: { onBack: () => void }) {
+export function DiaryAccountSwitchPage({ onBack, onSwitched }: {
+  onBack: () => void;
+  /** 登录（切换）完成后去哪：外层决定，默认退出本页。手记这边固定回日记页 */
+  onSwitched?: (identity: UserIdentity) => void;
+}) {
   const [identities, setIdentities] = useState<UserIdentity[]>(() => loadUserIdentities());
   const [activeId, setActiveId] = useState<string>(() => resolveActiveUserIdentityId());
 
@@ -37,7 +41,7 @@ export function DiaryAccountSwitchPage({ onBack }: { onBack: () => void }) {
     };
   }, []);
 
-  /** 点「登录」：切到这条身份（本来就是当前账号就不用切），然后退出本页 */
+  /** 点「登录」：切到这条身份（本来就是当前账号就不用切），然后回日记页 */
   const handleLogin = useCallback((identity: UserIdentity) => {
     if (identity.id !== activeId) {
       if (!switchActiveIdentity(identity.id)) return;
@@ -45,8 +49,10 @@ export function DiaryAccountSwitchPage({ onBack }: { onBack: () => void }) {
       // 切换只写了「当前账号」这一个键，广播一次让顶部栏头像、列表跟着刷新
       window.dispatchEvent(new CustomEvent("settings-identities-updated"));
     }
-    onBack();
-  }, [activeId, onBack]);
+    // 切换后统一回日记页；没人接这个回调（理论上不会）就退回原页
+    if (onSwitched) onSwitched(identity);
+    else onBack();
+  }, [activeId, onBack, onSwitched]);
 
   return (
     <section className="diary-app diary-entry-app diary-account-switch-page">

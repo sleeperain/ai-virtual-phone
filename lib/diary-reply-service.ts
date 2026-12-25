@@ -15,7 +15,7 @@ import { requestBackgroundChatReply } from "./follow-up-service";
 import { getChatPluginHookBus } from "./chat-plugin-hooks";
 import type { LlmRequestPayload, LlmResponsePayload } from "./chat-plugin-types";
 import {
-  loadDiaryEntries,
+  loadDiaryEntryAcrossIdentities,
   loadDiaryReplyRules,
   resolveDiaryReplyRule,
   resolveDiaryUserSignature,
@@ -223,9 +223,11 @@ async function checkPendingReplies(): Promise<void> {
       .slice(0, 3);
     if (due.length === 0) return;
 
-    const entries = loadDiaryEntries();
     for (const task of due) {
-      const entry = entries.find(item => item.id === task.userEntryId && item.authorType === "user");
+      // 到点时用户可能已经切到别的账号上了：按 id 跨账号找，
+      // 别把「当前账号里没有」误当成「日记被删了」而把任务丢掉
+      const found = loadDiaryEntryAcrossIdentities(task.userEntryId);
+      const entry = found && found.authorType === "user" ? found : null;
       // 日记被删了、或者排队之后被改成私密／取消了对这个角色的授权：
       // 两种情况都丢掉这条任务，别让它到点把正文发出去
       if (!entry || !stillVisibleTo(entry, task.characterId)) {
@@ -281,22 +283,25 @@ export function scheduleDiaryReply(entry: DiaryEntry): void {
   // - 仅部分人可见：交给被勾选的第一位角色回应，别让没权限的角色凭空知道内容。
   const visibility = entry.visibility ?? "private";
   if (visibility === "private") return;
+  // 账号隔离：接收回应的角色必须和这篇日记属于同一个账号，
+  // 否则就是让另一个账号的角色凭空知道了这篇日记。
+  // 挑「仅部分人可见」的接收者时也要先过这一关，否则会挑中别的账号的角色、
+  // 又因为账号不符直接放弃，最后一个人都没回应。
+  const entryOwnerIdentityId = (entry.ownerIdentityId ?? "").trim();
+  const sameAccount = (characterId: string): boolean => {
+    if (!entryOwnerIdentityId) return true;
+    try {
+      const characterOwner = resolveCharacterIdentityId(characterId) || "";
+      return !characterOwner || characterOwner === entryOwnerIdentityId;
+    } catch {
+      return true;
+    }
+  };
   const recipientId = visibility === "partial"
-    ? (entry.visibleTo ?? []).find(id => canCharacterSeeUserDiary(entry, id)) ?? ""
+    ? (entry.visibleTo ?? []).find(id => sameAccount(id) && canCharacterSeeUserDiary(entry, id, entryOwnerIdentityId)) ?? ""
     : entry.characterId;
   if (!recipientId) return;
-  // 账号隔离：接收回应的角色必须和这篇日记属于同一个账号，
-  // 否则就是让另一个账号的角色凭空知道了这篇日记
-  const entryOwnerIdentityId = (entry.ownerIdentityId ?? "").trim();
-  if (entryOwnerIdentityId) {
-    let recipientIdentityId = "";
-    try {
-      recipientIdentityId = resolveCharacterIdentityId(recipientId) || "";
-    } catch {
-      recipientIdentityId = "";
-    }
-    if (recipientIdentityId && recipientIdentityId !== entryOwnerIdentityId) return;
-  }
+  if (!sameAccount(recipientId)) return;
 
   const rules = loadDiaryReplyRules();
   const rule = resolveDiaryReplyRule(rules, recipientId);
@@ -401,13 +406,22 @@ function injectMergeIfDue(payload: LlmRequestPayload, messages: { role: string; 
   saveMergeQueue(kept);
   if (due.length === 0) return false;
 
-  const entries = loadDiaryEntries();
+  // 按 id 跨账号取日记：合并队列可能是上一个账号里排的，
+  // 只看当前账号那一份会把「没找到」误当成「日记被删了」而把记录清掉。
+  const entryCache = new Map<string, DiaryEntry | null>();
+  const findUserEntry = (entryId: string): DiaryEntry | null => {
+    if (entryCache.has(entryId)) return entryCache.get(entryId) ?? null;
+    const found = loadDiaryEntryAcrossIdentities(entryId);
+    const entry = found && found.authorType === "user" ? found : null;
+    entryCache.set(entryId, entry);
+    return entry;
+  };
   // 排队之后被改成私密／取消授权的不再带进来（和延时回应那条同口径）；
   // 日记已经被删掉的也一样按「读不到」处理。这些记录同时从队列里清掉——
   // 留着只会在每次请求时被反复检查一遍，还占着 120 天的过期窗口。
   const droppedRecordIds = new Set<string>();
   const visibleDue = due.filter(record => {
-    const entry = entries.find(item => item.id === record.userEntryId && item.authorType === "user");
+    const entry = findUserEntry(record.userEntryId);
     if (entry && stillVisibleTo(entry, record.characterId)) return true;
     droppedRecordIds.add(record.id);
     return false;
@@ -416,7 +430,7 @@ function injectMergeIfDue(payload: LlmRequestPayload, messages: { role: string; 
     saveMergeQueue(kept.filter(record => !droppedRecordIds.has(record.id)));
   }
   const blocks = visibleDue
-    .map(record => entries.find(item => item.id === record.userEntryId && item.authorType === "user"))
+    .map(record => findUserEntry(record.userEntryId))
     .filter((entry): entry is DiaryEntry => Boolean(entry))
     .map(diaryReplyDirective);
   if (blocks.length === 0) return false;

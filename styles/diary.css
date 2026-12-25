@@ -6599,14 +6599,14 @@
   border-top: 1px solid rgba(0, 0, 0, 0.06);
 }
 
-/* 头像 54×54 圆形 */
+/* 头像 52×52 圆形 */
 .diary-account-avatar {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 54px;
-  height: 54px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   overflow: hidden;
   background: #f1f2f4;
@@ -6637,17 +6637,18 @@
   color: #8fb2c8;
   font-family: var(--app-font-family);
   font-size: calc(14.5px * var(--app-text-scale, 1));
-  font-weight: 600;
+  /* 昵称不加粗 */
+  font-weight: 400;
   line-height: 1.3;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-/* 第二行：@ 那一串用户 ID */
+/* 第二行：@ 那一串用户 ID（比原来深一档，小字才看得清） */
 .diary-account-id {
   max-width: 100%;
-  color: #a0a3a8;
+  color: #6f757d;
   font-family: var(--app-font-family);
   font-size: calc(12px * var(--app-text-scale, 1));
   line-height: 1.4;
