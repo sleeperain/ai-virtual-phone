@@ -1218,8 +1218,13 @@ function buildDiaryNotices(entries: DiaryEntry[]): DiaryNotice[] {
       const timeB = new Date(b.time).getTime();
       return (Number.isNaN(timeB) ? 0 : timeB) - (Number.isNaN(timeA) ? 0 : timeA);
     })
-    .slice(0, 60);
+    // 上限放宽到 300：列表现在按 20 条分页「点击加载更多」，
+    // 原来只留 60 条的话点两下就见底了
+    .slice(0, 300);
 }
+
+/** 通知列表一页显示多少条：和其它列表一样，够一页才在末尾挂「点击加载更多」 */
+const NOTICE_PAGE_SIZE = 20;
 
 function DiaryHubNoticeList({ entries, characters, userIdentity }: {
   entries: DiaryEntry[];
@@ -1227,6 +1232,15 @@ function DiaryHubNoticeList({ entries, characters, userIdentity }: {
   userIdentity: UserIdentity | null;
 }) {
   const notices = useMemo(() => buildDiaryNotices(entries), [entries]);
+  const [noticeLimit, setNoticeLimit] = useState(NOTICE_PAGE_SIZE);
+  /** 点了「点击加载更多」后文字先变「加载中」，下一拍再放后面的条目 */
+  const [loadingMoreNotices, setLoadingMoreNotices] = useState(false);
+
+  // 日记变了（新增 / 删除 / 更新）就回到第一页，免得停在上一轮的展开深度上
+  useEffect(() => {
+    setNoticeLimit(NOTICE_PAGE_SIZE);
+    setLoadingMoreNotices(false);
+  }, [notices]);
 
   if (notices.length === 0) {
     return (
@@ -1238,22 +1252,46 @@ function DiaryHubNoticeList({ entries, characters, userIdentity }: {
     );
   }
 
+  const visibleNotices = notices.slice(0, noticeLimit);
+  const hasMoreNotices = notices.length > noticeLimit;
+
   return (
-    <ul className="diary-hub-notice-list">
-      {notices.map(notice => {
-        const character = characters.find(item => item.id === notice.characterId);
-        const avatar = notice.isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
-        return (
-          <li key={notice.id} className="diary-hub-notice">
-            <span className="diary-hub-notice-avatar" aria-hidden="true">
-              {avatar ? <img src={avatar} alt="" /> : notice.isMine ? <UserRound size={15} /> : <Bot size={15} />}
-            </span>
-            <span className="diary-hub-notice-text">{notice.text}</span>
-            <time className="diary-hub-notice-time">{formatRelativeTime(notice.time)}</time>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="diary-hub-notice-list">
+        {visibleNotices.map(notice => {
+          const character = characters.find(item => item.id === notice.characterId);
+          const avatar = notice.isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
+          return (
+            <li key={notice.id} className="diary-hub-notice">
+              <span className="diary-hub-notice-avatar" aria-hidden="true">
+                {avatar ? <img src={avatar} alt="" /> : notice.isMine ? <UserRound size={15} /> : <Bot size={15} />}
+              </span>
+              <span className="diary-hub-notice-text">{notice.text}</span>
+              <time className="diary-hub-notice-time">{formatRelativeTime(notice.time)}</time>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* 和手记列表 / 片刻纪事同一套「点击加载更多」：一次放 20 条 */}
+      {hasMoreNotices || loadingMoreNotices ? (
+        <button
+          type="button"
+          className="diary-list-more-btn"
+          disabled={loadingMoreNotices}
+          onClick={() => {
+            if (loadingMoreNotices) return;
+            setLoadingMoreNotices(true);
+            window.setTimeout(() => {
+              setNoticeLimit(limit => limit + NOTICE_PAGE_SIZE);
+              setLoadingMoreNotices(false);
+            }, 250);
+          }}
+        >
+          {loadingMoreNotices ? "加载中" : "点击加载更多"}
+        </button>
+      ) : null}
+    </>
   );
 }
 
