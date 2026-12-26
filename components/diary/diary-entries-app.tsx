@@ -243,6 +243,21 @@ export function DiaryEntriesApp({
     setListLimit(LIST_PAGE_SIZE);
   }, [tab, userIdentity?.id]);
 
+  /**
+   * 「通知」页签的分页：一次渲染 20 条，超出时在白卡外面挂「显示更多通知」
+   * （按钮放在卡片外，不占卡片里的位置）。
+   */
+  const notices = useMemo(() => buildDiaryNotices(entries), [entries]);
+  const [noticeLimit, setNoticeLimit] = useState(NOTICE_PAGE_SIZE);
+  /** 点了「显示更多通知」后文字先变「加载中...」，下一拍再放后面的条目 */
+  const [loadingMoreNotices, setLoadingMoreNotices] = useState(false);
+
+  // 日记变了（新增 / 删除 / 更新）就回到第一页，免得停在上一轮的展开深度上
+  useEffect(() => {
+    setNoticeLimit(NOTICE_PAGE_SIZE);
+    setLoadingMoreNotices(false);
+  }, [notices]);
+
   const notify = useCallback((message: string) => {
     onNotice?.(message);
   }, [onNotice]);
@@ -765,7 +780,11 @@ export function DiaryEntriesApp({
         <div className="diary-hub-scroll">
           <div className="diary-hub-entries">
             {tab === "notices" ? (
-              <DiaryHubNoticeList entries={entries} characters={characters} userIdentity={userIdentity} />
+              <DiaryHubNoticeList
+                notices={notices.slice(0, noticeLimit)}
+                characters={characters}
+                userIdentity={userIdentity}
+              />
             ) : null}
 
             {tab !== "notices" && activeList.length === 0 ? (
@@ -829,6 +848,26 @@ export function DiaryEntriesApp({
               <div className="diary-hub-entries-tail" aria-hidden="true" />
             ) : null}
           </div>
+
+          {/* 「显示更多通知」：放在白卡外面（不占卡片里的位置），
+              和个人主页「显示更多日记」同一套灰色小字纯文字按钮，一次放 20 条 */}
+          {tab === "notices" && (notices.length > noticeLimit || loadingMoreNotices) ? (
+            <button
+              type="button"
+              className="diary-profile-more-btn diary-notice-more-btn"
+              disabled={loadingMoreNotices}
+              onClick={() => {
+                if (loadingMoreNotices) return;
+                setLoadingMoreNotices(true);
+                window.setTimeout(() => {
+                  setNoticeLimit(limit => limit + NOTICE_PAGE_SIZE);
+                  setLoadingMoreNotices(false);
+                }, 250);
+              }}
+            >
+              {loadingMoreNotices ? "加载中..." : "显示更多通知"}
+            </button>
+          ) : null}
         </div>
       </main>
 
@@ -1218,30 +1257,21 @@ function buildDiaryNotices(entries: DiaryEntry[]): DiaryNotice[] {
       const timeB = new Date(b.time).getTime();
       return (Number.isNaN(timeB) ? 0 : timeB) - (Number.isNaN(timeA) ? 0 : timeA);
     })
-    // 上限放宽到 300：列表现在按 20 条分页「点击加载更多」，
+    // 上限放宽到 300：列表现在按 20 条分页「显示更多通知」，
     // 原来只留 60 条的话点两下就见底了
     .slice(0, 300);
 }
 
-/** 通知列表一页显示多少条：和其它列表一样，够一页才在末尾挂「点击加载更多」 */
+/** 通知列表一页显示多少条：够一页才在白卡外面挂「显示更多通知」 */
 const NOTICE_PAGE_SIZE = 20;
 
-function DiaryHubNoticeList({ entries, characters, userIdentity }: {
-  entries: DiaryEntry[];
+/** 通知列表本体（白卡里那一层）。分页由外层管，按钮也在白卡外面。 */
+function DiaryHubNoticeList({ notices, characters, userIdentity }: {
+  /** 这次要渲染的那些条（外层已经切好页） */
+  notices: DiaryNotice[];
   characters: Character[];
   userIdentity: UserIdentity | null;
 }) {
-  const notices = useMemo(() => buildDiaryNotices(entries), [entries]);
-  const [noticeLimit, setNoticeLimit] = useState(NOTICE_PAGE_SIZE);
-  /** 点了「点击加载更多」后文字先变「加载中」，下一拍再放后面的条目 */
-  const [loadingMoreNotices, setLoadingMoreNotices] = useState(false);
-
-  // 日记变了（新增 / 删除 / 更新）就回到第一页，免得停在上一轮的展开深度上
-  useEffect(() => {
-    setNoticeLimit(NOTICE_PAGE_SIZE);
-    setLoadingMoreNotices(false);
-  }, [notices]);
-
   if (notices.length === 0) {
     return (
       <div className="diary-entry-empty">
@@ -1252,46 +1282,22 @@ function DiaryHubNoticeList({ entries, characters, userIdentity }: {
     );
   }
 
-  const visibleNotices = notices.slice(0, noticeLimit);
-  const hasMoreNotices = notices.length > noticeLimit;
-
   return (
-    <>
-      <ul className="diary-hub-notice-list">
-        {visibleNotices.map(notice => {
-          const character = characters.find(item => item.id === notice.characterId);
-          const avatar = notice.isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
-          return (
-            <li key={notice.id} className="diary-hub-notice">
-              <span className="diary-hub-notice-avatar" aria-hidden="true">
-                {avatar ? <img src={avatar} alt="" /> : notice.isMine ? <UserRound size={15} /> : <Bot size={15} />}
-              </span>
-              <span className="diary-hub-notice-text">{notice.text}</span>
-              <time className="diary-hub-notice-time">{formatRelativeTime(notice.time)}</time>
-            </li>
-          );
-        })}
-      </ul>
-
-      {/* 和个人主页「显示更多日记」同一套：灰色小字纯文字按钮，一次放 20 条 */}
-      {hasMoreNotices || loadingMoreNotices ? (
-        <button
-          type="button"
-          className="diary-profile-more-btn diary-notice-more-btn"
-          disabled={loadingMoreNotices}
-          onClick={() => {
-            if (loadingMoreNotices) return;
-            setLoadingMoreNotices(true);
-            window.setTimeout(() => {
-              setNoticeLimit(limit => limit + NOTICE_PAGE_SIZE);
-              setLoadingMoreNotices(false);
-            }, 250);
-          }}
-        >
-          {loadingMoreNotices ? "加载中..." : "显示更多通知"}
-        </button>
-      ) : null}
-    </>
+    <ul className="diary-hub-notice-list">
+      {notices.map(notice => {
+        const character = characters.find(item => item.id === notice.characterId);
+        const avatar = notice.isMine ? (userIdentity?.avatarUrl || "") : (character?.avatar || "");
+        return (
+          <li key={notice.id} className="diary-hub-notice">
+            <span className="diary-hub-notice-avatar" aria-hidden="true">
+              {avatar ? <img src={avatar} alt="" /> : notice.isMine ? <UserRound size={15} /> : <Bot size={15} />}
+            </span>
+            <span className="diary-hub-notice-text">{notice.text}</span>
+            <time className="diary-hub-notice-time">{formatRelativeTime(notice.time)}</time>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

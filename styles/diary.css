@@ -5754,11 +5754,12 @@
   white-space: nowrap;
 }
 
-/* 通知列表末尾的「显示更多通知」：沿用个人主页「显示更多日记」那套灰色小字纯文字按钮，
-   只是它挂在白卡（.diary-hub-entries）里，底部多留一点气口 */
+/* 通知列表末尾的「显示更多通知」：沿用个人主页「显示更多日记」那套灰色小字纯文字按钮。
+   它挂在白卡外面（页面底色上），所以不加底色，只和上面的卡片留一点间距 */
 .diary-notice-more-btn {
-  padding: 14px 0 16px;
-  background: #ffffff;
+  margin-top: 6px;
+  padding: 4px 0 8px;
+  background: transparent;
 }
 
 /* ---- 日记详情页（独立整页，取代原来的弹窗） ---- */
