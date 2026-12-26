@@ -1273,11 +1273,11 @@ function DiaryHubNoticeList({ entries, characters, userIdentity }: {
         })}
       </ul>
 
-      {/* 和手记列表 / 片刻纪事同一套「点击加载更多」：一次放 20 条 */}
+      {/* 和个人主页「显示更多日记」同一套：灰色小字纯文字按钮，一次放 20 条 */}
       {hasMoreNotices || loadingMoreNotices ? (
         <button
           type="button"
-          className="diary-list-more-btn"
+          className="diary-profile-more-btn diary-notice-more-btn"
           disabled={loadingMoreNotices}
           onClick={() => {
             if (loadingMoreNotices) return;
@@ -1288,7 +1288,7 @@ function DiaryHubNoticeList({ entries, characters, userIdentity }: {
             }, 250);
           }}
         >
-          {loadingMoreNotices ? "加载中" : "点击加载更多"}
+          {loadingMoreNotices ? "加载中..." : "显示更多通知"}
         </button>
       ) : null}
     </>
