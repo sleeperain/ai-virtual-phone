@@ -710,18 +710,18 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                 <button
                                     type="button"
                                     className="settings-header-menu-item rounded-[10px] text-left"
-                                    onClick={() => { setPresetMenuOpen(false); fileInputRef.current?.click(); }}
-                                >
-                                    <Upload size={14} />
-                                    导入预设
-                                </button>
-                                <button
-                                    type="button"
-                                    className="settings-header-menu-item rounded-[10px] text-left"
                                     onClick={() => { setPresetMenuOpen(false); addPreset(); }}
                                 >
                                     <Plus size={14} />
                                     新建预设
+                                </button>
+                                <button
+                                    type="button"
+                                    className="settings-header-menu-item rounded-[10px] text-left"
+                                    onClick={() => { setPresetMenuOpen(false); fileInputRef.current?.click(); }}
+                                >
+                                    <Upload size={14} />
+                                    导入预设
                                 </button>
                             </>
                         ) : editingPreset ? (
@@ -752,14 +752,18 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
                                         重置默认
                                     </button>
                                 ) : (
-                                    <button
-                                        type="button"
-                                        className="settings-header-menu-item rounded-[10px] text-left"
-                                        onClick={() => { setPresetMenuOpen(false); setConfirmDeleteId(editingPreset.id); }}
-                                    >
-                                        <Trash2 size={14} />
-                                        删除预设
-                                    </button>
+                                    <>
+                                        <div className="settings-header-menu-divider" aria-hidden="true" />
+                                        <button
+                                            type="button"
+                                            className="settings-header-menu-item rounded-[10px] text-left"
+                                            data-danger=""
+                                            onClick={() => { setPresetMenuOpen(false); setConfirmDeleteId(editingPreset.id); }}
+                                        >
+                                            <Trash2 size={14} />
+                                            删除预设
+                                        </button>
+                                    </>
                                 )}
                             </>
                         ) : null}

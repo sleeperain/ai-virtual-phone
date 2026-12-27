@@ -249,6 +249,24 @@ export function ApiSettings() {
                 </button>
                 {apiMenuOpen && (
                     <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
+                        {currentFolderId ? null : (
+                            <button
+                                type="button"
+                                className="settings-header-menu-item rounded-[10px] text-left"
+                                onClick={() => { setApiMenuOpen(false); openFolderNameDialog({ mode: "create" }); }}
+                            >
+                                <FolderPlus size={14} />
+                                新建文件夹
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setApiMenuOpen(false); addConfig(); }}
+                        >
+                            <Plus size={14} />
+                            新增 API 方案
+                        </button>
                         {currentFolder && (
                             <>
                                 <button
@@ -275,9 +293,11 @@ export function ApiSettings() {
                                     <Pencil size={14} />
                                     重命名文件夹
                                 </button>
+                                <div className="settings-header-menu-divider" aria-hidden="true" />
                                 <button
                                     type="button"
                                     className="settings-header-menu-item rounded-[10px] text-left"
+                                    data-danger=""
                                     onClick={() => { setApiMenuOpen(false); setConfirmDeleteFolderId(currentFolder.id); }}
                                 >
                                     <Trash2 size={14} />
@@ -285,24 +305,6 @@ export function ApiSettings() {
                                 </button>
                             </>
                         )}
-                        {currentFolderId ? null : (
-                            <button
-                                type="button"
-                                className="settings-header-menu-item rounded-[10px] text-left"
-                                onClick={() => { setApiMenuOpen(false); openFolderNameDialog({ mode: "create" }); }}
-                            >
-                                <FolderPlus size={14} />
-                                新建文件夹
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            className="settings-header-menu-item rounded-[10px] text-left"
-                            onClick={() => { setApiMenuOpen(false); addConfig(); }}
-                        >
-                            <Plus size={14} />
-                            新增 API 方案
-                        </button>
                     </div>
                 )}
             </div>

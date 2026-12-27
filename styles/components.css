@@ -6398,6 +6398,22 @@
   height: 16px;
 }
 
+/* 删除项：统一放在菜单最末尾，前面一条细分割线，文字与图标都用危险红 */
+.settings-header-menu-divider {
+  height: 1px;
+  margin: 4px 8px;
+  background: color-mix(in srgb, var(--c-text) 12%, transparent);
+}
+
+.settings-header-menu-item[data-danger] {
+  color: var(--c-danger);
+}
+
+.settings-header-menu-item[data-danger] svg {
+  color: var(--c-danger);
+  stroke: var(--c-danger);
+}
+
 /* 配置绑定页「为角色配置专属绑定」：跟分组标题同一行、系统蓝文字按钮 */
 .binding-character-entry {
   display: inline-flex;

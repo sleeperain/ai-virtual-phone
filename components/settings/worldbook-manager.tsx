@@ -402,9 +402,11 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                 <Download size={14} />
                                 导出世界书
                             </button>
+                            <div className="settings-header-menu-divider" aria-hidden="true" />
                             <button
                                 type="button"
                                 className="settings-header-menu-item rounded-[10px] text-left"
+                                data-danger=""
                                 onClick={() => { setWbMenuOpen(false); setConfirmDeleteTarget({ type: 'book', id: editingBook.id }); }}
                             >
                                 <Trash2 size={14} />
@@ -413,6 +415,32 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                         </>
                       ) : (
                         <>
+                        {currentFolderId ? null : (
+                            <button
+                                type="button"
+                                className="settings-header-menu-item rounded-[10px] text-left"
+                                onClick={() => { setWbMenuOpen(false); openFolderNameDialog({ mode: "create" }); }}
+                            >
+                                <FolderPlus size={14} />
+                                新建文件夹
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setWbMenuOpen(false); addBook(); }}
+                        >
+                            <Plus size={14} />
+                            新建世界书
+                        </button>
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setWbMenuOpen(false); fileInputRef.current?.click(); }}
+                        >
+                            <Upload size={14} />
+                            导入世界书
+                        </button>
                         {currentFolder && (
                             <>
                                 <button
@@ -439,9 +467,11 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                     <Pencil size={14} />
                                     重命名文件夹
                                 </button>
+                                <div className="settings-header-menu-divider" aria-hidden="true" />
                                 <button
                                     type="button"
                                     className="settings-header-menu-item rounded-[10px] text-left"
+                                    data-danger=""
                                     onClick={() => { setWbMenuOpen(false); setConfirmDeleteFolderId(currentFolder.id); }}
                                 >
                                     <Trash2 size={14} />
@@ -449,32 +479,6 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                                 </button>
                             </>
                         )}
-                        {currentFolderId ? null : (
-                            <button
-                                type="button"
-                                className="settings-header-menu-item rounded-[10px] text-left"
-                                onClick={() => { setWbMenuOpen(false); openFolderNameDialog({ mode: "create" }); }}
-                            >
-                                <FolderPlus size={14} />
-                                新建文件夹
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            className="settings-header-menu-item rounded-[10px] text-left"
-                            onClick={() => { setWbMenuOpen(false); fileInputRef.current?.click(); }}
-                        >
-                            <Upload size={14} />
-                            导入世界书
-                        </button>
-                        <button
-                            type="button"
-                            className="settings-header-menu-item rounded-[10px] text-left"
-                            onClick={() => { setWbMenuOpen(false); addBook(); }}
-                        >
-                            <Plus size={14} />
-                            新建世界书
-                        </button>
                         </>
                       )}
                     </div>

@@ -438,9 +438,11 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                 <Download size={14} />
                                 导出正则
                             </button>
+                            <div className="settings-header-menu-divider" aria-hidden="true" />
                             <button
                                 type="button"
                                 className="settings-header-menu-item rounded-[10px] text-left"
+                                data-danger=""
                                 onClick={() => { setRxMenuOpen(false); setConfirmDeleteTarget({ type: 'group', id: editingGroup.id }); }}
                             >
                                 <Trash2 size={14} />
@@ -449,6 +451,32 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                         </>
                       ) : (
                         <>
+                        {currentFolderId ? null : (
+                            <button
+                                type="button"
+                                className="settings-header-menu-item rounded-[10px] text-left"
+                                onClick={() => { setRxMenuOpen(false); openFolderNameDialog({ mode: "create" }); }}
+                            >
+                                <FolderPlus size={14} />
+                                新建文件夹
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setRxMenuOpen(false); addGroup(); }}
+                        >
+                            <Plus size={14} />
+                            新建正则组
+                        </button>
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setRxMenuOpen(false); fileInputRef.current?.click(); }}
+                        >
+                            <Upload size={14} />
+                            导入正则
+                        </button>
                         {currentFolder && (
                             <>
                                 <button
@@ -475,9 +503,11 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                     <Pencil size={14} />
                                     重命名文件夹
                                 </button>
+                                <div className="settings-header-menu-divider" aria-hidden="true" />
                                 <button
                                     type="button"
                                     className="settings-header-menu-item rounded-[10px] text-left"
+                                    data-danger=""
                                     onClick={() => { setRxMenuOpen(false); setConfirmDeleteFolderId(currentFolder.id); }}
                                 >
                                     <Trash2 size={14} />
@@ -485,32 +515,6 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                                 </button>
                             </>
                         )}
-                        {currentFolderId ? null : (
-                            <button
-                                type="button"
-                                className="settings-header-menu-item rounded-[10px] text-left"
-                                onClick={() => { setRxMenuOpen(false); openFolderNameDialog({ mode: "create" }); }}
-                            >
-                                <FolderPlus size={14} />
-                                新建文件夹
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            className="settings-header-menu-item rounded-[10px] text-left"
-                            onClick={() => { setRxMenuOpen(false); fileInputRef.current?.click(); }}
-                        >
-                            <Upload size={14} />
-                            导入正则
-                        </button>
-                        <button
-                            type="button"
-                            className="settings-header-menu-item rounded-[10px] text-left"
-                            onClick={() => { setRxMenuOpen(false); addGroup(); }}
-                        >
-                            <Plus size={14} />
-                            新建正则组
-                        </button>
                         </>
                       )}
                     </div>
