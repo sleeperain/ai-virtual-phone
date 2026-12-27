@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback, useContext } from "react";
+import { useState, useEffect, useCallback, useContext, useRef } from "react";
 import { Plus, User, Trash2, FileEdit, AlertCircle, Camera, Link, X, Check, MoreHorizontal } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
+import { usePopupMenu } from "./use-popup-menu";
 import { loadUserIdentities, saveUserIdentities } from "@/lib/settings-storage";
 import { deleteDiaryEntriesForIdentity } from "@/lib/diary-entry-storage";
 import { Input } from "@/components/ui/form";
@@ -76,6 +77,9 @@ export function UserIdentitySettings() {
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     // 顶部栏右上角「⋯」菜单的开关
     const [identityMenuOpen, setIdentityMenuOpen] = useState(false);
+    const identityMenuRef = useRef<HTMLDivElement | null>(null);
+    // 点菜单外任一位置 / 按 Esc 收起
+    usePopupMenu(identityMenuOpen, useCallback(() => setIdentityMenuOpen(false), []), identityMenuRef);
 
     useEffect(() => {
         const saved = loadUserIdentities();
@@ -111,7 +115,7 @@ export function UserIdentitySettings() {
     useEffect(() => {
         // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）
         setSubpageRightAction("identity",
-            <div className="relative">
+            <div className="relative" ref={identityMenuRef}>
                 <button
                     type="button"
                     aria-label="用户身份菜单"
@@ -121,7 +125,7 @@ export function UserIdentitySettings() {
                     <MoreHorizontal size={20} />
                 </button>
                 {identityMenuOpen && (
-                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%-4px)] z-50 rounded-[14px] bg-white p-1">
                         <button
                             type="button"
                             className="settings-header-menu-item rounded-[10px] text-left"

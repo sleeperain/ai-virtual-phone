@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useContext } from "react";
+import { useState, useEffect, useRef, useContext, useCallback } from "react";
 import type { ChangeEvent } from "react";
 import { Plus, Trash2, Search, Wrench, AlertCircle, MoreHorizontal, Upload, Download, ChevronDown, ChevronRight } from "lucide-react";
 import type {
@@ -37,6 +37,7 @@ import {
 import { discoverMcpTools, startMcpOAuth } from "@/lib/tool-executor";
 import { getMaxToolRounds, loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
 import { SettingsContext } from "@/components/phone-settings-app";
+import { usePopupMenu } from "./use-popup-menu";
 import { Toggle, Input, Textarea, Select } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
 
@@ -132,6 +133,9 @@ export function ToolboxSettings() {
     // MCP 操作结果统一走一次性弹窗，不在编辑页里留常驻文案
     const [mcpNotice, setMcpNotice] = useState<{ title: string; message: string; error?: boolean } | null>(null);
     const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+    const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+    // 点菜单外任一位置 / 按 Esc 收起
+    usePopupMenu(toolsMenuOpen, useCallback(() => setToolsMenuOpen(false), []), toolsMenuRef);
     const [showExportDialog, setShowExportDialog] = useState(false);
     const [exportSelection, setExportSelection] = useState<string[]>([]);
     const [toolboxImportMessage, setToolboxImportMessage] = useState<string | null>(null);
@@ -729,7 +733,7 @@ export function ToolboxSettings() {
 
     useEffect(() => {
         setSubpageRightAction("toolbox", (
-            <div className="relative">
+            <div className="relative" ref={toolsMenuRef}>
                 <button
                     type="button"
                     aria-label="工具菜单"
@@ -739,7 +743,7 @@ export function ToolboxSettings() {
                     <MoreHorizontal size={20} />
                 </button>
                 {toolsMenuOpen && (
-                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%-4px)] z-50 rounded-[14px] bg-white p-1">
                         <button
                             type="button"
                             className="settings-header-menu-item rounded-[10px] text-left"

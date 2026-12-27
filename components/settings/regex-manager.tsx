@@ -32,6 +32,7 @@ import { buildCustomAppTagGroups, flattenTagGroups } from "@/lib/custom-app-tag-
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps } from "@/lib/custom-app-storage";
 import type { InstalledCustomApp } from "@/lib/custom-app-types";
 import { SettingsContext } from "../phone-settings-app";
+import { usePopupMenu } from "./use-popup-menu";
 import { BottomSheet, ConfirmDialog, ContentDialog, TextExpandModal } from "@/components/ui/modal";
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
 import { notifyMascotPageContext } from "@/lib/mascot-events";
@@ -406,6 +407,9 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
 
     // 顶部栏右上角「⋯」菜单的开关
     const [rxMenuOpen, setRxMenuOpen] = useState(false);
+    const rxMenuRef = useRef<HTMLDivElement | null>(null);
+    // 点菜单外任一位置 / 按 Esc 收起
+    usePopupMenu(rxMenuOpen, useCallback(() => setRxMenuOpen(false), []), rxMenuRef);
 
     useEffect(() => {
         const inList = viewMode === "list";
@@ -417,7 +421,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）。
         // 列表页放文件夹 / 导入 / 新建，某个正则组里放导出 / 删除。
         setSubpageRightAction("regex",
-            <div className="relative">
+            <div className="relative" ref={rxMenuRef}>
                 <button
                     type="button"
                     aria-label="正则菜单"
@@ -427,7 +431,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                     <MoreHorizontal size={20} />
                 </button>
                 {rxMenuOpen && (
-                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%-4px)] z-50 rounded-[14px] bg-white p-1">
                       {!inList && editingGroup ? (
                         <>
                             <button

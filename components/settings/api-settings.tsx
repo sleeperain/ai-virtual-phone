@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback, useContext } from "react";
+import { useState, useEffect, useCallback, useContext, useRef } from "react";
 import { Plus, RefreshCw, Rss, AlertCircle, FileEdit, Trash2, X, Check, Copy, Folder, FolderPlus, FolderInput, Pencil, ChevronRight, ChevronDown, Pin, MoreHorizontal } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
 import { useLongPressReorder } from "./use-long-press-reorder";
+import { usePopupMenu } from "./use-popup-menu";
 import { applyGroupOrder } from "@/lib/list-order";
 import { buildPinnedEntries, buildRootEntries, commitRootGroupOrder, groupItemsByFolder } from "@/lib/item-folders";
 import {
@@ -135,6 +136,9 @@ export function ApiSettings() {
     const currentFolder = currentFolderId ? folders.find(f => f.id === currentFolderId) ?? null : null;
     // 右上角「⋯」菜单的开关：所有操作都收进这个菜单里
     const [apiMenuOpen, setApiMenuOpen] = useState(false);
+    const apiMenuRef = useRef<HTMLDivElement | null>(null);
+    // 点菜单外任一位置 / 按 Esc 收起
+    usePopupMenu(apiMenuOpen, useCallback(() => setApiMenuOpen(false), []), apiMenuRef);
 
     // 进了文件夹：标题栏显示文件夹名，返回先回到最外层
     useEffect(() => {
@@ -238,7 +242,7 @@ export function ApiSettings() {
     useEffect(() => {
         // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）
         setSubpageRightAction("api",
-            <div className="relative">
+            <div className="relative" ref={apiMenuRef}>
                 <button
                     type="button"
                     aria-label="API 设置菜单"
@@ -248,7 +252,7 @@ export function ApiSettings() {
                     <MoreHorizontal size={20} />
                 </button>
                 {apiMenuOpen && (
-                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%-4px)] z-50 rounded-[14px] bg-white p-1">
                         {currentFolderId ? null : (
                             <button
                                 type="button"

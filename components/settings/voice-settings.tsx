@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useContext } from "react";
 import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List, MoreHorizontal } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
+import { usePopupMenu } from "./use-popup-menu";
 import type { VoiceApiConfig } from "@/lib/settings-types";
 import { loadVoiceConfigs, saveVoiceConfigs } from "@/lib/settings-storage";
 import { synthesizeSpeech } from "@/lib/tts-service";
@@ -242,6 +243,9 @@ export function VoiceSettings() {
     const [isLoaded, setIsLoaded] = useState(false);
     // 顶部栏右上角「⋯」菜单的开关
     const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
+    const voiceMenuRef = useRef<HTMLDivElement | null>(null);
+    // 点菜单外任一位置 / 按 Esc 收起
+    usePopupMenu(voiceMenuOpen, useCallback(() => setVoiceMenuOpen(false), []), voiceMenuRef);
     const audioRef = useRef<HTMLAudioElement | null>(null);
 
     // Fetching states for Voices
@@ -290,7 +294,7 @@ export function VoiceSettings() {
     useEffect(() => {
         // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）
         setSubpageRightAction("voice",
-            <div className="relative">
+            <div className="relative" ref={voiceMenuRef}>
                 <button
                     type="button"
                     aria-label="语音 API 菜单"
@@ -300,7 +304,7 @@ export function VoiceSettings() {
                     <MoreHorizontal size={20} />
                 </button>
                 {voiceMenuOpen && (
-                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%-4px)] z-50 rounded-[14px] bg-white p-1">
                         <button
                             type="button"
                             className="settings-header-menu-item rounded-[10px] text-left"

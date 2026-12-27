@@ -27,6 +27,7 @@ import { applyGroupOrder } from "@/lib/list-order";
 import { buildPinnedEntries, commitRootGroupOrder } from "@/lib/item-folders";
 import { Toggle } from "@/components/ui/form";
 import { SettingsContext } from "../phone-settings-app";
+import { usePopupMenu } from "./use-popup-menu";
 import { useLongPressReorder } from "./use-long-press-reorder";
 import { BottomSheet, ConfirmDialog, ContentDialog, TextExpandModal } from "@/components/ui/modal";
 import { SwipeActionRow, useSwipeActions } from "@/components/ui/swipe-actions";
@@ -362,6 +363,9 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
 
     // 顶部栏右上角「⋯」菜单的开关
     const [wbMenuOpen, setWbMenuOpen] = useState(false);
+    const wbMenuRef = useRef<HTMLDivElement | null>(null);
+    // 点菜单外任一位置 / 按 Esc 收起
+    usePopupMenu(wbMenuOpen, useCallback(() => setWbMenuOpen(false), []), wbMenuRef);
 
     useEffect(() => {
         const inList = viewMode === "list";
@@ -373,7 +377,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
         // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）。
         // 列表页放文件夹 / 导入 / 新建，某本世界书里放复制 / 导出 / 删除。
         setSubpageRightAction("worldbook",
-            <div className="relative">
+            <div className="relative" ref={wbMenuRef}>
                 <button
                     type="button"
                     aria-label="世界书菜单"
@@ -383,7 +387,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                     <MoreHorizontal size={20} />
                 </button>
                 {wbMenuOpen && (
-                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%-4px)] z-50 rounded-[14px] bg-white p-1">
                       {!inList && editingBook ? (
                         <>
                             <button
