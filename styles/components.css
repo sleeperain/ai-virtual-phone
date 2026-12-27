@@ -6326,13 +6326,49 @@
   opacity: 0.5;
 }
 
-/* 顶栏下拉菜单（聊天工具箱右上角「⋯」：导入工具 / 导出工具） */
+/* 顶栏下拉菜单的「⋯」开关：颜色和返回键的 SVG 一致（--c-text-title），
+   无底色、无边框；点开后菜单在下方展开。
+   尺寸沿用 40×40 的点击区（与 .page-back-btn 同高），图标 20px。 */
+.settings-header-menu-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--c-text-title);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.settings-header-menu-btn:active {
+  transform: scale(0.78);
+  opacity: 0.5;
+}
+
+.settings-header-menu-btn svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  color: inherit;
+  stroke: currentColor;
+}
+
+/* 顶栏下拉菜单面板（聊天工具箱 / API / 语音 / 预设 / 世界书 / 正则 / 用户身份）：
+   不要描边，靠下阴影凸出立体感。 */
 .settings-header-menu {
   display: flex;
   flex-direction: column;
   gap: 2px;
   width: max-content;
   min-width: 132px;
+  border: none;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.16),
+    0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 .settings-header-menu-item {

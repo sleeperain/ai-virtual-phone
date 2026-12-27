@@ -295,12 +295,12 @@ export function VoiceSettings() {
                     type="button"
                     aria-label="语音 API 菜单"
                     onClick={() => setVoiceMenuOpen(open => !open)}
-                    className="modal-header-btn modal-header-btn-muted"
+                    className="settings-header-menu-btn"
                 >
                     <MoreHorizontal size={20} />
                 </button>
                 {voiceMenuOpen && (
-                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
                         <button
                             type="button"
                             className="settings-header-menu-item rounded-[10px] text-left"

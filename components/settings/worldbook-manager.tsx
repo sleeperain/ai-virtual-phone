@@ -364,23 +364,55 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
     const [wbMenuOpen, setWbMenuOpen] = useState(false);
 
     useEffect(() => {
-        if (viewMode !== "list") {
+        const inList = viewMode === "list";
+        const editingBook = !inList && activeBookId ? books.find(b => b.id === activeBookId) : undefined;
+        if (!inList && !editingBook) {
             setSubpageRightAction("worldbook", null);
             return;
         }
-        // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）
+        // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）。
+        // 列表页放文件夹 / 导入 / 新建，某本世界书里放复制 / 导出 / 删除。
         setSubpageRightAction("worldbook",
             <div className="relative">
                 <button
                     type="button"
                     aria-label="世界书菜单"
                     onClick={() => setWbMenuOpen(open => !open)}
-                    className="modal-header-btn modal-header-btn-muted"
+                    className="settings-header-menu-btn"
                 >
                     <MoreHorizontal size={20} />
                 </button>
                 {wbMenuOpen && (
-                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
+                      {!inList && editingBook ? (
+                        <>
+                            <button
+                                type="button"
+                                className="settings-header-menu-item rounded-[10px] text-left"
+                                onClick={() => { setWbMenuOpen(false); duplicateBook(editingBook); }}
+                            >
+                                <Copy size={14} />
+                                复制世界书
+                            </button>
+                            <button
+                                type="button"
+                                className="settings-header-menu-item rounded-[10px] text-left"
+                                onClick={() => { setWbMenuOpen(false); void handleExport(editingBook); }}
+                            >
+                                <Download size={14} />
+                                导出世界书
+                            </button>
+                            <button
+                                type="button"
+                                className="settings-header-menu-item rounded-[10px] text-left"
+                                onClick={() => { setWbMenuOpen(false); setConfirmDeleteTarget({ type: 'book', id: editingBook.id }); }}
+                            >
+                                <Trash2 size={14} />
+                                删除世界书
+                            </button>
+                        </>
+                      ) : (
+                        <>
                         {currentFolder && (
                             <>
                                 <button
@@ -443,13 +475,15 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                             <Plus size={14} />
                             新建世界书
                         </button>
+                        </>
+                      )}
                     </div>
                 )}
             </div>
         );
         return () => setSubpageRightAction("worldbook", null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [addBook, setSubpageRightAction, viewMode, currentFolderId, folders, wbMenuOpen, currentFolder]);
+    }, [addBook, setSubpageRightAction, viewMode, currentFolderId, folders, wbMenuOpen, currentFolder, books, activeBookId]);
 
     const updateBook = (id: string, updates: Partial<WorldBookConfig>) => {
         persist(books.map(b => b.id === id ? { ...b, ...updates, updatedAt: Date.now() } : b));
@@ -805,33 +839,7 @@ export function WorldBookManager({ isActive = true }: { isActive?: boolean } = {
                     {/* Detail View — matches preset-manager layout */}
                     {activeBook && (
                         <div className="flex flex-col gap-4 pb-6">
-                            <div className="flex justify-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => duplicateBook(activeBook)}
-                                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-3 text-xs font-bold text-gray-800 transition-all hover:bg-gray-50 active:scale-95"
-                                >
-                                    <Copy size={15} strokeWidth={1.8} />
-                                    <span>复制世界书</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => handleExport(activeBook)}
-                                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-3 text-xs font-bold text-white transition-all hover:bg-gray-800 active:scale-95"
-                                >
-                                    <Download size={15} strokeWidth={1.8} />
-                                    <span>导出世界书</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setConfirmDeleteTarget({ type: 'book', id: activeBook.id })}
-                                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-3 text-xs font-bold text-[var(--c-danger)] transition-all hover:bg-gray-50 active:scale-95"
-                                >
-                                    <Trash2 size={15} strokeWidth={1.8} />
-                                    <span>删除世界书</span>
-                                </button>
-                            </div>
-
+                            {/* 复制 / 导出 / 删除世界书都收进顶部栏右上角的「⋯」菜单了 */}
                             <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-black">Worldbook Info</h2>
                             <div className="ui-entry-card" style={{ cursor: "default" }}>
                                 <div className="flex flex-col gap-2">

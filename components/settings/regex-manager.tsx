@@ -408,23 +408,47 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
     const [rxMenuOpen, setRxMenuOpen] = useState(false);
 
     useEffect(() => {
-        if (viewMode !== "list") {
+        const inList = viewMode === "list";
+        const editingGroup = !inList && activeGroupId ? groups.find(g => g.id === activeGroupId) : undefined;
+        if (!inList && !editingGroup) {
             setSubpageRightAction("regex", null);
             return;
         }
-        // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）
+        // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）。
+        // 列表页放文件夹 / 导入 / 新建，某个正则组里放导出 / 删除。
         setSubpageRightAction("regex",
             <div className="relative">
                 <button
                     type="button"
                     aria-label="正则菜单"
                     onClick={() => setRxMenuOpen(open => !open)}
-                    className="modal-header-btn modal-header-btn-muted"
+                    className="settings-header-menu-btn"
                 >
                     <MoreHorizontal size={20} />
                 </button>
                 {rxMenuOpen && (
-                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
+                      {!inList && editingGroup ? (
+                        <>
+                            <button
+                                type="button"
+                                className="settings-header-menu-item rounded-[10px] text-left"
+                                onClick={() => { setRxMenuOpen(false); void handleExport(editingGroup); }}
+                            >
+                                <Download size={14} />
+                                导出正则
+                            </button>
+                            <button
+                                type="button"
+                                className="settings-header-menu-item rounded-[10px] text-left"
+                                onClick={() => { setRxMenuOpen(false); setConfirmDeleteTarget({ type: 'group', id: editingGroup.id }); }}
+                            >
+                                <Trash2 size={14} />
+                                删除正则
+                            </button>
+                        </>
+                      ) : (
+                        <>
                         {currentFolder && (
                             <>
                                 <button
@@ -487,13 +511,15 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                             <Plus size={14} />
                             新建正则组
                         </button>
+                        </>
+                      )}
                     </div>
                 )}
             </div>
         );
         return () => setSubpageRightAction("regex", null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [addGroup, setSubpageRightAction, viewMode, currentFolderId, folders, rxMenuOpen, currentFolder]);
+    }, [addGroup, setSubpageRightAction, viewMode, currentFolderId, folders, rxMenuOpen, currentFolder, groups, activeGroupId]);
 
     const updateGroup = (id: string, updates: Partial<RegexConfig>) => {
         persist(groups.map(g => g.id === id ? { ...g, ...updates, updatedAt: Date.now() } : g));
@@ -855,25 +881,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
                 <>
                     {activeGroup && (
                         <div className="flex flex-col gap-4 pb-6">
-                            <div className="flex justify-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => handleExport(activeGroup)}
-                                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95"
-                                >
-                                    <Download size={15} strokeWidth={1.8} />
-                                    <span>导出正则</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setConfirmDeleteTarget({ type: 'group', id: activeGroup.id })}
-                                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-[var(--c-danger)] shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95"
-                                >
-                                    <Trash2 size={15} strokeWidth={1.8} />
-                                    <span>删除正则</span>
-                                </button>
-                            </div>
-
+                            {/* 导出 / 删除正则都收进顶部栏右上角的「⋯」菜单了 */}
                             <h2 className="mx-2 mb-0 mt-2 ts-20 font-bold leading-none text-black">Regex Info</h2>
                             <div className="ui-entry-card" style={{ cursor: "default" }}>
                                 <div className="flex flex-col gap-2">

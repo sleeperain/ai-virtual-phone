@@ -243,12 +243,12 @@ export function ApiSettings() {
                     type="button"
                     aria-label="API 设置菜单"
                     onClick={() => setApiMenuOpen(open => !open)}
-                    className="modal-header-btn modal-header-btn-muted"
+                    className="settings-header-menu-btn"
                 >
                     <MoreHorizontal size={20} />
                 </button>
                 {apiMenuOpen && (
-                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] bg-white p-1">
                         {currentFolder && (
                             <>
                                 <button
