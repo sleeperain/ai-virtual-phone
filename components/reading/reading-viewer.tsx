@@ -34,6 +34,7 @@ import {
 import { annotationExportFileName, buildAnnotationMarkdown } from "@/lib/reading-export";
 import { downloadFile } from "@/lib/download-utils";
 import { collectSelectionSegments, splitParagraphIntoSentences, textOffsetWithin, type ReadingSelectionSegment } from "./reading-selection";
+import { useSheetDragClose } from "./reading-sheet-drag";
 import {
     isCommentAnnotation,
     isNoteAnnotation,
@@ -546,6 +547,10 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
     const [navTab, setNavTab] = useState<"toc" | "annotations" | "bookmarks">("toc");
     /** 批注页签里的两档：我的批注 / Ta的批注 */
     const [navAnnotationScope, setNavAnnotationScope] = useState<"mine" | "theirs">("mine");
+    /** 「Ta 的批注」再按角色分一档。换过陪读角色以后，同一个页签里会混着好几位角色
+     *  写过的东西（批注、划线都算），所以要记住当前看的是哪一位。
+     *  null = 还没选过，跟着当前共读角色走（取值见 navAnnotationCharacter）。 */
+    const [navAnnotationCharacterId, setNavAnnotationCharacterId] = useState<string | null>(null);
     /** 批注页签里展开的章节：key = `${scope}:${chapterIndex}` */
     const [navExpandedChapters, setNavExpandedChapters] = useState<Record<string, boolean>>({});
     const [bookmarks, setBookmarks] = useState<ReadingBookmark[]>([]);
@@ -602,6 +607,12 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
      *  点卡片里任意一条批注就把它设为当前操作对象，菜单按钮只对它有反应。 */
     const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
     const suppressSurfaceClickRef = useRef(false);
+    /** 目录面板 / 顶栏操作面板：都接「从把手往下拖就收起」的手势。
+     *  ref 拿面板自身，函数拿当下的关闭动作。 */
+    const navSheetRef = useRef<HTMLElement | null>(null);
+    const actionSheetRef = useRef<HTMLDivElement | null>(null);
+    const navSheetDrag = useSheetDragClose(() => navSheetRef.current, () => setShowNavigationDialog(false));
+    const actionSheetDrag = useSheetDragClose(() => actionSheetRef.current, () => setShowActionSheet(false));
 
     const closeFloatingNote = useCallback(() => {
         setFloatingNote(null);
@@ -4643,6 +4654,45 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
         setShowReadingSettings(true);
     };
 
+    /** 「Ta 的批注」页签里出现过的角色（句子批注和划线都算）。
+     *  换过陪读角色以后，两个角色写的东西会落在同一个页签里、看不出谁是谁，
+     *  所以这里按 characterId 分成几档；只在真的不止一位时才多出一行角色切换，
+     *  只跟一位角色读过书的话，页签还是原来那两档的样子。
+     *  老数据可能没写 characterId，退回用 characterName 当键，照样分得开。 */
+    const navCharacterGroups = useMemo(() => {
+        const map = new Map<string, string>();
+        const push = (id: string, name: string) => {
+            const key = id || name || "unknown";
+            if (!map.has(key)) map.set(key, name || "TA");
+        };
+        for (const item of panelAnnotations) {
+            if (isUserAnnotation(item) || !isNoteAnnotation(item)) continue;
+            push(item.characterId || "", item.characterName || "");
+        }
+        for (const mark of marks) {
+            if (mark.authorType !== "character") continue;
+            push(mark.characterId || "", mark.characterName || "");
+        }
+        // 当前共读角色排在最前面，其余按名字排，免得每次打开顺序都变
+        return [...map.entries()]
+            .map(([id, name]) => ({ id, name }))
+            .sort((a, b) => {
+                if (a.id === companionId) return -1;
+                if (b.id === companionId) return 1;
+                return a.name.localeCompare(b.name, "zh");
+            });
+    }, [panelAnnotations, marks, companionId]);
+
+    /** 「Ta 的批注」当前看的是哪位角色：选过且还在列表里就用选过的，
+     *  否则跟着当前共读角色走，再不行取第一位——页签一打开就得有内容。 */
+    const navAnnotationCharacter = (() => {
+        if (navAnnotationCharacterId && navCharacterGroups.some((item) => item.id === navAnnotationCharacterId)) {
+            return navAnnotationCharacterId;
+        }
+        if (companionId && navCharacterGroups.some((item) => item.id === companionId)) return companionId;
+        return navCharacterGroups[0]?.id || "";
+    })();
+
     return (
         <div ref={surfaceRef} className="reading-app-surface absolute inset-0 z-[100] flex flex-col bg-[var(--c-page-body-bg)]" data-immersive={immersive} style={{
             paddingTop: "var(--page-header-safe-top, 48px)",
@@ -6263,7 +6313,7 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
             {showActionSheet && (
                 <>
                     <div className="reading-nav-backdrop" onClick={() => setShowActionSheet(false)} />
-                    <div className="reading-action-sheet" role="menu" data-no-nav="true" onClick={(e) => e.stopPropagation()}>
+                    <div ref={actionSheetRef} className="reading-action-sheet" role="menu" data-no-nav="true" onClick={(e) => e.stopPropagation()} {...actionSheetDrag}>
                         <span className="reading-action-sheet-handle" aria-hidden="true" />
                         <div className="reading-action-sheet-row">
                         <button
@@ -6302,8 +6352,9 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
             {showNavigationDialog && (
                 <>
                     <div className="reading-nav-backdrop" onClick={() => setShowNavigationDialog(false)} />
-                    <aside className="reading-nav-sheet" data-no-nav="true" onClick={(e) => e.stopPropagation()}>
-                        <header className="reading-nav-sheet-header">
+                    <aside ref={navSheetRef} className="reading-nav-sheet" data-no-nav="true" onClick={(e) => e.stopPropagation()}>
+                        {/* 下滑收起挂在顶栏上：从手柄或搜索胶囊起手往下拖，拖够就收起，没拖够弹回去 */}
+                        <header className="reading-nav-sheet-header" {...navSheetDrag}>
                             {/* 收起手柄：这个面板是往下收回去的，顶栏正中间一根短横条比「返回阅读 ⌄」
                                 更贴近实际动作，所以文字和箭头都不再进 DOM，留 aria-label 给读屏。
                                 整个 76×22 的按钮都是热区，画出来的只有里面那根 56×4 的条。 */}
@@ -6410,6 +6461,22 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
                                         Ta的批注
                                     </button>
                                 </div>
+                                {/* 这本书被不止一位角色批注过（换过陪读角色）：多出一行按角色分档。
+                                    只有一位角色时整行不出现，页签保持原来那两档的样子。 */}
+                                {navAnnotationScope === "theirs" && navCharacterGroups.length > 1 && (
+                                    <div className="reading-nav-char-row">
+                                        {navCharacterGroups.map((item) => (
+                                            <button
+                                                key={item.id}
+                                                type="button"
+                                                className={`reading-nav-char-chip${item.id === navAnnotationCharacter ? " is-active" : ""}`}
+                                                onClick={() => setNavAnnotationCharacterId(item.id)}
+                                            >
+                                                {item.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
                                 <div className="reading-nav-sheet-body reading-nav-annotation-body">
                                     {(() => {
                                         const scope = navAnnotationScope;
@@ -6442,6 +6509,9 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
                                             for (const mark of marks) {
                                                 const isCharMark = mark.authorType === "character";
                                                 if (scope === "mine" ? isCharMark : !isCharMark) continue;
+                                                // 「Ta 的批注」只看当前选中的那位角色划的，别把别的角色混进来
+                                                if (scope === "theirs"
+                                                    && (mark.characterId || mark.characterName || "unknown") !== navAnnotationCharacter) continue;
                                                 const key = readingMarkGroupId(mark);
                                                 const bucket = grouped.get(key);
                                                 if (bucket) bucket.push(mark);
@@ -6452,9 +6522,15 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
                                             }
                                         }
 
-                                        const notes = panelAnnotations.filter((a) =>
-                                            isNoteAnnotation(a) && (scope === "mine" ? isUserAnnotation(a) : !isUserAnnotation(a)),
-                                        );
+                                        // 「Ta 的批注」按角色分档：只留当前这位角色写的批注。
+                                        // 换过陪读角色以后，同一个页签里会混着几个人写的东西，
+                                        // 分档前这里是「所有非用户批注」一锅端，看着就像谁写的都算「Ta」。
+                                        const notes = panelAnnotations.filter((a) => {
+                                            if (!isNoteAnnotation(a)) return false;
+                                            if (scope === "mine") return isUserAnnotation(a);
+                                            return !isUserAnnotation(a)
+                                                && (a.characterId || a.characterName || "unknown") === navAnnotationCharacter;
+                                        });
 
                                         const cards: Card[] = [];
                                         const markCardByKey = new Map<string, Card>();
@@ -6536,7 +6612,9 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
                                         if (chapterIndexes.length === 0) {
                                             return (
                                                 <div className="reading-settings-inline-note">
-                                                    <span>{scope === "mine" ? "这本书还没有你的批注或标记" : "TA 还没有在这本书上写批注"}</span>
+                                                    <span>{scope === "mine"
+                                                        ? "这本书还没有你的批注或标记"
+                                                        : `${navCharacterGroups.find((item) => item.id === navAnnotationCharacter)?.name || "TA"} 还没有在这本书上写批注`}</span>
                                                 </div>
                                             );
                                         }
@@ -6586,7 +6664,8 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
 
                                         return chapterIndexes.map((idx) => {
                                             const list = byChapter.get(idx)!;
-                                            const key = `${scope}:${idx}`;
+                                            // 展开状态按「谁写的」分开记：切到另一位角色不该继承上一位的展开/收起
+                                            const key = scope === "theirs" ? `${scope}:${navAnnotationCharacter}:${idx}` : `${scope}:${idx}`;
                                             const expanded = navExpandedChapters[key] === true;
                                             const title = chapters.find((chapter) => chapter.index === idx)?.title?.trim() || `第${idx + 1}章`;
                                             return (

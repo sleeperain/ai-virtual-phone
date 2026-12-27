@@ -4889,6 +4889,14 @@
   gap: 0;
   padding: 14px 16px 6px;
 }
+
+/* 下面这三块都接了「往下拖就收起」的手势（见 reading-sheet-drag.ts）。
+   先把浏览器自己的滚动、下拉刷新从它们身上拿掉，不然手势会被浏览器先吃掉。 */
+.reading-nav-sheet-header,
+.reading-action-sheet,
+.reading-settings-page-header {
+  touch-action: none;
+}
 /* 收起手柄：面板是往下收回去的，用一根短横条代替原来的「返回阅读 ⌄」。
    76×22 是手指按得住的热区（按钮本身透明、无框），真正画出来的是里面那根 56×4 的条。 */
 .reading-nav-sheet-back {
@@ -5276,6 +5284,38 @@
   transition: background 0.14s ease, color 0.14s ease;
 }
 .reading-nav-scope-btn.is-active {
+  background: rgba(224, 123, 42, 0.14);
+  color: #e07b2a;
+  font-weight: 600;
+}
+/* 「Ta 的批注」按角色分档的那一行：换过陪读角色、书上不止一位角色写过东西时才出现。
+   比上面那排「我的批注 / Ta的批注」小一号、圆一点，一眼分得出是二级筛选。 */
+.reading-nav-char-row {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 8px;
+}
+.reading-nav-char-chip {
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(45, 35, 28, 0.05);
+  font: inherit;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 1.2;
+  color: #8c8c8c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.reading-nav-char-chip.is-active {
   background: rgba(224, 123, 42, 0.14);
   color: #e07b2a;
   font-weight: 600;

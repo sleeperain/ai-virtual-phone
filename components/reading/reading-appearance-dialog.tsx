@@ -24,6 +24,7 @@ import { NightSideSwitch, NightSideTabs, useNightDraft } from "@/components/ui/n
 import { lookSetName, nightSlotKeys } from "@/lib/night-mode";
 import { loadReadingLook, loadReadingLookBackground, type ReadingLook } from "@/lib/reading-look";
 import { ReadingFontTier } from "./reading-font-tier";
+import { useSheetDragClose } from "./reading-sheet-drag";
 import { ReadingFontDiagnostics } from "./reading-font-diagnostics";
 
 export type ReadingAppearanceSaveOptions = {
@@ -200,9 +201,13 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
         else onClose();
     };
 
+    /** 整页下滑收起：从标题栏往下拖就关掉整页（保存中不给关，和返回键一致） */
+    const pageRef = useRef<HTMLDivElement | null>(null);
+    const sheetDrag = useSheetDragClose(() => pageRef.current, () => { if (!saving) onClose(); });
+
     return (
-        <div className="reading-app-surface reading-settings-page reading-appearance-page" data-look-night={onNight ? "true" : undefined}>
-            <header className="reading-settings-page-header">
+        <div ref={pageRef} className="reading-app-surface reading-settings-page reading-appearance-page" data-look-night={onNight ? "true" : undefined}>
+            <header className="reading-settings-page-header" {...sheetDrag}>
                 <button
                     type="button"
                     className="page-back-btn reading-settings-page-back"

@@ -25,6 +25,7 @@ import {
 import { Toggle } from "@/components/ui/form";
 import { ContentDialog } from "@/components/ui/modal";
 import { ReadingPresetBar } from "./reading-preset-bar";
+import { useSheetDragClose } from "./reading-sheet-drag";
 import {
     DEFAULT_READING_ANNOTATION_GUIDANCE,
     DEFAULT_READING_PARAGRAPH_COMMENT_GUIDANCE,
@@ -160,6 +161,11 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
         }
         onClose();
     }, [onClose]);
+
+    /** 整页也能下滑收起：在标题栏按住往下拖就行，内容区照旧滚动。
+     *  收起走 closePage，和返回键一样会通知阅读器重读配置。 */
+    const pageRef = useRef<HTMLDivElement | null>(null);
+    const sheetDrag = useSheetDragClose(() => pageRef.current, closePage);
 
     const handleBack = () => {
         if (section) {
@@ -748,8 +754,8 @@ export function ReadingSettingsPage({ onClose, viewer }: Props) {
     };
 
     return (
-        <div className="reading-app-surface reading-settings-page" data-no-nav="true">
-            <header className="reading-settings-page-header">
+        <div ref={pageRef} className="reading-app-surface reading-settings-page" data-no-nav="true">
+            <header className="reading-settings-page-header" {...sheetDrag}>
                 <button
                     type="button"
                     className="page-back-btn reading-settings-page-back"
