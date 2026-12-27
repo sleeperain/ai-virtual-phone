@@ -4890,11 +4890,10 @@
   padding: 14px 16px 6px;
 }
 
-/* 下面这三块都接了「往下拖就收起」的手势（见 reading-sheet-drag.ts）。
+/* 下面这两块接了「往下拖就收起」的手势（见 reading-sheet-drag.ts）。
    先把浏览器自己的滚动、下拉刷新从它们身上拿掉，不然手势会被浏览器先吃掉。 */
 .reading-nav-sheet-header,
-.reading-action-sheet,
-.reading-settings-page-header {
+.reading-action-sheet {
   touch-action: none;
 }
 /* 收起手柄：面板是往下收回去的，用一根短横条代替原来的「返回阅读 ⌄」。
