@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback, useContext } from "react";
-import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List } from "lucide-react";
+import { Plus, Play, Pause, AlertCircle, RefreshCw, FileEdit, Trash2, X, Check, Upload, List, MoreHorizontal } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
 import type { VoiceApiConfig } from "@/lib/settings-types";
 import { loadVoiceConfigs, saveVoiceConfigs } from "@/lib/settings-storage";
@@ -240,6 +240,8 @@ export function VoiceSettings() {
     const [manualModelIds, setManualModelIds] = useState<Record<string, boolean>>({});
     const [manualVoiceIds, setManualVoiceIds] = useState<Record<string, boolean>>({});
     const [isLoaded, setIsLoaded] = useState(false);
+    // 顶部栏右上角「⋯」菜单的开关
+    const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
     const audioRef = useRef<HTMLAudioElement | null>(null);
 
     // Fetching states for Voices
@@ -286,17 +288,33 @@ export function VoiceSettings() {
     }, [configs, persist]);
 
     useEffect(() => {
+        // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）
         setSubpageRightAction("voice",
-            <button
-                onClick={addConfig}
-                className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
-            >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增语音方案</span>
-            </button>
+            <div className="relative">
+                <button
+                    type="button"
+                    aria-label="语音 API 菜单"
+                    onClick={() => setVoiceMenuOpen(open => !open)}
+                    className="modal-header-btn modal-header-btn-muted"
+                >
+                    <MoreHorizontal size={20} />
+                </button>
+                {voiceMenuOpen && (
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setVoiceMenuOpen(false); addConfig(); }}
+                        >
+                            <Plus size={14} />
+                            新增语音方案
+                        </button>
+                    </div>
+                )}
+            </div>
         );
         return () => setSubpageRightAction("voice", null);
-    }, [addConfig, setSubpageRightAction]);
+    }, [addConfig, setSubpageRightAction, voiceMenuOpen]);
 
     const updateConfig = (id: string, updates: Partial<VoiceApiConfig>) => {
         persist(configs.map(c => c.id === id ? { ...c, ...updates } : c));

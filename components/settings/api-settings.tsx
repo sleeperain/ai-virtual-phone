@@ -133,6 +133,8 @@ export function ApiSettings() {
     }, []);
 
     const currentFolder = currentFolderId ? folders.find(f => f.id === currentFolderId) ?? null : null;
+    // 右上角「⋯」菜单的开关：所有操作都收进这个菜单里
+    const [apiMenuOpen, setApiMenuOpen] = useState(false);
 
     // 进了文件夹：标题栏显示文件夹名，返回先回到最外层
     useEffect(() => {
@@ -234,34 +236,80 @@ export function ApiSettings() {
     };
 
     useEffect(() => {
-        // 和世界书一样只放图标、不带阴影；文件夹只有一层，在文件夹里面不再显示「新建文件夹」
+        // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）
         setSubpageRightAction("api",
-            <div className="flex items-center gap-2">
-                {currentFolderId ? null : (
-                    <button
-                        type="button"
-                        onClick={() => openFolderNameDialog({ mode: "create" })}
-                        aria-label="新建文件夹"
-                        title="新建文件夹"
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white text-gray-800 transition-all hover:bg-gray-50 active:scale-95 focus:outline-none"
-                    >
-                        <FolderPlus size={16} strokeWidth={1.8} />
-                    </button>
-                )}
+            <div className="relative">
                 <button
                     type="button"
-                    onClick={addConfig}
-                    aria-label="新增API方案"
-                    title="新增API方案"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black text-white transition-all hover:bg-gray-800 active:scale-95 focus:outline-none"
+                    aria-label="API 设置菜单"
+                    onClick={() => setApiMenuOpen(open => !open)}
+                    className="modal-header-btn modal-header-btn-muted"
                 >
-                    <Plus size={16} strokeWidth={1.8} />
+                    <MoreHorizontal size={20} />
                 </button>
+                {apiMenuOpen && (
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
+                        {currentFolder && (
+                            <>
+                                <button
+                                    type="button"
+                                    className="settings-header-menu-item rounded-[10px] text-left"
+                                    onClick={() => { setApiMenuOpen(false); toggleFolderPinned(currentFolder.id); }}
+                                >
+                                    <Pin size={14} />
+                                    {currentFolder.pinned ? "取消置顶文件夹" : "置顶文件夹"}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="settings-header-menu-item rounded-[10px] text-left"
+                                    onClick={() => { setApiMenuOpen(false); setMoveSelection(new Set()); }}
+                                >
+                                    <FolderInput size={14} />
+                                    移入配置
+                                </button>
+                                <button
+                                    type="button"
+                                    className="settings-header-menu-item rounded-[10px] text-left"
+                                    onClick={() => { setApiMenuOpen(false); openFolderNameDialog({ mode: "rename", id: currentFolder.id }); }}
+                                >
+                                    <Pencil size={14} />
+                                    重命名文件夹
+                                </button>
+                                <button
+                                    type="button"
+                                    className="settings-header-menu-item rounded-[10px] text-left"
+                                    onClick={() => { setApiMenuOpen(false); setConfirmDeleteFolderId(currentFolder.id); }}
+                                >
+                                    <Trash2 size={14} />
+                                    删除文件夹
+                                </button>
+                            </>
+                        )}
+                        {currentFolderId ? null : (
+                            <button
+                                type="button"
+                                className="settings-header-menu-item rounded-[10px] text-left"
+                                onClick={() => { setApiMenuOpen(false); openFolderNameDialog({ mode: "create" }); }}
+                            >
+                                <FolderPlus size={14} />
+                                新建文件夹
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setApiMenuOpen(false); addConfig(); }}
+                        >
+                            <Plus size={14} />
+                            新增 API 方案
+                        </button>
+                    </div>
+                )}
             </div>
         );
         return () => setSubpageRightAction("api", null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [addConfig, setSubpageRightAction, currentFolderId, folders]);
+    }, [addConfig, setSubpageRightAction, currentFolderId, folders, apiMenuOpen]);
 
     const updateConfig = (id: string, updates: Partial<ApiConfig>) => {
         persist(configs.map(c => c.id === id ? { ...c, ...updates } : c));
@@ -514,43 +562,8 @@ export function ApiSettings() {
         <div className="flex flex-col gap-6">
             {currentFolder ? (
                 <>
-                    {/* 文件夹名已经在顶上标题栏里了，这里不再写一遍大字；最前面的图钉是置顶这个文件夹，变黑就是已置顶 */}
-                    <div className="flex justify-center gap-2 max-[420px]:gap-1.5">
-                        <button
-                            type="button"
-                            onClick={() => toggleFolderPinned(currentFolder.id)}
-                            aria-label={currentFolder.pinned ? "取消置顶文件夹" : "置顶文件夹"}
-                            aria-pressed={currentFolder.pinned === true}
-                            title={currentFolder.pinned ? "取消置顶" : "置顶"}
-                            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/10 transition-all active:scale-95 ${currentFolder.pinned ? "bg-black text-white hover:bg-gray-800" : "bg-white text-gray-800 hover:bg-gray-50"}`}
-                        >
-                            <Pin size={15} strokeWidth={1.8} />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setMoveSelection(new Set())}
-                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] bg-black whitespace-nowrap px-4 text-xs max-[420px]:px-3 font-bold text-white transition-all hover:bg-gray-800 active:scale-95"
-                        >
-                            <FolderInput size={15} strokeWidth={1.8} />
-                            <span>移入配置</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => openFolderNameDialog({ mode: "rename", id: currentFolder.id })}
-                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] border border-black/10 bg-white whitespace-nowrap px-4 text-xs max-[420px]:px-3 font-bold text-gray-800 transition-all hover:bg-gray-50 active:scale-95"
-                        >
-                            <Pencil size={15} strokeWidth={1.8} />
-                            <span>重命名</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setConfirmDeleteFolderId(currentFolder.id)}
-                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] border border-black/10 bg-white whitespace-nowrap px-4 text-xs max-[420px]:px-3 font-bold text-[var(--c-danger)] transition-all hover:bg-gray-50 active:scale-95"
-                        >
-                            <Trash2 size={15} strokeWidth={1.8} />
-                            <span>删除文件夹</span>
-                        </button>
-                    </div>
+                    {/* 文件夹名、置顶 / 移入配置 / 重命名 / 删除文件夹都收进顶部栏右上角的「⋯」菜单了，
+                        这里不再单列一行按钮。 */}
                     {(() => {
                         const inside = grouped.inFolder(currentFolder.id);
                         const insidePinned = inside.filter(c => c.pinned);

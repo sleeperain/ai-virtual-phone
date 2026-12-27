@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useContext, useCallback, useMemo } from "react";
-import { Plus, Trash2, Download, Database, Play, Upload, ChevronLeft, AlertCircle, Maximize2, X, Replace, Copy, Check, Folder, FolderPlus, FolderInput, Pencil, Pin, ChevronDown } from "lucide-react";
+import { Plus, Trash2, Download, Database, Play, Upload, ChevronLeft, AlertCircle, Maximize2, X, Replace, Copy, Check, Folder, FolderPlus, FolderInput, Pencil, Pin, ChevronDown, MoreHorizontal } from "lucide-react";
 import {
     loadRegexes,
     saveRegexes,
@@ -404,48 +404,96 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
         persist(groups.map(g => groupIds.has(g.id) ? { ...g, folderId, updatedAt: Date.now() } : g));
     };
 
+    // 顶部栏右上角「⋯」菜单的开关
+    const [rxMenuOpen, setRxMenuOpen] = useState(false);
+
     useEffect(() => {
         if (viewMode !== "list") {
             setSubpageRightAction("regex", null);
             return;
         }
+        // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）
         setSubpageRightAction("regex",
-            <div className="flex items-center gap-2">
-                {/* 和世界书一样三个都只放图标；文件夹只有一层，在文件夹里面不再显示「新建文件夹」 */}
-                {currentFolderId ? null : (
-                    <button
-                        type="button"
-                        onClick={() => openFolderNameDialog({ mode: "create" })}
-                        aria-label="新建文件夹"
-                        title="新建文件夹"
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white text-gray-800 transition-all hover:bg-gray-50 active:scale-95 focus:outline-none"
-                    >
-                        <FolderPlus size={16} strokeWidth={1.8} />
-                    </button>
+            <div className="relative">
+                <button
+                    type="button"
+                    aria-label="正则菜单"
+                    onClick={() => setRxMenuOpen(open => !open)}
+                    className="modal-header-btn modal-header-btn-muted"
+                >
+                    <MoreHorizontal size={20} />
+                </button>
+                {rxMenuOpen && (
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
+                        {currentFolder && (
+                            <>
+                                <button
+                                    type="button"
+                                    className="settings-header-menu-item rounded-[10px] text-left"
+                                    onClick={() => { setRxMenuOpen(false); toggleFolderPinned(currentFolder.id); }}
+                                >
+                                    <Pin size={14} />
+                                    {currentFolder.pinned ? "取消置顶文件夹" : "置顶文件夹"}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="settings-header-menu-item rounded-[10px] text-left"
+                                    onClick={() => { setRxMenuOpen(false); setMoveSelection(new Set()); }}
+                                >
+                                    <FolderInput size={14} />
+                                    移入正则
+                                </button>
+                                <button
+                                    type="button"
+                                    className="settings-header-menu-item rounded-[10px] text-left"
+                                    onClick={() => { setRxMenuOpen(false); openFolderNameDialog({ mode: "rename", id: currentFolder.id }); }}
+                                >
+                                    <Pencil size={14} />
+                                    重命名文件夹
+                                </button>
+                                <button
+                                    type="button"
+                                    className="settings-header-menu-item rounded-[10px] text-left"
+                                    onClick={() => { setRxMenuOpen(false); setConfirmDeleteFolderId(currentFolder.id); }}
+                                >
+                                    <Trash2 size={14} />
+                                    删除文件夹
+                                </button>
+                            </>
+                        )}
+                        {currentFolderId ? null : (
+                            <button
+                                type="button"
+                                className="settings-header-menu-item rounded-[10px] text-left"
+                                onClick={() => { setRxMenuOpen(false); openFolderNameDialog({ mode: "create" }); }}
+                            >
+                                <FolderPlus size={14} />
+                                新建文件夹
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setRxMenuOpen(false); fileInputRef.current?.click(); }}
+                        >
+                            <Upload size={14} />
+                            导入正则
+                        </button>
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setRxMenuOpen(false); addGroup(); }}
+                        >
+                            <Plus size={14} />
+                            新建正则组
+                        </button>
+                    </div>
                 )}
-                <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    aria-label="导入正则"
-                    title="导入正则"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white text-gray-800 transition-all hover:bg-gray-50 active:scale-95 focus:outline-none"
-                >
-                    <Upload size={16} strokeWidth={1.8} />
-                </button>
-                <button
-                    type="button"
-                    onClick={addGroup}
-                    aria-label="新建正则"
-                    title="新建正则"
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black text-white transition-all hover:bg-gray-800 active:scale-95 focus:outline-none"
-                >
-                    <Plus size={16} strokeWidth={1.8} />
-                </button>
             </div>
         );
         return () => setSubpageRightAction("regex", null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [addGroup, setSubpageRightAction, viewMode, currentFolderId, folders]);
+    }, [addGroup, setSubpageRightAction, viewMode, currentFolderId, folders, rxMenuOpen, currentFolder]);
 
     const updateGroup = (id: string, updates: Partial<RegexConfig>) => {
         persist(groups.map(g => g.id === id ? { ...g, ...updates, updatedAt: Date.now() } : g));
@@ -700,43 +748,7 @@ export function RegexManager({ isActive = true }: { isActive?: boolean } = {}) {
             {viewMode === "list" ? (
                 currentFolder ? (
                     <>
-                        {/* 文件夹名已经在顶上标题栏里了；最前面的图钉是置顶这个文件夹，变黑就是已置顶（和世界书一样） */}
-                        <div className="flex justify-center gap-2 max-[420px]:gap-1.5">
-                            <button
-                                type="button"
-                                onClick={() => toggleFolderPinned(currentFolder.id)}
-                                aria-label={currentFolder.pinned ? "取消置顶文件夹" : "置顶文件夹"}
-                                aria-pressed={currentFolder.pinned === true}
-                                title={currentFolder.pinned ? "取消置顶" : "置顶"}
-                                className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/10 transition-all active:scale-95 ${currentFolder.pinned ? "bg-black text-white hover:bg-gray-800" : "bg-white text-gray-800 hover:bg-gray-50"}`}
-                            >
-                                <Pin size={15} strokeWidth={1.8} />
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setMoveSelection(new Set())}
-                                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] bg-black whitespace-nowrap px-4 text-xs max-[420px]:px-3 font-bold text-white transition-all hover:bg-gray-800 active:scale-95"
-                            >
-                                <FolderInput size={15} strokeWidth={1.8} />
-                                <span>移入正则</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => openFolderNameDialog({ mode: "rename", id: currentFolder.id })}
-                                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] border border-black/10 bg-white whitespace-nowrap px-4 text-xs max-[420px]:px-3 font-bold text-gray-800 transition-all hover:bg-gray-50 active:scale-95"
-                            >
-                                <Pencil size={15} strokeWidth={1.8} />
-                                <span>重命名</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setConfirmDeleteFolderId(currentFolder.id)}
-                                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[20px] border border-black/10 bg-white whitespace-nowrap px-4 text-xs max-[420px]:px-3 font-bold text-[var(--c-danger)] transition-all hover:bg-gray-50 active:scale-95"
-                            >
-                                <Trash2 size={15} strokeWidth={1.8} />
-                                <span>删除文件夹</span>
-                            </button>
-                        </div>
+                        {/* 文件夹名、置顶 / 移入正则 / 重命名 / 删除文件夹都收进顶部栏右上角的「⋯」菜单了 */}
                         {(() => {
                             const inside = groupRegexesByFolder(groups, folders).inFolder(currentFolder.id);
                             const insidePinned = inside.filter(g => g.pinned);

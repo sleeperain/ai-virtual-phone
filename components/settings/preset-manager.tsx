@@ -648,6 +648,9 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
         return () => window.removeEventListener("mascot-fill-field", onFill);
     }, []);
 
+    // 顶部栏右上角「⋯」菜单的开关
+    const [presetMenuOpen, setPresetMenuOpen] = useState(false);
+
     const persist = useCallback((newPresets: PresetConfig[]) => {
         setPresets(newPresets);
         savePresets(newPresets);
@@ -686,28 +689,41 @@ export function PresetManager({ isActive = true }: { isActive?: boolean } = {}) 
             setSubpageRightAction("presets", null);
             return;
         }
+        // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）
         setSubpageRightAction("presets",
-            <div className="flex items-center gap-2">
+            <div className="relative">
                 <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] border border-black/10 bg-white px-4 text-xs font-bold text-gray-800 shadow-sm transition-all hover:bg-gray-50 hover:shadow-md active:scale-95 focus:outline-none"
+                    aria-label="预设菜单"
+                    onClick={() => setPresetMenuOpen(open => !open)}
+                    className="modal-header-btn modal-header-btn-muted"
                 >
-                    <Upload size={15} strokeWidth={1.8} />
-                    <span>导入预设</span>
+                    <MoreHorizontal size={20} />
                 </button>
-                <button
-                    type="button"
-                    onClick={addPreset}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
-                >
-                    <Plus size={15} strokeWidth={1.8} />
-                    <span>新建预设</span>
-                </button>
+                {presetMenuOpen && (
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setPresetMenuOpen(false); fileInputRef.current?.click(); }}
+                        >
+                            <Upload size={14} />
+                            导入预设
+                        </button>
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setPresetMenuOpen(false); addPreset(); }}
+                        >
+                            <Plus size={14} />
+                            新建预设
+                        </button>
+                    </div>
+                )}
             </div>
         );
         return () => setSubpageRightAction("presets", null);
-    }, [addPreset, setSubpageRightAction, viewMode]);
+    }, [addPreset, setSubpageRightAction, viewMode, presetMenuOpen]);
 
     const updatePreset = (id: string, updates: Partial<PresetConfig>) => {
         persist(presets.map(p => p.id === id ? { ...p, ...updates, updatedAt: Date.now() } : p));

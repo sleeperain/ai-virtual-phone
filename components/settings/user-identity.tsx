@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useContext } from "react";
-import { Plus, User, Trash2, FileEdit, AlertCircle, Camera, Link, X, Check } from "lucide-react";
+import { Plus, User, Trash2, FileEdit, AlertCircle, Camera, Link, X, Check, MoreHorizontal } from "lucide-react";
 import { SettingsContext } from "../phone-settings-app";
 import { loadUserIdentities, saveUserIdentities } from "@/lib/settings-storage";
 import { deleteDiaryEntriesForIdentity } from "@/lib/diary-entry-storage";
@@ -74,6 +74,8 @@ export function UserIdentitySettings() {
     const [editingId, setEditingId] = useState<string | null>(null);
     const [isNewIdentity, setIsNewIdentity] = useState(false);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+    // 顶部栏右上角「⋯」菜单的开关
+    const [identityMenuOpen, setIdentityMenuOpen] = useState(false);
 
     useEffect(() => {
         const saved = loadUserIdentities();
@@ -107,17 +109,33 @@ export function UserIdentitySettings() {
     }, [identities, setIdentities]);
 
     useEffect(() => {
+        // 顶部栏最右侧一个「⋯」按钮，点开后列出全部操作（图标 + 功能名）
         setSubpageRightAction("identity",
-            <button
-                onClick={addIdentity}
-                className="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-[20px] bg-black px-4 text-xs font-bold text-white shadow-sm transition-all hover:bg-gray-800 hover:shadow-md active:scale-95 focus:outline-none"
-            >
-                <Plus size={15} strokeWidth={1.8} />
-                <span>新增身份</span>
-            </button>
+            <div className="relative">
+                <button
+                    type="button"
+                    aria-label="用户身份菜单"
+                    onClick={() => setIdentityMenuOpen(open => !open)}
+                    className="modal-header-btn modal-header-btn-muted"
+                >
+                    <MoreHorizontal size={20} />
+                </button>
+                {identityMenuOpen && (
+                    <div className="settings-header-menu absolute right-0 top-[calc(100%+6px)] z-50 rounded-[14px] border border-black/10 bg-white p-1 shadow-xl">
+                        <button
+                            type="button"
+                            className="settings-header-menu-item rounded-[10px] text-left"
+                            onClick={() => { setIdentityMenuOpen(false); addIdentity(); }}
+                        >
+                            <Plus size={14} />
+                            新增身份
+                        </button>
+                    </div>
+                )}
+            </div>
         );
         return () => setSubpageRightAction("identity", null);
-    }, [addIdentity, setSubpageRightAction]);
+    }, [addIdentity, setSubpageRightAction, identityMenuOpen]);
 
     const updateIdentity = (id: string, updates: Partial<UserIdentity>) => {
         setIdentities(identities.map(i => i.id === id ? { ...i, ...updates } : i));
