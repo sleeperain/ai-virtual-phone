@@ -6304,23 +6304,27 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
                     <div className="reading-nav-backdrop" onClick={() => setShowNavigationDialog(false)} />
                     <aside className="reading-nav-sheet" data-no-nav="true" onClick={(e) => e.stopPropagation()}>
                         <header className="reading-nav-sheet-header">
+                            {/* 收起手柄：这个面板是往下收回去的，顶栏正中间一根短横条比「返回阅读 ⌄」
+                                更贴近实际动作，所以文字和箭头都不再进 DOM，留 aria-label 给读屏。
+                                整个 76×22 的按钮都是热区，画出来的只有里面那根 56×4 的条。 */}
                             <button
                                 type="button"
                                 className="reading-nav-sheet-back"
                                 onClick={() => setShowNavigationDialog(false)}
+                                aria-label="收起目录，返回阅读"
                             >
-                                <span>返回阅读</span>
-                                {/* 箭头朝下：这个面板是往下收回去的，朝下的箭头比朝左的更贴近实际动作 */}
-                                <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
+                                <span className="reading-nav-sheet-handle" aria-hidden="true" />
                             </button>
-                            {/* 占位按钮：搜索还没做，先摆在这里 */}
+                            {/* 占位按钮：搜索还没做，先摆在这里。
+                                「搜索」二字用真文本，不靠 ::before 造字——伪元素的内容读屏取不到。 */}
                             <button
                                 type="button"
                                 className="reading-nav-sheet-search"
                                 aria-label="搜索"
                                 aria-disabled="true"
                             >
-                                <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <span className="reading-nav-sheet-search-text">搜索</span>
+                                <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                     <circle cx="11" cy="11" r="8" />
                                     <line x1="21" y1="21" x2="16.65" y2="16.65" />
                                 </svg>

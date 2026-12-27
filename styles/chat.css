@@ -4877,44 +4877,84 @@
   from { transform: translateY(100%); }
   to { transform: translateY(0); }
 }
+/* 顶栏：收起手柄居中 + 搜索胶囊靠右。
+   手柄是绝对定位钉在正中的，所以这里按 flex-end 排布——右边只有搜索胶囊要占位，
+   不再用 space-between 把两个东西顶到两头。 */
 .reading-nav-sheet-header {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 0;
   padding: 14px 16px 6px;
 }
+/* 收起手柄：面板是往下收回去的，用一根短横条代替原来的「返回阅读 ⌄」。
+   76×22 是手指按得住的热区（按钮本身透明、无框），真正画出来的是里面那根 56×4 的条。 */
 .reading-nav-sheet-back {
-  display: inline-flex;
+  position: absolute;
+  left: 50%;
+  top: 11px;
+  transform: translate(-50%, -50%);
+  display: flex;
   align-items: center;
-  /* 文字在前、箭头在后：左边不缩进，和页面左边线对齐 */
-  gap: 3px;
-  padding: 4px 4px 4px 0;
+  justify-content: center;
+  width: 76px;
+  height: 22px;
+  padding: 0;
   border: 0;
-  background: none;
-  color: #252525;
-  font: inherit;
-  font-size: calc(14px * var(--app-text-scale, 1));
-  font-weight: 500;
+  border-radius: 999px;
+  background: transparent;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.reading-nav-sheet-back:active { opacity: 0.55; }
+.reading-nav-sheet-handle {
+  display: block;
+  width: 56px;
+  height: 4px;
+  border-radius: 999px;
+  background: #d8c8b2;
+  transition: background 0.14s ease;
+}
+.reading-nav-sheet-back:active .reading-nav-sheet-handle {
+  background: #c4b094;
+}
+/* 搜索胶囊：占位按钮（搜索功能还没做），只做外观。
+   字用真文本，不用 ::before 造内容——伪元素里的字读屏和取词都拿不到。
+   字号沿用全局 --app-text-scale，跟着设置里的字号档位一起变。 */
 .reading-nav-sheet-search {
-  width: 34px;
-  height: 34px;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: #252525;
+  border-radius: 999px;
+  background: #f0efed;
+  color: #9a9a9a;
+  font: inherit;
+  font-size: calc(13px * var(--app-text-scale, 1));
+  line-height: 1;
+  /* 往下一格：胶囊的中线比手柄低 3px，和下面那行页签靠得近一点 */
+  transform: translateY(3px);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease;
 }
-.reading-nav-sheet-search:active { background: rgba(45, 35, 28, 0.06); }
+.reading-nav-sheet-search:active { background: #e5e4e1; }
+.reading-nav-sheet-search-text {
+  white-space: nowrap;
+}
+.reading-nav-sheet-search svg {
+  flex: 0 0 auto;
+  display: block;
+  width: 15px;
+  height: 15px;
+  color: #9a9a9a;
+  stroke: #9a9a9a;
+}
 /* 页签行：纯文字按钮，当前页签由灰变黑（#252525） */
 .reading-nav-tabs {
   flex: 0 0 auto;
@@ -5222,7 +5262,9 @@
 }
 /* 未选中：灰色系（灰底灰字）；选中：橙色系（淡橙底 + 橙字，和目录页签「当前章」同一个橙） */
 .reading-nav-scope-btn {
-  padding: 7px 13px;
+  /* 只收紧内边距与行高（按钮更贴字），字号沿用原样的 13px 档 */
+  padding: 6px 10px;
+  line-height: 1.2;
   border: 0;
   border-radius: 6px;
   background: rgba(45, 35, 28, 0.06);
