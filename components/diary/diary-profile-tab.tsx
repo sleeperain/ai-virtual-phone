@@ -5,6 +5,11 @@ import { mdiAccount } from "@mdi/js";
 
 import type { UserIdentity } from "@/components/settings/user-identity";
 import {
+  DIARY_SELF_NICKNAME_UPDATED_EVENT,
+  loadDiarySelfNickname,
+  saveDiarySelfNickname,
+} from "@/lib/diary-entry-storage";
+import {
   loadUserIdentities,
   resolveActiveUserIdentityId,
   resolveUserIdentity,
@@ -57,19 +62,27 @@ function createFallbackIdentity(): UserIdentity {
 
 /**
  * 用户设置 → 资料：昵称 / ID / 头像 / 个性签名 / 所在地。
- * 这五项直接写当前账号（UserIdentity），所以全页面——手记列表、编辑页、个人主页——
- * 显示的都是同一份。分享卡片自己的署名仍在「署名」页签里单独设。
+ * 昵称是手记专属的一份（只影响手记：列表、详情、个人主页、提示词署名），
+ * 不会去改「设置 → 用户身份」里的账号昵称；其余四项仍直接写当前账号（UserIdentity）。
+ * 分享卡片自己的署名仍在「署名」页签里单独设。
  */
 export function DiaryProfileTab({ onNotice }: { onNotice?: (message: string) => void }) {
   const [identity, setIdentity] = useState<UserIdentity | null>(null);
+  /** 手记专属昵称（空 = 跟账号昵称一样） */
+  const [nickname, setNickname] = useState<string>(() => loadDiarySelfNickname());
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (loadUserIdentities().length === 0) saveUserIdentities([createFallbackIdentity()]);
     const sync = () => setIdentity(resolveUserIdentity(undefined, "diary"));
+    const syncNickname = () => setNickname(loadDiarySelfNickname());
     sync();
     window.addEventListener("settings-identities-updated", sync);
-    return () => window.removeEventListener("settings-identities-updated", sync);
+    window.addEventListener(DIARY_SELF_NICKNAME_UPDATED_EVENT, syncNickname);
+    return () => {
+      window.removeEventListener("settings-identities-updated", sync);
+      window.removeEventListener(DIARY_SELF_NICKNAME_UPDATED_EVENT, syncNickname);
+    };
   }, []);
 
   // 改哪个字段就写哪个字段；saveUserIdentities 会广播事件，顶部栏头像等一起刷新
@@ -148,10 +161,14 @@ export function DiaryProfileTab({ onNotice }: { onNotice?: (message: string) => 
         <span className="diary-info-label">昵称</span>
         <input
           className="diary-info-input"
-          value={identity.name}
+          value={nickname || identity.name}
           maxLength={40}
           placeholder="别人看到的名字"
-          onChange={event => patch({ name: event.target.value })}
+          onChange={event => {
+            const next = event.target.value;
+            setNickname(next);
+            saveDiarySelfNickname(next);
+          }}
         />
       </label>
 
@@ -190,7 +207,8 @@ export function DiaryProfileTab({ onNotice }: { onNotice?: (message: string) => 
       </label>
 
       <p className="diary-info-note">
-        昵称和 ID 全页面统一，改了立刻生效；分享卡片上的署名在「署名」页签里单独设置。
+        昵称只给手记用（日记列表、详情、个人主页），不会改动账号身份的昵称；
+        ID、头像、签名、所在地仍跟账号走。分享卡片上的署名在「署名」页签里单独设置。
       </p>
     </div>
   );

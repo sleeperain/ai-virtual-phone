@@ -27,10 +27,12 @@ import { generateDiaryEntryForCharacter } from "@/lib/diary-entry-engine";
 import { useDiaryGenerating } from "@/lib/diary-generating-tracker";
 import { DIARY_ENTRIES_UPDATED_EVENT } from "@/lib/diary-entry-timer-service";
 import {
+  DIARY_SELF_NICKNAME_UPDATED_EVENT,
   createDiaryEntry,
   deleteDiaryEntry,
   loadDiaryDefaultVisibilitySetting,
   loadDiaryEntries,
+  loadDiarySelfNickname,
   loadDiaryUsername,
   saveDiarySignature,
   saveDiaryUsername,
@@ -291,15 +293,21 @@ export function DiaryEntriesApp({
     // 发布卡片左上角那个 26×26 头像跟着「当前账号」走。
     // 日记按用户身份分开存，所以账号一变，角色和列表都要跟着重读一份
     const syncIdentity = () => {
-      setUserIdentity(resolveUserIdentity(undefined, "diary"));
+      // 手记里「我」的昵称是手记专属的一份（用户设置 → 资料 → 昵称）；
+      // 没设过才退回账号身份的昵称，改这里不会动 UserIdentity
+      const baseIdentity = resolveUserIdentity(undefined, "diary");
+      const diaryNickname = loadDiarySelfNickname();
+      setUserIdentity(baseIdentity && diaryNickname ? { ...baseIdentity, name: diaryNickname } : baseIdentity);
       setCharacters(filterCharactersForActivePersona(loadCharacters()));
       refreshEntries();
     };
     syncIdentity();
     window.addEventListener("settings-identities-updated", syncIdentity);
+    window.addEventListener(DIARY_SELF_NICKNAME_UPDATED_EVENT, syncIdentity);
     window.addEventListener(PERSONA_SWITCHED_EVENT, syncIdentity);
     return () => {
       window.removeEventListener("settings-identities-updated", syncIdentity);
+      window.removeEventListener(DIARY_SELF_NICKNAME_UPDATED_EVENT, syncIdentity);
       window.removeEventListener(PERSONA_SWITCHED_EVENT, syncIdentity);
     };
   }, [refreshEntries]);

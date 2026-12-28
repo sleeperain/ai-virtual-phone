@@ -10,7 +10,7 @@ import { formatCoreMemories, formatLongTermMemories } from "./memory-injector";
 import { prepareShortTermContext } from "./short-term-assembler";
 import { formatDiaryEntryContext, parseDiaryEntryContent, type ParsedDiaryEntry } from "./diary-entry-utils";
 import type { DiaryEntry, DiaryEntryTrigger } from "./diary-entry-types";
-import { loadDiaryEntriesForIdentity } from "./diary-entry-storage";
+import { loadDiaryEntriesForIdentity, resolveDiarySelfNickname } from "./diary-entry-storage";
 import { resolveCharacterIdentityId } from "./persona-scope";
 import { beginDiaryGeneration, endDiaryGeneration } from "./diary-generating-tracker";
 
@@ -53,7 +53,12 @@ async function resolveDiaryEntryGeneration(
     .map(id => allRegexes.find(entry => entry.id === id))
     .filter(Boolean) as RegexConfig[];
 
-  const userIdentity = resolveUserIdentity(character.id, "diary");
+  const baseUserIdentity = resolveUserIdentity(character.id, "diary");
+  // 手记里「我」的昵称是手记专属的那一份（没设过才退回账号昵称）
+  const diaryNickname = resolveDiarySelfNickname(baseUserIdentity?.name ?? "");
+  const userIdentity = baseUserIdentity && diaryNickname
+    ? { ...baseUserIdentity, name: diaryNickname }
+    : baseUserIdentity;
   const userName = userIdentity?.name ?? "用户";
   const memConfig = loadMemoryConfig();
   // chatAsHistory：把私聊读成真正的对话历史，user 的发言走 user、角色的发言走

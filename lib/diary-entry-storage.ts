@@ -29,6 +29,10 @@ const DIARY_USERNAME_KEY = "ai_phone_diary_username_v1";
 const DIARY_SIGNATURE_KEY = "ai_phone_diary_signature_v1";
 /** 新日记默认权限（在「用户设置 → 隐私」里配）：公开 / 仅好友 / 私密 */
 const DIARY_DEFAULT_VISIBILITY_KEY = "ai_phone_diary_default_visibility_v1";
+/** 手记专用的「我」的昵称：只作用在手记里，不改账号身份（UserIdentity）的昵称 */
+const DIARY_SELF_NICKNAME_KEY_PREFIX = "ai_phone_diary_self_nickname_v1::";
+/** 手记昵称改过了：手记页面收到后重读一次 */
+export const DIARY_SELF_NICKNAME_UPDATED_EVENT = "diary-self-nickname-updated";
 // "character" 字体沿用日记还没分裂成两本之前就有的老 key，老用户设置过的字体不会丢；
 // "user" 字体是新加的独立一份，跟角色那份互不影响。
 export const DIARY_ENTRY_FONT_ASSET_KEY = "ai_phone_diary_entry_font_asset_v1";
@@ -242,6 +246,41 @@ function normalizeUpdatedHistory(value: unknown): string[] {
     .slice(-100);
 }
 
+function diarySelfNicknameKey(): string {
+  const id = resolveActiveDiaryIdentityId();
+  return id ? `${DIARY_SELF_NICKNAME_KEY_PREFIX}${id}` : DIARY_SELF_NICKNAME_KEY_PREFIX;
+}
+
+/**
+ * 手记里给「我」单独设的昵称：只影响手记（日记列表 / 详情 / 个人主页 / 提示词署名），
+ * 和「设置 → 用户身份」里的账号昵称是两份，改这里不会动身份。没设过返回空串。
+ */
+export function loadDiarySelfNickname(): string {
+  if (typeof window === "undefined") return "";
+  const raw = kvGet(diarySelfNicknameKey());
+  return typeof raw === "string" ? raw.trim().slice(0, 40) : "";
+}
+
+export function saveDiarySelfNickname(nickname: string): void {
+  if (typeof window === "undefined") return;
+  const value = String(nickname ?? "").trim().slice(0, 40);
+  if (value) kvSet(diarySelfNicknameKey(), value);
+  else kvRemove(diarySelfNicknameKey());
+  window.dispatchEvent(new CustomEvent(DIARY_SELF_NICKNAME_UPDATED_EVENT));
+}
+
+/** 手记里显示的「我」的昵称：手记专用昵称优先，没设就跟着账号昵称 */
+export function resolveDiarySelfNickname(identityName?: string | null): string {
+  const own = loadDiarySelfNickname();
+  if (own) return own;
+  if (identityName !== undefined) return String(identityName ?? "").trim();
+  try {
+    return String(resolveUserIdentity(undefined, "diary")?.name ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
 /** 用户写日记时填的 ID（作者名下方那行灰色小字）：记住上次填的，下次新写一篇自动带出来 */
 export function loadDiaryUsername(): string {
   if (typeof window === "undefined") return "";
@@ -313,22 +352,22 @@ export function saveDiaryDefaultVisibilitySetting(setting: Partial<DiaryDefaultV
 }
 
 /**
- * 一篇「我的日记」在提示词里该显示的署名 —— 就是**用户个人主页的昵称**
- * （「用户设置 → 资料 → 昵称」，也就是 UserIdentity.name）。
+ * 一篇「我的日记」在提示词里该显示的署名 —— 就是**手记里「我」的昵称**
+ * （「用户设置 → 资料 → 昵称」那份手记专属昵称；没设过才退回账号身份的昵称）。
  *
  * 为什么不用条目里存的 `signature`：
- * 那是写这篇那一刻抄下来的快照，后来在个人主页改了昵称它不跟着变，
+ * 那是写这篇那一刻抄下来的快照，后来改了昵称它不跟着变，
  * 注入给角色的一直是个过期名字。
  *
  * 兜底顺序：
- *   1. 个人主页昵称；
+ *   1. 手记里「我」的昵称（手记专属，没设就退回账号身份昵称）；
  *   2. 条目里的快照（还没设昵称、或老数据）；
  *   3. 「我」——和列表卡片上 `userIdentity?.name || "我"` 的兜底一致。
  */
 export function resolveDiaryUserSignature(entry: Pick<DiaryEntry, "signature">): string {
   const snapshot = (entry.signature ?? "").trim();
   if (typeof window === "undefined") return snapshot;
-  const nickname = (resolveUserIdentity(undefined, "diary")?.name ?? "").trim();
+  const nickname = resolveDiarySelfNickname();
   if (nickname) return nickname;
   return snapshot || "我";
 }
