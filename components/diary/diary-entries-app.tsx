@@ -536,6 +536,49 @@ export function DiaryEntriesApp({
     }, 250);
   }, [loadingMore]);
 
+  /** 通知页签再放 20 条（按钮点击与滚动到底共用这一条） */
+  const loadMoreNotices = useCallback(() => {
+    if (loadingMoreNotices) return;
+    setLoadingMoreNotices(true);
+    window.setTimeout(() => {
+      setNoticeLimit(limit => limit + NOTICE_PAGE_SIZE);
+      setLoadingMoreNotices(false);
+    }, 250);
+  }, [loadingMoreNotices]);
+
+  /**
+   * 三个页签的滚动区：滑到底（离底不足 100px）就自动加载下一批，
+   * 不用非得点那个「显示更多…」按钮。
+   * 内容还不够一屏撑出滚动条时，这里也补一次，
+   * 免得按钮藏在屏幕下方、又没有滚动可滑。
+   */
+  const hubScrollRef = useRef<HTMLDivElement | null>(null);
+  const handleHubScroll = useCallback(() => {
+    const el = hubScrollRef.current;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight > 100) return;
+    if (tab === "notices") {
+      if (notices.length > noticeLimit) loadMoreNotices();
+      return;
+    }
+    if (hasMoreEntries) loadMoreEntries();
+  }, [hasMoreEntries, loadMoreEntries, loadMoreNotices, noticeLimit, notices.length, tab]);
+
+  /**
+   * 内容还没占满一屏（滚不动、也就滑不到底）时也自动补一批，
+   * 直到能滚动或者没有更多了为止——否则「显示更多…」按钮会被挤在屏幕外。
+   */
+  useEffect(() => {
+    const el = hubScrollRef.current;
+    if (!el) return;
+    if (el.scrollHeight - el.clientHeight > 100) return;
+    if (tab === "notices") {
+      if (notices.length > noticeLimit) loadMoreNotices();
+      return;
+    }
+    if (hasMoreEntries) loadMoreEntries();
+  }, [hasMoreEntries, listLimit, loadMoreEntries, loadMoreNotices, noticeLimit, notices.length, tab]);
+
   // 「切换账号」也是一整页：放在最前面，从哪个页点头像菜单的「登出」进来都先看它
   if (accountSwitchOpen) {
     return (
@@ -784,8 +827,9 @@ export function DiaryEntriesApp({
           </div>
         </div>
 
-        {/* 只有这一块滚动：起点就是三个页签的下边线；条目仍收回一张圆角白卡里 */}
-        <div className="diary-hub-scroll">
+        {/* 只有这一块滚动：起点就是三个页签的下边线；条目仍收回一张圆角白卡里。
+            滑到底部会自动加载下一批（三个页签都吃这一套），按钮只是备选 */}
+        <div className="diary-hub-scroll" ref={hubScrollRef} onScroll={handleHubScroll}>
           <div className="diary-hub-entries">
             {tab === "notices" ? (
               <DiaryHubNoticeList
@@ -852,14 +896,7 @@ export function DiaryEntriesApp({
                 type="button"
                 className="diary-more-text-btn diary-hub-more-btn"
                 disabled={loadingMoreNotices}
-                onClick={() => {
-                  if (loadingMoreNotices) return;
-                  setLoadingMoreNotices(true);
-                  window.setTimeout(() => {
-                    setNoticeLimit(limit => limit + NOTICE_PAGE_SIZE);
-                    setLoadingMoreNotices(false);
-                  }, 250);
-                }}
+                onClick={loadMoreNotices}
               >
                 {loadingMoreNotices ? "加载中..." : "显示更多通知"}
               </button>
