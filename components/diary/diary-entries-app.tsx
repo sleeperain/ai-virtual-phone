@@ -838,42 +838,40 @@ export function DiaryEntriesApp({
               ))
               : null}
 
-            {/* 「点击加载更多」：渲染满 10 张、后面还有才出现，
-                直接接在卡片后面（同属这一张白卡），不另起一块 */}
-            {tab !== "notices" && (hasMoreEntries || loadingMore) ? (
-              <button
-                type="button"
-                className="diary-list-more-btn"
-                disabled={loadingMore}
-                onClick={loadMoreEntries}
-              >
-                {loadingMore ? "加载中" : "点击加载更多"}
-              </button>
-            ) : null}
-
             {/* 最后一条下面留 12px 白：和卡片之间一条细分割线，看着仍是卡片的一部分 */}
             {tab !== "notices" && activeList.length > 0 ? (
               <div className="diary-hub-entries-tail" aria-hidden="true" />
             ) : null}
           </div>
 
-          {/* 「显示更多通知」：放在白卡外面（不占卡片里的位置），
-              和个人主页「显示更多日记」同一套灰色小字纯文字按钮，一次放 20 条 */}
-          {tab === "notices" && (notices.length > noticeLimit || loadingMoreNotices) ? (
+          {/* 三个页签共用同一个「显示更多」文字按钮：放在白卡外面（不占卡片里的位置），
+              灰色小字纯文字，点了变「加载中...」再放下一批。日记 / 朋友一次 10 条，通知一次 20 条 */}
+          {tab === "notices" ? (
+            notices.length > noticeLimit || loadingMoreNotices ? (
+              <button
+                type="button"
+                className="diary-more-text-btn diary-hub-more-btn"
+                disabled={loadingMoreNotices}
+                onClick={() => {
+                  if (loadingMoreNotices) return;
+                  setLoadingMoreNotices(true);
+                  window.setTimeout(() => {
+                    setNoticeLimit(limit => limit + NOTICE_PAGE_SIZE);
+                    setLoadingMoreNotices(false);
+                  }, 250);
+                }}
+              >
+                {loadingMoreNotices ? "加载中..." : "显示更多通知"}
+              </button>
+            ) : null
+          ) : (hasMoreEntries || loadingMore) ? (
             <button
               type="button"
-              className="diary-profile-more-btn diary-notice-more-btn"
-              disabled={loadingMoreNotices}
-              onClick={() => {
-                if (loadingMoreNotices) return;
-                setLoadingMoreNotices(true);
-                window.setTimeout(() => {
-                  setNoticeLimit(limit => limit + NOTICE_PAGE_SIZE);
-                  setLoadingMoreNotices(false);
-                }, 250);
-              }}
+              className="diary-more-text-btn diary-hub-more-btn"
+              disabled={loadingMore}
+              onClick={loadMoreEntries}
             >
-              {loadingMoreNotices ? "加载中..." : "显示更多通知"}
+              {loadingMore ? "加载中..." : "显示更多日记"}
             </button>
           ) : null}
         </div>

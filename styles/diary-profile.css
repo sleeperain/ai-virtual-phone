@@ -623,7 +623,10 @@
 }
 
 /* 「显示更多日记」：灰色小字纯文字按钮，居在按天的日记列表下方。
-   不加底色、不加边框，点了文字变「加载中...」。 */
+   不加底色、不加边框，点了文字变「加载中...」。
+   .diary-more-text-btn 是同一套样式的共用名：手记三个页签（日记 / 朋友 / 通知）
+   的「显示更多」按钮都用它，视觉和个人主页保持一致。 */
+.diary-more-text-btn,
 .diary-profile-more-btn {
   display: block;
   width: 100%;
@@ -641,6 +644,7 @@
   touch-action: manipulation;
 }
 
+.diary-more-text-btn:disabled,
 .diary-profile-more-btn:disabled {
   cursor: default;
 }

@@ -5755,9 +5755,10 @@
   white-space: nowrap;
 }
 
-/* 通知列表末尾的「显示更多通知」：沿用个人主页「显示更多日记」那套灰色小字纯文字按钮。
-   它挂在白卡外面（页面底色上），所以不加底色，只和上面的卡片留一点间距 */
-.diary-notice-more-btn {
+/* 手记三个页签（日记 / 朋友 / 通知）的「显示更多…」按钮：
+   共用 .diary-more-text-btn（灰色小字纯文字，见 diary-profile.css），
+   这里只补它挂在白卡外面（页面底色上）时的间距。 */
+.diary-hub-more-btn {
   margin-top: 6px;
   padding: 4px 0 8px;
   background: transparent;
