@@ -1096,6 +1096,9 @@ function DiaryEntryCardContent({ entry, character, userIdentity, onOpenProfile, 
         </div>
       ) : null}
 
+      {/* 日记标题：配图下方、正文上方（和个人主页同一处位置） */}
+      {entry.title ? <h3 className="diary-flat-card-title">{entry.title}</h3> : null}
+
       {/* 日记正文：只铺段落和引用，其余板块进详情页看。展开/收起按钮直接跟在文本后 */}
       {preview ? (
         <div

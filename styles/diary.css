@@ -870,15 +870,19 @@
   white-space: nowrap;
 }
 
-/* 角色头像所在行下方第一行是日记标题，字体加粗（约450左右）、颜色为莫兰迪蓝，与头像最左侧对齐 */
+/* 日记标题：比正文大 3px、颜色 #8FB2C8、1.5 倍行距。
+   正文字号是 var(--my-diary-text-size)（17px），所以标题 = 正文 + 3px。
+   缩进和正文一致，跟着 --my-diary-author-indent 走（见下方 .diary-hub-entries 那条） */
 .diary-flat-card-title {
   margin: 0 0 10px 0;
   padding: 0;
-  font-size: calc(16px * var(--app-text-scale, 1));
-  font-weight: 450;
-  color: #5B7B9A;
-  line-height: 1.4;
+  font-family: var(--diary-entry-font-family, var(--app-font-family));
+  font-size: calc((var(--my-diary-text-size) + 3px) * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
+  font-weight: 500;
+  color: #8FB2C8;
+  line-height: 1.5;
   text-align: left;
+  word-break: break-word;
 }
 
 /* 默认参数变量 */
@@ -925,6 +929,11 @@
 /* 列表卡片里的正文缩进到人名左边：
    外层两个类一起限定的写法，只作用于列表，详情页卡片保持原样 */
 .diary-hub-entries .diary-flat-card-body {
+  margin-left: var(--my-diary-author-indent);
+}
+
+/* 标题也跟正文一样缩进到人名左边，两行左边缘对齐 */
+.diary-hub-entries .diary-flat-card-title {
   margin-left: var(--my-diary-author-indent);
 }
 
