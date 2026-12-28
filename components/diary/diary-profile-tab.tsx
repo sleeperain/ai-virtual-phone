@@ -207,8 +207,7 @@ export function DiaryProfileTab({ onNotice }: { onNotice?: (message: string) => 
       </label>
 
       <p className="diary-info-note">
-        昵称只给手记用（日记列表、详情、个人主页），不会改动账号身份的昵称；
-        ID、头像、签名、所在地仍跟账号走。分享卡片上的署名在「署名」页签里单独设置。
+        分享卡片上的署名在「署名」页签里单独设置。
       </p>
     </div>
   );
