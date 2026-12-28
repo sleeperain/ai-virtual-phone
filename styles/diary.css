@@ -285,7 +285,7 @@
 
 .diary-feature-card strong {
   display: block;
-  font-family: "NoteWall Ximai", var(--app-font-family);
+  font-family: var(--app-font-family);
   font-size: calc(23px*var(--app-text-scale,1));
   line-height: 1.15;
   font-weight: 400;
@@ -524,7 +524,8 @@
 }
 
 .diary-entry-app {
-  --diary-entry-font-family: "NoteWall Ximai", var(--app-font-family);
+  /* 默认就用系统字体，不再套手写体；上传了自定义字体才会覆盖这个变量 */
+  --diary-entry-font-family: var(--app-font-family);
   --diary-entry-font-scale: 1;
 }
 
@@ -1687,14 +1688,14 @@
   justify-content: center;
   text-align: center;
   color: rgba(45, 43, 39, 0.58);
-  /* 空状态与「定时写日记」弹窗同款手写体 */
-  font-family: "NoteWall Xiaozhitiao", var(--app-font-family);
+  /* 空状态跟系统字体走 */
+  font-family: var(--app-font-family);
 }
 
 .diary-entry-empty h2,
 .diary-entry-empty p,
 .diary-entry-empty button {
-  font-family: "NoteWall Xiaozhitiao", var(--app-font-family);
+  font-family: var(--app-font-family);
 }
 
 .diary-entry-empty h2 {
@@ -1802,7 +1803,7 @@
   padding: 18px 20px 18px;
   color: #34271d;
   box-shadow: 0 8px 22px rgba(45, 36, 24, 0.13), 0 1px 2px rgba(45, 36, 24, 0.05);
-  font-family: "NoteWall Xiaozhitiao", var(--app-font-family);
+  font-family: var(--app-font-family);
   font-size: calc(17px*var(--app-text-scale,1));
 }
 

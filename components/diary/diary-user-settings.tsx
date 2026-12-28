@@ -515,7 +515,7 @@ export function DiaryUserSettingsPage({
                 <section className="diary-settings-section">
                   <strong className="diary-settings-section-title">日记字体</strong>
                   <p className="diary-settings-hint">
-                    {entryFont.hasCustomFont ? "已使用自定义字体" : "当前使用默认手写字体"}
+                    {entryFont.hasCustomFont ? "已使用自定义字体" : "当前使用系统字体"}
                   </p>
                   <button type="button" className="diary-font-upload-action" onClick={() => uploadFont("character")}>
                     <span className="diary-font-upload-mark" aria-hidden="true">Aa</span>
@@ -551,7 +551,7 @@ export function DiaryUserSettingsPage({
                         <span>
                           <strong>{tier.title}</strong>
                           <em>
-                            {tier.custom ? "已上传" : tier.kind === "moment" ? "默认手写体" : "跟系统字体"} · {tier.hint}
+                            {tier.custom ? "已上传" : tier.kind === "moment" ? "默认系统字体" : "跟系统字体"} · {tier.hint}
                           </em>
                         </span>
                         <button type="button" onClick={() => uploadFont(tier.kind)}>上传</button>

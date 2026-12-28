@@ -49,8 +49,8 @@ const OWNS_SCALE: Record<DiaryFontKind, boolean> = {
   "moment-user": false,
   "moment-char": false,
 };
-/** 没上传时手记默认的手写体 */
-const DEFAULT_FAMILY = `"NoteWall Ximai"`;
+/** 没上传时手记默认的字体：跟系统字体一致（画分享图用，canvas 只认真实字体名、不认 CSS 变量） */
+const DEFAULT_FAMILY = `"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "SF Pro Text", "Inter", "Segoe UI", sans-serif`;
 
 /** 字体在别处（用户设置页）改过：同一 kind 的 hook 收到后重读存储，页面不用重进才生效 */
 const DIARY_FONT_UPDATED_EVENT = "diary-font-updated";
@@ -155,12 +155,12 @@ export function useDiaryFont(kind: DiaryFontKind, notify: (message: string) => v
   }, [kind, label, notify]);
 
   /** 画分享图用：canvas 只认真实的字体名，不认 CSS 变量 */
-  const family = dataUrl ? `"${FONT_FAMILY[kind]}", ${DEFAULT_FAMILY}, serif` : `${DEFAULT_FAMILY}, serif`;
+  const family = dataUrl ? `"${FONT_FAMILY[kind]}", ${DEFAULT_FAMILY}` : DEFAULT_FAMILY;
 
   const style = useMemo(() => {
     return {
       ...(dataUrl
-        ? { [FONT_VAR[kind]]: `"${FONT_FAMILY[kind]}", ${DEFAULT_FAMILY}, var(--app-font-family)` }
+        ? { [FONT_VAR[kind]]: `"${FONT_FAMILY[kind]}", var(--app-font-family)` }
         : {}),
       ...(OWNS_SCALE[kind] ? { "--diary-entry-font-scale": String(scale) } : {}),
     } as CSSProperties;
