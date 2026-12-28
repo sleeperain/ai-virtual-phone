@@ -474,14 +474,14 @@
 }
 
 /* 日记标题：比正文（.diary-profile-entry-body，14.5px）大 3px，
-   颜色 #8FB2C8、1.5 倍行距 —— 和手记列表的标题是同一套规格 */
+   颜色 #8FB2C8、2 倍行距 —— 和手记列表的标题是同一套规格 */
 .diary-profile-entry-title {
   margin: 0 0 4px;
   color: #8FB2C8;
   font-family: var(--diary-entry-font-family, var(--app-font-family));
   font-size: calc((14.5px + 3px) * var(--app-text-scale, 1) * var(--diary-entry-font-scale, 1));
   font-weight: 500;
-  line-height: 1.5;
+  line-height: 2;
   text-align: left;
   word-break: break-word;
 }
