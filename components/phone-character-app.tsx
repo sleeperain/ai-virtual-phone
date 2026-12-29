@@ -1890,6 +1890,8 @@ function CharArchiveView({
   const [briefBusy, setBriefBusy] = useState(false);
   const [briefError, setBriefError] = useState("");
   const [timeZone, setTimeZone] = useState(char.timeZone || "");
+  const [accountId, setAccountId] = useState(char.accountId || "");
+  const [ipAddress, setIpAddress] = useState(char.ipAddress || "");
   const [tags, setTags] = useState<string[]>(char.tags || []);
   const [tagInput, setTagInput] = useState("");
   const [showTimeZonePicker, setShowTimeZonePicker] = useState(false);
@@ -1982,6 +1984,8 @@ function CharArchiveView({
     if (personality !== (char.personality || "")) return true;
     if (briefPersona !== (char.briefPersona || "")) return true;
     if (timeZone !== (char.timeZone || "")) return true;
+    if (accountId !== (char.accountId || "")) return true;
+    if (ipAddress !== (char.ipAddress || "")) return true;
     if (avatar !== (char.avatar || null)) return true;
     if (polaroidStyle !== (char.polaroidStyle ?? 0)) return true;
     if (polaroidSize !== (char.polaroidSize ?? "random")) return true;
@@ -2011,6 +2015,8 @@ function CharArchiveView({
       setTimeZone(char.timeZone || "");
       setTimeZoneSearch(char.timeZone || "");
       setShowTimeZonePicker(false);
+      setAccountId(char.accountId || "");
+      setIpAddress(char.ipAddress || "");
       setTags(char.tags || []);
       setAvatar(char.avatar || null);
       setPolaroidStyle(char.polaroidStyle ?? 0);
@@ -2075,6 +2081,8 @@ function CharArchiveView({
         briefPersonaUpdatedAt: trimmedBrief
           ? (trimmedBrief !== (char.briefPersona || "").trim() ? new Date().toISOString() : char.briefPersonaUpdatedAt)
           : undefined,
+        accountId: accountId.trim() || undefined,
+        ipAddress: ipAddress.trim() || undefined,
         timeZone: normalizedTimeZone,
         tags,
         avatar: avatar ?? null,
@@ -2427,6 +2435,38 @@ function CharArchiveView({
               </div>
             ) : (
               <span className="char-archive-val">{timeZone || "SYSTEM"}</span>
+            )}
+          </div>
+        </div>
+
+        {/* 账号ID / IP地址：手动填空 */}
+        <div className="char-archive-row">
+          <div className="char-archive-cell">
+            <span className="char-archive-label">账号ID</span>
+            {isEditing ? (
+              <input
+                className="char-archive-tag-input"
+                style={{ width: "100%", minWidth: 0 }}
+                placeholder="账号ID"
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+              />
+            ) : (
+              <span className="char-archive-val select-text cursor-text">{accountId || "N/A"}</span>
+            )}
+          </div>
+          <div className="char-archive-cell">
+            <span className="char-archive-label">IP地址</span>
+            {isEditing ? (
+              <input
+                className="char-archive-tag-input"
+                style={{ width: "100%", minWidth: 0 }}
+                placeholder="IP地址"
+                value={ipAddress}
+                onChange={(e) => setIpAddress(e.target.value)}
+              />
+            ) : (
+              <span className="char-archive-val select-text cursor-text">{ipAddress || "N/A"}</span>
             )}
           </div>
         </div>
