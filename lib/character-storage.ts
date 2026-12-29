@@ -147,9 +147,6 @@ export function exportCharacterAsJson(char: Character): void {
     avatar: char.avatar ?? "none",
     tags: char.tags || [],
     wechatID: char.wechatID || "",
-    accountId: char.accountId || "",
-    ipAddress: char.ipAddress || "",
-    virtualAddress: char.virtualAddress || "",
     timeZone: char.timeZone || "",
     polaroidStyle: char.polaroidStyle ?? 0,
     polaroidSize: char.polaroidSize || "random",
@@ -218,15 +215,6 @@ export function parseCharacterFromJson(
       personality: typeof src.personality === "string" && src.personality.trim() ? src.personality : undefined,
       tags: Array.isArray(src.tags) ? src.tags.map(String) : [],
       wechatID: typeof src.wechatID === "string" && src.wechatID.trim() ? src.wechatID : undefined,
-      accountId: typeof src.accountId === "string" && src.accountId.trim()
-        ? src.accountId.trim()
-        : (typeof src.account_id === "string" && src.account_id.trim() ? src.account_id.trim() : undefined),
-      ipAddress: typeof src.ipAddress === "string" && src.ipAddress.trim()
-        ? src.ipAddress.trim()
-        : (typeof src.ip_address === "string" && src.ip_address.trim() ? src.ip_address.trim() : undefined),
-      virtualAddress: typeof src.virtualAddress === "string" && src.virtualAddress.trim()
-        ? src.virtualAddress.trim()
-        : (typeof src.virtual_address === "string" && src.virtual_address.trim() ? src.virtual_address.trim() : undefined),
       timeZone: normalizeTimeZone(src.timeZone ?? src.timezone ?? src.time_zone),
       polaroidStyle,
       polaroidSize,
@@ -259,9 +247,6 @@ export function parseCharacterOverwriteFromJson(
     persona: has("description", "persona") ? data.persona : existing.persona,
     personality: has("personality") ? data.personality : existing.personality,
     tags: has("tags") ? data.tags : existing.tags,
-    accountId: has("accountId", "account_id") ? data.accountId : existing.accountId,
-    ipAddress: has("ipAddress", "ip_address") ? data.ipAddress : existing.ipAddress,
-    virtualAddress: has("virtualAddress", "virtual_address") ? data.virtualAddress : existing.virtualAddress,
     timeZone: has("timeZone", "timezone", "time_zone") ? data.timeZone : existing.timeZone,
     // 文件带了头像就连裁剪一起换；没带就留着原来的头像和裁剪
     avatar: data.avatar ?? existing.avatar,
@@ -482,9 +467,6 @@ export async function exportCharacterAsPng(char: Character): Promise<void> {
     avatar: "none",
     tags: char.tags || [],
     wechatID: char.wechatID || "",
-    accountId: char.accountId || "",
-    ipAddress: char.ipAddress || "",
-    virtualAddress: char.virtualAddress || "",
     timeZone: char.timeZone || "",
   };
   const jsonStr = JSON.stringify(payload);

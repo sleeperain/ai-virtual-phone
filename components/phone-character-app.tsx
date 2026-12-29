@@ -310,17 +310,22 @@ export function PhoneCharacterApp({ onClose, onNotice }: PhoneCharacterAppProps)
                 setView({ type: "list", id: null, isEditing: false });
               }
             }}
-            onSave={(data, createVersion, backupLabel) => {
+            onSave={(data, createVersion, backupLabel, localOnly) => {
               const existing = view.id ? characters.find((c) => c.id === view.id) : null;
               if (existing) {
+                // 只改了账号ID / IP地址 / 虚拟地址：直接落库，不建版本、不动 updatedAt（设定没变）
+                const updated: Character = localOnly
+                  ? { ...existing, ...data, updatedAt: existing.updatedAt }
+                  : { ...existing, ...data, updatedAt: new Date().toISOString() };
+                if (localOnly) {
+                  updateChars(characters.map((c) => (c.id === existing.id ? updated : c)));
+                  setView({ type: "detail", id: existing.id, isEditing: false });
+                  onNotice("已保存");
+                  return;
+                }
                 const nextVersion = createVersion
                   ? backupCharacterVersion(existing, "manual", backupLabel ?? "手动编辑前备份")
                   : overwriteCharacterVersion(existing.id);
-                const updated: Character = {
-                  ...existing,
-                  ...data,
-                  updatedAt: new Date().toISOString(),
-                };
                 updateChars(characters.map((c) => (c.id === existing.id ? updated : c)));
                 setView({ type: "detail", id: existing.id, isEditing: false });
                 onNotice(createVersion
@@ -1865,7 +1870,8 @@ function CharArchiveView({
   onBack: () => void;
   onEdit: () => void;
   onCancelEdit?: () => void;
-  onSave?: (data: CharacterImportData, createVersion: boolean, backupLabel?: string) => void;
+  /** localOnly = 只改了账号ID / IP地址 / 虚拟地址这类本机字段：不建版本、不动设定时间戳 */
+  onSave?: (data: CharacterImportData, createVersion: boolean, backupLabel?: string, localOnly?: boolean) => void;
   onRestoreVersion?: (version: CharacterVersion) => void;
   onDelete: () => void | Promise<void>;
   onExportJson: () => void;
@@ -1981,6 +1987,29 @@ function CharArchiveView({
       notifyMascotPageContext({ page: "desktop", mode: "idle", label: "桌面", fields: {} });
     };
   }, []);
+
+  // 只改了本机字段（账号ID / IP地址 / 虚拟地址）：不改设定，也就不建版本、不动设定时间戳
+  function isLocalOnlyChange(): boolean {
+    if (!isEditing) return false;
+    if (accountId === (char.accountId || "")
+      && ipAddress === (char.ipAddress || "")
+      && virtualAddress === (char.virtualAddress || "")) return false;
+    // 设定里只要有一项也改了，就不算「只改本机字段」
+    if (name !== (char.name || "")) return false;
+    if (persona !== (char.persona || "")) return false;
+    if (personality !== (char.personality || "")) return false;
+    if (briefPersona !== (char.briefPersona || "")) return false;
+    if (timeZone !== (char.timeZone || "")) return false;
+    if (avatar !== (char.avatar || null)) return false;
+    if (polaroidStyle !== (char.polaroidStyle ?? 0)) return false;
+    if (polaroidSize !== (char.polaroidSize ?? "random")) return false;
+    if (polaroidImageX !== (char.polaroidImageX ?? 50)) return false;
+    if (polaroidImageY !== (char.polaroidImageY ?? 50)) return false;
+    if (polaroidImageZoom !== (char.polaroidImageZoom ?? 1)) return false;
+    const origTags = char.tags || [];
+    if (tags.length !== origTags.length || tags.some((t, i) => t !== origTags[i])) return false;
+    return true;
+  }
 
   // Dirty check — compare current edit state vs original char
   function isDirty(): boolean {
@@ -2104,7 +2133,7 @@ function CharArchiveView({
     setTagInput("");
   }
 
-  function commitSave(createVersion: boolean) {
+  function commitSave(createVersion: boolean, localOnly = false) {
     const trimmedTimeZone = timeZone.trim();
     const normalizedTimeZone = trimmedTimeZone ? normalizeTimeZone(trimmedTimeZone) : undefined;
     if (onSave) {
@@ -2129,15 +2158,16 @@ function CharArchiveView({
         polaroidImageX: clampCharacterImageValue(polaroidImageX, 0, 100, 50),
         polaroidImageY: clampCharacterImageValue(polaroidImageY, 0, 100, 50),
         polaroidImageZoom: clampCharacterImageValue(polaroidImageZoom, 1, 3, 1),
-      }, createVersion);
+      }, createVersion, undefined, localOnly);
     }
   }
 
   function handleSave() {
-    if (isExisting) {
+    // 只改了账号ID / IP地址 / 虚拟地址：直接存，不问版本、不建版本
+    if (isExisting && !isLocalOnlyChange()) {
       setShowSaveVersionConfirm(true);
     } else {
-      commitSave(false);
+      commitSave(false, isLocalOnlyChange());
     }
   }
 
