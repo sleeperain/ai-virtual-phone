@@ -8,6 +8,7 @@ export type Character = {
   wechatID?: string;     // 手机号格式的微信号
   accountId?: string;    // 账号ID（角色档案里手动填）
   ipAddress?: string;    // IP地址（角色档案里手动填）
+  virtualAddress?: string; // 虚拟地址（角色档案里手动填）：填了就用它当角色所在地，IP 不参与提示词
   personality?: string;    // 角色性格
   timeZone?: string;       // IANA 时区，例如 America/New_York；空值表示跟随系统时间
   tags?: string[];

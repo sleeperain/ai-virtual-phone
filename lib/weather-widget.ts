@@ -81,7 +81,7 @@ export const WEATHER_WIDGET_TYPES = ["weatherCard", "weatherStrip"] as const;
  * 组装器直接调用它（和背包、音乐实时状态一样属于「系统实时状态」注入，
  * 不绑定预设条目：预设里没写对应宏，角色也该知道此刻的天气）。
  */
-export function buildWeatherContextForPrompt(now: number = Date.now(), userName: string = ""): string {
+export function buildWeatherContextForPrompt(now: number = Date.now()): string {
   try {
     const widgets = loadWidgets();
     // 两种天气组件（2×2 卡片 / 1×4 横条）都认这个开关
@@ -100,14 +100,14 @@ export function buildWeatherContextForPrompt(now: number = Date.now(), userName:
 
     const tmax = typeof cfg.tmax === "number" ? cfg.tmax : null;
     const tmin = typeof cfg.tmin === "number" ? cfg.tmin : null;
-    const who = userName.trim() || "用户";
-    const parts = [`${who}位于${place}`, `天气${wx}`];
+    // 不写地点（地址来自用户的 IP / 设置，没必要进提示词），只给天气本身
+    const parts = [`天气${wx}`];
     if (tmax !== null) parts.push(`今日最高温${tmax}℃`);
     if (tmin !== null) parts.push(`最低温${tmin}℃`);
     parts.push(`当前气温为${temp}℃`);
     return [
       "<weather>",
-      `${parts.join("，")}。可以据此自然带出那边的天气，不必刻意提起。`,
+      `用户所在地区的${parts.join("，")}。可以据此自然带出，不必刻意提起。`,
       "</weather>",
     ].join("\n");
   } catch {

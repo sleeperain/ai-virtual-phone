@@ -55,7 +55,7 @@ import {
 import { notifyMascotPageContext } from "@/lib/mascot-events";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { normalizeTimeZone } from "@/lib/character-time";
-import { fetchWeatherForIp, isIpLiteral, type IpWeatherResult } from "@/lib/ip-weather";
+import { fetchLocationWeather, isIpLiteral, type IpWeatherResult } from "@/lib/ip-weather";
 import { removeCharacterChatReferences } from "@/lib/character-chat-cleanup";
 import { removeCharacterData } from "@/lib/character-data-cleanup";
 
@@ -1893,7 +1893,8 @@ function CharArchiveView({
   const [timeZone, setTimeZone] = useState(char.timeZone || "");
   const [accountId, setAccountId] = useState(char.accountId || "");
   const [ipAddress, setIpAddress] = useState(char.ipAddress || "");
-  // IP 地址对应天气：只读档案、填了合法 IP 时才去查
+  const [virtualAddress, setVirtualAddress] = useState(char.virtualAddress || "");
+  // 角色所在地天气：只读档案；填了虚拟地址就按虚拟地址，否则按合法 IP 去查
   const [ipWeather, setIpWeather] = useState<IpWeatherResult | null>(null);
   const [ipWeatherBusy, setIpWeatherBusy] = useState(false);
   const [ipWeatherError, setIpWeatherError] = useState("");
@@ -1991,6 +1992,7 @@ function CharArchiveView({
     if (timeZone !== (char.timeZone || "")) return true;
     if (accountId !== (char.accountId || "")) return true;
     if (ipAddress !== (char.ipAddress || "")) return true;
+    if (virtualAddress !== (char.virtualAddress || "")) return true;
     if (avatar !== (char.avatar || null)) return true;
     if (polaroidStyle !== (char.polaroidStyle ?? 0)) return true;
     if (polaroidSize !== (char.polaroidSize ?? "random")) return true;
@@ -2022,6 +2024,7 @@ function CharArchiveView({
       setShowTimeZonePicker(false);
       setAccountId(char.accountId || "");
       setIpAddress(char.ipAddress || "");
+      setVirtualAddress(char.virtualAddress || "");
       setTags(char.tags || []);
       setAvatar(char.avatar || null);
       setPolaroidStyle(char.polaroidStyle ?? 0);
@@ -2037,11 +2040,15 @@ function CharArchiveView({
     }
   }, [isEditing, char]);
 
-  // 填了合法 IP 地址就按它查当地天气（复用内置天气服务）；读档案时自动查，点结果可重查
-  const ipWeatherTarget = !isEditing && !dummy && isIpLiteral(ipAddress) ? ipAddress.trim() : "";
+  // 填了虚拟地址或合法 IP 就查当地天气（虚拟地址优先）：读档案时自动查，点结果可重查
+  const weatherEnabled = !isEditing && !dummy;
+  const weatherQuery = weatherEnabled
+    ? `${virtualAddress.trim()}\u0000${isIpLiteral(ipAddress) ? ipAddress.trim() : ""}`
+    : "";
+  const hasWeatherQuery = weatherEnabled && Boolean(virtualAddress.trim() || isIpLiteral(ipAddress));
   const [ipWeatherRevision, setIpWeatherRevision] = useState(0);
   useEffect(() => {
-    if (!ipWeatherTarget) {
+    if (!hasWeatherQuery) {
       setIpWeather(null);
       setIpWeatherError("");
       setIpWeatherBusy(false);
@@ -2050,7 +2057,7 @@ function CharArchiveView({
     let cancelled = false;
     setIpWeatherBusy(true);
     setIpWeatherError("");
-    fetchWeatherForIp(ipWeatherTarget)
+    fetchLocationWeather({ ipAddress, virtualAddress })
       .then((result) => {
         if (cancelled) return;
         setIpWeather(result);
@@ -2064,7 +2071,9 @@ function CharArchiveView({
         if (!cancelled) setIpWeatherBusy(false);
       });
     return () => { cancelled = true; };
-  }, [ipWeatherTarget, ipWeatherRevision]);
+    // weatherQuery 把位置字段拍成了字符串，改地址就会重查
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weatherQuery, hasWeatherQuery, ipWeatherRevision]);
 
   async function handleAvatarFile(file: File) {
     setAvatarBusy(true);
@@ -2117,6 +2126,7 @@ function CharArchiveView({
           : undefined,
         accountId: accountId.trim() || undefined,
         ipAddress: ipAddress.trim() || undefined,
+        virtualAddress: virtualAddress.trim() || undefined,
         timeZone: normalizedTimeZone,
         tags,
         avatar: avatar ?? null,
@@ -2473,7 +2483,7 @@ function CharArchiveView({
           </div>
         </div>
 
-        {/* 账号ID / IP地址：手动填空 */}
+        {/* 账号ID / IP地址 / 虚拟地址：手动填空。填了虚拟地址就按它当地址，天气也优先用它 */}
         <div className="char-archive-row">
           <div className="char-archive-cell">
             <span className="char-archive-label">账号ID</span>
@@ -2502,11 +2512,25 @@ function CharArchiveView({
             ) : (
               <span className="char-archive-val select-text cursor-text">{ipAddress || "N/A"}</span>
             )}
-            {ipWeatherTarget ? (
+          </div>
+          <div className="char-archive-cell">
+            <span className="char-archive-label">虚拟地址</span>
+            {isEditing ? (
+              <input
+                className="char-archive-tag-input"
+                style={{ width: "100%", minWidth: 0 }}
+                placeholder="虚拟地址"
+                value={virtualAddress}
+                onChange={(e) => setVirtualAddress(e.target.value)}
+              />
+            ) : (
+              <span className="char-archive-val select-text cursor-text">{virtualAddress || "N/A"}</span>
+            )}
+            {hasWeatherQuery ? (
               <button
                 type="button"
                 className="char-archive-weather"
-                title={ipWeather?.region || ipWeatherError || "按 IP 查当地天气"}
+                title={ipWeather?.region || ipWeatherError || "查当地天气"}
                 disabled={ipWeatherBusy}
                 onClick={() => {
                   if (ipWeatherBusy) return;
