@@ -155,13 +155,9 @@ export function buildCharacterWeatherContextForPrompt(
     scheduleWeatherRefresh(ip);
     return "";
   }
-  const range = typeof entry.tmax === "number" && typeof entry.tmin === "number"
-    ? `，今日 ${entry.tmin}°C~${entry.tmax}°C`
-    : "";
-  return [
-    "<character_weather>",
-    `你自己所在地的当前天气（${entry.place}）：${entry.wx}，气温 ${entry.temp}°C${range}`,
-    "这是你所在城市的天气（不是用户那边的）；描写你此刻的环境、穿着、出行时可以自然呼应它。",
-    "</character_weather>",
-  ].join("\n");
+  const parts = [`你当前位于${entry.place}`, `天气${entry.wx}`];
+  if (typeof entry.tmax === "number") parts.push(`今日最高温${entry.tmax}℃`);
+  if (typeof entry.tmin === "number") parts.push(`最低温${entry.tmin}℃`);
+  parts.push(`当前气温为${entry.temp}℃`);
+  return `<character_weather>\n${parts.join("，")}\n</character_weather>`;
 }

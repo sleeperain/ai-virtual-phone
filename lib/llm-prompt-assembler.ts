@@ -985,7 +985,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
     // 和音乐实时状态同一思路：系统实时状态，不绑定预设条目。
     // 深度 0 = 贴最新一轮消息之后；order 5.5 排在音乐状态（5）之后、背包（6）之前。
     {
-        const weatherLive = buildWeatherContextForPrompt();
+        const weatherLive = buildWeatherContextForPrompt(Date.now(), resolvedUserName);
         if (weatherLive) {
             blocks.push({
                 text: weatherLive,
@@ -2189,7 +2189,7 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
     // 2.45 天气感知（桌面天气组件的开关）：群聊也是一份全局实时状态，
     // 深 0 贴在最新消息之后、order 5.5 与单聊对齐。
     {
-        const weatherLiveGroup = buildWeatherContextForPrompt();
+        const weatherLiveGroup = buildWeatherContextForPrompt(Date.now(), resolvedUserName);
         if (weatherLiveGroup) {
             blocks.push({
                 text: weatherLiveGroup,
