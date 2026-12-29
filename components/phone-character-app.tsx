@@ -55,6 +55,7 @@ import {
 import { notifyMascotPageContext } from "@/lib/mascot-events";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { normalizeTimeZone } from "@/lib/character-time";
+import { fetchWeatherForIp, isIpLiteral, type IpWeatherResult } from "@/lib/ip-weather";
 import { removeCharacterChatReferences } from "@/lib/character-chat-cleanup";
 import { removeCharacterData } from "@/lib/character-data-cleanup";
 
@@ -1892,6 +1893,10 @@ function CharArchiveView({
   const [timeZone, setTimeZone] = useState(char.timeZone || "");
   const [accountId, setAccountId] = useState(char.accountId || "");
   const [ipAddress, setIpAddress] = useState(char.ipAddress || "");
+  // IP 地址对应天气：只读档案、填了合法 IP 时才去查
+  const [ipWeather, setIpWeather] = useState<IpWeatherResult | null>(null);
+  const [ipWeatherBusy, setIpWeatherBusy] = useState(false);
+  const [ipWeatherError, setIpWeatherError] = useState("");
   const [tags, setTags] = useState<string[]>(char.tags || []);
   const [tagInput, setTagInput] = useState("");
   const [showTimeZonePicker, setShowTimeZonePicker] = useState(false);
@@ -2031,6 +2036,35 @@ function CharArchiveView({
       };
     }
   }, [isEditing, char]);
+
+  // 填了合法 IP 地址就按它查当地天气（复用内置天气服务）；读档案时自动查，点结果可重查
+  const ipWeatherTarget = !isEditing && !dummy && isIpLiteral(ipAddress) ? ipAddress.trim() : "";
+  const [ipWeatherRevision, setIpWeatherRevision] = useState(0);
+  useEffect(() => {
+    if (!ipWeatherTarget) {
+      setIpWeather(null);
+      setIpWeatherError("");
+      setIpWeatherBusy(false);
+      return;
+    }
+    let cancelled = false;
+    setIpWeatherBusy(true);
+    setIpWeatherError("");
+    fetchWeatherForIp(ipWeatherTarget)
+      .then((result) => {
+        if (cancelled) return;
+        setIpWeather(result);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        setIpWeather(null);
+        setIpWeatherError(error instanceof Error ? error.message : "查不到天气");
+      })
+      .finally(() => {
+        if (!cancelled) setIpWeatherBusy(false);
+      });
+    return () => { cancelled = true; };
+  }, [ipWeatherTarget, ipWeatherRevision]);
 
   async function handleAvatarFile(file: File) {
     setAvatarBusy(true);
@@ -2468,6 +2502,24 @@ function CharArchiveView({
             ) : (
               <span className="char-archive-val select-text cursor-text">{ipAddress || "N/A"}</span>
             )}
+            {ipWeatherTarget ? (
+              <button
+                type="button"
+                className="char-archive-weather"
+                title={ipWeather?.region || ipWeatherError || "按 IP 查当地天气"}
+                disabled={ipWeatherBusy}
+                onClick={() => {
+                  if (ipWeatherBusy) return;
+                  setIpWeatherRevision(v => v + 1);
+                }}
+              >
+                {ipWeatherBusy
+                  ? "查天气…"
+                  : ipWeather
+                    ? `${ipWeather.wx} ${ipWeather.temp}°C`
+                    : ipWeatherError ? "查不到天气，点此重试" : "查天气"}
+              </button>
+            ) : null}
           </div>
         </div>
 
