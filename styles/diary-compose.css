@@ -154,11 +154,12 @@
   color: #c8cbd1;
 }
 
-/* 正文区：一块接一块，但视觉上连成一篇 */
+/* 正文区：一块接一块，但视觉上连成一篇。
+   段间距收到 3px（原来 8px 在 16px 字号下空得明显）—— 靠每段自己的行高分行就够了 */
 .diary-compose-page-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 3px;
 }
 
 /* 正文的一行（段落 / 引用）：随内容长高，无边框无背景 */
