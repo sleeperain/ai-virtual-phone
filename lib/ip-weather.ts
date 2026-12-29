@@ -1,17 +1,16 @@
 /**
- * 角色档案里填的位置 → 当地天气，以及提示词里「角色所在地天气」那一块。
+ * 角色档案里填的 IP 地址 → 角色所在地 → 当地天气，以及提示词里「角色所在地天气」那一块。
  *
- * - 虚拟地址优先：填了就用它当角色所在地（geocode 拿坐标，显示也用它原文）；
- * - 没填虚拟地址，才拿 IP 地址反解位置；
- * - 天气复用桌面天气组件那套（lib/weather-widget.ts，Open-Meteo，免 key、浏览器直连），
- *   IP 定位用 ipwho.is。真实 IP 本身不进提示词，写进去的只有地名。
+ * - 查天气只看 IP 地址（真实位置），用 ipwho.is 反解经纬度，再走 lib/weather-widget.ts 那套 Open-Meteo；
+ * - 档案里填了「虚拟地址」时，只影响提示词里写出去的地名（不打真实归属地），天气数据仍按 IP 查；
+ * - IP 本身不进提示词。
  */
 
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
-import { fetchWeather, geocodePlace, todayKey, type WeatherSnapshot } from "./weather-widget";
+import { fetchWeather, todayKey, type WeatherSnapshot } from "./weather-widget";
 
 export type IpWeatherResult = WeatherSnapshot & {
-  /** 展示用的地名：虚拟地址原文，或 IP 反解出的归属地 */
+  /** IP 反解出的归属地文字（城市 · 省份 · 国家） */
   region: string;
 };
 
@@ -61,19 +60,19 @@ export async function lookupIpLocation(ip: string): Promise<{ place: string; lat
   return { place, lat: data.latitude, lon: data.longitude };
 }
 
-/** 同一位置的当日天气缓存（内存一份，省得重挂再联网） */
+/** 同一 IP 的当日天气缓存（内存一份，省得重挂再联网） */
 const weatherCache = new Map<string, IpWeatherResult>();
 
 /**
- * 持久缓存（缓存键 → 当日天气）。
- * 提示词装配是同步的，读不到异步拉来的结果，所以查过一次就落盘；
- * 装配时按位置同步取这一份，跨天或没有记录就不注入。
+ * 持久缓存（IP → 当日天气）。
+ * 提示词装配是同步的，读不到异步拉来的结果，所以档案页查到一次就落盘；
+ * 装配时按角色的 IP 同步取这一份，跨天或没有记录就不注入。
  */
-const WEATHER_CACHE_KEY = "ai_phone_ip_weather_cache_v1";
-registerKvMigration(WEATHER_CACHE_KEY);
+const IP_WEATHER_CACHE_KEY = "ai_phone_ip_weather_cache_v1";
+registerKvMigration(IP_WEATHER_CACHE_KEY);
 
-type WeatherCacheEntry = {
-  key: string;
+type IpWeatherCacheEntry = {
+  ip: string;
   place: string;
   temp: number;
   tmax: number;
@@ -83,77 +82,46 @@ type WeatherCacheEntry = {
   fetchedAt: number;
 };
 
-function loadPersistedWeather(): Record<string, WeatherCacheEntry> {
+function loadPersistedWeather(): Record<string, IpWeatherCacheEntry> {
   try {
-    const raw = kvGet(WEATHER_CACHE_KEY);
+    const raw = kvGet(IP_WEATHER_CACHE_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, WeatherCacheEntry>;
+    const parsed = JSON.parse(raw) as Record<string, IpWeatherCacheEntry>;
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
   }
 }
 
-function persistWeather(key: string, entry: WeatherCacheEntry): void {
+function persistWeather(ip: string, entry: IpWeatherCacheEntry): void {
   try {
     const cache = loadPersistedWeather();
-    cache[key] = entry;
-    kvSet(WEATHER_CACHE_KEY, JSON.stringify(cache));
+    cache[ip] = entry;
+    kvSet(IP_WEATHER_CACHE_KEY, JSON.stringify(cache));
   } catch {
     /* 存不进去也不影响这次查到的结果 */
   }
 }
 
-/** 读某个位置最近一次查到的天气（不判断是不是当天，调用方按 dayKey 判断） */
-export function readCachedWeather(key: string): WeatherCacheEntry | null {
-  if (!key) return null;
-  return loadPersistedWeather()[key] ?? null;
+/** 读某个 IP 最近一次查到的天气（不判断是不是当天，调用方按 dayKey 判断） */
+export function readCachedIpWeather(ip: string): IpWeatherCacheEntry | null {
+  const v = ip.trim();
+  if (!v) return null;
+  return loadPersistedWeather()[v] ?? null;
 }
 
-/** 位置对应的缓存键：有虚拟地址用虚拟地址，没有才用 IP；两者都没有返回空串 */
-export function weatherKeyFor(location: CharacterLocation | null | undefined): string {
-  const virtualAddress = (location?.virtualAddress ?? "").trim();
-  if (virtualAddress) return `v:${virtualAddress}`;
-  const ip = (location?.ipAddress ?? "").trim();
-  return isIpLiteral(ip) ? `ip:${ip}` : "";
-}
-
-/** 位置 → 当日天气：虚拟地址优先（拿它当地名去 geocode），失败或没填才用 IP 反解 */
-export async function fetchLocationWeather(location: CharacterLocation | null | undefined): Promise<IpWeatherResult> {
-  const key = weatherKeyFor(location);
-  if (!key) throw new Error("没填虚拟地址，也没有可用的 IP 地址");
-  const memo = weatherCache.get(key);
-  if (memo && memo.dayKey === todayKey()) return memo;
-
-  const virtualAddress = (location?.virtualAddress ?? "").trim();
-  let place = "";
-  let lat: number | null = null;
-  let lon: number | null = null;
-  if (virtualAddress) {
-    try {
-      const hit = await geocodePlace(virtualAddress);
-      place = virtualAddress;
-      lat = hit.lat;
-      lon = hit.lon;
-    } catch {
-      /* 虚拟地址解析不出来，退回用 IP 定位 */
-    }
-  }
-  if (lat === null || lon === null) {
-    const ip = (location?.ipAddress ?? "").trim();
-    if (!isIpLiteral(ip)) throw new Error("这个虚拟地址查不到位置");
-    const resolved = await lookupIpLocation(ip);
-    place = resolved.place;
-    lat = resolved.lat;
-    lon = resolved.lon;
-  }
-
-  const snapshot = await fetchWeather(lat, lon, place);
-  const result: IpWeatherResult = { ...snapshot, region: place };
+/** IP → 当日天气（命中当日缓存就直接返回） */
+export async function fetchWeatherForIp(ip: string): Promise<IpWeatherResult> {
+  const key = ip.trim();
+  const cached = weatherCache.get(key);
+  if (cached && cached.dayKey === todayKey()) return cached;
+  const loc = await lookupIpLocation(key);
+  const snapshot = await fetchWeather(loc.lat, loc.lon, loc.place);
+  const result: IpWeatherResult = { ...snapshot, region: loc.place };
   weatherCache.set(key, result);
   persistWeather(key, {
-    key,
-    place: snapshot.place,
+    ip: key,
+    place: loc.place,
     temp: snapshot.temp,
     tmax: snapshot.tmax,
     tmin: snapshot.tmin,
@@ -164,36 +132,37 @@ export async function fetchLocationWeather(location: CharacterLocation | null | 
   return result;
 }
 
-/** 后台刷新节流：同一个位置 10 分钟内只自动重试一次，避免每轮对话都去打接口 */
-const WEATHER_REFRESH_THROTTLE_MS = 10 * 60 * 1000;
+/** 后台刷新节流：同一个 IP 10 分钟内只自动重试一次，避免每轮对话都去打接口 */
+const IP_WEATHER_REFRESH_THROTTLE_MS = 10 * 60 * 1000;
 const lastRefreshAttempt = new Map<string, number>();
 
-function scheduleWeatherRefresh(key: string, location: CharacterLocation): void {
+function scheduleWeatherRefresh(ip: string): void {
   const now = Date.now();
-  if (now - (lastRefreshAttempt.get(key) ?? 0) < WEATHER_REFRESH_THROTTLE_MS) return;
-  lastRefreshAttempt.set(key, now);
-  void fetchLocationWeather(location).catch(() => {
+  if (now - (lastRefreshAttempt.get(ip) ?? 0) < IP_WEATHER_REFRESH_THROTTLE_MS) return;
+  lastRefreshAttempt.set(ip, now);
+  void fetchWeatherForIp(ip).catch(() => {
     /* 拉不到就算了，下一轮或下次开档案页再试 */
   });
 }
 
 /**
  * 角色自己所在地的天气块。
- * 地名用虚拟地址（填了的话），否则用 IP 反解出的归属地；IP 本身不写进提示词。
- * 没填位置、当天还没查到过 → 返回空串，不注入（顺手在后台补拉一次，下一轮就有了）。
+ * 天气按档案里的 IP 地址查；地名优先写虚拟地址，没填虚拟地址才写 IP 反解出的归属地。
+ * IP 本身不写进提示词。没填 IP、不是合法 IP、当天还没查到过 → 返回空串（顺手后台补拉一次）。
  */
 export function buildCharacterWeatherContextForPrompt(
   character: CharacterLocation | null | undefined,
   now: number = Date.now(),
 ): string {
-  const key = weatherKeyFor(character);
-  if (!key) return "";
-  const entry = readCachedWeather(key);
+  const ip = (character?.ipAddress ?? "").trim();
+  if (!ip || !isIpLiteral(ip)) return "";
+  const entry = readCachedIpWeather(ip);
   if (!entry || entry.dayKey !== todayKey(new Date(now))) {
-    scheduleWeatherRefresh(key, character ?? {});
+    scheduleWeatherRefresh(ip);
     return "";
   }
-  const parts = [`你当前位于${entry.place}`, `天气${entry.wx}`];
+  const place = (character?.virtualAddress ?? "").trim() || entry.place;
+  const parts = [`你当前位于${place}`, `天气${entry.wx}`];
   if (typeof entry.tmax === "number") parts.push(`今日最高温${entry.tmax}℃`);
   if (typeof entry.tmin === "number") parts.push(`最低温${entry.tmin}℃`);
   parts.push(`当前气温为${entry.temp}℃`);

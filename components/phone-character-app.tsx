@@ -55,7 +55,7 @@ import {
 import { notifyMascotPageContext } from "@/lib/mascot-events";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { normalizeTimeZone } from "@/lib/character-time";
-import { fetchLocationWeather, isIpLiteral, type IpWeatherResult } from "@/lib/ip-weather";
+import { fetchWeatherForIp, isIpLiteral, type IpWeatherResult } from "@/lib/ip-weather";
 import { removeCharacterChatReferences } from "@/lib/character-chat-cleanup";
 import { removeCharacterData } from "@/lib/character-data-cleanup";
 
@@ -2040,15 +2040,11 @@ function CharArchiveView({
     }
   }, [isEditing, char]);
 
-  // 填了虚拟地址或合法 IP 就查当地天气（虚拟地址优先）：读档案时自动查，点结果可重查
-  const weatherEnabled = !isEditing && !dummy;
-  const weatherQuery = weatherEnabled
-    ? `${virtualAddress.trim()}\u0000${isIpLiteral(ipAddress) ? ipAddress.trim() : ""}`
-    : "";
-  const hasWeatherQuery = weatherEnabled && Boolean(virtualAddress.trim() || isIpLiteral(ipAddress));
+  // 天气一律按 IP 地址查（虚拟地址不影响查天气，只决定提示词里写出去的地名）
+  const weatherQuery = !isEditing && !dummy && isIpLiteral(ipAddress) ? ipAddress.trim() : "";
   const [ipWeatherRevision, setIpWeatherRevision] = useState(0);
   useEffect(() => {
-    if (!hasWeatherQuery) {
+    if (!weatherQuery) {
       setIpWeather(null);
       setIpWeatherError("");
       setIpWeatherBusy(false);
@@ -2057,7 +2053,7 @@ function CharArchiveView({
     let cancelled = false;
     setIpWeatherBusy(true);
     setIpWeatherError("");
-    fetchLocationWeather({ ipAddress, virtualAddress })
+    fetchWeatherForIp(weatherQuery)
       .then((result) => {
         if (cancelled) return;
         setIpWeather(result);
@@ -2071,9 +2067,7 @@ function CharArchiveView({
         if (!cancelled) setIpWeatherBusy(false);
       });
     return () => { cancelled = true; };
-    // weatherQuery 把位置字段拍成了字符串，改地址就会重查
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weatherQuery, hasWeatherQuery, ipWeatherRevision]);
+  }, [weatherQuery, ipWeatherRevision]);
 
   async function handleAvatarFile(file: File) {
     setAvatarBusy(true);
@@ -2483,7 +2477,7 @@ function CharArchiveView({
           </div>
         </div>
 
-        {/* 账号ID / IP地址 / 虚拟地址：手动填空。填了虚拟地址就按它当地址，天气也优先用它 */}
+        {/* 账号ID / IP地址 / 虚拟地址：手动填空。天气按 IP 查；虚拟地址只替换提示词里写出去的地点 */}
         <div className="char-archive-row">
           <div className="char-archive-cell">
             <span className="char-archive-label">账号ID</span>
@@ -2512,6 +2506,24 @@ function CharArchiveView({
             ) : (
               <span className="char-archive-val select-text cursor-text">{ipAddress || "N/A"}</span>
             )}
+            {weatherQuery ? (
+              <button
+                type="button"
+                className="char-archive-weather"
+                title={ipWeather?.region || ipWeatherError || "按 IP 查当地天气"}
+                disabled={ipWeatherBusy}
+                onClick={() => {
+                  if (ipWeatherBusy) return;
+                  setIpWeatherRevision(v => v + 1);
+                }}
+              >
+                {ipWeatherBusy
+                  ? "查天气…"
+                  : ipWeather
+                    ? `${ipWeather.wx} ${ipWeather.temp}°C`
+                    : ipWeatherError ? "查不到天气，点此重试" : "查天气"}
+              </button>
+            ) : null}
           </div>
           <div className="char-archive-cell">
             <span className="char-archive-label">虚拟地址</span>
@@ -2526,24 +2538,6 @@ function CharArchiveView({
             ) : (
               <span className="char-archive-val select-text cursor-text">{virtualAddress || "N/A"}</span>
             )}
-            {hasWeatherQuery ? (
-              <button
-                type="button"
-                className="char-archive-weather"
-                title={ipWeather?.region || ipWeatherError || "查当地天气"}
-                disabled={ipWeatherBusy}
-                onClick={() => {
-                  if (ipWeatherBusy) return;
-                  setIpWeatherRevision(v => v + 1);
-                }}
-              >
-                {ipWeatherBusy
-                  ? "查天气…"
-                  : ipWeather
-                    ? `${ipWeather.wx} ${ipWeather.temp}°C`
-                    : ipWeatherError ? "查不到天气，点此重试" : "查天气"}
-              </button>
-            ) : null}
           </div>
         </div>
 
