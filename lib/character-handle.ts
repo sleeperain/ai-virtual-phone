@@ -8,7 +8,7 @@ import { pinyin } from "pinyin-pro";
 import type { Character } from "./character-types";
 import { loadCharacters } from "./character-storage";
 
-type HandleSource = Pick<Character, "id" | "name">;
+type HandleSource = Pick<Character, "id" | "name" | "accountId">;
 
 /** 角色名 → 小写拼音字母串（`.slice` 前先去掉所有非字母数字，空格也一起吃掉） */
 function romanize(name: string): string {
@@ -39,11 +39,14 @@ function baseOf(character: HandleSource): string {
 
 /**
  * 角色在手记里显示的 ID（不含 @ 前缀）。
+ * 角色档案里手填了「账号ID」就用它（去掉自带的前导 @）；没填就退回角色名的拼音。
  * 同名的角色按角色 id 排序补序号：第一个仍是 `linshen`，后面依次 `linshen2`、`linshen3`。
  * 序号只跟名字和别人撞不撞有关，角色改名后会自然跟着变。
  */
 export function characterHandle(character: HandleSource | null | undefined): string {
     if (!character) return "";
+    const custom = (character.accountId ?? "").trim().replace(/^@+/, "");
+    if (custom) return custom;
     const base = baseOf(character);
     let all: Character[];
     try {

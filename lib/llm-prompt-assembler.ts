@@ -16,6 +16,7 @@ import { formatPromptTimestamp, getPromptTimestampOptionsForTimeContext, resolve
 import { formatCharacterRelationsForPrompt } from "./character-world-storage";
 import { buildCharacterTimeContext, buildGroupTimeContext, type CharacterTimeContext } from "./character-time";
 import { buildWeatherContextForPrompt } from "./weather-widget";
+import { buildCharacterWeatherContextForPrompt } from "./ip-weather";
 import { formatShoppingPaymentRequestHistory } from "./shopping-payment-request";
 import { buildGroupAdminBracketText } from "./group-admin";
 import { buildBackpackPromptForCharacter } from "./backpack-prompt";
@@ -980,7 +981,7 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
         });
     }
 
-    // --- 天气感知（桌面天气组件里那个开关打开时才注入）---
+    // --- 天气感知（桌面天气组件里那个开关打开时才注入）：用户所在地的天气 ---
     // 和音乐实时状态同一思路：系统实时状态，不绑定预设条目。
     // 深度 0 = 贴最新一轮消息之后；order 5.5 排在音乐状态（5）之后、背包（6）之前。
     {
@@ -992,6 +993,20 @@ export function assemblePromptPayload(input: AssemblerInput): LLMMessage[] {
                 depth: 0,
                 order: 5.5,
                 marker: "weatherAware",
+            });
+        }
+    }
+
+    // --- 角色自己所在地的天气（角色档案里填的 IP 地址）：order 5.6 紧跟用户天气之后 ---
+    {
+        const characterWeatherLive = buildCharacterWeatherContextForPrompt(character);
+        if (characterWeatherLive) {
+            blocks.push({
+                text: characterWeatherLive,
+                role: "system",
+                depth: 0,
+                order: 5.6,
+                marker: "characterWeatherAware",
             });
         }
     }
@@ -2155,7 +2170,11 @@ export function assembleGroupPromptPayload(input: GroupAssemblerInput): LLMMessa
                 backpackSection = "";
             }
         }
-        const memberContent = postProcessTrim([stateSection, ...sections, backpackSection].filter(Boolean).join("\n\n")).trim();
+        // 每个成员自己的所在地天气（来自各自的 IP 地址），跟成员块绑在一起
+        const characterWeatherSection = buildCharacterWeatherContextForPrompt(char);
+        const memberContent = postProcessTrim(
+            [stateSection, ...sections, characterWeatherSection, backpackSection].filter(Boolean).join("\n\n"),
+        ).trim();
         if (memberContent) {
             blocks.push({
                 text: `<member name="${char.name}">\n${memberContent}\n</member>`,

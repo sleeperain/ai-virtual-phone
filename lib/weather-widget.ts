@@ -103,8 +103,8 @@ export function buildWeatherContextForPrompt(now: number = Date.now()): string {
     const range = tmax !== null && tmin !== null ? `，今日 ${tmin}°C~${tmax}°C` : "";
     return [
       "<weather>",
-      `当前天气（${place}）：${wx}，气温 ${temp}°C${range}`,
-      "描写环境、穿着、出行时可以自然呼应此刻的天气，不必刻意反复提起。",
+      `用户所在地的当前天气（${place}）：${wx}，气温 ${temp}°C${range}`,
+      "这是用户所在城市的天气；描写用户那边的环境、穿着、出行时可以自然呼应，不必刻意反复提起。",
       "</weather>",
     ].join("\n");
   } catch {

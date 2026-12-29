@@ -5,6 +5,7 @@
  * IP 定位用 ipwho.is（免费、免 key、允许浏览器跨域），只把 IP 字面量发出去。
  */
 
+import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 import { fetchWeather, todayKey, type WeatherSnapshot } from "./weather-widget";
 
 export type IpWeatherResult = WeatherSnapshot & {
@@ -56,6 +57,53 @@ export async function lookupIpLocation(ip: string): Promise<{ place: string; lat
 /** 同一 IP 的当日天气缓存：页面重开 / 组件重挂不用再联网 */
 const ipWeatherCache = new Map<string, IpWeatherResult>();
 
+/**
+ * 持久缓存（IP → 当日天气）。
+ * 提示词装配是同步的，读不到异步拉来的结果，所以档案页查到一次就落盘；
+ * 装配时按角色的 IP 同步取这一份，跨天或没有记录就不注入。
+ */
+const IP_WEATHER_CACHE_KEY = "ai_phone_ip_weather_cache_v1";
+registerKvMigration(IP_WEATHER_CACHE_KEY);
+
+type IpWeatherCacheEntry = {
+  ip: string;
+  place: string;
+  temp: number;
+  tmax: number;
+  tmin: number;
+  wx: string;
+  dayKey: string;
+  fetchedAt: number;
+};
+
+function loadPersistedWeather(): Record<string, IpWeatherCacheEntry> {
+  try {
+    const raw = kvGet(IP_WEATHER_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, IpWeatherCacheEntry>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistWeather(ip: string, entry: IpWeatherCacheEntry): void {
+  try {
+    const cache = loadPersistedWeather();
+    cache[ip] = entry;
+    kvSet(IP_WEATHER_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    /* 存不进去也不影响这次查到的结果 */
+  }
+}
+
+/** 读某个 IP 最近一次查到的天气（不判断是不是当天，调用方按 dayKey 判断） */
+export function readCachedIpWeather(ip: string): IpWeatherCacheEntry | null {
+  const v = ip.trim();
+  if (!v) return null;
+  return loadPersistedWeather()[v] ?? null;
+}
+
 /** IP → 当日天气（命中当日缓存就直接返回） */
 export async function fetchWeatherForIp(ip: string): Promise<IpWeatherResult> {
   const key = ip.trim();
@@ -65,5 +113,55 @@ export async function fetchWeatherForIp(ip: string): Promise<IpWeatherResult> {
   const snapshot = await fetchWeather(loc.lat, loc.lon, loc.place);
   const result: IpWeatherResult = { ...snapshot, region: loc.place };
   ipWeatherCache.set(key, result);
+  persistWeather(key, {
+    ip: key,
+    place: snapshot.place,
+    temp: snapshot.temp,
+    tmax: snapshot.tmax,
+    tmin: snapshot.tmin,
+    wx: snapshot.wx,
+    dayKey: snapshot.dayKey,
+    fetchedAt: snapshot.fetchedAt,
+  });
   return result;
+}
+
+/** 后台刷新节流：同一个 IP 10 分钟内只自动重试一次，避免每轮对话都去打接口 */
+const IP_WEATHER_REFRESH_THROTTLE_MS = 10 * 60 * 1000;
+const lastRefreshAttempt = new Map<string, number>();
+
+function scheduleWeatherRefresh(ip: string): void {
+  const now = Date.now();
+  if (now - (lastRefreshAttempt.get(ip) ?? 0) < IP_WEATHER_REFRESH_THROTTLE_MS) return;
+  lastRefreshAttempt.set(ip, now);
+  void fetchWeatherForIp(ip).catch(() => {
+    /* 拉不到就算了，下一轮或下次开档案页再试 */
+  });
+}
+
+/**
+ * 角色自己所在地的天气块（来自角色档案里填的 IP 地址）。
+ * 跟桌面天气组件的「天气感知」（那是用户所在地）区分开：这个讲的是角色这边的天气。
+ * 没填 IP、不是合法 IP、当天还没查到过 → 返回空串，不注入（顺手在后台补拉一次，下一轮就有了）。
+ */
+export function buildCharacterWeatherContextForPrompt(
+  character: { ipAddress?: string } | null | undefined,
+  now: number = Date.now(),
+): string {
+  const ip = (character?.ipAddress ?? "").trim();
+  if (!ip || !isIpLiteral(ip)) return "";
+  const entry = readCachedIpWeather(ip);
+  if (!entry || entry.dayKey !== todayKey(new Date(now))) {
+    scheduleWeatherRefresh(ip);
+    return "";
+  }
+  const range = typeof entry.tmax === "number" && typeof entry.tmin === "number"
+    ? `，今日 ${entry.tmin}°C~${entry.tmax}°C`
+    : "";
+  return [
+    "<character_weather>",
+    `你自己所在地的当前天气（${entry.place}）：${entry.wx}，气温 ${entry.temp}°C${range}`,
+    "这是你所在城市的天气（不是用户那边的）；描写你此刻的环境、穿着、出行时可以自然呼应它。",
+    "</character_weather>",
+  ].join("\n");
 }
