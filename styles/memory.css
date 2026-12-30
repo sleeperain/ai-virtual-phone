@@ -1169,7 +1169,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  /* 上 1px 的细分隔线本身 + 只留 1px 的上内边距，行高由日期文字撑开 */
+  /* 上 1px 的细分隔线 + 1px 上内边距，行高压到最小 */
   margin: 0 -12px 0;
   padding: 1px 12px 0;
   border-top: 1px solid color-mix(in srgb, var(--c-icon, #A0A3A8) 16%, transparent);
@@ -1177,30 +1177,27 @@
 }
 
 /* 这一行里的「⋯」按钮压扁到只包住图标（原 28×28）：
-   行高由它撑起来，之前那一行的空就是这么来的 */
+   这一行的高度原来是被它撑起来的 */
 .core-entry-actions .core-entry-menu-btn {
   width: 22px;
   height: 18px;
-  display: grid;
-  place-items: center;
 }
 
-/* 这一行左侧的更新日期（Nov 7, 2026）：小字、加粗、次要色 */
+/* 这一行左侧的更新日期（Nov 7, 2026）：小字、次要色，字重 500 */
 .core-entry-updated {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 1.1;
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: 0.01em;
 }
 
-/* 认知条目正文：整段文字就是「展开/收起依据的长期记忆」的开关，字重 500 */
+/* 认知条目正文：整段文字就是「展开/收起依据的长期记忆」的开关 */
 .core-entry-body {
   white-space: pre-wrap;
   line-height: 1.6;
-  font-weight: 500;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
