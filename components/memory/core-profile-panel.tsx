@@ -94,6 +94,17 @@ const REASON_LABELS: Record<string, string> = {
     rebuild: "完整重建",
 };
 
+/** 英文月份缩写：核心记忆条目卡片左下角显示「Nov 7, 2026」这种日期 */
+const EN_MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** 把 ISO 时间格式化成「Nov 7, 2026」；解析不了就返回空串（不显示） */
+function formatCoreUpdatedDate(iso?: string): string {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return `${EN_MONTH_ABBR[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
 function formatTime(iso?: string): string {
     if (!iso) return "—";
     const d = new Date(iso);
@@ -748,10 +759,13 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                         {entry.content}
                                                         {entry.locked ? <Lock size={11} style={{ marginLeft: 6, opacity: 0.6 }} /> : null}
                                                     </div>
-                                                    {/* 左端「⋯」菜单（编辑 / 锁定 / 删除都收在这个菜单里）。
-                                                        行宽收到按钮自身宽度并靠右，不再拉满整张卡片 ——
-                                                        之前 justify-content: flex-end + 整宽，左边那一大片全是空白 */}
+                                                    {/* 底部一行：左边是这条认知最近更新的日期（Nov 7, 2026），
+                                                        右边是「⋯」菜单（编辑 / 锁定 / 删除都收在菜单里）。
+                                                        这一行上面有一条与卡片等宽的细分割线（CSS 用负外边距拉满） */}
                                                     <div className="core-entry-actions">
+                                                        <span className="core-entry-updated ts-11 text-secondary">
+                                                            {formatCoreUpdatedDate(entry.updatedAt)}
+                                                        </span>
                                                         <CoreEntryMenu
                                                             locked={Boolean(entry.locked)}
                                                             onEdit={() => startEdit(entry.id, entry.content, entry.category)}

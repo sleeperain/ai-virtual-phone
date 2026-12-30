@@ -1149,8 +1149,8 @@
      条目卡片里正文、按钮行、依据折叠区是紧挨着的三段，12px 太散：
      这里压到 2px，正文与按钮行之间只留一条缝 */
   gap: 2px;
-  /* 底部内边距也收一点：按钮那一行下面本来就只剩这一点距离 */
-  padding: 10px 12px 6px;
+  /* 卡片内边距：上下 8px、左右 12px */
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1160,26 +1160,28 @@
   z-index: 2;
 }
 
-/* 「⋯」菜单那一行：宽度只取按钮自身（fit-content）并靠右，
-   行高由按钮撑开（28px），上下间距交给 .core-entry-card 的 gap: 2px，
-   这里不再自己加 margin-top / margin-bottom，免得叠出多余空隙 */
+/* 条目卡片底部一行：左边「最近更新日期」，右边「⋯」菜单。
+   上面一条细分割线与卡片等宽、左右不留白 —— 靠左右各 -12px 的负外边距
+   把这行拉到卡片边缘（正好等于 .core-entry-card 的左右内边距），
+   行内再用 padding 把内容放回原来的对齐位置 */
 .core-entry-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  width: fit-content;
-  max-width: 100%;
-  margin-left: auto;
-  margin-top: 0;
-  /* 行高只留图标自身：之前是 28px 高的按钮撑起一行，
-     正文和它中间 2px、它下面再 6px —— 那条空带看着就是一行空白 */
-  height: 16px;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px -12px 0;
+  padding: 4px 12px 0;
+  border-top: 1px solid color-mix(in srgb, var(--c-icon, #A0A3A8) 16%, transparent);
 }
 
-/* 这一行里的「⋯」按钮跟着压扁：28×28 → 24×16，只包住 16px 的图标 */
-.core-entry-actions .core-entry-menu-btn {
-  width: 24px;
-  height: 16px;
+/* 这一行左侧的更新日期（Nov 7, 2026）：小字、次要色，不抢正文 */
+.core-entry-updated {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
 }
 
 /* 认知条目正文：整段文字就是「展开/收起依据的长期记忆」的开关 */
