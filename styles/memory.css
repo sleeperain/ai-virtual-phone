@@ -1129,6 +1129,32 @@
   opacity: 1;
 }
 
+/* 五个分类页签下的条目列表：每条认知单独一张卡片，纵向排列留 8px 间距 */
+.core-entry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 条目卡片：沿用 .g-card 的底色与圆角，只补自己的内边距。
+   每张 g-card 各自是一个层叠上下文，排在后面的卡片会整块盖住前面的，
+   于是前面卡片里弹出的「⋯」菜单会被后面的卡片压住 —— 所以这里让卡片常驻
+   position: relative，并在卡片内有焦点（点了「⋯」或菜单项）时把 z-index 抬到 2，
+   菜单和它的全屏遮罩就压得住下面的兄弟卡片了。 */
+.core-entry-card {
+  position: relative;
+  z-index: 0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.core-entry-card:focus-within {
+  z-index: 2;
+}
+
 /* 认知条目正文：整段文字就是「展开/收起依据的长期记忆」的开关 */
 .core-entry-body {
   white-space: pre-wrap;
@@ -1189,6 +1215,12 @@
 .core-cat-search > svg {
   flex: 0 0 auto;
   color: var(--c-icon, #A0A3A8);
+}
+
+/* 分类页签下搜索框是 .core-cat-block 的直接子元素，它下面还有 gap: 6px，
+   自带的 margin-bottom: 8px 就不需要了，免得和第一张卡片之间空出一大截 */
+.core-cat-block > .core-cat-search {
+  margin-bottom: 0;
 }
 
 .core-cat-search-text {

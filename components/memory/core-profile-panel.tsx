@@ -687,22 +687,17 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 )}
 
                 {currentGroup && (
-                        // 选中的分类：一张卡片，条目之间用细分割线隔开
-                        <div className="g-card core-cat-panel" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
+                        // 选中的分类：仿地址栏的搜索框装饰留在上方，
+                        // 下面每条认知各自一张卡片（不再挤在同一张卡片里用分割线分）
+                        <>
                             {searchBar}
-                            <div style={{ display: "flex", flexDirection: "column" }}>
-                                {currentGroup.entries.map((entry, idx) => {
+                            <div className="core-entry-list">
+                                {currentGroup.entries.map(entry => {
                                     const evidenceEntries = evidenceOpenId === entry.id
                                         ? (evidencePool ?? []).filter(e => entry.evidenceIds.includes(e.id))
                                         : [];
                                     return (
-                                        <div
-                                            key={entry.id}
-                                            style={{
-                                                padding: "8px 0",
-                                                borderTop: idx === 0 ? "none" : "1px solid rgba(128,128,128,.18)",
-                                            }}
-                                        >
+                                        <div key={entry.id} className="g-card core-entry-card">
                                             {editingId === entry.id ? (
                                                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                                                     <select
@@ -782,7 +777,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                     );
                                 })}
                             </div>
-                        </div>
+                        </>
                 )}
 
             </div>
