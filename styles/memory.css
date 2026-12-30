@@ -1169,18 +1169,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  /* 上 1px 的细分隔线 + 1px 上内边距，行高压到最小 */
-  margin: 0 -12px 0;
+  /* 正文到分割线的距离 = 卡片 gap 2px + 这里的 6px = 8px，与卡片上内边距一致 */
+  margin: 6px -12px 0;
   padding: 1px 12px 0;
   border-top: 1px solid color-mix(in srgb, var(--c-icon, #A0A3A8) 16%, transparent);
   line-height: 1;
 }
 
-/* 这一行里的「⋯」按钮压扁到只包住图标（原 28×28）：
-   这一行的高度原来是被它撑起来的 */
+/* 这一行里的「⋯」按钮压扁成 22×20、圆角 2px（原 28×28 / 7px） */
 .core-entry-actions .core-entry-menu-btn {
   width: 22px;
-  height: 18px;
+  height: 20px;
+  border-radius: 2px;
 }
 
 /* 这一行左侧的更新日期（Nov 7, 2026）：小字、次要色，字重 500 */
