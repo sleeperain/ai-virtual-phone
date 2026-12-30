@@ -1113,7 +1113,8 @@
   position: absolute;
   left: 50%;
   bottom: 2px;
-  width: 16px;
+  /* 16 → 32：短杠宽度翻倍（约等于两个汉字的宽度） */
+  width: 32px;
   height: 2.5px;
   border-radius: 2px;
   background: var(--c-icon-active, #7359e6);
@@ -1126,6 +1127,43 @@
 .core-cat-tab[data-active]::after {
   transform: translateX(-50%) scaleX(1);
   opacity: 1;
+}
+
+/* 认知条目正文：整段文字就是「展开/收起依据的长期记忆」的开关 */
+.core-entry-body {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.core-entry-body:active {
+  opacity: 0.7;
+}
+
+/* 依据的长期记忆折叠区（展开在条目下方）：
+   第一行是「依据 X 条长期记忆」，下面每条长期记忆之间用细分割线隔开 */
+.core-evidence {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--c-icon, #A0A3A8) 16%, transparent);
+}
+
+.core-evidence-count {
+  padding-bottom: 2px;
+  line-height: 1.4;
+}
+
+.core-evidence-item {
+  padding: 6px 0;
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+
+.core-evidence-item + .core-evidence-item {
+  border-top: 1px solid color-mix(in srgb, var(--c-icon, #A0A3A8) 16%, transparent);
 }
 
 /* 分类面板顶部的搜索框装饰（仿浏览器地址栏）：

@@ -731,28 +731,25 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                 </div>
                                             ) : (
                                                 <>
-                                                    <div className="ts-13" style={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
+                                                    {/* 认知正文本身就是展开依据的开关：点条目展开/收起它依据的长期记忆 */}
+                                                    <div
+                                                        className="ts-13 core-entry-body"
+                                                        role="button"
+                                                        tabIndex={0}
+                                                        aria-expanded={evidenceOpenId === entry.id}
+                                                        onClick={() => void toggleEvidence(entry.id)}
+                                                        onKeyDown={e => {
+                                                            if (e.key === "Enter" || e.key === " ") {
+                                                                e.preventDefault();
+                                                                void toggleEvidence(entry.id);
+                                                            }
+                                                        }}
+                                                    >
                                                         {entry.content}
                                                         {entry.locked ? <Lock size={11} style={{ marginLeft: 6, opacity: 0.6 }} /> : null}
                                                     </div>
-                                                    {/* 依据行 + 右端「⋯」菜单（编辑 / 锁定 / 删除都收在这个菜单里） */}
-                                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4 }}>
-                                                        <div className="ts-12 text-secondary" style={{ flex: 1, minWidth: 0 }}>
-                                                            依据 {entry.evidenceIds.length} 条长期记忆
-                                                            {entry.evidenceIds.length > 0 && (
-                                                                <>
-                                                                    ，
-                                                                    <button
-                                                                        type="button"
-                                                                        className="ts-12"
-                                                                        style={textLinkStyle}
-                                                                        onClick={() => void toggleEvidence(entry.id)}
-                                                                    >
-                                                                        {evidenceOpenId === entry.id ? "收起" : "点击查看"}
-                                                                    </button>
-                                                                </>
-                                                            )}
-                                                        </div>
+                                                    {/* 右端「⋯」菜单（编辑 / 锁定 / 删除都收在这个菜单里） */}
+                                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, marginTop: 2 }}>
                                                         <CoreEntryMenu
                                                             locked={Boolean(entry.locked)}
                                                             onEdit={() => startEdit(entry.id, entry.content, entry.category)}
@@ -760,15 +757,21 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                             onDelete={() => setDeleteTarget({ id: entry.id, content: entry.content })}
                                                         />
                                                     </div>
+                                                    {/* 依据长期记忆折叠区：第一行显示条数，下面每条之间用细分割线隔开 */}
                                                     {evidenceOpenId === entry.id && (
-                                                        <div style={{ marginTop: 4, paddingLeft: 8, borderLeft: "2px solid rgba(128,128,128,.3)" }}>
+                                                        <div className="core-evidence">
+                                                            <div className="core-evidence-count ts-11 text-secondary">
+                                                                依据 {entry.evidenceIds.length} 条长期记忆
+                                                            </div>
                                                             {evidenceLoading ? (
-                                                                <div className="ts-11 text-secondary">加载中...</div>
+                                                                <div className="core-evidence-item ts-11 text-secondary">加载中...</div>
                                                             ) : evidenceEntries.length === 0 ? (
-                                                                <div className="ts-11 text-secondary">找不到对应的长期记忆（可能已被删除）。</div>
+                                                                <div className="core-evidence-item ts-11 text-secondary">
+                                                                    {entry.evidenceIds.length === 0 ? "这条认知暂无依据的长期记忆。" : "找不到对应的长期记忆（可能已被删除）。"}
+                                                                </div>
                                                             ) : evidenceEntries.map(ev => (
-                                                                <div key={ev.id} className="ts-11 text-secondary" style={{ whiteSpace: "pre-wrap", padding: "2px 0" }}>
-                                                                    · {stripMemoryStructuredSections(ev.content) || ev.content}
+                                                                <div key={ev.id} className="core-evidence-item ts-11 text-secondary">
+                                                                    {stripMemoryStructuredSections(ev.content) || ev.content}
                                                                 </div>
                                                             ))}
                                                         </div>
@@ -784,7 +787,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
 
             </div>
 
-            {/* 历史版本：单独一张卡片，标题前带 SVG 图标；卡片内各版本用细分割线隔开 */}
+            {/* 历史版本：单独一张卡片，只在「档案信息」页签显示；卡片内各版本用细分割线隔开 */}
+            {resolvedTab === "info" && (
             <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                     <span className="ts-14" style={{ fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -873,6 +877,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
                 )}
             </div>
+            )}
 
             {/* 确认框 */}
             {deleteTarget && (
