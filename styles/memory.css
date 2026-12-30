@@ -1035,22 +1035,24 @@
 }
 
 /* ══════════════════════════════════════════
-   核心记忆：分类页签（浏览器标签页风格）
+   核心记忆：分类页签（纯文字按钮 + 底部短杠）
    ──────────────────────────────────────────
-   对他人的认识 / 关系与感情 / 对自己的认识 / 个人意愿与处事原则 / 尚未解决的重要问题
+   档案信息 / 对他人的认识 / 关系与感情 / 对自己的认识 / 个人意愿与处事原则 / 尚未解决的重要问题
    各自是一个页签，点谁就只显示那个分类的内容。
-   选中的页签铺卡片底色、顶角圆角、压住下面卡片的顶边，看着就像和卡片连在一起；
-   未选中的是透明底 + 灰字。横向放不下时可以左右滑。
+   每个页签就是一个纯文字按钮：无边框、无底色、没有装饰性 ×；
+   选中项文字加深加粗，下方居中一根短杠（::after）作为指示。
+   横向放不下时可以左右滑。
    结构（components/memory/core-profile-panel.tsx）：
      .core-cat-tabs           页签条
        > .core-cat-tab[data-active]   单个页签
-     .g-card.core-cat-panel   选中分类的内容卡片（顶边直角，和页签接上）
+     .g-card.core-cat-panel   选中分类的内容卡片（沿用卡片自身圆角）
    ══════════════════════════════════════════ */
 
-/* 页签 + 内容卡片的容器：gap=0（外层容器的 8px gap 会把两者撑开，接不上） */
+/* 页签 + 内容卡片的容器：页签不再和卡片接在一起，留 6px 呼吸间距 */
 .core-cat-block {
   display: flex;
   flex-direction: column;
+  gap: 6px;
   min-width: 0;
   /* 每条认知的 ⋯ 菜单是从卡片里弹出的浮层，要能盖住排在后面的「历史版本」卡片。
      卡片各自是一个层叠上下文（毛玻璃/背景），后画的卡片会整块压在先画的上面，
@@ -1062,14 +1064,10 @@
 
 .core-cat-tabs {
   display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  /* 不留左右内边距：第一个页签的左边要与卡片左侧对齐。
-     外翻圆弧只画在「非首尾」的内侧边上（见 data-first / data-last），
-     全部落在滚动容器内部，不会伸出去被裁掉 */
+  align-items: center;
+  gap: 2px;
+  /* 不留左右内边距：第一个页签的左边与卡片左侧对齐 */
   padding: 0;
-  /* 让选中页签的底边压住下面卡片的顶边，看不出接缝 */
-  margin-bottom: -1px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -1084,66 +1082,50 @@
 
 .core-cat-tab {
   position: relative;
-  z-index: 0;
   flex: 0 0 auto;
-  /* 文字 + 右侧那个浅灰 ×，行内对齐 */
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 10px 7px 14px;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 10px 10px 0 0;
+  padding: 6px 10px 10px;
+  border: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--c-text, #797E85);
   font-family: inherit;
   font-size: calc(12.5px * var(--app-text-scale, 1));
+  font-weight: 500;
   line-height: 1.3;
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: color 0.16s ease;
 }
 
 .core-cat-tab:active {
-  opacity: 0.65;
+  opacity: 0.6;
 }
 
 .core-cat-tab[data-active] {
-  z-index: 1;
-  border-color: var(--c-card-border, #E0E0E0);
-  background: var(--c-panel, #fff);
   color: var(--c-text-title, #2C3440);
   font-weight: 700;
 }
 
-/* 纯图标页签（档案信息 / 历史版本）：正方形一点，只有图标、没有文字和 × */
-.core-cat-tab.core-cat-tab-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  padding: 7px 0;
-  gap: 0;
+/* 选中项下方居中的短杠：未选中时缩成一点并透明，切换时有一点展开动效 */
+.core-cat-tab::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 16px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--c-icon-active, #7359e6);
+  transform: translateX(-50%) scaleX(0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.18s ease, opacity 0.18s ease;
 }
 
-.core-cat-tab-icon > svg {
-  display: block;
-}
-
-/* 页签文字右侧的「×」：浅灰装饰按钮（只是画上去，点了不关标签） */
-.core-cat-tab-close {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  color: var(--c-icon, #A0A3A8);
-  opacity: 0.85;
-}
-
-/* 选中页签里的 × 压深一点，才看得清 */
-.core-cat-tab[data-active] .core-cat-tab-close {
-  color: var(--c-text, #797E85);
+.core-cat-tab[data-active]::after {
+  transform: translateX(-50%) scaleX(1);
+  opacity: 1;
 }
 
 /* 分类面板顶部的搜索框装饰（仿浏览器地址栏）：
@@ -1179,51 +1161,5 @@
   white-space: nowrap;
 }
 
-/* 选中页签左右下角的「外翻圆弧」（反比例曲线那种）：
-   在页签左右两侧各贴一个 r×r 的小方块，用径向渐变把「方块减去以顶角为圆心的
-   四分之一圆」那一块涂成页签底色 —— 看上去就是页签的底边向外弯出去、
-   和下面卡片的顶边连成一体。 */
-.core-cat-tab[data-active]::before,
-.core-cat-tab[data-active]::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  width: 10px;
-  height: 10px;
-  pointer-events: none;
-  /* 9.5 → 10 留半像素羽化，避免圆弧边缘出现锯齿 */
-  background: radial-gradient(
-    circle at 0 0,
-    transparent 0,
-    transparent 9.5px,
-    var(--c-panel, #fff) 10px
-  );
-}
-
-.core-cat-tab[data-active]::before {
-  left: -10px;
-}
-
-.core-cat-tab[data-active]::after {
-  right: -10px;
-  /* 右侧镜像：圆心移到方块右上角 */
-  background: radial-gradient(
-    circle at 100% 0,
-    transparent 0,
-    transparent 9.5px,
-    var(--c-panel, #fff) 10px
-  );
-}
-
-/* 第一个页签的左侧、最后一个页签的右侧：不画外翻圆弧。
-   这两边本来就是贴着卡片侧边的，直接对齐就行，不需要向外弯出去 */
-.core-cat-tab[data-active][data-first]::before,
-.core-cat-tab[data-active][data-last]::after {
-  display: none;
-}
-
-/* 选中分类的内容卡片：顶边做成直角，跟页签连成一体 */
-.core-cat-panel {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-}
+/* 选中分类的内容卡片（.g-card.core-cat-panel）：页签已不再贴在卡片顶边，
+   卡片沿用 .g-card 自身圆角，这里不再覆盖圆角 */

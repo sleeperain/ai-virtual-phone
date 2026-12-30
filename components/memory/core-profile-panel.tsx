@@ -5,7 +5,7 @@
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { AlertCircle, Archive, Check, Edit3, History, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
+import { AlertCircle, Check, Edit3, History, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
 import type { MemoryEntry } from "@/lib/memory-types";
@@ -575,26 +575,24 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 </div>
             )}
 
-            {/* 浏览器式页签：最前是纯图标的「档案信息」页签（放原来页签行前面的那些文字：
-                版本 / 字数 / 状态 / 各种提示），后面是五个认知分类（文字 + 浅灰「×」装饰）。
+            {/* 分类页签：纯文字按钮，选中项只用「文字加粗加深 + 底部一根短杠」标记，
+                不再是浏览器标签页那套（没有 × 装饰、没有和卡片接在一起的圆角）。
+                第一个页签是「档案信息」（版本 / 字数 / 状态 / 各种提示），后面是五个认知分类。
                 历史版本仍然是下方单独的卡片。默认选中的是第一个分类「对他人的认识」。 */}
             <div className="core-cat-block">
                 <div className="core-cat-tabs" role="tablist" aria-label="核心记忆">
-                    {/* 档案信息（纯图标页签，不带 ×） */}
+                    {/* 档案信息 */}
                     <button
                         type="button"
                         role="tab"
-                        className="core-cat-tab core-cat-tab-icon"
-                        aria-label="档案信息"
-                        title="档案信息"
+                        className="core-cat-tab"
                         aria-selected={resolvedTab === "info"}
                         data-active={resolvedTab === "info" ? "" : undefined}
-                        data-first=""
                         onClick={() => setActiveTabRaw("info")}
                     >
-                        <Archive size={13} strokeWidth={1.9} />
+                        档案信息
                     </button>
-                    {groups.map((group, idx) => (
+                    {groups.map(group => (
                         <button
                             key={group.category}
                             type="button"
@@ -602,14 +600,9 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                             className="core-cat-tab"
                             aria-selected={resolvedTab === group.category}
                             data-active={resolvedTab === group.category ? "" : undefined}
-                            data-last={idx === groups.length - 1 ? "" : undefined}
                             onClick={() => setActiveTabRaw(group.category)}
                         >
                             {group.label}
-                            {/* 页签文字右侧的浅灰「×」（纯装饰，不参与交互） */}
-                            <span className="core-cat-tab-close" aria-hidden="true">
-                                <X size={10} strokeWidth={2.2} />
-                            </span>
                         </button>
                     ))}
                 </div>
