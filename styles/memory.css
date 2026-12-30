@@ -1155,6 +1155,18 @@
   z-index: 2;
 }
 
+/* 「⋯」菜单那一行：宽度只取按钮自身（fit-content）并靠右，
+   不再拉满整张卡片 width —— 之前整宽 + 右对齐，左边那一大片是空白。
+   margin-top 也从 2px 收到 0：卡片本身的 gap 已经把它和正文隔开了 */
+.core-entry-actions {
+  display: flex;
+  justify-content: flex-end;
+  width: fit-content;
+  max-width: 100%;
+  margin-left: auto;
+  margin-top: 0;
+}
+
 /* 认知条目正文：整段文字就是「展开/收起依据的长期记忆」的开关 */
 .core-entry-body {
   white-space: pre-wrap;

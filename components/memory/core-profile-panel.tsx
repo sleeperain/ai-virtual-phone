@@ -748,8 +748,10 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                         {entry.content}
                                                         {entry.locked ? <Lock size={11} style={{ marginLeft: 6, opacity: 0.6 }} /> : null}
                                                     </div>
-                                                    {/* 右端「⋯」菜单（编辑 / 锁定 / 删除都收在这个菜单里） */}
-                                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, marginTop: 2 }}>
+                                                    {/* 左端「⋯」菜单（编辑 / 锁定 / 删除都收在这个菜单里）。
+                                                        行宽收到按钮自身宽度并靠右，不再拉满整张卡片 ——
+                                                        之前 justify-content: flex-end + 整宽，左边那一大片全是空白 */}
+                                                    <div className="core-entry-actions">
                                                         <CoreEntryMenu
                                                             locked={Boolean(entry.locked)}
                                                             onEdit={() => startEdit(entry.id, entry.content, entry.category)}
