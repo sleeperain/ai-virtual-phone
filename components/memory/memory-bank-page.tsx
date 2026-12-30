@@ -4,6 +4,7 @@ import { Component, useState, useEffect, useCallback, useRef, type CSSProperties
 import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Feather, Edit3, X, Check, ChevronLeft, ChevronRight, ChevronDown, Filter, SlidersHorizontal, Sparkles, RotateCcw, RotateCw, History, type LucideIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { MemoryTimeline } from "./memory-timeline";
+import { MemorySearchBar } from "./memory-search-bar";
 // 覆盖式核心记忆（当前生效档案）面板：嵌在「核心记忆」页签内，不新增独立入口
 import { CoreProfilePanel, type CoreProfileActions } from "./core-profile-panel";
 import { Toggle } from "@/components/ui/form";
@@ -1636,40 +1637,21 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                 )}
                 {entries.length > 0 && (
                     <>
-                        {/* 顶部操作按钮已收进底部 tab 栏右侧的「+」菜单，这里只留搜索栏 */}
-                        <div className="g-card" style={{ padding: "8px 12px", flexDirection: "row", alignItems: "center", gap: 8 }}>
-                            <Search size={15} className="text-secondary" style={{ flexShrink: 0 }} />
-                            <input
-                                type="text"
-                                className="ui-input ui-input-inline ts-12"
-                                style={{ flex: 1, minWidth: 0 }}
-                                placeholder={`搜索${label}关键词、日期，或输入句子测试向量召回...`}
-                                value={searchQuery}
-                                onChange={e => {
-                                    setSearchQuery(e.target.value);
-                                    if (searchScoreMap) setSearchScoreMap(null);
-                                }}
-                                onKeyDown={e => {
-                                    if (type === "long_term" && e.key === "Enter" && searchQuery.trim()) {
-                                        e.preventDefault();
-                                        void handleRunVectorSearchTest();
-                                    }
-                                }}
-                            />
-                            {searchQuery && (
-                                <button
-                                    type="button"
-                                    className="ui-bare-btn text-secondary"
-                                    onClick={() => {
-                                        setSearchQuery("");
-                                        setSearchScoreMap(null);
-                                    }}
-                                    title="清空搜索"
-                                >
-                                    <X size={15} />
-                                </button>
-                            )}
-                            {type === "long_term" && searchQuery.trim() && (
+                        {/* 顶部操作按钮已收进底部 tab 栏右侧的「+」菜单，这里只留搜索栏。
+                            搜索栏做成共用组件（核心记忆的分类页签也用同一个），样式见 .mem-search-bar */}
+                        <MemorySearchBar
+                            value={searchQuery}
+                            onChange={value => {
+                                setSearchQuery(value);
+                                if (searchScoreMap) setSearchScoreMap(null);
+                            }}
+                            onClear={() => {
+                                setSearchQuery("");
+                                setSearchScoreMap(null);
+                            }}
+                            placeholder={`搜索${label}关键词、日期，或输入句子测试向量召回...`}
+                            onSubmit={type === "long_term" ? () => void handleRunVectorSearchTest() : undefined}
+                            trailing={type === "long_term" && searchQuery.trim() ? (
                                 <button
                                     type="button"
                                     className="ui-chip"
@@ -1680,8 +1662,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                                 >
                                     {searchingVectors ? "计算中..." : searchScoreMap ? "已按相关度排序" : "向量召回测试"}
                                 </button>
-                            )}
-                        </div>
+                            ) : undefined}
+                        />
 
                         {/* 分组：搜索栏下方一行、靠最右的「全部 ›」。
                             菜单是浮层（绝对定位盖在列表上方，不把列表顶下去）：

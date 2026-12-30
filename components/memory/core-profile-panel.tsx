@@ -5,7 +5,9 @@
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { AlertCircle, Check, Edit3, History, Lock, MoreHorizontal, RotateCcw, Search, Star, Trash2, Unlock, X } from "lucide-react";
+import { AlertCircle, Check, Edit3, History, Lock, MoreHorizontal, RotateCcw, Trash2, Unlock, X } from "lucide-react";
+// 搜索栏与长期记忆页共用同一个组件（不再自己画那个仿地址栏的装饰框）
+import { MemorySearchBar } from "./memory-search-bar";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
 import type { MemoryEntry } from "@/lib/memory-types";
@@ -315,6 +317,15 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const currentGroup = currentCategory
         ? (groups.find(g => g.category === currentCategory) ?? null)
         : null;
+    /** 分类页签里的搜索词（长期记忆页那种搜索栏）：只筛当前分类下的认知正文 */
+    const [coreSearch, setCoreSearch] = useState("");
+    const coreSearchQuery = coreSearch.trim().toLowerCase();
+    /** 当前分类下要显示的认知：有搜索词就筛，没有就原样 */
+    const currentGroupEntries = currentGroup
+        ? (coreSearchQuery
+            ? currentGroup.entries.filter(entry => entry.content.toLowerCase().includes(coreSearchQuery))
+            : currentGroup.entries)
+        : [];
 
     const notify = (text: string) => {
         setMessage(text);
@@ -532,15 +543,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         return "尚未更新过。";
     };
 
-    /** 搜索框装饰（仿浏览器地址栏，纯装饰不参与交互）：左端放大镜 + 域名，右端空心五角星 */
-    const searchBar = (
-        <div className="core-cat-search" aria-hidden="true">
-            <Search size={12} strokeWidth={1.9} />
-            <span className="core-cat-search-text">memory.float.com</span>
-            <Star size={12} strokeWidth={1.7} fill="none" aria-label="收藏" />
-        </div>
-    );
-
     return (
         // 最外层不再套一个 g-card：每个页签一张卡片，内容直接排在「核心」页签的滚动区里
         <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
@@ -610,7 +612,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 {/* 档案信息页签：版本 / 字数 / 上次更新 / 状态 / 各种提示 */}
                 {resolvedTab === "info" && (
                     <div className="g-card core-cat-panel" style={{ padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-                        {searchBar}
                         <div className="ts-13">
                             <span className="text-secondary">当前版本：</span>
                             {profile && profile.version > 0 ? `v${profile.version}` : "—"}
@@ -687,12 +688,16 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 )}
 
                 {currentGroup && (
-                        // 选中的分类：仿地址栏的搜索框装饰留在上方，
+                        // 选中的分类：上方是与长期记忆共用的搜索栏（MemorySearchBar），
                         // 下面每条认知各自一张卡片（不再挤在同一张卡片里用分割线分）
                         <>
-                            {searchBar}
+                            <MemorySearchBar
+                                value={coreSearch}
+                                onChange={setCoreSearch}
+                                placeholder="搜索这个分类下的认知..."
+                            />
                             <div className="core-entry-list">
-                                {currentGroup.entries.map(entry => {
+                                {currentGroupEntries.map(entry => {
                                     const evidenceEntries = evidenceOpenId === entry.id
                                         ? (evidencePool ?? []).filter(e => entry.evidenceIds.includes(e.id))
                                         : [];
@@ -777,6 +782,13 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                     );
                                 })}
                             </div>
+                            {currentGroupEntries.length === 0 && (
+                                <div className="g-card core-entry-card ts-12 text-secondary">
+                                    {coreSearchQuery
+                                        ? `没有匹配「${coreSearch.trim()}」的认知条目。`
+                                        : "这个分类下还没有认知条目。"}
+                                </div>
+                            )}
                         </>
                 )}
 
