@@ -1176,10 +1176,10 @@
   line-height: 1;
 }
 
-/* 这一行里的「⋯」按钮压扁成 22×20、圆角 2px（原 28×28 / 7px） */
+/* 这一行里的「⋯」按钮 22×22、圆角 2px（原 28×28 / 7px） */
 .core-entry-actions .core-entry-menu-btn {
   width: 22px;
-  height: 20px;
+  height: 22px;
   border-radius: 2px;
 }
 
@@ -1191,6 +1191,8 @@
   white-space: nowrap;
   line-height: 1.1;
   font-weight: 500;
+  /* 字号比 ts-11（9.9px）再大 2px，跟随「文字缩放」设置 */
+  font-size: calc(11.9px * var(--app-text-scale, 1));
   letter-spacing: 0.01em;
 }
 
