@@ -1366,9 +1366,7 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: row;
-  flex-wrap: nowrap;
-  /* 「上期嘉宾：」和人名（按钮）按中线对齐：两者字号不同也不会一高一低 */
-  align-items: center;
+  align-items: flex-end;
   justify-content: flex-start;
   gap: 4px;
   text-align: left;
@@ -1403,10 +1401,8 @@
   text-shadow: var(--mem-guest-shadow);
 }
 
-/* 收起态：一颗透明的文字按钮（无边框、无底色，和「上期嘉宾：」同一行、同一中线） */
+/* 收起态：一颗透明的文字按钮（无边框、无底色） */
 .mem-picker .mem-char-field {
-  display: inline-flex;
-  align-items: center;
   flex: 0 0 auto;
   width: auto;
   min-width: 0;
@@ -1422,7 +1418,6 @@
   gap: 0;
   color: var(--mem-guest-color);
   text-align: left;
-  line-height: 1;
   text-shadow: var(--mem-guest-shadow);
 }
 
@@ -1626,7 +1621,8 @@
   box-shadow: none;
   -webkit-appearance: none;
   appearance: none;
-  color: var(--c-text-title);
+  /* 输入中的文字：同样压淡一档，别比占位文字跳太多 */
+  color: var(--c-text);
   font-family: var(--mem-font-zh);
   font-size: calc(12.6px * var(--app-text-scale, 1));
   line-height: 1.2;
@@ -1642,7 +1638,8 @@
   justify-content: center;
   gap: calc(5px * var(--app-text-scale, 1));
   pointer-events: none;
-  color: var(--c-text-title);
+  /* 占位文字压淡一档：原来是主文字色（--c-text-title），在浅灰底上太重 */
+  color: var(--c-text);
   font-family: var(--mem-font-zh);
   font-size: calc(12.6px * var(--app-text-scale, 1));
   line-height: 1.2;
@@ -1654,7 +1651,8 @@
   flex: 0 0 auto;
   width: calc(13px * var(--app-text-scale, 1));
   height: calc(13px * var(--app-text-scale, 1));
-  color: var(--c-text);
+  /* 和占位文字同色，别比文字还深 */
+  color: inherit;
   stroke: currentColor;
 }
 
