@@ -330,12 +330,22 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     /** 分类页签里的搜索词（长期记忆页那种搜索栏）：只筛当前分类下的认知正文 */
     const [coreSearch, setCoreSearch] = useState("");
     const coreSearchQuery = coreSearch.trim().toLowerCase();
-    /** 当前分类下要显示的认知：有搜索词就筛，没有就原样 */
-    const currentGroupEntries = currentGroup
-        ? (coreSearchQuery
-            ? currentGroup.entries.filter(entry => entry.content.toLowerCase().includes(coreSearchQuery))
-            : currentGroup.entries)
-        : [];
+    /**
+     * 当前分类下要显示的认知：有搜索词就先筛，然后一律按「最近更新」排在前面。
+     * 只影响这一页的展示顺序 —— 存储层、注入顺序与历史版本的条目顺序都没动。
+     * updatedAt 相同（同一批自动更新一起写进来的）再按 createdAt 倒序、id 兜底。
+     */
+    const currentGroupEntries = (() => {
+        const list = currentGroup
+            ? (coreSearchQuery
+                ? currentGroup.entries.filter(entry => entry.content.toLowerCase().includes(coreSearchQuery))
+                : currentGroup.entries)
+            : [];
+        return [...list].sort((a, b) =>
+            (b.updatedAt || "").localeCompare(a.updatedAt || "")
+            || (b.createdAt || "").localeCompare(a.createdAt || "")
+            || a.id.localeCompare(b.id));
+    })();
 
     const notify = (text: string) => {
         setMessage(text);
