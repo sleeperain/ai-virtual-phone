@@ -358,3 +358,23 @@ export function setLastCoreSummarizedTimestamp(characterId: string, ts: string):
     if (typeof window === "undefined") return;
     kvSet(LAST_CORE_SUMMARY_TS_PREFIX + characterId, ts);
 }
+
+// ── 「上次打开」：上次查看的是谁的记忆库 ──
+// 记忆库首页靠它自动预选一个人，省得每次都要重选。
+const LAST_OPENED_CHAR_KEY = "ai_phone_mem_last_opened_char_v1";
+registerKvMigration(LAST_OPENED_CHAR_KEY);
+
+/** 上次查看过记忆库的角色 id；没记录过返回 null。 */
+export function getLastOpenedMemoryChar(): string | null {
+    if (typeof window === "undefined") return null;
+    const raw = (kvGet(LAST_OPENED_CHAR_KEY) || "").trim();
+    return raw || null;
+}
+
+/** 记下「刚刚查看了这个角色的记忆库」。 */
+export function setLastOpenedMemoryChar(characterId: string): void {
+    if (typeof window === "undefined") return;
+    const id = (characterId || "").trim();
+    if (!id) return;
+    kvSet(LAST_OPENED_CHAR_KEY, id);
+}

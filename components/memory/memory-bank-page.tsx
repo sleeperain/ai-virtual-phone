@@ -10,6 +10,7 @@ import { MemorySearchBar } from "./memory-search-bar";
 import { CoreProfilePanel, type CoreProfileActions } from "./core-profile-panel";
 import { Toggle } from "@/components/ui/form";
 import { loadCharacters } from "@/lib/character-storage";
+import { detectImageRegionTone } from "@/lib/bg-tone";
 import type { Character } from "@/lib/character-types";
 import type { MemoryEntry, MemoryConfig } from "@/lib/memory-types";
 import {
@@ -29,6 +30,8 @@ import {
     getMemoryCountByType,
     getLastSummarizedTimestamp,
     getLastCoreSummarizedTimestamp,
+    getLastOpenedMemoryChar,
+    setLastOpenedMemoryChar,
 } from "@/lib/memory-storage";
 import { hydrateChatStorage } from "@/lib/chat-storage";
 import { loadNativeTimeline, filterTimelineByAllowedSources, type NativeTimelineEntry } from "@/lib/short-term-assembler";
@@ -432,6 +435,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
     const [charPickerQuery, setCharPickerQuery] = useState("");
     const [charPickerDraft, setCharPickerDraft] = useState<string | null>(null);
     const charFieldInputRef = useRef<HTMLInputElement | null>(null);
+    /** 封面左下角那行「上期嘉宾：xxx」的配色：按封面图该区域的明暗自动选深浅字 */
+    const [guestTone, setGuestTone] = useState<"light" | "dark" | null>(null);
     const [entryMenuId, setEntryMenuId] = useState<string | null>(null);
     const [memoryEditor, setMemoryEditor] = useState<MemoryEditorState | null>(null);
     const [savingMemory, setSavingMemory] = useState(false);
@@ -683,6 +688,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
     // Reload detail data when view changes to detail
     useEffect(() => {
         if (view === "detail" && selectedCharId) {
+            // 不管从哪个入口进的详情，都记下「上次打开的是谁」
+            setLastOpenedMemoryChar(selectedCharId);
             setActiveTab("short");
             setExpandedId(null);
             setSearchQuery("");
@@ -744,8 +751,41 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
     };
 
     const handleSelectChar = (char: Character) => {
+        // 记下「上次打开的是谁」，首页下次进来自动预选它
+        setLastOpenedMemoryChar(char.id);
         onSelectChar(char.id);
     };
+
+    // 记忆库首页：进来时自动预选「上次打开」的那个人（那个角色还在的话）
+    useEffect(() => {
+        if (view !== "list") return;
+        if (characters.length === 0) return;
+        setPickedCharId(prev => {
+            if (prev) return prev;
+            const last = getLastOpenedMemoryChar();
+            if (!last) return prev;
+            return characters.some(item => item.character.id === last) ? last : prev;
+        });
+    }, [view, characters]);
+
+    // 封面左下角那行文字（上期嘉宾：xxx）按封面图对应区域的明暗自动选深浅色。
+    // 区域取图片下方的横带（文字就压在那一带）；采不到（无头像 / 跨域污染）就保持默认浅灰。
+    // characters 会随短期计数异步补齐反复变化，这里按「封面地址没变就别重采」挡住闪动。
+    const guestToneCoverRef = useRef<string>("");
+    useEffect(() => {
+        let cancelled = false;
+        const coverSrc = pickedCharId
+            ? (characters.find(item => item.character.id === pickedCharId)?.character.avatar || "")
+            : (resolveUserIdentity()?.avatarUrl || "");
+        if (guestToneCoverRef.current === coverSrc) return;
+        guestToneCoverRef.current = coverSrc;
+        setGuestTone(null);
+        if (!coverSrc) return;
+        void detectImageRegionTone(coverSrc, { x0: 0, y0: 0.7, x1: 0.9, y1: 1 })
+            .then(tone => { if (!cancelled) setGuestTone(tone); })
+            .catch(() => { /* 保持默认色 */ });
+        return () => { cancelled = true; };
+    }, [pickedCharId, characters]);
 
     /**
      * 批量把某一类记忆全部移进「最近删除」。
@@ -3471,8 +3511,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
                 </div>
 
                 {/* ⑤ 本期嘉宾：压在封面左下角，显示当前选中的人名（点它同样能开选人弹窗） */}
-                <div className="mem-char-select">
-                    <span className="mem-guest-label">本期嘉宾：</span>
+                <div className="mem-char-select" data-guest-tone={guestTone ?? undefined}>
+                    <span className="mem-guest-label">上期嘉宾：</span>
                     <button
                         type="button"
                         className={`mem-char-field${pickedCharName ? "" : " is-placeholder"}`}

@@ -168,6 +168,51 @@ export async function detectImageBrightness(url: string): Promise<"light" | "dar
   return colorBrightness(color || { r: 248, g: 247, b: 242 }) < 128 ? "dark" : "light";
 }
 
+/** 采样区域（按图片宽高的 0~1 比例给出）。用于「压在图上那一行字」按背景选深浅色。 */
+export type SampleRegion = { x0: number; y0: number; x1: number; y1: number };
+
+/** 用缓存像素按比例矩形算平均色（透明像素先合成到白底上）。 */
+function averageSamplePixelsInRegion(pixels: Uint8ClampedArray, region: SampleRegion): RgbColor | null {
+  const toIndex = (v: number) => Math.max(0, Math.min(SAMPLE_SIDE, Math.round(v * SAMPLE_SIDE)));
+  const x0 = Math.min(SAMPLE_SIDE - 1, toIndex(region.x0));
+  const y0 = Math.min(SAMPLE_SIDE - 1, toIndex(region.y0));
+  const x1 = Math.max(x0 + 1, toIndex(region.x1));
+  const y1 = Math.max(y0 + 1, toIndex(region.y1));
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+  let weight = 0;
+  for (let y = y0; y < y1; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const i = (y * SAMPLE_SIDE + x) * 4;
+      if (i + 3 >= pixels.length) continue;
+      const alpha = pixels[i + 3] / 255;
+      red += (pixels[i] * alpha) + (255 * (1 - alpha));
+      green += (pixels[i + 1] * alpha) + (255 * (1 - alpha));
+      blue += (pixels[i + 2] * alpha) + (255 * (1 - alpha));
+      weight += 1;
+    }
+  }
+  return weight > 0 ? { r: red / weight, g: green / weight, b: blue / weight } : null;
+}
+
+/**
+ * 采样图片某一区域的明暗。
+ * 返回 "light" = 该区域偏亮（上面压深字），"dark" = 偏暗（上面压浅字）；
+ * 采不到（跨域图片污染画布 / 解码失败）返回 null，调用方保持原样即可。
+ * 与 sampleImageColor 共用同一份缓存像素，同一张图只解码一次。
+ */
+export async function detectImageRegionTone(
+  url: string,
+  region: SampleRegion = { x0: 0, y0: 0, x1: 1, y1: 1 },
+): Promise<"light" | "dark" | null> {
+  const pixels = await loadSamplePixels(url);
+  if (!pixels) return null;
+  const color = averageSamplePixelsInRegion(pixels, region);
+  if (!color) return null;
+  return colorBrightness(color) < 128 ? "dark" : "light";
+}
+
 /**
  * 检测任意 DOM 元素的视觉背景颜色。
  * 依次检查 background-image（URL）和 background-color。

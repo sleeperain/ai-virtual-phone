@@ -1126,10 +1126,11 @@
          .mem-picker-masthead     刊头三行 + VOL.26 + 当天日期
          .mem-picker-nav          ← Back（左） / 竖排日期 12 / 31（右，点开记忆设置）
          .mem-picker-heading      MEMORY + 副标题
-         .mem-picker-cover-wrap   3:4 封面，宽 62%，左基准线 7%
-         .mem-char-select         「本期嘉宾：」+ 角色下拉（压在封面左下角）
+         .mem-picker-cover-wrap   3:4 封面（本身就是按钮，点它弹选人弹窗）
+         .mem-char-select         「上期嘉宾：」+ 当前选中人名（压在封面左下角，点它同样开弹窗）
          .mem-picker-prompt       两行提示语
          .mem-picker-action       View their memories →
+     进来时会自动预选「上次打开」的那个人（lib/memory-storage 的 getLastOpenedMemoryChar）。
    这里全是普通样式：文案是真实文本节点，没有伪元素 content、没有 font-size:0、
    没有 display:contents / order 重排。
    字体：英文 Times New Roman，中文思源宋体（Source Han Serif SC，
@@ -1143,8 +1144,10 @@
   --mem-font-zh: "Source Han Serif SC", "Noto Serif SC", "Times New Roman", Times, serif;
   /* 全页统一左基准线 */
   --mem-left: 7%;
-  /* 「本期嘉宾：」+ 角色名共用的浅灰 */
+  /* 「上期嘉宾：」+ 角色名共用的浅灰（压在深色图上时的默认值） */
   --mem-guest-color: #C6C9CE;
+  /* 压在图上时给文字托底用的一点阴影（浅色图时换成白影，见下面的 data-guest-tone） */
+  --mem-guest-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1345,9 +1348,9 @@
   opacity: 0.85;
 }
 
-/* ── ⑤ 本期嘉宾：压在封面左下角 ── */
+/* ── ⑤ 上期嘉宾：压在封面左下角 ── */
 .mem-picker .mem-char-select {
-  /* 下滑列表宽度 = 这一行的宽度 = 封面宽度 */
+  /* 这一行的宽度 = 封面宽度 */
   width: 62%;
   margin: calc(-38px * var(--app-text-scale, 1)) auto 0 var(--mem-left);
   padding: 0 0 0 calc(12px * var(--app-text-scale, 1));
@@ -1361,6 +1364,20 @@
   z-index: 2;
 }
 
+/* 文字压在图上：颜色随封面图那一条横带的明暗自动切换。
+   data-guest-tone 由 memory-bank-page.tsx 用 lib/bg-tone 的 detectImageRegionTone 采出来：
+     light → 图偏亮，压深色字；dark → 图偏暗，压浅色字（默认值）。
+   采不到（没头像 / 跨域图读不出像素）时不打这个属性，沿用默认的浅灰。 */
+.mem-picker .mem-char-select[data-guest-tone="light"] {
+  --mem-guest-color: #2C3440;
+  --mem-guest-shadow: 0 1px 6px rgba(255, 255, 255, 0.55);
+}
+
+.mem-picker .mem-char-select[data-guest-tone="dark"] {
+  --mem-guest-color: #C6C9CE;
+  --mem-guest-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
 .mem-guest-label {
   flex: 0 0 auto;
   align-self: center;
@@ -1370,7 +1387,7 @@
   letter-spacing: 0.2px;
   white-space: nowrap;
   color: var(--mem-guest-color);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  text-shadow: var(--mem-guest-shadow);
 }
 
 /* 收起态：一颗透明的文字按钮（无边框、无底色） */
@@ -1390,7 +1407,7 @@
   gap: 0;
   color: var(--mem-guest-color);
   text-align: left;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  text-shadow: var(--mem-guest-shadow);
 }
 
 .mem-picker .mem-char-value {
