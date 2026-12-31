@@ -202,206 +202,14 @@
   white-space: nowrap;
 }
 
-/* ══════════════════════════════════════════
-   记忆库首页：角色选择方框 + 下拉检索列表
-   收起时是一个方框（未选显示「请选择…」），点开方框变输入框，
-   下方展开人名列表，固定露 4.5 行，超出上下滑动
-   ══════════════════════════════════════════ */
+/* 首页的选人控件（.mem-char-select / .mem-char-field / .mem-guest-label）
+   与选人弹窗（.mem-char-sheet 等）的样式都在本文件后半的
+   「记忆库首页（.mem-picker）· 左对齐刊式版式」一节里，这里不再重复。 */
 
-.mem-char-select {
-  /* 下拉列表的固定行高，4.5 行的可视高度按它推算 */
-  --mem-char-row: 40px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  width: 100%;
-  min-width: 0;
-}
-
-.mem-char-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--c-card-border);
-  background: var(--c-input);
-  color: var(--c-text-title);
-  font-size: 14px;
-  line-height: 1.4;
-  text-align: left;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-}
-
-.mem-char-field:active {
-  opacity: 0.78;
-}
-
-.mem-char-field.is-open {
-  border-color: color-mix(in srgb, var(--c-icon-active) 55%, transparent);
-  cursor: text;
-}
-
-/* 展开后点在输入框上不该闪一下变淡 */
-.mem-char-field.is-open:active {
-  opacity: 1;
-}
-
-.mem-char-value {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mem-char-field.is-placeholder .mem-char-value {
-  color: var(--c-icon);
-}
-
-.mem-char-chevron {
-  flex-shrink: 0;
-  color: var(--c-icon);
-  transition: transform 0.18s ease;
-}
-
-.mem-char-chevron.is-open {
-  transform: rotate(180deg);
-}
-
-.mem-char-field-icon {
-  flex-shrink: 0;
-  color: var(--c-icon);
-}
-
-.mem-char-input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--c-text);
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.mem-char-input::placeholder {
-  color: var(--c-icon);
-}
-
-.mem-char-field-toggle {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-
-/* 首页卡片原本是 overflow: hidden，会把绝对定位的浮层裁掉；
-   卡片无圆角、封面图由 .mem-picker-cover-clip 自己裁，放开裁剪不影响撕纸缺口。
-   （components.css 里那条保留原样，这里后加载直接覆盖） */
+/* 卡片不再裁剪溢出（封面图由 .mem-picker-cover-clip 自己裁） */
 .mem-picker-card,
 .mem-picker {
   overflow: visible;
-}
-
-/* 浮层下拉：绝对定位贴在方框下方，不占文档流，
-   展开时下方的撕纸线/按钮一个都不移动，列表直接盖在上面 */
-.mem-char-dropdown {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  z-index: 30;
-  box-sizing: border-box;
-  /* 4.5 行 + 上下各 1px 边框：让第 5 行只露半行，提示还能继续滑 */
-  max-height: calc(var(--mem-char-row) * 4.5 + 2px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  border-radius: 10px;
-  border: 1px solid var(--c-panel-border);
-  background: var(--c-panel);
-  box-shadow: 0 6px 18px color-mix(in srgb, #000 12%, transparent);
-  scrollbar-width: none;
-  animation: mem-char-dropdown-in 0.16s ease-out;
-}
-
-@keyframes mem-char-dropdown-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.mem-char-dropdown::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.mem-char-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  box-sizing: border-box;
-  height: var(--mem-char-row);
-  padding: 0 12px;
-  border: 0;
-  background: none;
-  color: var(--c-text-title);
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.mem-char-option + .mem-char-option {
-  border-top: 1px solid color-mix(in srgb, var(--c-icon) 16%, transparent);
-}
-
-.mem-char-option:active {
-  background: color-mix(in srgb, var(--c-icon) 12%, transparent);
-}
-
-.mem-char-option.is-selected {
-  font-weight: 600;
-  color: var(--c-icon-active);
-}
-
-.mem-char-option-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mem-char-option-check {
-  flex-shrink: 0;
-  color: var(--c-icon-active);
-}
-
-.mem-char-empty {
-  margin: 0;
-  padding: 14px 12px;
-  font-size: 12px;
-  color: var(--c-icon);
-  text-align: center;
 }
 
 /* ══════════════════════════════════════════
@@ -1516,12 +1324,25 @@
   margin: 14px 0 0;
 }
 
+/* 封面本身是一颗按钮：点它弹选人弹窗。按钮默认样式全部抹平 */
 .mem-picker .mem-picker-cover-clip {
+  display: block;
   width: 62%;
   aspect-ratio: 3 / 4;
   margin: 0 auto 0 var(--mem-left);
+  padding: 0;
+  border: 0;
   border-radius: 0;
+  background: none;
   overflow: hidden;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mem-picker .mem-picker-cover-clip:active {
+  opacity: 0.85;
 }
 
 /* ── ⑤ 本期嘉宾：压在封面左下角 ── */
@@ -1582,28 +1403,6 @@
   font-size: calc(12.6px * var(--app-text-scale, 1));
   line-height: 1;
   color: var(--mem-guest-color);
-}
-
-/* 展开态：还是那一行，但要看得出是输入框（否则检索时点不着、也看不见） */
-.mem-picker .mem-char-field.is-open {
-  flex: 1 1 auto;
-  width: auto;
-  height: calc(30px * var(--app-text-scale, 1));
-  padding: 0 calc(8px * var(--app-text-scale, 1));
-  border-radius: 8px;
-  background: var(--c-panel);
-  box-shadow: 0 6px 18px color-mix(in srgb, #000 18%, transparent);
-  gap: 6px;
-  text-shadow: none;
-}
-
-.mem-picker .mem-char-field.is-open .mem-char-field-icon {
-  color: var(--c-icon);
-}
-
-.mem-picker .mem-char-field.is-open .mem-char-input {
-  font-family: var(--mem-font-zh);
-  font-size: calc(12.6px * var(--app-text-scale, 1));
 }
 
 /* ── ⑥ 两行提示语 ── */
@@ -1685,6 +1484,225 @@
 
 .mem-picker-go:not(:disabled):active {
   opacity: 0.55;
+}
+
+/* ══════════════════════════════════════════
+   选人弹窗（点封面弹出）
+   ──────────────────────────────────────────
+   结构（components/memory/memory-bank-page.tsx）：
+     .modal-overlay.modal-overlay-bottom.mem-char-overlay
+       .mem-char-sheet                      底部抽屉
+         .mem-char-modal-head               「< BACK」 / 「OK」
+         .mem-char-search                   搜索框（内嵌居中占位：🔎 + 提示语）
+         .mem-char-list                     人名列表（按拼音排序，细线分隔）
+           > .mem-char-item                 左：人名 / 右：灰色小字拼音
+   字体沿用 .mem-picker 上的两个变量；弹窗挂在 .mem-picker 内部，
+   所以变量天然继承得到。
+   ══════════════════════════════════════════ */
+
+.mem-char-overlay {
+  /* 抽屉底色铺到屏幕底：安全区自己补 */
+  align-items: flex-end;
+  background: color-mix(in srgb, var(--c-page-body-bg) 12%, rgba(0, 0, 0, 0.35));
+}
+
+.mem-char-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-height: 78%;
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  border-radius: 20px 20px 0 0;
+  background: var(--c-panel);
+  color: var(--c-text-title);
+  text-align: left;
+  animation: mem-char-sheet-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes mem-char-sheet-in {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+
+/* ── 顶栏：左 < BACK，右 OK ── */
+.mem-char-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+
+.mem-char-back,
+.mem-char-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--c-text-title);
+  font-family: var(--mem-font-en);
+  font-size: calc(11.7px * var(--app-text-scale, 1));
+  line-height: 1.2;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.12s ease;
+}
+
+.mem-char-back svg {
+  display: block;
+  flex: 0 0 auto;
+  width: calc(13px * var(--app-text-scale, 1));
+  height: calc(13px * var(--app-text-scale, 1));
+  color: inherit;
+  stroke: currentColor;
+}
+
+.mem-char-back:active,
+.mem-char-ok:active {
+  opacity: 0.5;
+}
+
+/* ── 搜索框：方形、8px 圆角、浅灰底、无边框无阴影 ── */
+.mem-char-search {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: 100%;
+  height: calc(38px * var(--app-text-scale, 1));
+  border-radius: 8px;
+  background: var(--c-input);
+  border: 0;
+  box-shadow: none;
+}
+
+.mem-char-search-input {
+  width: 100%;
+  height: 100%;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 0;
+  outline: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  -webkit-appearance: none;
+  appearance: none;
+  color: var(--c-text-title);
+  font-family: var(--mem-font-zh);
+  font-size: calc(12.6px * var(--app-text-scale, 1));
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* 空着时：🔎 + 「你想查看谁的记忆呢？」在框内正中（纯装饰，不吃点击） */
+.mem-char-search-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(5px * var(--app-text-scale, 1));
+  pointer-events: none;
+  color: var(--c-text-title);
+  font-family: var(--mem-font-zh);
+  font-size: calc(12.6px * var(--app-text-scale, 1));
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.mem-char-search-placeholder svg {
+  display: block;
+  flex: 0 0 auto;
+  width: calc(13px * var(--app-text-scale, 1));
+  height: calc(13px * var(--app-text-scale, 1));
+  color: var(--c-text);
+  stroke: currentColor;
+}
+
+/* ── 人名列表 ── */
+.mem-char-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.mem-char-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.mem-char-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: calc(11px * var(--app-text-scale, 1)) 2px;
+  border: 0;
+  background: none;
+  color: var(--c-text-title);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 条目之间：一条细线（首条不画） */
+.mem-char-item + .mem-char-item {
+  border-top: 1px solid color-mix(in srgb, var(--c-icon) 16%, transparent);
+}
+
+.mem-char-item:active {
+  background: color-mix(in srgb, var(--c-icon) 10%, transparent);
+}
+
+.mem-char-item-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mem-font-zh);
+  font-size: calc(13.5px * var(--app-text-scale, 1));
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--c-text-title);
+}
+
+.mem-char-item.is-selected .mem-char-item-name {
+  font-weight: 700;
+}
+
+.mem-char-item-pinyin {
+  flex: 0 0 auto;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mem-font-en);
+  font-size: calc(10.8px * var(--app-text-scale, 1));
+  line-height: 1.3;
+  letter-spacing: 0.2px;
+  color: var(--c-text);
+}
+
+.mem-char-empty {
+  margin: 0;
+  padding: 18px 4px;
+  font-family: var(--mem-font-zh);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  color: var(--c-icon);
+  text-align: center;
 }
 
 /* ── 页面外壳：记忆库首页把顶栏让给页面自己的「← Back + 日期」 ──

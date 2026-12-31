@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, useState, useEffect, useCallback, useRef, type CSSProperties, type ReactNode } from "react";
+import { pinyin } from "pinyin-pro";
 import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Feather, Edit3, X, Check, ChevronLeft, ChevronRight, ChevronDown, Filter, SlidersHorizontal, Sparkles, RotateCcw, RotateCw, History, ArrowLeft, ArrowRight, type LucideIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { MemoryTimeline } from "./memory-timeline";
@@ -343,6 +344,36 @@ function MemoryAppBudgetRow({
     );
 }
 
+/* ── 选人弹窗：人名的拼音（排序 + 右侧小字） ──
+   同一个名字会反复算（每次渲染都要排序），所以加一层缓存。 */
+
+const charPinyinCache = new Map<string, string>();
+
+/** 名字 → 无声调拼音（每个音节首字母大写，如「王小萌」→「Wang Xiao Meng」）。
+ *  非汉字（英文名等）原样返回；空名字返回空串。 */
+function charNamePinyin(name: string): string {
+    const raw = (name ?? "").trim();
+    if (!raw) return "";
+    const cached = charPinyinCache.get(raw);
+    if (cached !== undefined) return cached;
+    let result = raw;
+    try {
+        const syllables = pinyin(raw, { toneType: "none", type: "array" }) as string[];
+        const joined = syllables
+            .map(s => {
+                const word = (s ?? "").trim();
+                return word ? word.charAt(0).toUpperCase() + word.slice(1) : "";
+            })
+            .filter(Boolean)
+            .join(" ");
+        result = joined || raw;
+    } catch {
+        result = raw;
+    }
+    charPinyinCache.set(raw, result);
+    return result;
+}
+
 function relativeTime(isoStr: string): string {
     const diff = Date.now() - new Date(isoStr).getTime();
     const mins = Math.floor(diff / 60000);
@@ -395,11 +426,11 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
     /** 批量删除的二次确认：只移入回收站，不真删 */
     const [confirmClearAll, setConfirmClearAll] = useState<null | "core" | "long_term">(null);
     const [pickedCharId, setPickedCharId] = useState<string | null>(null);
-    /** 首页角色选择器：展开下拉 + 方框里输入的人名检索词 */
-    const [charPickerOpen, setCharPickerOpen] = useState(false);
+    /** 选人弹窗：是否打开、弹窗里搜索框的词、弹窗里「待确认」的选中项
+     *  （点 OK 才写回 pickedCharId，点 < BACK 直接丢掉） */
+    const [charModalOpen, setCharModalOpen] = useState(false);
     const [charPickerQuery, setCharPickerQuery] = useState("");
-    /** 首页角色选择器：容器（判断点外面收起）与输入框（选中后收键盘） */
-    const charSelectRef = useRef<HTMLDivElement | null>(null);
+    const [charPickerDraft, setCharPickerDraft] = useState<string | null>(null);
     const charFieldInputRef = useRef<HTMLInputElement | null>(null);
     const [entryMenuId, setEntryMenuId] = useState<string | null>(null);
     const [memoryEditor, setMemoryEditor] = useState<MemoryEditorState | null>(null);
@@ -689,19 +720,28 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
         return () => { cancelled = true; };
     }, [selectedCharId, expandedId, coreEntries]);
 
-    // 下拉展开时点页面别处收起：用 pointerdown 捕获阶段，先于按钮自身的 onClick
+    // 选人弹窗：打开时把当前选中项带进去当「待确认项」；
+    // 关掉时清空检索词（下次进来永远是干净的搜索框）。
+    // 故意不自动聚焦：一弹键盘就顶掉半屏，名单根本看不见，想搜再去点搜索框。
     useEffect(() => {
-        if (!charPickerOpen) return;
-        const handlePointerDown = (event: Event) => {
-            const node = charSelectRef.current;
-            const target = event.target;
-            if (node && target instanceof Node && node.contains(target)) return;
-            setCharPickerOpen(false);
+        if (charModalOpen) {
             setCharPickerQuery("");
-        };
-        document.addEventListener("pointerdown", handlePointerDown, true);
-        return () => document.removeEventListener("pointerdown", handlePointerDown, true);
-    }, [charPickerOpen]);
+            setCharPickerDraft(pickedCharId);
+            return;
+        }
+        setCharPickerQuery("");
+    }, [charModalOpen, pickedCharId]);
+
+    const openCharModal = () => setCharModalOpen(true);
+
+    /** 弹窗里的「< BACK」：不改变当前选中项，直接退出 */
+    const cancelCharModal = () => setCharModalOpen(false);
+
+    /** 弹窗里的「OK」：把待确认项写回去，再退出 */
+    const confirmCharModal = () => {
+        if (charPickerDraft) setPickedCharId(charPickerDraft);
+        setCharModalOpen(false);
+    };
 
     const handleSelectChar = (char: Character) => {
         onSelectChar(char.id);
@@ -3347,6 +3387,22 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
     const pickerDay = String(pickerToday.getDate()).padStart(2, "0");
     const pickerDateText = pickerToday.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
     const pickerRecordTotal = characters.reduce((s, c) => s + c.shortTermCount + c.coreCount + c.longTermCount, 0);
+    const pickedCharName = pickedCharId
+        ? characters.find(item => item.character.id === pickedCharId)?.character.name ?? ""
+        : "";
+
+    // 选人弹窗里的名单：按拼音首字母（整串拼音）排序，名字与拼音一起算好备用
+    const pickerKeyword = charPickerQuery.trim().toLowerCase();
+    const pickerRows = characters
+        .map(({ character }) => ({
+            character,
+            pinyinText: charNamePinyin(character.name),
+        }))
+        .filter(row => !pickerKeyword
+            || row.character.name.toLowerCase().includes(pickerKeyword)
+            || row.pinyinText.toLowerCase().replace(/\s+/g, "").includes(pickerKeyword.replace(/\s+/g, "")))
+        .sort((a, b) => a.pinyinText.toLowerCase().localeCompare(b.pinyinText.toLowerCase(), "en")
+            || a.character.name.localeCompare(b.character.name, "zh"));
 
     return (
         <div className="mem-picker">
@@ -3389,9 +3445,14 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
                     <p className="mem-picker-heading-sub">Every moment we shared becomes a timeless memory</p>
                 </div>
 
-                {/* ④ 封面（3:4，宽 62%，左 7%） */}
+                {/* ④ 封面（3:4，宽 62%，左 7%）。点它弹出选人列表 */}
                 <div className="mem-picker-cover-wrap">
-                    <div className="mem-picker-cover-clip">
+                    <button
+                        type="button"
+                        className="mem-picker-cover-clip"
+                        onClick={openCharModal}
+                        aria-label="选择要查看记忆的角色"
+                    >
                         {(() => {
                             const coverSrc = pickedCharId
                                 ? (characters.find(c => c.character.id === pickedCharId)?.character.avatar || "")
@@ -3406,90 +3467,20 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
                                 />
                             ) : null;
                         })()}
-                    </div>
+                    </button>
                 </div>
 
-                {/* ⑤ 本期嘉宾：角色选择（压在封面左下角）。
-                    点方框展开并变成检索输入框，列表固定露 4.5 行，超出上下滑动 */}
-                {(() => {
-                    const keyword = charPickerQuery.trim().toLowerCase();
-                    const pickedName = pickedCharId
-                        ? characters.find(item => item.character.id === pickedCharId)?.character.name ?? ""
-                        : "";
-                    const visibleChars = keyword
-                        ? characters.filter(item => item.character.name.toLowerCase().includes(keyword))
-                        : characters;
-                    return (
-                        <div className="mem-char-select" ref={charSelectRef}>
-                            <span className="mem-guest-label">本期嘉宾：</span>
-                            {charPickerOpen ? (
-                                <div className="mem-char-field is-open">
-                                    <Search size={15} strokeWidth={1.8} className="mem-char-field-icon" />
-                                    {/* 展开时不自动聚焦：一弹键盘就顶掉半屏，列表根本看不见。
-                                        想看全部人名就直接点；想检索再点方框输入 */}
-                                    <input
-                                        ref={charFieldInputRef}
-                                        type="text"
-                                        className="mem-char-input"
-                                        value={charPickerQuery}
-                                        placeholder="输入人名检索…"
-                                        aria-label="检索角色人名"
-                                        onChange={event => setCharPickerQuery(event.target.value)}
-                                    />
-                                    <button
-                                        type="button"
-                                        className="mem-char-field-toggle"
-                                        aria-label="收起人名列表"
-                                        onClick={() => {
-                                            charFieldInputRef.current?.blur();
-                                            setCharPickerOpen(false);
-                                            setCharPickerQuery("");
-                                        }}
-                                    >
-                                        <ChevronDown size={16} strokeWidth={1.8} className="mem-char-chevron is-open" />
-                                    </button>
-                                </div>
-                            ) : (
-                                <button
-                                    type="button"
-                                    className={`mem-char-field${pickedName ? "" : " is-placeholder"}`}
-                                    onClick={() => setCharPickerOpen(true)}
-                                >
-                                    <span className="mem-char-value">{pickedName || "请选择…"}</span>
-                                </button>
-                            )}
-
-                            {charPickerOpen && (
-                                <div className="mem-char-dropdown" role="listbox" aria-label="角色人名列表">
-                                    {visibleChars.length === 0 ? (
-                                        <p className="mem-char-empty">没有匹配的人名</p>
-                                    ) : (
-                                        visibleChars.map(({ character }) => (
-                                            <button
-                                                key={character.id}
-                                                type="button"
-                                                role="option"
-                                                aria-selected={pickedCharId === character.id}
-                                                className={`mem-char-option${pickedCharId === character.id ? " is-selected" : ""}`}
-                                                onClick={() => {
-                                                    charFieldInputRef.current?.blur();
-                                                    setPickedCharId(character.id);
-                                                    setCharPickerOpen(false);
-                                                    setCharPickerQuery("");
-                                                }}
-                                            >
-                                                <span className="mem-char-option-name">{character.name}</span>
-                                                {pickedCharId === character.id && (
-                                                    <Check size={14} strokeWidth={2} className="mem-char-option-check" />
-                                                )}
-                                            </button>
-                                        ))
-                                    )}
-                                </div>
-                            )}
-                        </div>
-                    );
-                })()}
+                {/* ⑤ 本期嘉宾：压在封面左下角，显示当前选中的人名（点它同样能开选人弹窗） */}
+                <div className="mem-char-select">
+                    <span className="mem-guest-label">本期嘉宾：</span>
+                    <button
+                        type="button"
+                        className={`mem-char-field${pickedCharName ? "" : " is-placeholder"}`}
+                        onClick={openCharModal}
+                    >
+                        <span className="mem-char-value">{pickedCharName || "请选择…"}</span>
+                    </button>
+                </div>
 
                 {/* ⑥ 两行提示语 */}
                 <p className="mem-picker-prompt">
@@ -3510,6 +3501,70 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
                     </button>
                 </div>
             </div>
+
+            {/* 选人弹窗：点封面弹出。顶栏「< BACK / OK」→ 搜索框 → 人名列表（按拼音排序） */}
+            {charModalOpen ? (
+                <div
+                    className="modal-overlay modal-overlay-bottom mem-char-overlay"
+                    data-ui="modal"
+                    onClick={cancelCharModal}
+                >
+                    <div
+                        className="mem-char-sheet"
+                        data-ui="modal-sheet"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="选择角色"
+                        onClick={event => event.stopPropagation()}
+                    >
+                        <div className="mem-char-modal-head">
+                            <button type="button" className="mem-char-back" onClick={cancelCharModal}>
+                                <ChevronLeft size={13} strokeWidth={2.2} aria-hidden="true" />
+                                <span>BACK</span>
+                            </button>
+                            <button type="button" className="mem-char-ok" onClick={confirmCharModal}>OK</button>
+                        </div>
+
+                        {/* 搜索框：方形、8px 圆角、浅灰底、无边框无阴影；空着时内部居中「🔎 + 提示语」 */}
+                        <label className="mem-char-search">
+                            <input
+                                ref={charFieldInputRef}
+                                type="text"
+                                className="mem-char-search-input"
+                                value={charPickerQuery}
+                                onChange={event => setCharPickerQuery(event.target.value)}
+                                aria-label="检索角色人名"
+                            />
+                            {charPickerQuery === "" ? (
+                                <span className="mem-char-search-placeholder" aria-hidden="true">
+                                    <Search size={13} strokeWidth={1.9} />
+                                    <span>你想查看谁的记忆呢？</span>
+                                </span>
+                            ) : null}
+                        </label>
+
+                        <div className="mem-char-list" role="listbox" aria-label="角色人名列表">
+                            {pickerRows.length === 0 ? (
+                                <p className="mem-char-empty">没有匹配的人名</p>
+                            ) : (
+                                pickerRows.map(({ character, pinyinText }) => (
+                                    <button
+                                        key={character.id}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={charPickerDraft === character.id}
+                                        className={`mem-char-item${charPickerDraft === character.id ? " is-selected" : ""}`}
+                                        onClick={() => setCharPickerDraft(character.id)}
+                                    >
+                                        <span className="mem-char-item-name">{character.name}</span>
+                                        <span className="mem-char-item-pinyin">{pinyinText}</span>
+                                    </button>
+                                ))
+                            )}
+                        </div>
+                    </div>
+                </div>
+            ) : null}
         </div>
     );
 }

@@ -4975,51 +4975,6 @@
   position: relative;
 }
 
-.mem-picker-cover-title {
-  text-align: center;
-  font-size: calc(10.8px*var(--app-text-scale,1));
-  color: var(--c-text);
-  margin-top: 7px;
-  margin-bottom: 0;
-  letter-spacing: 1px;
-}
-
-.mem-picker-divider {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 2px 24px;
-  color: var(--c-icon);
-  font-size: calc(9px*var(--app-text-scale,1));
-}
-
-.mem-picker-divider::before,
-.mem-picker-divider::after {
-  content: "";
-  flex: 1;
-  border-top: 1.5px dashed var(--c-panel-border);
-}
-
-.mem-picker-cover-letter {
-  position: absolute;
-  font-size: calc(37.8px*var(--app-text-scale,1));
-  font-weight: 800;
-  font-style: italic;
-  color: var(--c-icon-active);
-  opacity: 0.75;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.mem-picker-letter-0 { top: 8%;  left: 5%;  transform: rotate(-15deg); }
-.mem-picker-letter-1 { top: 25%; right: 8%; transform: rotate(10deg); }
-.mem-picker-letter-2 { top: 50%; left: 15%; transform: rotate(-8deg); }
-.mem-picker-letter-3 { top: 45%; right: 20%; transform: rotate(18deg); }
-.mem-picker-letter-4 { top: 72%; left: 8%;  transform: rotate(5deg); }
-.mem-picker-letter-5 { top: 80%; right: 12%; transform: rotate(-12deg); }
-
-
 .mem-picker-cover-clip {
   width: 100%;
   aspect-ratio: 2 / 2.5;
@@ -5032,58 +4987,6 @@
   height: 100%;
   object-fit: cover;
   display: block;
-}
-
-.mem-picker-body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  padding: 16px 20px;
-  width: 100%;
-}
-
-.mem-picker-tear {
-  width: calc(100% + 48px);
-  margin: -12px -24px;
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 24px;
-}
-
-.mem-picker-tear::before,
-.mem-picker-tear::after {
-  content: "";
-  position: absolute;
-  width: 12px;
-  height: 24px;
-  background: var(--c-page-body-bg);
-  top: 0;
-}
-.mem-picker-tear::before {
-  left: 0;
-  border-radius: 0 12px 12px 0;
-}
-.mem-picker-tear::after {
-  right: 0;
-  border-radius: 12px 0 0 12px;
-}
-
-.mem-picker-tear-line {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 24px;
-  color: var(--c-icon);
-  font-size: calc(9px*var(--app-text-scale,1));
-}
-.mem-picker-tear-line::before,
-.mem-picker-tear-line::after {
-  content: "";
-  flex: 1;
-  border-top: 1.5px dashed var(--c-panel-border);
 }
 
 .mem-picker-card {
@@ -5116,42 +5019,6 @@
   color: var(--c-text);
 }
 
-.mem-picker-illust {
-  width: 140px;
-  height: 140px;
-  object-fit: contain;
-  margin: 20px 0;
-  opacity: 0.8;
-}
-
-.mem-picker .ui-chip {
-  padding: 5px 10px;
-  font-size: calc(10.8px*var(--app-text-scale,1));
-  border-style: dashed;
-}
-
-.mem-picker .ui-chip[data-selected] {
-  border-style: solid;
-}
-
-.mem-picker .ui-chip-lg {
-  padding: 10px 32px;
-  font-size: calc(12.6px*var(--app-text-scale,1));
-  border-style: dashed;
-}
-
-.mem-picker .ui-chip-lg[data-selected] {
-  border-style: solid;
-}
-
-.mem-picker-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 6px;
-}
-
 .mem-picker-action {
   padding-top: 0;
   width: 100%;
@@ -5159,17 +5026,6 @@
   padding-right: 20px;
   display: flex;
   justify-content: center;
-}
-
-.mem-picker-footer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  font-size: calc(8.1px*var(--app-text-scale,1));
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--c-text);
 }
 
 /* ── Memory Timeline ── */

@@ -246,19 +246,8 @@
   font-display: swap;
 }
 
-/* 记忆库票根字体 */
+/* 记忆库首页字体：西文 Times New Roman、中文思源宋体
+   （拉丁字母先命中 Times New Roman，汉字自动落回 Source Han Serif SC） */
 .mem-picker-prompt {
-  font-family: "Huiwen", serif;
-}
-
-.mem-picker-tear-line {
-  font-family: "Special Elite", cursive;
-}
-
-.mem-picker-cover-title {
-  font-family: "Special Elite", cursive;
-}
-
-.mem-picker-cover-letter {
-  font-family: "Special Elite", cursive;
+  font-family: "Times New Roman", Times, "Source Han Serif SC", "Noto Serif SC", serif;
 }
