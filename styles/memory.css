@@ -235,7 +235,9 @@
    ──────────────────────────────────────────
    搜索栏下方一行、靠最右的「全部 ›」。
    菜单是**浮层**：绝对定位盖在列表上方（不把列表顶下去），
-   不描边，只用下阴影做出悬浮的立体感。
+   不描边、尖角（圆角 0）、底色用页面灰（--c-page-body-bg），
+   只保留向下的投影（卡片顶边以上不投影，见下面 .mem-group-menu 的 clip-path）。
+   选中的分组标签写法：全部 / 2026年 / 2026年10月。
    内容从上到下：
      [全部]
      2026年（加粗的年份标题，只是分组名，点它不筛）
@@ -316,12 +318,14 @@
   -webkit-overflow-scrolling: touch;
   padding: 14px;
   border: 0;
-  border-radius: 14px;
-  /* 面板不描边；阴影只往下投（负的 spread 把上方的扩散收掉，顶部不再泛黑） */
-  background: var(--c-panel, #fff);
-  box-shadow:
-    0 14px 30px -8px color-mix(in srgb, #000 24%, transparent),
-    0 3px 8px -6px color-mix(in srgb, #000 14%, transparent);
+  /* 尖角：圆角归零 */
+  border-radius: 0;
+  /* 底色 = 页面（页签所在页）的灰，跟底下的页面同色 */
+  background: var(--c-page-body-bg, #F1F2F6);
+  /* 只留向下的投影：上面那条 blur 会漫到卡片顶边以上，所以再用 clip-path 把
+     顶边以上整块裁掉（负值向左右下外扩，卡片内容和下方投影都不受影响） */
+  box-shadow: 0 16px 28px -12px color-mix(in srgb, #000 22%, transparent);
+  clip-path: inset(0 -120px -120px -120px);
   animation: mem-group-menu-in 0.16s ease-out;
   /* 面板内按钮（全部 / 月份）的框线与文字色：灰（年份标题不跟着变，仍是主文字色） */
   --mem-chip-color: var(--c-text, #797E85);

@@ -1698,15 +1698,12 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
                     months: [...months].sort((a, b) => b - a),
                 }));
         })();
-        // 当前分组标签：全部 / 2026年 / 2026年 · 五月
+        // 当前分组标签：全部 / 2026年 / 2026年10月（月份直接用数字，好认）
         const groupFilterLabel = !longTermYearFilter && longTermMonthFilter === null
             ? "全部"
-            : [
-                longTermYearFilter ? `${longTermYearFilter}年` : "",
-                longTermMonthFilter === null ? "" : formatMonthLabel(longTermMonthFilter),
-            ]
-                .filter(Boolean)
-                .join(" · ");
+            : longTermMonthFilter === null
+                ? `${longTermYearFilter ?? ""}年`.replace(/^年$/, "")
+                : `${longTermYearFilter ?? ""}年${longTermMonthFilter}月`;
 
         // Filter or rank entries when search query is active
         const trimmedQ = searchQuery.trim().toLowerCase();
