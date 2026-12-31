@@ -579,36 +579,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     return (
         // 最外层不再套一个 g-card：每个页签一张卡片，内容直接排在「核心」页签的滚动区里
         <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
-            {/* 新增一条认知（由羽毛菜单的「新增一条认知」打开，放在列表上方免得被条目挡住） */}
-            {adding && (
-                <div style={{ padding: 8, border: "1px solid rgba(128,128,128,.22)", borderRadius: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-                    <span className="ts-14" style={{ fontWeight: 700 }}>新增一条认知</span>
-                    <select
-                        className="ui-input ui-input-inline ts-12"
-                        value={newCategory}
-                        onChange={e => setNewCategory(e.target.value as CoreCategory)}
-                    >
-                        {CORE_CATEGORIES.map(c => (
-                            <option key={c} value={c}>{CORE_CATEGORY_LABELS[c]}</option>
-                        ))}
-                    </select>
-                    <textarea
-                        className="ui-input ts-12"
-                        rows={2}
-                        placeholder={`例如：${characterName}不打算再替别人决定自己的事。`}
-                        value={newContent}
-                        onChange={e => setNewContent(e.target.value)}
-                    />
-                    <div style={{ display: "flex", gap: 6 }}>
-                        <MiniBtn outline={false} onClick={submitAdd}>
-                            <Check size={12} />保存
-                        </MiniBtn>
-                        <MiniBtn onClick={() => { setAdding(false); setNewContent(""); }}>
-                            <X size={12} />取消
-                        </MiniBtn>
-                    </div>
-                </div>
-            )}
+            {/* 「新增一条认知」不再在列表上方摊一块内联表单：和编辑一样走底部弹窗
+                （见文件末尾，壳与长期记忆的手动编辑弹窗是同一套） */}
 
             {/* 分类页签：纯文字按钮，选中项只用「文字加粗加深 + 底部一根短杠」标记，
                 不再是浏览器标签页那套（没有 × 装饰、没有和卡片接在一起的圆角）。
@@ -736,34 +708,7 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                         : [];
                                     return (
                                         <div key={entry.id} className="g-card core-entry-card">
-                                            {editingId === entry.id ? (
-                                                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                                                    <select
-                                                        className="ui-input ui-input-inline ts-12"
-                                                        value={editingCategory}
-                                                        onChange={e => setEditingCategory(e.target.value as CoreCategory)}
-                                                    >
-                                                        {CORE_CATEGORIES.map(c => (
-                                                            <option key={c} value={c}>{CORE_CATEGORY_LABELS[c]}</option>
-                                                        ))}
-                                                    </select>
-                                                    <textarea
-                                                        className="ui-input ts-12"
-                                                        rows={3}
-                                                        value={editingContent}
-                                                        onChange={e => setEditingContent(e.target.value)}
-                                                    />
-                                                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
-                                                        <MiniBtn outline={false} onClick={saveEdit}>
-                                                            <Check size={12} />保存
-                                                        </MiniBtn>
-                                                        <MiniBtn onClick={() => setEditingId(null)}>
-                                                            <X size={12} />取消
-                                                        </MiniBtn>
-                                                    </div>
-                                                </div>
-                                            ) : (
-                                                <>
+                                            {/* 编辑走底部弹窗（见文件末尾），卡片里始终只显示正文 */}
                                                     {/* 认知正文本身就是展开依据的开关：点条目展开/收起它依据的长期记忆 */}
                                                     <div
                                                         className="ts-13 core-entry-body"
@@ -815,8 +760,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                             onDelete={() => setDeleteTarget({ id: entry.id, content: entry.content })}
                                                         />
                                                     </div>
-                                                </>
-                                            )}
                                         </div>
                                     );
                                 })}
@@ -917,6 +860,98 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                 )}
             </div>
             )}
+
+            {/* ── 编辑 / 新增核心认知的弹窗 ──
+                外壳与长期记忆的「手动编辑记忆」弹窗是同一套（.modal-overlay-bottom +
+                .modal-sheet.mem-edit-sheet + 同一个 header / body / 底部主按钮），
+                交互一致：左上角 × 取消、右上角 ✓ 或底部按钮保存、点遮罩收起。
+                字段只留核心认知真正有的两个：分类、认知正文 —— 事件日期 / 重要性 /
+                检索关键词 / 记忆清洗 是长期记忆（MemoryEntry）才有的东西，这里不带。
+                保存仍然走 updateCoreEntryManually / addCoreEntryManually + commitCoreProfile。 */}
+            {(editingId || adding) && (() => {
+                const isEdit = Boolean(editingId);
+                const content = isEdit ? editingContent : newContent;
+                const category = isEdit ? editingCategory : newCategory;
+                const canSave = content.trim().length > 0;
+                const setContent = (value: string) => (isEdit ? setEditingContent(value) : setNewContent(value));
+                const setCategory = (value: CoreCategory) => (isEdit ? setEditingCategory(value) : setNewCategory(value));
+                const closeSheet = () => {
+                    if (isEdit) {
+                        setEditingId(null);
+                        return;
+                    }
+                    setAdding(false);
+                    setNewContent("");
+                };
+                const submitSheet = () => {
+                    if (!canSave) return;
+                    if (isEdit) saveEdit();
+                    else submitAdd();
+                };
+                return (
+                    <div
+                        className="modal-overlay modal-overlay-bottom"
+                        data-ui="modal"
+                        onClick={closeSheet}
+                    >
+                        <div
+                            className="modal-sheet mem-edit-sheet"
+                            data-ui="modal-sheet"
+                            onClick={event => event.stopPropagation()}
+                        >
+                            <div className="modal-header" data-ui="modal-header">
+                                <button
+                                    type="button"
+                                    className="modal-header-btn modal-header-btn-muted"
+                                    onClick={closeSheet}
+                                >
+                                    <X size={18} />
+                                </button>
+                                <h3 className="modal-title">{isEdit ? "编辑核心认知" : "新增核心认知"}</h3>
+                                <button
+                                    type="button"
+                                    className="modal-header-btn modal-header-btn-action"
+                                    onClick={submitSheet}
+                                    disabled={!canSave}
+                                >
+                                    <Check size={18} />
+                                </button>
+                            </div>
+                            <div className="modal-body mem-edit-body" data-ui="modal-body">
+                                <div className="core-edit-sheet-field">
+                                    <span className="ts-11 text-secondary">分类</span>
+                                    <select
+                                        className="ui-select ts-12"
+                                        value={category}
+                                        onChange={event => setCategory(event.target.value as CoreCategory)}
+                                    >
+                                        {CORE_CATEGORIES.map(c => (
+                                            <option key={c} value={c}>{CORE_CATEGORY_LABELS[c]}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <textarea
+                                    className="ui-textarea mem-edit-textarea"
+                                    value={content}
+                                    placeholder={`例如：${characterName}不打算再替别人决定自己的事。`}
+                                    onChange={event => setContent(event.target.value)}
+                                />
+                                <div className="mem-edit-footer">
+                                    <span>{content.trim().length} 字</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    className="ui-btn ui-btn-primary mem-edit-save-btn"
+                                    onClick={submitSheet}
+                                    disabled={!canSave}
+                                >
+                                    {isEdit ? "保存修改" : "保存认知"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
 
             {/* 确认框 */}
             {deleteTarget && (
