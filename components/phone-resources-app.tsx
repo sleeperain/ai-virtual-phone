@@ -112,24 +112,35 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onInitialPag
                 : "资源库";
 
     const showSettingsIcon = currentPage === "memory" && memoryView !== "settings";
+    // 记忆库首页（选角色的那一页）自己排头部：「← Back + 竖排日期」写在页面里，
+    // PageShell 的顶栏整条让位（样式见 styles/memory.css 的 .mem-picker-shell）。
+    const isMemoryList = currentPage === "memory" && memoryView === "list";
+
+    const openMemorySettings = () => {
+        // 从列表页进设置时不该带着上一次看过的角色，
+        // 否则角色级操作（手动操作 / 记忆认知）会对一个没在看的角色生效
+        if (memoryView === "list") {
+            setMemoryCharId("");
+            setMemoryCharName("");
+        }
+        setPrevMemoryView(memoryView);
+        setMemoryView("settings");
+    };
+
+    const shellClassName = currentPage === "memory" && memoryView === "detail"
+        ? "mem-detail"
+        : isMemoryList
+            ? "mem-picker-shell"
+            : undefined;
 
     return (
         <PageShell
             title={title}
             onBack={handleBack}
-            className={currentPage === "memory" && memoryView === "detail" ? "mem-detail" : undefined}
+            className={shellClassName}
             rightAction={showSettingsIcon ? (
                 <button
-                    onClick={() => {
-                        // 从列表页进设置时不该带着上一次看过的角色，
-                        // 否则角色级操作（手动操作 / 记忆认知）会对一个没在看的角色生效
-                        if (memoryView === "list") {
-                            setMemoryCharId("");
-                            setMemoryCharName("");
-                        }
-                        setPrevMemoryView(memoryView);
-                        setMemoryView("settings");
-                    }}
+                    onClick={openMemorySettings}
                     className="page-back-btn"
                     type="button"
                     aria-label="更多"
@@ -173,6 +184,8 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onInitialPag
                         selectedCharId={memoryCharId}
                         onSelectChar={handleSelectChar}
                         onNotice={onNotice}
+                        onBack={handleBack}
+                        onOpenSettings={openMemorySettings}
                     />
                 )}
             </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Component, useState, useEffect, useCallback, useRef, type CSSProperties, type ReactNode } from "react";
-import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Feather, Edit3, X, Check, ChevronLeft, ChevronRight, ChevronDown, Filter, SlidersHorizontal, Sparkles, RotateCcw, RotateCw, History, type LucideIcon } from "lucide-react";
+import { Trash2, Zap, Clock, Users, Archive, AlertCircle, Search, Brain, FileText, MoreHorizontal, Plus, Feather, Edit3, X, Check, ChevronLeft, ChevronRight, ChevronDown, Filter, SlidersHorizontal, Sparkles, RotateCcw, RotateCw, History, ArrowLeft, ArrowRight, type LucideIcon } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { MemoryTimeline } from "./memory-timeline";
 import { MemorySearchBar } from "./memory-search-bar";
@@ -369,9 +369,13 @@ type Props = {
     selectedCharId?: string;
     onSelectChar: (charId: string) => void;
     onNotice?: (msg: string) => void;
+    /** 记忆库首页左上角那颗「← Back」（首页头部由页面自己排，不走 PageShell 顶栏） */
+    onBack?: () => void;
+    /** 记忆库首页右上角的竖排日期，点开进「记忆设置」 */
+    onOpenSettings?: () => void;
 };
 
-export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }: Props) {
+export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, onBack, onOpenSettings }: Props) {
     const [config, setConfig] = useState<MemoryConfig>(loadMemoryConfig);
     const [characters, setCharacters] = useState<CharacterMemoryInfo[]>([]);
     const [activeTab, setActiveTab] = useState<MemoryTab>("short");
@@ -3336,15 +3340,57 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
     }
 
     // ── Character List View ──
+    // 版式是「左对齐刊式」：下面 JSX 的书写顺序 = 屏幕上从上到下的顺序，
+    // 想让谁在前就把谁往前写，不需要 CSS order / display:contents。
+    const pickerToday = new Date();
+    const pickerMonth = String(pickerToday.getMonth() + 1).padStart(2, "0");
+    const pickerDay = String(pickerToday.getDate()).padStart(2, "0");
+    const pickerDateText = pickerToday.toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
+    const pickerRecordTotal = characters.reduce((s, c) => s + c.shortTermCount + c.coreCount + c.longTermCount, 0);
+
     return (
         <div className="mem-picker">
             <div className="mem-picker-card">
-                <p className="mem-picker-cover-title">Every moment we shared becomes a timeless memory</p>
-                <div className="mem-picker-divider"><span>✦</span></div>
+                {/* ① 刊头：记忆观察员 / 角色数与记录数 / VOL.26 / 当天日期 */}
+                <div className="mem-picker-masthead">
+                    <span>OBSERVER · 记忆观察员</span>
+                    <span>{characters.length} PROFILES · {pickerRecordTotal} RECORDS</span>
+                    <span>VOL.26</span>
+                    <span>{pickerDateText}</span>
+                </div>
+
+                {/* ② ← Back（左）+ 竖排日期 12 / 31（右，点它进记忆设置） */}
+                <div className="mem-picker-nav">
+                    {onBack ? (
+                        <button type="button" className="mem-picker-back" onClick={onBack}>
+                            <ArrowLeft size={12} strokeWidth={2} aria-hidden="true" />
+                            <span>Back</span>
+                        </button>
+                    ) : (
+                        <span className="mem-picker-back-spacer" />
+                    )}
+                    {onOpenSettings ? (
+                        <button
+                            type="button"
+                            className="mem-picker-settings"
+                            onClick={onOpenSettings}
+                            aria-label="记忆设置"
+                        >
+                            <span className="mem-picker-settings-num">{pickerMonth}</span>
+                            <span className="mem-picker-settings-slash">/</span>
+                            <span className="mem-picker-settings-num">{pickerDay}</span>
+                        </button>
+                    ) : null}
+                </div>
+
+                {/* ③ 标题块：MEMORY + 副标题 */}
+                <div className="mem-picker-heading">
+                    <h2 className="mem-picker-heading-title">MEMORY</h2>
+                    <p className="mem-picker-heading-sub">Every moment we shared becomes a timeless memory</p>
+                </div>
+
+                {/* ④ 封面（3:4，宽 62%，左 7%） */}
                 <div className="mem-picker-cover-wrap">
-                    {"MEMORY".split("").map((ch, i) => (
-                        <span key={i} className={`mem-picker-cover-letter mem-picker-letter-${i}`}>{ch}</span>
-                    ))}
                     <div className="mem-picker-cover-clip">
                         {(() => {
                             const coverSrc = pickedCharId
@@ -3363,113 +3409,105 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
                     </div>
                 </div>
 
-                <div className="mem-picker-body">
-                    <p className="mem-picker-prompt">
-                        你想查看谁的记忆呢？<br />
-                        <span className="mem-picker-hint">点击TA的卡片查看吧</span>
-                    </p>
-
-                    {/* 角色选择：方框下拉（原来是一排人名按钮）。点方框展开并变成检索输入框，
-                        列表固定露 4.5 行，超出部分上下滑动 */}
-                    {(() => {
-                        const keyword = charPickerQuery.trim().toLowerCase();
-                        const pickedName = pickedCharId
-                            ? characters.find(item => item.character.id === pickedCharId)?.character.name ?? ""
-                            : "";
-                        const visibleChars = keyword
-                            ? characters.filter(item => item.character.name.toLowerCase().includes(keyword))
-                            : characters;
-                        return (
-                            <div className="mem-char-select" ref={charSelectRef}>
-                                {charPickerOpen ? (
-                                    <div className="mem-char-field is-open">
-                                        <Search size={15} strokeWidth={1.8} className="mem-char-field-icon" />
-                                        {/* 展开时不自动聚焦：一弹键盘就顶掉半屏，列表根本看不见。
-                                            想看全部人名就直接点；想检索再点方框输入 */}
-                                        <input
-                                            ref={charFieldInputRef}
-                                            type="text"
-                                            className="mem-char-input"
-                                            value={charPickerQuery}
-                                            placeholder="输入人名检索…"
-                                            aria-label="检索角色人名"
-                                            onChange={event => setCharPickerQuery(event.target.value)}
-                                        />
-                                        <button
-                                            type="button"
-                                            className="mem-char-field-toggle"
-                                            aria-label="收起人名列表"
-                                            onClick={() => {
-                                                charFieldInputRef.current?.blur();
-                                                setCharPickerOpen(false);
-                                                setCharPickerQuery("");
-                                            }}
-                                        >
-                                            <ChevronDown size={16} strokeWidth={1.8} className="mem-char-chevron is-open" />
-                                        </button>
-                                    </div>
-                                ) : (
+                {/* ⑤ 本期嘉宾：角色选择（压在封面左下角）。
+                    点方框展开并变成检索输入框，列表固定露 4.5 行，超出上下滑动 */}
+                {(() => {
+                    const keyword = charPickerQuery.trim().toLowerCase();
+                    const pickedName = pickedCharId
+                        ? characters.find(item => item.character.id === pickedCharId)?.character.name ?? ""
+                        : "";
+                    const visibleChars = keyword
+                        ? characters.filter(item => item.character.name.toLowerCase().includes(keyword))
+                        : characters;
+                    return (
+                        <div className="mem-char-select" ref={charSelectRef}>
+                            <span className="mem-guest-label">本期嘉宾：</span>
+                            {charPickerOpen ? (
+                                <div className="mem-char-field is-open">
+                                    <Search size={15} strokeWidth={1.8} className="mem-char-field-icon" />
+                                    {/* 展开时不自动聚焦：一弹键盘就顶掉半屏，列表根本看不见。
+                                        想看全部人名就直接点；想检索再点方框输入 */}
+                                    <input
+                                        ref={charFieldInputRef}
+                                        type="text"
+                                        className="mem-char-input"
+                                        value={charPickerQuery}
+                                        placeholder="输入人名检索…"
+                                        aria-label="检索角色人名"
+                                        onChange={event => setCharPickerQuery(event.target.value)}
+                                    />
                                     <button
                                         type="button"
-                                        className={`mem-char-field${pickedName ? "" : " is-placeholder"}`}
-                                        onClick={() => setCharPickerOpen(true)}
+                                        className="mem-char-field-toggle"
+                                        aria-label="收起人名列表"
+                                        onClick={() => {
+                                            charFieldInputRef.current?.blur();
+                                            setCharPickerOpen(false);
+                                            setCharPickerQuery("");
+                                        }}
                                     >
-                                        <span className="mem-char-value">{pickedName || "请选择…"}</span>
-                                        <ChevronDown size={16} strokeWidth={1.8} className="mem-char-chevron" />
+                                        <ChevronDown size={16} strokeWidth={1.8} className="mem-char-chevron is-open" />
                                     </button>
-                                )}
+                                </div>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className={`mem-char-field${pickedName ? "" : " is-placeholder"}`}
+                                    onClick={() => setCharPickerOpen(true)}
+                                >
+                                    <span className="mem-char-value">{pickedName || "请选择…"}</span>
+                                </button>
+                            )}
 
-                                {charPickerOpen && (
-                                    <div className="mem-char-dropdown" role="listbox" aria-label="角色人名列表">
-                                        {visibleChars.length === 0 ? (
-                                            <p className="mem-char-empty">没有匹配的人名</p>
-                                        ) : (
-                                            visibleChars.map(({ character }) => (
-                                                <button
-                                                    key={character.id}
-                                                    type="button"
-                                                    role="option"
-                                                    aria-selected={pickedCharId === character.id}
-                                                    className={`mem-char-option${pickedCharId === character.id ? " is-selected" : ""}`}
-                                                    onClick={() => {
-                                                        charFieldInputRef.current?.blur();
-                                                        setPickedCharId(character.id);
-                                                        setCharPickerOpen(false);
-                                                        setCharPickerQuery("");
-                                                    }}
-                                                >
-                                                    <span className="mem-char-option-name">{character.name}</span>
-                                                    {pickedCharId === character.id && (
-                                                        <Check size={14} strokeWidth={2} className="mem-char-option-check" />
-                                                    )}
-                                                </button>
-                                            ))
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })()}
+                            {charPickerOpen && (
+                                <div className="mem-char-dropdown" role="listbox" aria-label="角色人名列表">
+                                    {visibleChars.length === 0 ? (
+                                        <p className="mem-char-empty">没有匹配的人名</p>
+                                    ) : (
+                                        visibleChars.map(({ character }) => (
+                                            <button
+                                                key={character.id}
+                                                type="button"
+                                                role="option"
+                                                aria-selected={pickedCharId === character.id}
+                                                className={`mem-char-option${pickedCharId === character.id ? " is-selected" : ""}`}
+                                                onClick={() => {
+                                                    charFieldInputRef.current?.blur();
+                                                    setPickedCharId(character.id);
+                                                    setCharPickerOpen(false);
+                                                    setCharPickerQuery("");
+                                                }}
+                                            >
+                                                <span className="mem-char-option-name">{character.name}</span>
+                                                {pickedCharId === character.id && (
+                                                    <Check size={14} strokeWidth={2} className="mem-char-option-check" />
+                                                )}
+                                            </button>
+                                        ))
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    );
+                })()}
 
-                    <div className="mem-picker-tear">
-                        <div className="mem-picker-tear-line"><span>✦</span></div>
-                    </div>
+                {/* ⑥ 两行提示语 */}
+                <p className="mem-picker-prompt">
+                    Whose memory do you want to see?
+                    <span className="mem-picker-hint">Tap a card to view</span>
+                </p>
 
-                    <div className="mem-picker-action">
-                        <button
-                            className="ui-chip ui-chip-lg"
-                            {...(pickedCharId ? { "data-selected": "" } : {})}
-                            onClick={() => pickedCharId && handleSelectChar(loadCharacters().find(c => c.id === pickedCharId)!)}
-                        >
-                            查看TA的记忆
-                        </button>
-                    </div>
-
-                    <div className="mem-picker-footer">
-                        <span>OBSERVER · 记忆观察员</span>
-                        <span>{characters.length} PROFILES · {characters.reduce((s, c) => s + c.shortTermCount + c.coreCount + c.longTermCount, 0)} RECORDS</span>
-                        <span>{new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" })}</span>
-                    </div>
+                {/* ⑦ 查看按钮 */}
+                <div className="mem-picker-action">
+                    <button
+                        type="button"
+                        className="mem-picker-go"
+                        disabled={!pickedCharId}
+                        onClick={() => pickedCharId && handleSelectChar(loadCharacters().find(c => c.id === pickedCharId)!)}
+                    >
+                        View their memories
+                        <ArrowRight size={12} strokeWidth={1.8} aria-hidden="true" />
+                    </button>
                 </div>
             </div>
         </div>

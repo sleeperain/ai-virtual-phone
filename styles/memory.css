@@ -1309,234 +1309,196 @@
 /* 选中分类的内容卡片（.g-card.core-cat-panel）：页签已不再贴在卡片顶边，
    卡片沿用 .g-card 自身圆角，这里不再覆盖圆角 */
 
-/* ══════════════════════════════════════════════════════════════════
-   记忆库首页（mem-picker）· 原生版式美化
-   ──────────────────────────────────────────────────────────────────
-   原先写在主题「自定义 CSS」里的覆盖样式，这里收进产品本体，
-   跟着 memory.css 一起加载（晚于 components.css，同优先级即可胜出）。
+/* ══════════════════════════════════════════
+   记忆库首页（.mem-picker）· 左对齐刊式版式
+   ──────────────────────────────────────────
+   结构（components/memory/memory-bank-page.tsx），JSX 的书写顺序就是显示顺序：
+     .mem-picker
+       .mem-picker-card
+         .mem-picker-masthead     刊头三行 + VOL.26 + 当天日期
+         .mem-picker-nav          ← Back（左） / 竖排日期 12 / 31（右，点开记忆设置）
+         .mem-picker-heading      MEMORY + 副标题
+         .mem-picker-cover-wrap   3:4 封面，宽 62%，左基准线 7%
+         .mem-char-select         「本期嘉宾：」+ 角色下拉（压在封面左下角）
+         .mem-picker-prompt       两行提示语
+         .mem-picker-action       View their memories →
+   这里全是普通样式：文案是真实文本节点，没有伪元素 content、没有 font-size:0、
+   没有 display:contents / order 重排。
+   字体：英文 Times New Roman，中文思源宋体（Source Han Serif SC，
+   styles/fonts.css 里已 @font-face，与 Noto Serif SC 同一份 woff2）。
+   ══════════════════════════════════════════ */
 
-   ✦ 版式：所有元素统一左对齐，左基准线 = 7%
-     footer（三栏纵向堆叠）→ ← Back → MEMORY 标题块（小字限宽折成两行）
-     → 封面图(3:4, 宽 62%) → 本期嘉宾 → 两行提示语 → 按钮
-   ✦ 条形码已删除
-   ✦ 「请选择…」框前加装饰字「本期嘉宾：」，箭头图标隐藏；整行统一浅灰色
-   ✦ footer 日期上方加「VOL.26」，与日期同字号、左对齐、同 1.35 行距
-   ✦ 按钮左对齐修正：原中文文本节点虽被 font-size:0 压成 0 宽，但它仍是一个
-     匿名的 flex 子项，会被 gap 顶出一个空格 → gap 归零，箭头改用自己的 margin
-   ✦ 顶部栏：标题「记忆库」隐藏，返回键变成加粗小字「← Back」插在 MEMORY 上方；
-     右侧「记忆设置」= 竖排日期 12 / 31（数字 18px、斜杠斜体小字），
-     整行 align-items: flex-end —— 日期最下面的数字与 Back 的底边对齐
-   ✦ 返回键所在行及以下整体位置：margin-top 56px = 26 + 60 - 16 - 14
-   ✦ 字体：英文一律 Times New Roman，中文一律思源宋体。
-     两款字体各自只覆盖自己那部分字，所以混排元素用 --mem-font-en：
-     拉丁字母走 Times New Roman、汉字自动落回思源宋体（Source Han Serif SC，
-     fonts.css 里已 @font-face，与 Noto Serif SC 同一份 woff2）。
-   ══════════════════════════════════════════════════════════════════ */
-
-/* ── 0. 字体变量 ─────────────────────────────────────────────── */
-.mem-picker,
-.page-shell:has(.mem-picker) {
+.mem-picker {
   /* 拉丁优先：英文 Times New Roman，缺字（汉字）回退思源宋体 */
   --mem-font-en: "Times New Roman", Times, "Source Han Serif SC", "Noto Serif SC", serif;
   /* 中文优先：汉字思源宋体，缺字（拉丁）回退 Times New Roman */
   --mem-font-zh: "Source Han Serif SC", "Noto Serif SC", "Times New Roman", Times, serif;
-}
-
-/* ── 1. 内容脱离票根卡片 ─────────────────────────────── */
-.mem-picker .mem-picker-card {
-  background: transparent;
-  background-image: none;
-  box-shadow: none;
-  border: none;
-  border-radius: 0;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  /* 设成 flex 列，后面才能用 order 重排 */
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  direction: ltr;              /* 防止继承到 rtl 时 flex-start 变成靠右 */
-  text-align: left;
-  padding-bottom: 0 !important;
-  container-type: inline-size;
-  position: relative;
-}
-
-/* 卡片消失后，票根左右两侧的「缺口」圆斑会变成两片孤零零的色块，直接隐藏 */
-.mem-picker .mem-picker-tear::before,
-.mem-picker .mem-picker-tear::after {
-  display: none !important;
-}
-
-/* 标题下面那条 ✦ 虚线先藏起来 */
-.mem-picker .mem-picker-divider {
-  display: none;
-}
-
-/* ── 1.5 条形码：整块删掉（元素还在 DOM 里，直接隐藏） ── */
-.mem-picker .mem-picker-tear {
-  display: none !important;
-}
-
-/* ── 2. 图片下方两行文字：左对齐到图片左边缘 + 英文 ─────
-   这两句都是纯文本节点，CSS 选不中，所以把字号压 0 藏起原文，再用 ::before / ::after 补英文 */
-.mem-picker .mem-picker-prompt {
-  font-size: 0 !important;
-  display: block !important;
-  direction: ltr !important;
-  text-align: left !important;           /* ← 左对齐 */
-  text-align-last: left !important;
-  padding-left: 7% !important;           /* 与图片左边缘对齐 */
-  padding-right: 7% !important;
-  margin-left: 0 !important;
-  margin-right: 0 !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
-}
-
-/* 第一行（大字） */
-.mem-picker .mem-picker-prompt::before {
-  content: "Whose memory do you want to see?";
-  display: inline !important;
-  font-family: var(--mem-font-en);      /* ← 英文字体：Times New Roman */
-  font-size: calc(18.9px * var(--app-text-scale, 1));
-  line-height: 1.35;
-  font-weight: 500;
-  letter-spacing: normal;
-  color: var(--c-icon-active);
-}
-
-/* 第二行（.mem-picker-hint 小字） */
-.mem-picker .mem-picker-hint {
-  display: inline !important;   /* 必须是行内，才能跟着 text-align 左对齐 */
-  font-size: 0 !important;      /* 盖掉它自带的 11.7px */
-}
-
-.mem-picker .mem-picker-hint::after {
-  content: "Tap a card to view";
-  display: inline !important;
-  font-family: var(--mem-font-en);      /* ← 英文字体：Times New Roman */
-  font-size: calc(11.7px * var(--app-text-scale, 1));
-  line-height: 1.35;
-  letter-spacing: 0.2px;
-  color: var(--c-text);
-}
-
-/* ── 2.5 「请选择…」选择框：无边框无底色，塞进图片内部左下角 ──
-   容器和图片同宽（62%）、同样贴左（左 7%），所以下拉列表宽度 = 图片宽度。
-   按钮本身的样式是组件内联写的，所以下面全部加 !important 才盖得住 */
-.mem-picker .mem-char-select {
-  /* ← 这一行（本期嘉宾： + 名字）统一用的浅灰色，想深浅就改这里 */
+  /* 全页统一左基准线 */
+  --mem-left: 7%;
+  /* 「本期嘉宾：」+ 角色名共用的浅灰 */
   --mem-guest-color: #C6C9CE;
-  order: 5;                   /* 图片(4)之后、提示语(6)之前 */
-  display: flex !important;
-  flex-direction: row !important;
-  direction: ltr !important;  /* 强制从左往右排 */
-  justify-content: flex-start !important;
-  align-items: flex-end !important;
-  text-align: left !important;
-  width: 62% !important;                      /* ← 和封面图同宽 */
-  margin-left: 7% !important;                 /* ← 贴左，与图片左边缘对齐 */
-  margin-right: auto !important;
-  margin-top: calc(-16px * var(--app-text-scale, 1)) !important;
-  padding: 0 0 0 calc(12px * var(--app-text-scale, 1)) !important;  /* 文字再往图片内侧缩 12px */
-  box-sizing: border-box;
-  align-self: auto;
-  position: relative;
-  top: calc(-22px * var(--app-text-scale, 1));   /* ← 往上提的距离，改这个数字即可 */
-  z-index: 2;                 /* 压在图片上面 */
-}
-
-/* 「本期嘉宾：」装饰文字（挂在选择框容器的 ::before 上，排在按钮前面） */
-.mem-picker .mem-char-select::before {
-  content: "本期嘉宾：";
-  flex: 0 0 auto;
-  align-self: center;
-  margin-right: 4px;          /* 与后面名字的间距 */
-  font-family: var(--mem-font-zh);      /* ← 中文字体：思源宋体 */
-  font-size: calc(11.7px * var(--app-text-scale, 1));
-  line-height: 1;
-  letter-spacing: 0.2px;
-  white-space: nowrap;
-  color: var(--mem-guest-color);
-  opacity: 1;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);   /* 压在图上，靠底影看得清 */
-}
-
-.mem-picker .mem-char-field {
-  flex: 0 0 auto !important;
-  width: auto !important;
-  min-width: 0 !important;
-  max-width: 100% !important;
-  height: calc(16px * var(--app-text-scale, 1)) !important;  /* 高度写死，才配得上上面的负 margin */
-  display: inline-flex !important;
-  flex-direction: row !important;
-  justify-content: flex-start !important;
-  align-items: center !important;
-  gap: 4px !important;
-  padding: 0 !important;
-  margin: 0 auto 0 0 !important;           /* 左 margin 0、右 auto → 贴在容器左侧 */
-  border: none !important;
-  background: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border-radius: 0 !important;
-  color: var(--mem-guest-color) !important;
-  text-align: left !important;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);     /* 压在图上有底影，看得清 */
-}
-
-.mem-picker .mem-char-value {
-  font-family: var(--mem-font-zh);   /* 角色名是中文 → 思源宋体 */
-  font-size: calc(12.6px * var(--app-text-scale, 1));
-  line-height: 1;
-  white-space: nowrap;
-  text-align: left !important;
-  color: var(--mem-guest-color) !important;    /* 与「本期嘉宾：」同一个浅灰 */
-}
-
-/* 下拉箭头图标：隐藏 */
-.mem-picker .mem-char-chevron {
-  display: none !important;
-}
-
-/* ── 3. 标题块：MEMORY + 小字，待在图片上方，全部左对齐 ── */
-.mem-picker .mem-picker-cover-title {
-  order: 3;
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
-  gap: 2px;                   /* MEMORY 与小字间距 */
+  gap: 0;
+  min-height: 0;
+  padding: 0 0 24px;
+  overflow: visible;
+  direction: ltr;
+  text-align: left;
+}
+
+/* 内容整体脱掉票根卡片：不要底色、不要投影 */
+.mem-picker .mem-picker-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
   width: 100%;
-  box-sizing: border-box;
-  padding-left: 7%;           /* 左基准线 */
-  /* ← 关键：右边距算成「93% - 14.5em」→ 小字可用宽度固定 14.5em，
-     于是 Every moments… 那句会折成两行，字号缩放时也一直对得上。
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+}
+
+/* ── ① 刊头 ── */
+.mem-picker-masthead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  margin-top: 18px;
+  padding: 0 var(--mem-left);
+  font-family: var(--mem-font-en);
+  font-size: calc(8.1px * var(--app-text-scale, 1));
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  color: var(--c-text);
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* ── ② ← Back + 竖排日期 ── */
+.mem-picker-nav {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 56px;
+  padding: 0 var(--mem-left);
+}
+
+.mem-picker-back {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5px * var(--app-text-scale, 1));
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-text);
+  font-family: var(--mem-font-en);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.12s ease;
+}
+
+.mem-picker-back svg {
+  display: block;
+  flex: 0 0 auto;
+  width: calc(12px * var(--app-text-scale, 1));
+  height: calc(12px * var(--app-text-scale, 1));
+  color: inherit;
+  stroke: currentColor;
+}
+
+.mem-picker-back:active {
+  opacity: 0.5;
+}
+
+.mem-picker-back-spacer {
+  flex: 0 0 auto;
+}
+
+/* 右上角竖排日期（点它进记忆设置）：数字大、斜杠小且斜体 */
+.mem-picker-settings {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  flex: 0 0 auto;
+  /* Back 的行高是 1.35、数字是 1，补 2px 让两者底线看起来齐平 */
+  margin: 0 0 calc(2px * var(--app-text-scale, 1));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-text);
+  font-family: var(--mem-font-en);
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.12s ease;
+}
+
+.mem-picker-settings-num {
+  display: block;
+  font-size: calc(18px * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.mem-picker-settings-slash {
+  display: block;
+  font-size: calc(10px * var(--app-text-scale, 1));
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.mem-picker-settings:active {
+  opacity: 0.5;
+}
+
+/* ── ③ 标题块：MEMORY + 副标题（副标题限宽折成两行） ── */
+.mem-picker-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin: calc(6px * var(--app-text-scale, 1)) 0 0;
+  padding-left: var(--mem-left);
+  /* 右侧算成「93% - 14.5em」：副标题可用宽度固定 14.5em，字号缩放时换行点不变。
      想更早换行把 14.5em 调小，想更晚调大 */
   padding-right: calc(93% - 14.5em);
-  /* ← 与上方「← Back」那一行的间距 */
-  margin: calc(6px * var(--app-text-scale, 1)) 0 0;
-  text-align: left;           /* ← 全部左对齐 */
-  font-family: var(--mem-font-en);      /* ← 英文字体：Times New Roman */
+  font-family: var(--mem-font-en);
   font-size: calc(12px * var(--app-text-scale, 1));
   line-height: 1.35;
   letter-spacing: 0.5px;
   color: var(--c-text);
 }
 
-/* 「MEMORY」放在第一行 */
-.mem-picker .mem-picker-cover-title::before {
-  content: "MEMORY";
-  align-self: flex-start;     /* 自己不被拉满，贴左 */
-  font-family: var(--mem-font-en);      /* ← 英文字体：Times New Roman */
-  font-style: normal;
-  font-weight: 700;
+.mem-picker-heading-title {
+  margin: 0;
+  align-self: flex-start;
+  font-family: var(--mem-font-en);
   font-size: calc(34px * var(--app-text-scale, 1));
+  font-weight: 700;
   line-height: 0.95;
-  margin-bottom: 2px;         /* 与下面的小字再靠近一点 */
   letter-spacing: 0.5px;
   color: var(--c-icon-active);
   opacity: 0.75;
@@ -1544,471 +1506,194 @@
   text-align: left;
 }
 
-/* 原来散落在封面上的 M E M O R Y 六个字母，既然合成一行放到顶部了，先藏起来 */
-.mem-picker .mem-picker-cover-letter {
-  display: none;
+.mem-picker-heading-sub {
+  margin: 2px 0 0;
 }
 
-/* ── 3.5 footer：纵向堆叠，一栏一行，全部左对齐 ── */
-.mem-picker .mem-picker-footer {
-  order: 1;                   /* ← 最顶 */
-  flex-direction: column;     /* ← 纵向排列 */
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 0;
+/* ── ④ 封面：3:4 竖版、宽 62%、贴左 7% ── */
+.mem-picker .mem-picker-cover-wrap {
   width: 100%;
-  box-sizing: border-box;
-  padding: 0 7%;              /* 左边缘与标题 / 图片对齐 */
-  margin: 18px 0 0;
-  white-space: nowrap;
-  letter-spacing: 0.02em;
-  overflow: hidden;
-  text-align: left;
-  /* 混排（记忆观察员 / profile / 日期）：英文走 Times New Roman、汉字走思源宋体 */
-  font-family: var(--mem-font-en);
+  margin: 14px 0 0;
 }
 
-.mem-picker .mem-picker-footer > span {
+.mem-picker .mem-picker-cover-clip {
+  width: 62%;
+  aspect-ratio: 3 / 4;
+  margin: 0 auto 0 var(--mem-left);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+/* ── ⑤ 本期嘉宾：压在封面左下角 ── */
+.mem-picker .mem-char-select {
+  /* 下滑列表宽度 = 这一行的宽度 = 封面宽度 */
+  width: 62%;
+  margin: calc(-38px * var(--app-text-scale, 1)) auto 0 var(--mem-left);
+  padding: 0 0 0 calc(12px * var(--app-text-scale, 1));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 4px;
+  text-align: left;
+  z-index: 2;
+}
+
+.mem-guest-label {
+  flex: 0 0 auto;
+  align-self: center;
+  font-family: var(--mem-font-zh);
+  font-size: calc(11.7px * var(--app-text-scale, 1));
+  line-height: 1;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  color: var(--mem-guest-color);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* 收起态：一颗透明的文字按钮（无边框、无底色） */
+.mem-picker .mem-char-field {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  height: calc(16px * var(--app-text-scale, 1));
+  margin: 0 auto 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  gap: 0;
+  color: var(--mem-guest-color);
+  text-align: left;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.mem-picker .mem-char-value {
+  flex: 0 0 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 1.35;
-  text-align: left;           /* ← 统一左对齐 */
+  font-family: var(--mem-font-zh);
+  font-size: calc(12.6px * var(--app-text-scale, 1));
+  line-height: 1;
+  color: var(--mem-guest-color);
 }
 
-/* ① 记忆观察员 */
-.mem-picker .mem-picker-footer > span:nth-child(1) {
-  flex: 0 0 auto;
-  width: auto;
-  overflow: visible;
-  text-overflow: clip;
-}
-
-/* ② 中间的 profile */
-.mem-picker .mem-picker-footer > span:nth-child(2) {
-  flex: 0 0 auto;
-  text-align: left;
-}
-
-/* ③ 日期 */
-.mem-picker .mem-picker-footer > span:nth-child(3) {
-  flex: 0 0 auto;
-  text-align: left;
-}
-
-/* ③ VOL.26：跟日期同一字号（font-size: inherit）、左对齐、同 1.35 行距 */
-.mem-picker .mem-picker-footer > span:nth-child(3)::before {
-  content: "VOL.26";
-  display: block;
-  font-family: inherit;
-  font-size: inherit;
-  font-weight: inherit;
-  line-height: inherit;       /* 1.35 */
-  letter-spacing: inherit;
-  text-align: left;
-  white-space: nowrap;
-  margin: 0;
-  color: inherit;
-}
-
-/* ── 4. 通栏 + 用 order 重排层级 ─────────────────────── */
-.mem-picker {
-  padding-left: 0;
-  padding-right: 0;
-  padding-bottom: 0 !important;
-  align-items: stretch;        /* 子元素撑满交叉轴，不再居中缩进 */
-  gap: 0;
-  justify-content: flex-start !important;
-}
-
-.mem-picker .mem-picker-card {
-  width: 100%;
-  max-width: none;
-  margin-left: 0;
-  margin-right: 0;
+/* 展开态：还是那一行，但要看得出是输入框（否则检索时点不着、也看不见） */
+.mem-picker .mem-char-field.is-open {
   flex: 1 1 auto;
-  border-radius: 0;
+  width: auto;
+  height: calc(30px * var(--app-text-scale, 1));
+  padding: 0 calc(8px * var(--app-text-scale, 1));
+  border-radius: 8px;
+  background: var(--c-panel);
+  box-shadow: 0 6px 18px color-mix(in srgb, #000 18%, transparent);
+  gap: 6px;
+  text-shadow: none;
 }
 
-/* 图片上方的间距：← 想拉开 / 收窄「MEMORY 小字 → 图片」的距离就改这里 */
-.mem-picker .mem-picker-cover-wrap {
-  width: 100%;
-  margin-left: 0;
-  margin-right: 0;
-  margin-top: 14px;            /* ← 小字与封面图之间的间距 */
-  order: 4;
+.mem-picker .mem-char-field.is-open .mem-char-field-icon {
+  color: var(--c-icon);
 }
 
-/* 封面：3:4 竖版、靠左（左 7%）、宽 62% */
-.mem-picker .mem-picker-cover-clip {
-  aspect-ratio: 3 / 4;
-  width: 62%;
-  margin-left: 7%;             /* ← 左边缘与文字对齐 */
-  margin-right: auto;
-  border-radius: 0;
+.mem-picker .mem-char-field.is-open .mem-char-input {
+  font-family: var(--mem-font-zh);
+  font-size: calc(12.6px * var(--app-text-scale, 1));
 }
 
-/* 把 body 变成「透明容器」，它里面的子元素直接参与 card 的 flex 排序 */
-.mem-picker .mem-picker-body {
-  display: contents;
-}
-
-/* 提示语：负 margin-top 把两行文字往图片方向提上去 */
+/* ── ⑥ 两行提示语 ── */
 .mem-picker .mem-picker-prompt {
-  order: 6;
-  margin-top: calc(-16px * var(--app-text-scale, 1)) !important;   /* ← 想更贴近图片就改更小（更负） */
-  margin-bottom: calc(9px * var(--app-text-scale, 1)) !important;  /* ← 与下面「View their memories」的距离 */
-}
-
-/* ── 4.5 「查看TA的记忆」→ 英文纯文字按钮 + → 箭头，左对齐 ── */
-.mem-picker .mem-picker-action {
-  order: 7;                   /* 紧跟提示语(6) */
-  display: flex !important;
-  justify-content: flex-start !important;   /* ← 靠左 */
-  align-items: center !important;
-  width: 100% !important;
+  display: block;
+  width: 100%;
   box-sizing: border-box;
-  padding: 0 7% !important;   /* 左侧 7% → 与上面两行文字的左边缘对齐 */
-  margin: 0 0 calc(28px * var(--app-text-scale, 1)) !important;   /* ← 底部留白 */
-  direction: ltr !important;
-  text-align: left !important;
-}
-
-/* 按钮本体：去掉 chip 的虚线框、底色、内边距，只留文字；原中文用 font-size:0 压成 0 宽
-   ⚠️ gap 必须是 0：原来的中文虽然 0 宽，但仍是一个匿名 flex 子项，
-      一旦 gap > 0 就会在英文前面顶出一个小空格 —— 就是之前「没对齐」的原因。
-      箭头的间距改由它自己的 margin-left 负责（见下一条） */
-.mem-picker .mem-picker-action > button,
-.mem-picker .mem-picker-action .ui-chip,
-.mem-picker .mem-picker-action .ui-chip-lg {
-  display: inline-flex !important;      /* flex 才能把箭头排到文字右边 */
-  flex-direction: row !important;
-  align-items: center !important;
-  gap: 0 !important;                    /* ← 关键：不要 gap */
-  column-gap: 0 !important;
-  text-indent: 0 !important;
-  width: auto !important;
-  flex: 0 0 auto !important;
-  padding: 0 !important;
-  margin: 0 auto 0 0 !important;        /* 左 margin 0、右 auto → 贴左 */
-  border: none !important;
-  border-width: 0 !important;
-  border-style: none !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  font-size: 0 !important;            /* 藏掉原中文文案（压成 0 宽） */
-  line-height: 1.25 !important;
-  color: var(--c-icon-active) !important;
-  text-align: left !important;
-  text-decoration: none !important;   /* 去掉下划线 */
-  opacity: 0.8;
-}
-
-/* 英文文案（紧贴按钮左边缘，前面没有任何空隙） */
-.mem-picker .mem-picker-action > button::after,
-.mem-picker .mem-picker-action .ui-chip::after,
-.mem-picker .mem-picker-action .ui-chip-lg::after {
-  content: "View their memories";
-  display: inline !important;
-  margin: 0 !important;
-  font-family: var(--mem-font-en);      /* ← 英文字体：Times New Roman */
-  font-size: calc(11.7px * var(--app-text-scale, 1));
-  line-height: 1.25;
-  letter-spacing: 0.3px;
-  color: var(--c-icon-active);
-  text-decoration: none !important;
-}
-
-/* → 箭头 SVG（用 mask 上色，颜色跟随 currentColor，深色主题也自动适配）
-   间距全靠这里的 margin-left（原来用 gap，会连匿名文本项一起算上） */
-.mem-picker .mem-picker-action > button::before,
-.mem-picker .mem-picker-action .ui-chip::before,
-.mem-picker .mem-picker-action .ui-chip-lg::before {
-  content: "";
-  order: 2;                   /* ← 排到文字后面（文字是 order 0） */
-  flex: 0 0 auto;
-  display: inline-block !important;
-  margin-left: calc(5px * var(--app-text-scale, 1));   /* ← 文字与箭头的间距 */
-  width: calc(12px * var(--app-text-scale, 1));
-  height: calc(12px * var(--app-text-scale, 1));
-  background-color: currentColor;
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='M13 6l6 6-6 6'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='M13 6l6 6-6 6'/%3E%3C/svg%3E");
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-size: contain;
-  mask-size: contain;
-}
-
-/* ══════════════════════════════════════════════════════════════════
-   记忆库页面 · 顶部栏改造
-   ① 标题「记忆库」隐藏
-   ② 返回键 → 加粗小字「← Back」，落在 MEMORY 上方、7% 左基准线
-   ③ 右侧「记忆设置」→ 竖排日期：12 / 31（数字大、斜杠小且斜体）
-   ④ 这一行 align-items: flex-end —— 最下面的数字底边与 Back 底边对齐
-   做法：把 page-header / page-body / mem-picker / card 全部设成 display:contents，
-   让「头部那一行」变成 page-shell 这个 flex 列里的普通一项，用 order 插到
-   footer(1) 之后、MEMORY(3) 之前 —— 这样它跟着内容一起滚，
-   不会被绝对定位的 .page-header 甩在屏幕顶上
-   ══════════════════════════════════════════════════════════════════ */
-
-/* 页面滚动容器从 .page-body 上移到 .page-shell（body 已经不是盒子了） */
-.page-shell:has(.mem-picker) {
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  padding-bottom: 24px;
-  box-sizing: border-box;
-}
-
-.page-shell:has(.mem-picker) > .page-header,
-.page-shell:has(.mem-picker) > .page-body,
-.page-shell:has(.mem-picker) > .page-body > div {
-  display: contents !important;
-}
-
-.page-shell:has(.mem-picker) .mem-picker,
-.page-shell:has(.mem-picker) .mem-picker .mem-picker-card {
-  display: contents !important;
-}
-
-/* 顺序：安全区(0) → footer(1) → ← Back(2) → MEMORY(3) → 封面(4) → 本期嘉宾(5) → 提示语(6) → 按钮(7) */
-.page-shell:has(.mem-picker) .page-header-safe-area { order: 0; }
-.page-shell:has(.mem-picker) .page-header-content   { order: 2; }
-
-/* flex 列里别把封面这些压扁 */
-.page-shell:has(.mem-picker) .page-header-safe-area,
-.page-shell:has(.mem-picker) .page-header-content,
-.page-shell:has(.mem-picker) .mem-picker-footer,
-.page-shell:has(.mem-picker) .mem-picker-cover-title,
-.page-shell:has(.mem-picker) .mem-picker-cover-wrap,
-.page-shell:has(.mem-picker) .mem-char-select,
-.page-shell:has(.mem-picker) .mem-picker-prompt,
-.page-shell:has(.mem-picker) .mem-picker-action {
-  flex-shrink: 0 !important;
-}
-
-/* 标题「记忆库」：隐藏 */
-.page-shell:has(.mem-picker) .page-title {
-  display: none !important;
-}
-
-/* 头部行：改成普通 flex 一行，左基准线 7%，透明无阴影
-   ← margin-top 56px = 26 + 60(下移) - 16(上移) - 14(再上移)
-   ← align-items: flex-end → 右侧日期列的底边跟「← Back」的底边对齐 */
-.page-shell:has(.mem-picker) .page-header-content {
-  display: flex !important;
-  grid-template-columns: none !important;
-  align-items: flex-end !important;
-  justify-content: flex-start !important;
-  min-height: 0 !important;
-  height: auto !important;
-  margin: 56px 0 0 !important;
-  padding: 0 7% !important;
-  background: transparent !important;
-  background-image: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  box-shadow: none !important;
-  border: 0 !important;
-}
-
-/* 右侧那一颗还是靠右 */
-.page-shell:has(.mem-picker) .page-header-right {
-  display: inline-flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  margin-left: auto;
-}
-
-/* ── 返回按钮 → 加粗小字「← Back」
-   只选 .page-header-content 的直接子按钮，别误伤右侧那一颗 ── */
-.page-shell:has(.mem-picker) .page-header-content > .page-back-btn {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: flex-start !important;
-  gap: 0 !important;
-  column-gap: 0 !important;
-  width: auto !important;
-  height: auto !important;
-  min-width: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: 0 !important;
-  background: none !important;
-  box-shadow: none !important;
-  font-size: 0 !important;          /* 原来的 chevron 图标一并压掉 */
-  line-height: 1.35 !important;
-  letter-spacing: 0.5px;
-  color: var(--c-text) !important;
-}
-
-/* 按钮里原有的图标/文字全部藏起来 */
-.page-shell:has(.mem-picker) .page-header-content > .page-back-btn > * {
-  display: none !important;
-}
-
-/* 箭头：SVG 图标（lucide arrow-left，用 mask 上色，跟文字同色）→ 排在文字前面 */
-.page-shell:has(.mem-picker) .page-header-content > .page-back-btn::before {
-  content: "";
-  order: 1;                        /* ← 排到文字前面 */
-  flex: 0 0 auto;
-  display: inline-block;
-  width: calc(12px * var(--app-text-scale, 1));
-  height: calc(12px * var(--app-text-scale, 1));
-  background-color: var(--c-text);
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5'/%3E%3Cpath d='M12 19l-7-7 7-7'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5'/%3E%3Cpath d='M12 19l-7-7 7-7'/%3E%3C/svg%3E");
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-size: contain;
-  mask-size: contain;
-}
-
-/* 「Back」文字（与 MEMORY 下面那行小字同款，但加粗；箭头与它之间的间距走 margin-left） */
-.page-shell:has(.mem-picker) .page-header-content > .page-back-btn::after {
-  content: "Back";
-  order: 2;
-  display: inline-block;
-  margin-left: calc(5px * var(--app-text-scale, 1));
-  font-family: var(--mem-font-en);      /* ← 英文字体：Times New Roman */
-  font-size: calc(12px * var(--app-text-scale, 1));
+  margin: calc(-16px * var(--app-text-scale, 1)) 0 calc(9px * var(--app-text-scale, 1));
+  padding: 0 var(--mem-left);
+  text-align: left;
+  text-align-last: left;
+  font-family: var(--mem-font-en);
+  font-size: calc(18.9px * var(--app-text-scale, 1));
+  font-weight: 500;
   line-height: 1.35;
-  font-weight: 700;                      /* ← 加粗 */
-  letter-spacing: 0.5px;
+  color: var(--c-icon-active);
+}
+
+.mem-picker .mem-picker-hint {
+  display: block;
+  margin-top: calc(4px * var(--app-text-scale, 1));
+  font-family: var(--mem-font-en);
+  font-size: calc(11.7px * var(--app-text-scale, 1));
+  line-height: 1.35;
+  letter-spacing: 0.2px;
   color: var(--c-text);
 }
 
-/* ── 右侧「记忆设置」→ 竖排日期 12 / 31（数字大、斜杠小且斜体） ────
-   想换字体，改上面第 0 节的 --mem-font-en / --mem-font-zh 即可 ── */
-
-/* 先把原来那颗按钮里的中文和三个点图标清干净 */
-.page-shell:has(.mem-picker) .page-header-right,
-.page-shell:has(.mem-picker) .page-header-right * {
-  font-size: 0 !important;
-  line-height: 0 !important;
+/* ── ⑦ 查看按钮：纯文字 + → 箭头，贴左 ── */
+.mem-picker .mem-picker-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 calc(28px * var(--app-text-scale, 1));
+  padding: 0 var(--mem-left);
+  text-align: left;
 }
 
-.page-shell:has(.mem-picker) .page-header-right svg {
-  display: none !important;
-}
-
-.page-shell:has(.mem-picker) .page-header-right button {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 0 !important;
-  column-gap: 0 !important;
-  width: auto !important;
-  height: auto !important;
-  min-width: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: none !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  order: 2;                        /* ← 夹在 12 和 31 中间 */
-}
-
-/* 斜杠：挂在按钮自己的 ::after 上，小字号 + 斜体 */
-.page-shell:has(.mem-picker) .page-header-right button::after {
-  content: "/";
-  display: inline-block;
-  margin: 0;
-  font-family: var(--mem-font-en);      /* ← 英文字体：Times New Roman */
-  font-size: calc(10px * var(--app-text-scale, 1)) !important;
-  font-style: italic;                    /* ← 斜体 */
-  line-height: 1 !important;
+.mem-picker-go {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5px * var(--app-text-scale, 1));
+  flex: 0 0 auto;
+  margin: 0 auto 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--c-icon-active);
+  font-family: var(--mem-font-en);
+  font-size: calc(11.7px * var(--app-text-scale, 1));
   font-weight: 400;
-  color: var(--c-text) !important;
-  white-space: nowrap;
+  line-height: 1.25;
+  letter-spacing: 0.3px;
+  text-align: left;
+  text-decoration: none;
+  opacity: 0.8;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.12s ease;
 }
 
-/* 下面两种写法二选一（看右侧按钮外面有没有一层 wrapper，两种都准备着）
-   ── 情况 A：.page-header-right > span.relative > button ── */
-.page-shell:has(.mem-picker) .page-header-right > *:not(button) {
-  display: inline-flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 0 !important;
-  line-height: 1 !important;
-  /* ← 数字行高是 1、Back 的行高是 1.35（多出半行距），这里补 2px 让两者的「底边线」看起来齐平 */
-  margin-bottom: calc(2px * var(--app-text-scale, 1));
-}
-
-/* 上面那个数字 12 */
-.page-shell:has(.mem-picker) .page-header-right > *:not(button)::before {
-  content: "12";
-  order: 1;
+.mem-picker-go svg {
   display: block;
-  font-family: var(--mem-font-en) !important;   /* ← 英文字体：Times New Roman */
-  font-size: calc(18px * var(--app-text-scale, 1)) !important;
-  line-height: 1 !important;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--c-text) !important;
-  white-space: nowrap;
+  flex: 0 0 auto;
+  width: calc(12px * var(--app-text-scale, 1));
+  height: calc(12px * var(--app-text-scale, 1));
+  color: inherit;
+  stroke: currentColor;
 }
 
-/* 下面那个数字 31 */
-.page-shell:has(.mem-picker) .page-header-right > *:not(button)::after {
-  content: "31";
-  order: 3;
-  display: block;
-  font-family: var(--mem-font-en) !important;   /* ← 英文字体：Times New Roman */
-  font-size: calc(18px * var(--app-text-scale, 1)) !important;
-  line-height: 1 !important;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--c-text) !important;
-  white-space: nowrap;
+.mem-picker-go:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
-/* ── 情况 B：button 直接挂在 .page-header-right 下 ── */
-.page-shell:has(.mem-picker) .page-header-right:has(> button) {
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 0 !important;
-  margin-bottom: calc(2px * var(--app-text-scale, 1));
+.mem-picker-go:not(:disabled):active {
+  opacity: 0.55;
 }
 
-.page-shell:has(.mem-picker) .page-header-right:has(> button)::before {
-  content: "12";
-  order: 1;
-  display: block;
-  font-family: var(--mem-font-en) !important;   /* ← 英文字体：Times New Roman */
-  font-size: calc(18px * var(--app-text-scale, 1)) !important;
-  line-height: 1 !important;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--c-text) !important;
-  white-space: nowrap;
+/* ── 页面外壳：记忆库首页把顶栏让给页面自己的「← Back + 日期」 ──
+   顶栏本来是 absolute 盖在内容上的，这一页干脆不画它，
+   正文顶部只留状态栏安全区（原来这里 = 安全区 + 顶栏高）。 */
+.page-shell.mem-picker-shell > .page-header {
+  display: none;
 }
 
-.page-shell:has(.mem-picker) .page-header-right:has(> button)::after {
-  content: "31";
-  order: 3;
-  display: block;
-  font-family: var(--mem-font-en) !important;   /* ← 英文字体：Times New Roman */
-  font-size: calc(18px * var(--app-text-scale, 1)) !important;
-  line-height: 1 !important;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--c-text) !important;
-  white-space: nowrap;
+.page-shell.mem-picker-shell > .page-body {
+  padding-top: var(--page-header-safe-top, 48px);
 }
