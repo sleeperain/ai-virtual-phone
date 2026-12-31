@@ -93,15 +93,16 @@ const REASON_LABELS: Record<string, string> = {
     rebuild: "完整重建",
 };
 
-/** 英文月份缩写：核心记忆条目卡片左下角显示「Nov 7, 2026」这种日期 */
+/** 英文月份缩写 + 星期全名：核心记忆条目卡片左下角显示「Saturday, Nov 7」这种日期 */
 const EN_MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const EN_WEEKDAY_FULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
-/** 把 ISO 时间格式化成「Nov 7, 2026」；解析不了就返回空串（不显示） */
+/** 把 ISO 时间格式化成「Saturday, Nov 7」；解析不了就返回空串（不显示） */
 function formatCoreUpdatedDate(iso?: string): string {
     if (!iso) return "";
     const d = new Date(iso);
     if (isNaN(d.getTime())) return "";
-    return `${EN_MONTH_ABBR[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+    return `${EN_WEEKDAY_FULL[d.getDay()]}, ${EN_MONTH_ABBR[d.getMonth()]} ${d.getDate()}`;
 }
 
 function formatTime(iso?: string): string {

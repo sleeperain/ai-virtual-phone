@@ -1211,7 +1211,8 @@
   gap: 8px;
   /* 正文到分割线的距离 = 卡片 gap 2px + 这里的 6px = 8px，与卡片上内边距一致 */
   margin: 6px -12px 0;
-  padding: 1px 12px 0;
+  /* padding-top 8px：文字到分割线的距离与卡片下内边距（8px）一致 */
+  padding: 8px 12px 0;
   border-top: 1px solid color-mix(in srgb, var(--c-icon, #A0A3A8) 16%, transparent);
   line-height: 1;
 }
@@ -1223,7 +1224,7 @@
   border-radius: 2px;
 }
 
-/* 这一行左侧的更新日期（Nov 7, 2026）：小字、次要色，字重 500 */
+/* 这一行左侧的更新日期（Saturday, Nov 7）：次要色，字重 500，字号 13px */
 .core-entry-updated {
   min-width: 0;
   overflow: hidden;
@@ -1231,8 +1232,8 @@
   white-space: nowrap;
   line-height: 1.1;
   font-weight: 500;
-  /* 字号比 ts-11（9.9px）再大 2px，跟随「文字缩放」设置 */
-  font-size: calc(11.9px * var(--app-text-scale, 1));
+  /* 字号 13px，跟随「文字缩放」设置 */
+  font-size: calc(13px * var(--app-text-scale, 1));
   letter-spacing: 0.01em;
 }
 
