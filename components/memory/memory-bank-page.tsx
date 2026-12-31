@@ -3515,7 +3515,6 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
                         type="button"
                         className={`mem-guest-button${pickedCharName ? "" : " is-placeholder"}`}
                         onClick={openCharModal}
-                        aria-label={pickedCharName ? `上期嘉宾：${pickedCharName}，点击更换` : "上期嘉宾：请选择"}
                     >
                         上期嘉宾：{pickedCharName || "请选择…"}
                     </button>
