@@ -1224,7 +1224,7 @@
   border-radius: 2px;
 }
 
-/* 这一行左侧的更新日期（Saturday, Nov 7）：次要色，字重 500，字号 13px */
+/* 这一行左侧的更新日期（Saturday, Nov 7）：次要色，字重 500 */
 .core-entry-updated {
   min-width: 0;
   overflow: hidden;
@@ -1232,8 +1232,8 @@
   white-space: nowrap;
   line-height: 1.1;
   font-weight: 500;
-  /* 字号 13px，跟随「文字缩放」设置 */
-  font-size: calc(13px * var(--app-text-scale, 1));
+  /* 字号改回原来那档：ts-11（9.9px）再大 2px = 11.9px，跟随「文字缩放」设置 */
+  font-size: calc(11.9px * var(--app-text-scale, 1));
   letter-spacing: 0.01em;
 }
 
