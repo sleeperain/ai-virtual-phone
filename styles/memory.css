@@ -1149,8 +1149,8 @@
      条目卡片里正文、按钮行、依据折叠区是紧挨着的三段，12px 太散：
      这里压到 2px，正文与按钮行之间只留一条缝 */
   gap: 2px;
-  /* 卡片内边距：上下 8px、左右 12px */
-  padding: 8px 12px;
+  /* 卡片内边距：上 8px、下 5px、左右 12px（下边距比原来收 3px） */
+  padding: 8px 12px 5px;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1211,8 +1211,8 @@
   gap: 8px;
   /* 正文到分割线的距离 = 卡片 gap 2px + 这里的 6px = 8px，与卡片上内边距一致 */
   margin: 6px -12px 0;
-  /* padding-top 8px：文字到分割线的距离与卡片下内边距（8px）一致 */
-  padding: 8px 12px 0;
+  /* padding-top 5px：文字到分割线的距离与卡片下内边距（5px）一致 */
+  padding: 5px 12px 0;
   border-top: 1px solid color-mix(in srgb, var(--c-icon, #A0A3A8) 16%, transparent);
   line-height: 1;
 }
@@ -1232,8 +1232,8 @@
   white-space: nowrap;
   line-height: 1.1;
   font-weight: 500;
-  /* 字号改回原来那档：ts-11（9.9px）再大 2px = 11.9px，跟随「文字缩放」设置 */
-  font-size: calc(11.9px * var(--app-text-scale, 1));
+  /* 字号 10.9px（ts-11 的 9.9px + 1px），跟随「文字缩放」设置 */
+  font-size: calc(10.9px * var(--app-text-scale, 1));
   letter-spacing: 0.01em;
 }
 
