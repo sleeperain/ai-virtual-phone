@@ -429,6 +429,9 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
     /** 批量删除的二次确认：只移入回收站，不真删 */
     const [confirmClearAll, setConfirmClearAll] = useState<null | "core" | "long_term">(null);
     const [pickedCharId, setPickedCharId] = useState<string | null>(null);
+    /** 当前选中项是不是用户这次自己选的：true → 显示「本期嘉宾」，
+     *  false（沿用上次打开自动预选的）→ 显示「上期嘉宾」 */
+    const [pickedByUser, setPickedByUser] = useState(false);
     /** 选人弹窗：是否打开、弹窗里搜索框的词、弹窗里「待确认」的选中项
      *  （点 OK 才写回 pickedCharId，点 < BACK 直接丢掉） */
     const [charModalOpen, setCharModalOpen] = useState(false);
@@ -746,7 +749,11 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
 
     /** 弹窗里的「OK」：把待确认项写回去，再退出 */
     const confirmCharModal = () => {
-        if (charPickerDraft) setPickedCharId(charPickerDraft);
+        if (charPickerDraft) {
+            setPickedCharId(charPickerDraft);
+            // 用户自己点选确定的 → 这行改口叫「本期嘉宾」
+            setPickedByUser(true);
+        }
         setCharModalOpen(false);
     };
 
@@ -766,6 +773,8 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
             if (!last) return prev;
             return characters.some(item => item.character.id === last) ? last : prev;
         });
+        // 自动预选的不算用户手选，那一行仍叫「上期嘉宾」
+        setPickedByUser(false);
     }, [view, characters]);
 
     // 封面左下角那行文字（上期嘉宾：xxx）按封面图对应区域的明暗自动选深浅色。
@@ -3507,16 +3516,15 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
                     </button>
                 </div>
 
-                {/* ⑤ 上期嘉宾：压在封面左下角。整行就是一颗按钮：
-                    「上期嘉宾：」+ 当前选中的人名（没选就显示「请选择…」），一起排在一行里，
-                    点它开选人弹窗 —— 前缀和名字是同一个文本节点，不会再有一高一低的对不齐 */}
+                {/* ⑤ 嘉宾：压在封面左下角。整行就是一颗按钮，前缀和人名写在同一段文字里。
+                    前缀随来源变：用户自己手选的 →「本期嘉宾」，沿用上次打开自动预选的 →「上期嘉宾」 */}
                 <div className="mem-char-select" data-guest-tone={guestTone ?? undefined}>
                     <button
                         type="button"
                         className={`mem-guest-button${pickedCharName ? "" : " is-placeholder"}`}
                         onClick={openCharModal}
                     >
-                        上期嘉宾：{pickedCharName || "请选择…"}
+                        {pickedByUser ? "本期嘉宾" : "上期嘉宾"}：{pickedCharName || "请选择…"}
                     </button>
                 </div>
 
