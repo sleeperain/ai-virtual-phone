@@ -1131,7 +1131,7 @@
          .mem-picker-nav          ← Back（左） / 竖排日期 12 / 31（右，点开记忆设置）
          .mem-picker-heading      MEMORY + 副标题
          .mem-picker-cover-wrap   3:4 封面（本身就是按钮，点它弹选人弹窗）
-         .mem-char-select         「上期嘉宾：」+ 当前选中人名（压在封面左下角，点它同样开弹窗）
+         .mem-char-select         「上期嘉宾：xxx」整行一颗文本按钮（压在封面左下角，点它同样开弹窗）
          .mem-picker-prompt       两行提示语
          .mem-picker-action       View their memories →
      进来时会自动预选「上次打开」的那个人（lib/memory-storage 的 getLastOpenedMemoryChar）。
@@ -1353,6 +1353,8 @@
 }
 
 /* ── ⑤ 上期嘉宾：压在封面左下角 ──
+   整行就是一颗纯文本按钮「上期嘉宾：xxx」（没选时是「上期嘉宾：请选择…」）——
+   前缀和人名在同一个文本节点里，不存在「标签和按钮一高一低」的问题。
    这一行只是「浮」在封面图上，不能占排版高度：
    盒子高 16px、上边距 -16px（两者抵掉，flow 里净占 0 高），
    再用 position: relative + top: -22px 往上提 22px 作为视觉位置。
@@ -1366,9 +1368,8 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: row;
-  align-items: flex-end;
+  align-items: center;
   justify-content: flex-start;
-  gap: 4px;
   text-align: left;
   position: relative;
   top: calc(-22px * var(--app-text-scale, 1));
@@ -1389,48 +1390,42 @@
   --mem-guest-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
 }
 
-.mem-guest-label {
-  flex: 0 0 auto;
-  align-self: center;
-  font-family: var(--mem-font-zh);
-  font-size: calc(11.7px * var(--app-text-scale, 1));
-  line-height: 1;
-  letter-spacing: 0.2px;
-  white-space: nowrap;
-  color: var(--mem-guest-color);
-  text-shadow: var(--mem-guest-shadow);
-}
-
-/* 收起态：一颗透明的文字按钮（无边框、无底色） */
-.mem-picker .mem-char-field {
-  flex: 0 0 auto;
-  width: auto;
-  min-width: 0;
+/* 那一行的文字按钮：透明、无边框、无底色，文字就是「上期嘉宾：xxx」整串 */
+.mem-guest-button {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
   max-width: 100%;
-  min-height: 0;
   height: calc(16px * var(--app-text-scale, 1));
-  margin: 0 auto 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
   box-shadow: none;
-  gap: 0;
   color: var(--mem-guest-color);
-  text-align: left;
-  text-shadow: var(--mem-guest-shadow);
-}
-
-.mem-picker .mem-char-value {
-  flex: 0 0 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-family: var(--mem-font-zh);
   font-size: calc(12.6px * var(--app-text-scale, 1));
+  font-weight: 400;
   line-height: 1;
-  color: var(--mem-guest-color);
+  letter-spacing: 0.2px;
+  text-align: left;
+  text-shadow: var(--mem-guest-shadow);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.12s ease;
+}
+
+.mem-guest-button:active {
+  opacity: 0.6;
+}
+
+/* 还没选人（「上期嘉宾：请选择…」）：整体再淡一点，和真选了人区分开 */
+.mem-guest-button.is-placeholder {
+  opacity: 0.78;
 }
 
 /* ── ⑥ 两行提示语 ── */

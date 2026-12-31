@@ -3507,15 +3507,17 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
                     </button>
                 </div>
 
-                {/* ⑤ 本期嘉宾：压在封面左下角，显示当前选中的人名（点它同样能开选人弹窗） */}
+                {/* ⑤ 上期嘉宾：压在封面左下角。整行就是一颗按钮：
+                    「上期嘉宾：」+ 当前选中的人名（没选就显示「请选择…」），一起排在一行里，
+                    点它开选人弹窗 —— 前缀和名字是同一个文本节点，不会再有一高一低的对不齐 */}
                 <div className="mem-char-select" data-guest-tone={guestTone ?? undefined}>
-                    <span className="mem-guest-label">上期嘉宾：</span>
                     <button
                         type="button"
-                        className={`mem-char-field${pickedCharName ? "" : " is-placeholder"}`}
+                        className={`mem-guest-button${pickedCharName ? "" : " is-placeholder"}`}
                         onClick={openCharModal}
+                        aria-label={pickedCharName ? `上期嘉宾：${pickedCharName}，点击更换` : "上期嘉宾：请选择"}
                     >
-                        <span className="mem-char-value">{pickedCharName || "请选择…"}</span>
+                        上期嘉宾：{pickedCharName || "请选择…"}
                     </button>
                 </div>
 
