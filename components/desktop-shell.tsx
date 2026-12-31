@@ -5480,8 +5480,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   宫格里的功能位只给出 target（见 lib/app-page-entries.ts），
                   具体怎么跳到那个 App、那个子页，全在这里实现：
                     - settings：设置 App 是懒挂载的，先落标记让它挂起来自己读，已开着走事件；
-                    - resource：改 resourcesInitialPage，挂载时就是目标页；
-                    - theme / music：写待落地标记 + 派事件（这两个 App 用统一通道认领）。
+                    - resource / theme / music：写待落地标记 + 派事件（这几个 App 用统一通道认领）。
+                      注意 resource 不能走 resourcesInitialPage —— openApp 会把那份 state 重置回
+                      "main"，目标页会被同一次点击抹掉（悬浮球点「记忆库」曾经就是因此落不动）。
                   以后新增一类跳转目标，只要在这里加一个 case，再让目标 App 订阅
                   subscribeAppPage(自己的 type) 即可。 */}
               <OrbMenu
@@ -5516,12 +5517,17 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                       }, 0);
                       return;
                     }
-                    case "resource":
-                      // 资源 App 用 resourcesInitialPage 决定进来落在哪一页；
-                      // 已挂载时改这个 state 会通过 useEffect 同步过去，未挂载则挂起来就是目标页。
-                      setResourcesInitialPage(target.page);
+                    case "resource": {
+                      // 注意：不能再走 resourcesInitialPage —— openApp("resources") 里有一句
+                      // `if (builtinIconId === "resources") setResourcesInitialPage("main")`，
+                      // 同一次点击里又把目标页重置回首页，悬浮球点「记忆库」只会落到资源库首页。
+                      // 改走主题 / 音乐那套「待落地标记 + 事件」双通道：
+                      // 刚挂载靠标记读一次，已经开着靠事件当场翻页。
+                      writePendingAppPage(target);
                       openApp("resources");
+                      window.setTimeout(() => dispatchAppPage(target), 0);
                       return;
+                    }
                     case "theme":
                       writePendingAppPage(target);
                       openApp("theme");

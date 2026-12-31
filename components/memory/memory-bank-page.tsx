@@ -53,6 +53,14 @@ import {
     resolveCoreMemorySource,
     runCoreMemoryPipeline,
 } from "@/lib/core-memory-builder";
+import {
+    DEFAULT_CORE_VERSION_HISTORY_LIMIT,
+    addCoreEntryManually,
+    commitCoreProfile,
+    isCoreCategory,
+    loadCoreProfile,
+    type CoreCategory,
+} from "@/lib/core-memory-profile";
 import { resolveAuxiliaryApiConfig, resolveUserIdentity } from "@/lib/settings-storage";
 import {
     generateEmbedding,
@@ -735,9 +743,40 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
         }
     };
 
+    /**
+     * 「最近删除」里的核心档案条目（metadata.origin === "core_profile_entry"）：
+     * 它不是普通的 core 记忆，而是核心档案删条目时留下的软删除副本。
+     * 恢复 = 按原分类加回当前核心档案（生成新版本），并删掉回收站里的这条副本。
+     */
+    const restoreCoreProfileEntry = async (entry: MemoryEntry): Promise<boolean> => {
+        if (!selectedCharId) return false;
+        const profile = loadCoreProfile(selectedCharId);
+        if (!profile) return false;
+        const rawCategory = entry.metadata?.coreCategory;
+        const category: CoreCategory = isCoreCategory(rawCategory) ? rawCategory : "others";
+        const evidenceIds = Array.isArray(entry.metadata?.evidenceIds)
+            ? (entry.metadata!.evidenceIds as unknown[]).map(String).filter(Boolean)
+            : [];
+        const historyLimit = loadMemoryConfig().coreMemoryHistoryLimit ?? DEFAULT_CORE_VERSION_HISTORY_LIMIT;
+        const res = addCoreEntryManually(profile, { category, content: entry.content, evidenceIds }, historyLimit);
+        if (!res.ok) return false;
+        const committed = commitCoreProfile(selectedCharId, res.profile, res.version, historyLimit);
+        if (!committed.ok) return false;
+        await permanentlyDeleteTrashed([entry.id]);
+        applyMemoryPatch({ removeIds: [entry.id] });
+        return true;
+    };
+
     const handleRestoreTrashed = async (entry: MemoryEntry) => {
         if (!selectedCharId) return;
         try {
+            if (entry.type === "core" && entry.metadata?.origin === "core_profile_entry") {
+                const ok = await restoreCoreProfileEntry(entry);
+                markCharListDirty();
+                loadCharacterList();
+                showNotice(ok ? "已恢复，这条认知已回到当前核心档案" : "恢复失败");
+                return;
+            }
             const { entry: restored, removedDerivedCount } = await restoreTrashedEntry(entry);
             const derivedIds = Array.isArray(entry.metadata?.resplitInto)
                 ? (entry.metadata!.resplitInto as unknown[]).map(String)
@@ -763,6 +802,10 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice }:
             let restoredCount = 0;
             for (const entry of entries) {
                 if (removedIds.has(entry.id)) continue;
+                if (entry.type === "core" && entry.metadata?.origin === "core_profile_entry") {
+                    if (await restoreCoreProfileEntry(entry)) restoredCount += 1;
+                    continue;
+                }
                 const derived = Array.isArray(entry.metadata?.resplitInto)
                     ? (entry.metadata!.resplitInto as unknown[]).map(String)
                     : [];

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { subscribeAppPage, takePendingAppPage } from "@/lib/app-page-entries";
 import { Brain, MoreHorizontal, Sparkles } from "lucide-react";
 import { MemoryBankPage } from "./memory/memory-bank-page";
 import { VnAssetPage } from "./vn/vn-asset-page";
@@ -48,6 +49,19 @@ export function PhoneResourcesApp({ onClose, onNotice, initialPage, onInitialPag
     const [memoryCharId, setMemoryCharId] = useState<string>("");
     const [memoryCharName, setMemoryCharName] = useState<string>("");
 
+
+    // 悬浮球等入口的统一跳转通道（见 lib/app-page-entries.ts）：
+    // 刚挂载读一次待落地标记，已经开着就认领事件当场翻页。
+    // 原来只靠 initialPage 这个 prop，而 openApp("resources") 会把 props 里的目标页
+    // 重置回 "main"，从悬浮球点「记忆库」就落不到记忆库页了。
+    useEffect(() => {
+        const applyTarget = (page?: string) => {
+            if (page === "memory" || page === "vn_assets") setCurrentPage(page);
+        };
+        const pending = takePendingAppPage("resource");
+        if (pending) applyTarget(pending.page);
+        return subscribeAppPage("resource", target => applyTarget(target.page));
+    }, []);
 
     useEffect(() => {
         // 「main」是资源库自己的首页，不需要被当成一次外部跳转来认领

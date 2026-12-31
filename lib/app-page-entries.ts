@@ -53,7 +53,9 @@ export type AppPageTarget =
     | { type: "panel"; panel: PromptPanelId }
     /** 设置 App 的某个子页（page 见 components/phone-settings-app.tsx 的 SubPage） */
     | { type: "settings"; page: string; addPicker?: boolean }
-    /** 资源 App 的某个子页（记忆库在 memory 下） */
+    /** 资源 App 的某个子页（记忆库在 memory 下）。
+     * 认领方式与 theme / music 相同：writePendingAppPage + dispatchAppPage 双通道
+     * （不能用 desktop-shell 的 resourcesInitialPage —— openApp 会把它重置回 "main"）。 */
     | { type: "resource"; page: "memory" | "vn_assets" }
     /** 主题（外观）App 的某个分页（section 见 components/phone-theme-app.tsx 的 ThemeSection） */
     | { type: "theme"; section: string }

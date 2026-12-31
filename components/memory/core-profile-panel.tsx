@@ -9,10 +9,10 @@ import { AlertCircle, Check, ChevronDown, Edit3, History, Lock, MoreHorizontal, 
 // 搜索栏与长期记忆页共用同一个组件（不再自己画那个仿地址栏的装饰框）
 import { MemorySearchBar } from "./memory-search-bar";
 import { ConfirmDialog } from "@/components/ui/modal";
-import { loadMemoryConfig, loadMemoryEntriesByType } from "@/lib/memory-storage";
+import { loadMemoryConfig, loadMemoryEntriesByType, saveMemoryEntry } from "@/lib/memory-storage";
 import type { MemoryEntry } from "@/lib/memory-types";
 import { stripMemoryStructuredSections } from "@/lib/memory-summarizer";
-import { isEntryTrashed } from "@/lib/memory-trash";
+import { TRASH_META_KEYS, isEntryTrashed } from "@/lib/memory-trash";
 import {
     CORE_CATEGORIES,
     CORE_CATEGORY_LABELS,
@@ -497,12 +497,48 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         commitManual(result, "已新增一条认知");
     };
 
-    const confirmDelete = () => {
+    const confirmDelete = async () => {
         const target = deleteTarget;
         setDeleteTarget(null);
         if (!target || !profile) return;
+        const removed = profile.entries.find(e => e.id === target.id);
         const result = deleteCoreEntryManually(profile, target.id, historyLimit);
-        commitManual(result, "已删除该条认知（历史版本里仍可查看）");
+        if (!result.ok) {
+            notify(result.error || "删除失败");
+            return;
+        }
+        // 同时往「最近删除」里落一份软删除副本：核心档案的条目原先只是从档案里移除，
+        // 从不进回收站，删掉就再也找不回来。现在写一条已删除的 core 记忆
+        // （origin 标成 core_profile_entry），「最近删除」页就能看到它，
+        // 并且能「恢复」——恢复时把它加回当前核心档案、删掉这条副本。
+        if (removed) {
+            const now = new Date().toISOString();
+            const trashedEntry: MemoryEntry = {
+                id: `core_profile_deleted_${removed.id}_${Date.now()}`,
+                characterId,
+                sourceApp: "chat",
+                type: "core",
+                content: removed.content,
+                importance: 0.95,
+                createdAt: removed.createdAt || now,
+                updatedAt: now,
+                metadata: {
+                    origin: "core_profile_entry",
+                    coreEntryId: removed.id,
+                    coreCategory: removed.category,
+                    evidenceIds: [...(removed.evidenceIds ?? [])],
+                    [TRASH_META_KEYS.at]: now,
+                    [TRASH_META_KEYS.by]: "user",
+                    [TRASH_META_KEYS.reason]: "从核心记忆中删除",
+                },
+            };
+            try {
+                await saveMemoryEntry(trashedEntry);
+            } catch {
+                // 回收站副本写失败不该挡住删除本身
+            }
+        }
+        commitManual(result, "已删除该条认知（可在「最近删除」里找回）");
     };
 
     const toggleLock = (id: string, locked: boolean) => {
