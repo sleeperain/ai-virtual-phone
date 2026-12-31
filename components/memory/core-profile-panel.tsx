@@ -5,7 +5,7 @@
 // 不新增任何独立入口：默认展示的就是「当前生效档案」，下方原有列表退为只读历史数据。
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { AlertCircle, Check, Edit3, History, Lock, MoreHorizontal, RotateCcw, Trash2, Unlock, X } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Edit3, History, Lock, MoreHorizontal, RotateCcw, Trash2, Unlock, X } from "lucide-react";
 // 搜索栏与长期记忆页共用同一个组件（不再自己画那个仿地址栏的装饰框）
 import { MemorySearchBar } from "./memory-search-bar";
 import { ConfirmDialog } from "@/components/ui/modal";
@@ -27,7 +27,6 @@ import {
     commitCoreProfile,
     deleteCoreEntryManually,
     deleteCoreVersion,
-    clearCoreVersions,
     describeCoreChangeView,
     describeCoreUpdateStatus,
     formatCoreProfileForInjection,
@@ -255,9 +254,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
     const [restoreTarget, setRestoreTarget] = useState<CoreProfileVersion | null>(null);
     const [historyOpen, setHistoryOpen] = useState(false);
     const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
-    /** 待确认删除的历史版本（单个） / 是否确认清空全部历史版本 */
+    /** 待确认删除的历史版本（单个） */
     const [deleteVersionTarget, setDeleteVersionTarget] = useState<CoreProfileVersion | null>(null);
-    const [clearVersionsConfirm, setClearVersionsConfirm] = useState(false);
     const [rebuildPlan, setRebuildPlan] = useState<{
         totalPending: number;
         batches: number;
@@ -524,19 +522,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
         }
         if (expandedVersion === target.version) setExpandedVersion(null);
         notify(`已删除历史版本 v${target.version}（当前核心记忆与长期记忆不受影响）`);
-        void refresh();
-    };
-
-    /** 清空该角色的全部历史版本 */
-    const confirmClearVersions = () => {
-        setClearVersionsConfirm(false);
-        const res = clearCoreVersions(characterId);
-        if (!res.ok) {
-            notify(res.error || "清空历史版本失败");
-            return;
-        }
-        setExpandedVersion(null);
-        notify("已清空全部历史版本（当前核心记忆与长期记忆不受影响）");
         void refresh();
     };
 
@@ -813,33 +798,26 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
             {/* 历史版本：单独一张卡片，只在「档案信息」页签显示；卡片内各版本用细分割线隔开 */}
             {resolvedTab === "info" && (
             <div className="g-card" style={{ padding: 12, display: "flex", flexDirection: "column" }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                    <span className="ts-14" style={{ fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
+                {/* 原来标题右侧的「清空」「展开」两个纯文字按钮删掉了（太容易误触）：
+                    改成点整行「历史版本」就展开 / 收起，右侧只留一个方向箭头做提示 */}
+                <button
+                    type="button"
+                    className="core-history-head"
+                    aria-expanded={historyOpen}
+                    onClick={() => setHistoryOpen(open => !open)}
+                >
+                    <span className="ts-14 core-history-title">
                         <History size={14} strokeWidth={1.9} />
                         历史版本
                     </span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-                        {versions.length > 0 && (
-                            <button
-                                type="button"
-                                className="ts-11"
-                                style={{ ...textLinkStyle, color: "var(--c-danger, #e5484d)" }}
-                                onClick={() => setClearVersionsConfirm(true)}
-                                disabled={busy}
-                            >
-                                清空
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            className="ts-11"
-                            style={textLinkStyle}
-                            onClick={() => setHistoryOpen(open => !open)}
-                        >
-                            {historyOpen ? "收起" : "展开"}
-                        </button>
-                    </span>
-                </div>
+                    <ChevronDown
+                        size={16}
+                        strokeWidth={1.8}
+                        className="core-history-chevron"
+                        data-open={historyOpen ? "" : undefined}
+                        aria-hidden="true"
+                    />
+                </button>
                 {historyOpen && (
                 <div style={{ display: "flex", flexDirection: "column", marginTop: 6 }}>
                     {versions.length === 0
@@ -928,17 +906,6 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                     confirmLabel="删除"
                     onConfirm={confirmDeleteVersion}
                     onCancel={() => setDeleteVersionTarget(null)}
-                />
-            )}
-            {clearVersionsConfirm && (
-                <ConfirmDialog
-                    title="清空全部历史版本？"
-                    message={`将删掉全部 ${versions.length} 个历史快照。\n\n当前生效的核心记忆、长期记忆都不受影响；清空后无法恢复。`}
-                    icon={AlertCircle}
-                    variant="danger"
-                    confirmLabel="清空"
-                    onConfirm={confirmClearVersions}
-                    onCancel={() => setClearVersionsConfirm(false)}
                 />
             )}
             {rebuildPlan && (

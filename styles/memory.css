@@ -1160,6 +1160,46 @@
   z-index: 2;
 }
 
+/* 历史版本卡片的标题行：整行可点（点一下展开 / 收起），
+   原来是右侧两个纯文字按钮「清空」「展开」，太容易误触 */
+.core-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.core-history-head:active {
+  opacity: 0.65;
+}
+
+.core-history-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--c-text-title, #2C3440);
+}
+
+.core-history-chevron {
+  flex: 0 0 auto;
+  color: var(--c-icon);
+  transition: transform 0.16s ease;
+}
+
+.core-history-chevron[data-open] {
+  transform: rotate(180deg);
+}
+
 /* 条目卡片底部一行：左边「最近更新日期」，右边「⋯」菜单。
    上面一条细分割线与卡片等宽、左右不留白 —— 靠左右各 -12px 的负外边距
    把这行拉到卡片边缘（正好等于 .core-entry-card 的左右内边距），

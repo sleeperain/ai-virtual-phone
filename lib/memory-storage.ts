@@ -236,12 +236,22 @@ export async function getMemoryCountByType(
 
 // ── Config (localStorage for fast sync access) ──
 
+/** 核心认知档案的历史默认容量（旧版口径）：存的就是 1200 说明用户从没改过，升级到 12000 */
+const LEGACY_CORE_MEMORY_MAX_CHARS = 1200;
+
 /**
  * 老配置里的提示词如果是「当年存的默认文本」（说明用户从没自己改过），
  * 自动换成新版默认提示词；用户自己改过的一律原样保留。
+ * 同时把旧版的默认容量 1200 迁移到新默认值 12000。
  */
 function migrateStoredPrompts(config: MemoryConfig): MemoryConfig {
     const next = { ...config };
+    // 旧版默认容量 1200 会跟着老配置一直留在 localStorage 里（loadMemoryConfig 是
+    // DEFAULT + 存储值合并，存储值优先），档案信息页就会一直显示 /1200。
+    // 存的就是旧默认值 → 当成「从没改过」升到 12000；其它值（用户自己配过的）不动。
+    if (next.coreMemoryMaxChars === LEGACY_CORE_MEMORY_MAX_CHARS) {
+        next.coreMemoryMaxChars = DEFAULT_MEMORY_CONFIG.coreMemoryMaxChars;
+    }
     const storedSummarizationPrompt = (next.summarizationPrompt ?? "").trim();
     if (storedSummarizationPrompt === "" || LEGACY_SUMMARIZATION_PROMPTS.some(p => p.trim() === storedSummarizationPrompt)) {
         // 空 = 从没配过；与任一版旧默认文本完全一致 = 用户从没改过 → 自动升级到新版默认提示词。
