@@ -745,21 +745,8 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                         {entry.content}
                                                         {entry.locked ? <Lock size={11} style={{ marginLeft: 6, opacity: 0.6 }} /> : null}
                                                     </div>
-                                                    {/* 底部一行：左边是这条认知最近更新的日期（Nov 7, 2026），
-                                                        右边是「⋯」菜单（编辑 / 锁定 / 删除都收在菜单里）。
-                                                        这一行上面有一条与卡片等宽的细分割线（CSS 用负外边距拉满） */}
-                                                    <div className="core-entry-actions">
-                                                        <span className="core-entry-updated ts-11 text-secondary">
-                                                            {formatCoreUpdatedDate(entry.updatedAt)}
-                                                        </span>
-                                                        <CoreEntryMenu
-                                                            locked={Boolean(entry.locked)}
-                                                            onEdit={() => startEdit(entry.id, entry.content, entry.category)}
-                                                            onToggleLock={() => toggleLock(entry.id, !entry.locked)}
-                                                            onDelete={() => setDeleteTarget({ id: entry.id, content: entry.content })}
-                                                        />
-                                                    </div>
-                                                    {/* 依据长期记忆折叠区：第一行显示条数，下面每条之间用细分割线隔开 */}
+                                                    {/* 依据长期记忆折叠区：紧跟在条目正文下方展开（不是日期行下方）。
+                                                        第一行显示条数，下面每条之间用细分割线隔开 */}
                                                     {evidenceOpenId === entry.id && (
                                                         <div className="core-evidence">
                                                             <div className="core-evidence-count ts-11 text-secondary">
@@ -778,6 +765,20 @@ export function CoreProfilePanel({ characterId, characterName, onChanged, showNo
                                                             ))}
                                                         </div>
                                                     )}
+                                                    {/* 底部一行：左边是这条认知最近更新的日期（Saturday, Nov 7），
+                                                        右边是「⋯」菜单（编辑 / 锁定 / 删除都收在菜单里）。
+                                                        这一行上面有一条与卡片等宽的细分割线（CSS 用负外边距拉满） */}
+                                                    <div className="core-entry-actions">
+                                                        <span className="core-entry-updated ts-11 text-secondary">
+                                                            {formatCoreUpdatedDate(entry.updatedAt)}
+                                                        </span>
+                                                        <CoreEntryMenu
+                                                            locked={Boolean(entry.locked)}
+                                                            onEdit={() => startEdit(entry.id, entry.content, entry.category)}
+                                                            onToggleLock={() => toggleLock(entry.id, !entry.locked)}
+                                                            onDelete={() => setDeleteTarget({ id: entry.id, content: entry.content })}
+                                                        />
+                                                    </div>
                                                 </>
                                             )}
                                         </div>
