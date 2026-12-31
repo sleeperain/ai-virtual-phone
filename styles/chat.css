@@ -10298,7 +10298,8 @@
 /* ── 自定义 CSS 输入框 ── */
 .reading-appearance-page .reading-custom-css-input {
   width: 100%;
-  min-height: 190px;
+  /* 写 CSS 要能一眼看全一段规则：输入框高度是原来（190px）的两倍 */
+  min-height: 380px;
   padding: 12px 13px;
   border-radius: 12px;
   border: 1px solid rgba(45, 35, 28, 0.1);
@@ -10331,7 +10332,16 @@
   flex: 0 0 auto;
   margin-left: auto;
 }
+/* 「清空」和左边那排方案按钮（保存 / 加载 / 导入）长得一样：同样的 34 高、
+   8px 圆角、同样的 1px 描边和半透明白底，只是字色保持红色（危险操作）。 */
 .reading-appearance-page .reading-css-actions .reading-css-clear-btn {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--reading-warm-card-border, #f0e8da);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.6);
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 500;
   color: var(--c-danger, #d9483b);
 }
 .reading-appearance-page .reading-css-actions .reading-css-clear-btn svg {

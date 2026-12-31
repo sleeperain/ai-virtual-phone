@@ -416,14 +416,6 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                             onChange={(annotationTextColor) => setDraft((prev) => ({ ...prev, annotationTextColor }))}
                         />
                     </div>
-                    <div className="reading-settings-color-row">
-                        <span className="reading-settings-label-inline">卡片颜色</span>
-                        <ColorInput
-                            showHexInput
-                            value={draft.annotationCardColor || READING_ANNOTATION_STYLE_DEFAULTS.cardColor}
-                            onChange={(annotationCardColor) => setDraft((prev) => ({ ...prev, annotationCardColor }))}
-                        />
-                    </div>
                 </ReadingFontTier>
 
                 <ReadingFontTier
@@ -479,14 +471,6 @@ export function ReadingAppearanceDialog({ appearance, backgroundUrl, loadedFonts
                             showHexInput
                             value={draft.userAnnotationTextColor || READING_ANNOTATION_STYLE_DEFAULTS.userTextColor}
                             onChange={(userAnnotationTextColor) => setDraft((prev) => ({ ...prev, userAnnotationTextColor }))}
-                        />
-                    </div>
-                    <div className="reading-settings-color-row">
-                        <span className="reading-settings-label-inline">卡片颜色</span>
-                        <ColorInput
-                            showHexInput
-                            value={draft.userAnnotationCardColor || READING_ANNOTATION_STYLE_DEFAULTS.userCardColor}
-                            onChange={(userAnnotationCardColor) => setDraft((prev) => ({ ...prev, userAnnotationCardColor }))}
                         />
                     </div>
                 </ReadingFontTier>

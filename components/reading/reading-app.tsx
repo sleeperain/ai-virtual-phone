@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef, type CSSProperties } from "react";
+import { useState, useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { hydrateKvDb } from "@/lib/kv-db";
+import { extractCssImports } from "@/lib/css-scoper";
 import { loadReadingCustomCss, saveReadingCustomCss } from "@/lib/reading-custom-css";
 import { DAY_SET_ID, nightSlotKeys, useActiveLookSet, useNightRevision, useNightText } from "@/lib/night-mode";
 import { loadReadingLook, loadReadingLookBackground, saveReadingLook } from "@/lib/reading-look";
@@ -91,6 +92,9 @@ export default function ReadingApp({ onClose }: Props) {
     const [appearance, setAppearance] = useState<ReadingAppearance>(DEFAULT_READING_APPEARANCE);
     const [customCss, setCustomCss] = useState("");
     const resolvedCustomCss = useNightText(nightSlotKeys.reading, customCss);
+    // 用户 CSS 里的 @import 抽成单独的 <link>：留在 <style> 里的话 iOS WebKit 会挂起整张表
+    // （字体加载不出来时连其余规则一起失效）。和会话自定义 CSS（SessionCustomCSS）同一套处理。
+    const customCssParts = useMemo(() => extractCssImports(resolvedCustomCss), [resolvedCustomCss]);
     const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
     // 用着日间以外的搭配：文字颜色、背景、亮度换成那套配的，没配的项跟随日间
     const activeLookSet = useActiveLookSet();
@@ -645,8 +649,16 @@ export default function ReadingApp({ onClose }: Props) {
     return (
         <div className="absolute inset-0" style={appearanceStyle}>
             <style>{readingFontCss}</style>
-            {/* 用户自己写的阅读 CSS 放在最后，才盖得过上面那几条 */}
-            {resolvedCustomCss && <style>{resolvedCustomCss}</style>}
+            {/* 用户自己写的阅读 CSS 放在最后，才盖得过上面那几条。
+                @import 抽成单独的 <link>；<style> 用内容当 key：改样式时直接换一个
+                全新的 <style> 节点，而不是只改旧节点的文本——有些 WebKit 上原地改
+                文本不会重新解析样式表，「点了保存却不生效」就是这么来的。 */}
+            {customCssParts.imports.map((href) => (
+                <link key={`reading-css-import-${href}`} rel="stylesheet" href={href} />
+            ))}
+            {customCssParts.css ? (
+                <style key={`reading-css-${customCssParts.css}`} dangerouslySetInnerHTML={{ __html: customCssParts.css }} />
+            ) : null}
             {!activeBook && (
                 <ReadingShelf
                     onOpenBook={setActiveBook}
