@@ -243,7 +243,7 @@ export function DiaryProfileTab({ onNotice }: { onNotice?: (message: string) => 
       </label>
 
       {/* 保存：UI 复用发布卡片那个「发送」按钮（.diary-hub-send-btn）。
-          点它才把这一页的改动写进存储 */}
+          点它才把这一页的改动写进存储；这一行靠左 */}
       <div className="diary-info-save-row">
         <button
           type="button"
@@ -253,10 +253,6 @@ export function DiaryProfileTab({ onNotice }: { onNotice?: (message: string) => 
           保存
         </button>
       </div>
-
-      <p className="diary-info-note">
-        分享卡片上的署名在「署名」页签里单独设置。
-      </p>
     </div>
   );
 }
