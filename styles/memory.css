@@ -1352,11 +1352,16 @@
   opacity: 0.85;
 }
 
-/* ── ⑤ 上期嘉宾：压在封面左下角 ── */
+/* ── ⑤ 上期嘉宾：压在封面左下角 ──
+   这一行只是「浮」在封面图上，不能占排版高度：
+   盒子高 16px、上边距 -16px（两者抵掉，flow 里净占 0 高），
+   再用 position: relative + top: -22px 往上提 22px 作为视觉位置。
+   这样后面的提示语才会老老实实从图片底边往下排，不会被拉进图里。 */
 .mem-picker .mem-char-select {
   /* 这一行的宽度 = 封面宽度 */
   width: 62%;
-  margin: calc(-38px * var(--app-text-scale, 1)) auto 0 var(--mem-left);
+  height: calc(16px * var(--app-text-scale, 1));
+  margin: calc(-16px * var(--app-text-scale, 1)) auto 0 var(--mem-left);
   padding: 0 0 0 calc(12px * var(--app-text-scale, 1));
   box-sizing: border-box;
   display: flex;
@@ -1365,6 +1370,8 @@
   justify-content: flex-start;
   gap: 4px;
   text-align: left;
+  position: relative;
+  top: calc(-22px * var(--app-text-scale, 1));
   z-index: 2;
 }
 
@@ -1431,7 +1438,7 @@
   display: block;
   width: 100%;
   box-sizing: border-box;
-  margin: calc(-16px * var(--app-text-scale, 1)) 0 calc(9px * var(--app-text-scale, 1));
+  margin: calc(8px * var(--app-text-scale, 1)) 0 calc(9px * var(--app-text-scale, 1));
   padding: 0 var(--mem-left);
   text-align: left;
   text-align-last: left;

@@ -3594,7 +3594,10 @@ export function MemoryBankPage({ view, selectedCharId, onSelectChar, onNotice, o
                                         onClick={() => setCharPickerDraft(character.id)}
                                     >
                                         <span className="mem-char-item-name">{character.name}</span>
-                                        <span className="mem-char-item-pinyin">{pinyinText}</span>
+                                        {/* 拼音只在被选中的那条显示，其余条目只留人名 */}
+                                        {charPickerDraft === character.id ? (
+                                            <span className="mem-char-item-pinyin">{pinyinText}</span>
+                                        ) : null}
                                     </button>
                                 ))
                             )}
