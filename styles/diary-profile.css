@@ -253,6 +253,21 @@
   background: #f4f5f7;
 }
 
+/* 保存按钮那一行：靠右，按钮本体复用发布卡片的「发送」（.diary-hub-send-btn） */
+.diary-info-save-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.diary-info-save-btn {
+  flex: 0 0 auto;
+  min-width: 64px;
+  height: 30px;
+  font-size: calc(13px * var(--app-text-scale, 1));
+}
+
 /* 底部一句说明 */
 .diary-info-note {
   margin: 12px 0 0;
