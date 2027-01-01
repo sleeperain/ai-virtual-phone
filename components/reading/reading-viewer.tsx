@@ -158,6 +158,17 @@ function formatReadingTimestamp(iso: string): string {
     return `${month}.${day} ${hours}:${minutes}`;
 }
 
+/** 正文里批注卡上的摘录日期：「摘录于 yyyy.mm.dd」（本地日期）。
+ *  和目录批注页签的卡片日期同一套写法，只是那边是「摘录于 yyyy.mm.dd」的全写、
+ *  这里也不再走相对时间（刚刚/几分钟前），一并统一成绝对日期。 */
+function formatExcerptDate(iso: string): string {
+    if (!iso) return "";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `摘录于 ${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())}`;
+}
+
 /** iOS 的 Copy / Look Up 条出现在选区上方还是下方，UIKit 没有公开规则，
  *  实测同一本书里两种都出现过，跟着选区放就一定有撞上的时候。
  *  但它永远「紧贴选区」，所以我们去离选区最远的那一端：
@@ -5517,7 +5528,7 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
                         const avatarUrl = isUser
                             ? userAvatarUrl
                             : (note.characterId ? characterById.get(note.characterId)?.avatar || "" : "");
-                        const stamp = formatReadingTimestamp(note.createdAt);
+                        const stamp = formatExcerptDate(note.createdAt);
                         // 卡片里只有一条批注时它就是操作对象；多条时看用户点了哪一条
                         const isTarget = (activeNoteId ?? floatingNote.notes[0]?.id) === note.id;
                         return (
