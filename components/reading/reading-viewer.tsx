@@ -6481,13 +6481,13 @@ export function ReadingViewer({ book, appearanceKey, onBack, active = true }: Pr
                                     {(() => {
                                         const scope = navAnnotationScope;
                                         const normalize = (s: string) => (s || "").replace(/\s+/g, "");
-                                        /** 卡片日期：yyyy-mm-dd（本地日期） */
+                                        /** 卡片日期：摘录于 yyyy.mm.dd（本地日期） */
                                         const toDate = (iso: string) => {
                                             if (!iso) return "";
                                             const d = new Date(iso);
                                             if (Number.isNaN(d.getTime())) return "";
                                             const pad = (n: number) => String(n).padStart(2, "0");
-                                            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+                                            return `摘录于 ${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
                                         };
 
                                         /** 一张卡：被划线的句子 + 落在它上面的批注文字（可能多条的）合在一起 */

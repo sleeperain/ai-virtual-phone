@@ -5919,6 +5919,13 @@
 .reading-settings-page-panel .ui-input {
   font-size: calc(13px * var(--app-text-scale, 1));
 }
+/* 子页里的输入框 / 选择框（提示词框、提示词方案下拉、改名输入框）：
+   底色原来跟着全局 --c-input 走，是浅灰 #F2F3F5；这一页的卡片、开关行都是白底，
+   灰框嵌在白卡片里发脏，这里统一改成纯白（和本页其它硬编码的白底一致）。 */
+.reading-settings-page-panel .ui-input,
+.reading-settings-page-panel .ui-select {
+  background: #ffffff;
+}
 .reading-settings-page-panel .reading-option-card {
   padding: 12px 13px;
   gap: 4px;
