@@ -2275,12 +2275,11 @@
           transform: translateX(14px);
           background: var(--c-story-on-heading, var(--c-story-drawer-top, #ffffff));
         }
-        /* === 侧栏「系统指令」：标题右边一个「i」，全部开关的说明统一放在点开的弹窗里 === */
+        /* === 侧栏「系统指令 i」：紧跟在标题文字右边的「i」，全部开关的说明统一放在点开的弹窗里 === */
         .story-drawer-eyebrow-row {
           display: flex;
           align-items: center;
-          justify-content: space-between;
-          gap: 8px;
+          gap: 6px;
         }
         .story-info-btn {
           flex: 0 0 auto;
@@ -2312,6 +2311,100 @@
           margin-bottom: 4px;
           font-weight: 600;
           color: var(--c-story-heading, #1e293b);
+        }
+        /* 「剧情修改意见」：「注入正文」挪到输入框下面一行最右边 */
+        .story-suggestion-actions {
+          display: flex;
+          justify-content: flex-end;
+        }
+        /* 三段提示词的入口按钮：一行一个，右边一个「›」 */
+        .story-prompt-entries {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .story-prompt-entry {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          width: 100%;
+          padding: 10px 12px;
+          border: none;
+          border-radius: 0;
+          background: var(--c-story-panel, rgba(255, 255, 255, 0.6));
+          box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+          color: var(--c-story-text, #3a3b3c);
+          font: inherit;
+          font-size: calc(12.5px*var(--app-text-scale,1));
+          text-align: left;
+        }
+        .story-prompt-entry i {
+          font-style: normal;
+          color: var(--c-story-sub, #94a3b8);
+        }
+        /* 提示词编辑弹窗：和确认框同一个底，里面是标题 + 说明 + 大输入框 + 档位 */
+        .story-prompt-dialog {
+          width: 100%;
+          max-width: 340px;
+          box-sizing: border-box;
+          padding: 18px 18px 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          background:
+            linear-gradient(180deg, var(--c-story-drawer-top, rgba(253, 253, 254, 0.98)), var(--c-story-drawer-bottom, rgba(248, 249, 250, 0.98))),
+            var(--c-story-bg-top, #ffffff);
+          -webkit-backdrop-filter: blur(20px);
+          backdrop-filter: blur(20px);
+          box-shadow: var(--story-paper-shadow);
+        }
+        .story-prompt-dialog-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        .story-prompt-dialog-title {
+          font-size: calc(14px*var(--app-text-scale,1));
+          font-weight: 600;
+          letter-spacing: 0.04em;
+          color: var(--c-story-heading, #1e293b);
+        }
+        .story-prompt-dialog-head button {
+          border: none;
+          background: none;
+          padding: 0;
+          font: inherit;
+          font-size: calc(12px*var(--app-text-scale,1));
+          color: var(--c-story-sub, #94a3b8);
+        }
+        .story-prompt-dialog-hint {
+          font-size: calc(11.5px*var(--app-text-scale,1));
+          line-height: 1.6;
+          color: var(--c-story-sub, #94a3b8);
+        }
+        .story-prompt-dialog textarea {
+          width: 100%;
+          box-sizing: border-box;
+          min-height: 180px;
+          max-height: 46vh;
+          padding: 10px 12px;
+          border: none;
+          border-radius: 0;
+          outline: none;
+          resize: vertical;
+          overflow-y: auto;
+          background: var(--c-story-css-box-bg, rgba(255, 251, 246, 0.88));
+          box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.06);
+          color: var(--c-story-text, #4b4335);
+          font: inherit;
+          font-size: calc(12.5px*var(--app-text-scale,1));
+          line-height: 1.7;
+          -webkit-user-select: text;
+          user-select: text;
+        }
+        .story-prompt-dialog .story-confirm-actions {
+          margin-top: 4px;
         }
         .story-template-send {
           flex-shrink: 0;

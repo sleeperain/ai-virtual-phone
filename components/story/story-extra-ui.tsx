@@ -18,20 +18,16 @@ import { loadWorldBookFolders, loadWorldBookRootOrder } from "@/lib/worldbook-fo
 import { loadApiConfigFolders, loadApiConfigRootOrder } from "@/lib/api-config-folders";
 import { buildPickerEntries } from "@/lib/item-folders";
 import {
-  DEFAULT_STORY_BEHIND_PROMPT,
-  DEFAULT_STORY_CONTINUE_PROMPT,
-  DEFAULT_STORY_ORDER_MEAL_PROMPT,
+  STORY_PROMPT_KINDS,
+  STORY_PROMPT_SPECS,
   appendStoryCommand,
-  deleteStoryContinuePromptPreset,
-  loadStoryBehindPrompt,
-  loadStoryContinuePrompt,
-  loadStoryContinuePromptPresets,
-  loadStoryOrderMealPrompt,
-  saveStoryBehindPrompt,
-  saveStoryContinuePrompt,
-  saveStoryContinuePromptPreset,
-  saveStoryOrderMealPrompt,
+  deleteStoryPromptPreset,
+  loadStoryPromptPresets,
+  loadStoryPromptText,
+  saveStoryPromptPreset,
+  saveStoryPromptText,
   type StoryContinuePromptPreset,
+  type StoryPromptKind,
 } from "@/lib/story-commands";
 import type {
   StoryExtraBindings,
@@ -971,166 +967,126 @@ function useAutoGrowTextarea(ref: RefObject<HTMLTextAreaElement | null>, value: 
   }, [ref, maxHeight]);
 }
 
-/** 续写提示词：写了自动存，可以存几档切换；按钮在框下面 */
-function StoryContinuePromptEditor() {
-  const [text, setText] = useState(() => loadStoryContinuePrompt());
-  const [presets, setPresets] = useState<StoryContinuePromptPreset[]>(() => loadStoryContinuePromptPresets());
+/** 提示词编辑弹窗：续写 / 幕后 / 点餐三段共用同一个壳。
+ *  写了自动保存，可以「恢复默认」，也能存几档、随时切换（同名覆盖） */
+function StoryPromptSheet({
+  kind,
+  onClose,
+}: {
+  kind: StoryPromptKind;
+  onClose: () => void;
+}) {
+  const spec = STORY_PROMPT_SPECS[kind];
+  const [text, setText] = useState(() => loadStoryPromptText(kind));
+  const [presets, setPresets] = useState<StoryContinuePromptPreset[]>(() => loadStoryPromptPresets(kind));
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  useAutoGrowTextarea(inputRef, text, 240);
+  useAutoGrowTextarea(inputRef, text, 260);
   // 下拉框只在现在这段和某一档一字不差时显示它；改过就回到占位
   const selectedId = presets.find((preset) => preset.text === text)?.id ?? "";
   const change = (next: string) => {
     setText(next);
-    saveStoryContinuePrompt(next);
+    saveStoryPromptText(kind, next);
     setConfirmingDelete(false);
   };
   return (
-    <div className="story-command-manage">
-      <div className="story-continue-head">
-        <span className="story-command-manage-label">续写提示词</span>
-        {text !== DEFAULT_STORY_CONTINUE_PROMPT ? (
-          <button type="button" onClick={() => change(DEFAULT_STORY_CONTINUE_PROMPT)}>恢复默认</button>
-        ) : null}
-      </div>
-      <textarea
-        ref={inputRef}
-        className="story-continue-input"
-        rows={1}
-        value={text}
-        placeholder="长按回复点「续写」时，接在最后发给模型"
-        onChange={(event) => change(event.target.value)}
-      />
-      <div className="story-preset-row">
-        <select
-          className="story-preset-select"
-          value={selectedId}
-          onChange={(event) => {
-            const preset = presets.find((item) => item.id === event.target.value);
-            if (preset) change(preset.text);
-          }}
-        >
-          <option value="">{presets.length > 0 ? "选一档保存过的提示词" : "还没有保存过提示词"}</option>
-          {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-        </select>
-        {selectedId ? (
-          <button
-            type="button"
-            className={`story-preset-btn${confirmingDelete ? " is-danger" : ""}`}
-            aria-label={confirmingDelete ? "确认删除这档提示词" : "删除这档提示词"}
-            onClick={() => {
-              if (!confirmingDelete) { setConfirmingDelete(true); return; }
-              deleteStoryContinuePromptPreset(selectedId);
-              setConfirmingDelete(false);
-              setPresets(loadStoryContinuePromptPresets());
+    <div className="story-confirm-overlay" onClick={onClose}>
+      <div
+        className="story-prompt-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={spec.label}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="story-prompt-dialog-head">
+          <span className="story-prompt-dialog-title">{spec.label}</span>
+          {text !== spec.defaultText ? (
+            <button type="button" onClick={() => change(spec.defaultText)}>恢复默认</button>
+          ) : null}
+        </div>
+        <div className="story-prompt-dialog-hint">{spec.hint}</div>
+        <textarea
+          ref={inputRef}
+          value={text}
+          rows={8}
+          aria-label={spec.label}
+          placeholder={spec.hint}
+          onChange={(event) => change(event.target.value)}
+        />
+        <div className="story-preset-row">
+          <select
+            className="story-preset-select"
+            value={selectedId}
+            onChange={(event) => {
+              const preset = presets.find((item) => item.id === event.target.value);
+              if (preset) change(preset.text);
             }}
           >
-            <Trash2 size={15} />
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="story-preset-btn"
-          aria-label="把现在这段存成一档"
-          disabled={!text.trim()}
-          onClick={() => {
-            setName(presets.find((item) => item.id === selectedId)?.name ?? "");
-            setNaming(true);
-            setConfirmingDelete(false);
-          }}
-        >
-          <Save size={15} />
-        </button>
-      </div>
-      {naming ? (
-        <div className="story-preset-row">
-          <input
-            className="story-preset-input"
-            value={name}
-            maxLength={30}
-            placeholder="给这段提示词起个名字"
-            autoFocus
-            onChange={(event) => setName(event.target.value)}
-          />
+            <option value="">{presets.length > 0 ? "选一档保存过的提示词" : "还没有保存过提示词"}</option>
+            {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+          </select>
+          {selectedId ? (
+            <button
+              type="button"
+              className={`story-preset-btn${confirmingDelete ? " is-danger" : ""}`}
+              aria-label={confirmingDelete ? "确认删除这档提示词" : "删除这档提示词"}
+              onClick={() => {
+                if (!confirmingDelete) { setConfirmingDelete(true); return; }
+                deleteStoryPromptPreset(kind, selectedId);
+                setConfirmingDelete(false);
+                setPresets(loadStoryPromptPresets(kind));
+              }}
+            >
+              <Trash2 size={15} />
+            </button>
+          ) : null}
           <button
             type="button"
             className="story-preset-btn"
-            aria-label="确认保存"
+            aria-label="把现在这段存成一档"
+            disabled={!text.trim()}
             onClick={() => {
-              saveStoryContinuePromptPreset(name || "未命名", text);
-              setPresets(loadStoryContinuePromptPresets());
-              setNaming(false);
+              setName(presets.find((item) => item.id === selectedId)?.name ?? "");
+              setNaming(true);
+              setConfirmingDelete(false);
             }}
           >
-            <Check size={15} />
-          </button>
-          <button type="button" className="story-preset-btn" aria-label="取消" onClick={() => setNaming(false)}>
-            <X size={15} />
+            <Save size={15} />
           </button>
         </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** 幕后指令：点开幕后时放在幕后对话最前面那条 system，可以改 */
-function StoryBehindPromptEditor() {
-  const [text, setText] = useState(() => loadStoryBehindPrompt());
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  useAutoGrowTextarea(inputRef, text, 240);
-  const change = (next: string) => {
-    setText(next);
-    saveStoryBehindPrompt(next);
-  };
-  return (
-    <div className="story-command-manage">
-      <div className="story-continue-head">
-        <span className="story-command-manage-label">幕后指令</span>
-        {text !== DEFAULT_STORY_BEHIND_PROMPT ? (
-          <button type="button" onClick={() => change(DEFAULT_STORY_BEHIND_PROMPT)}>恢复默认</button>
+        {naming ? (
+          <div className="story-preset-row">
+            <input
+              className="story-preset-input"
+              value={name}
+              maxLength={30}
+              placeholder="给这段提示词起个名字"
+              autoFocus
+              onChange={(event) => setName(event.target.value)}
+            />
+            <button
+              type="button"
+              className="story-preset-btn"
+              aria-label="确认保存"
+              onClick={() => {
+                saveStoryPromptPreset(kind, name || "未命名", text);
+                setPresets(loadStoryPromptPresets(kind));
+                setNaming(false);
+              }}
+            >
+              <Check size={15} />
+            </button>
+            <button type="button" className="story-preset-btn" aria-label="取消" onClick={() => setNaming(false)}>
+              <X size={15} />
+            </button>
+          </div>
         ) : null}
+        <div className="story-confirm-actions">
+          <button type="button" data-primary="true" onClick={onClose}>完成</button>
+        </div>
       </div>
-      <textarea
-        ref={inputRef}
-        className="story-continue-input"
-        rows={1}
-        value={text}
-        placeholder="点开幕后时放在最前面，告诉模型暂停扮演、和你讨论设定"
-        aria-label="幕后指令"
-        onChange={(event) => change(event.target.value)}
-      />
-    </div>
-  );
-}
-
-/** 点餐指令：打开「点餐」时挂在请求末尾那段，告诉模型用户的话是剧情提示词，可以改 */
-function StoryOrderMealPromptEditor() {
-  const [text, setText] = useState(() => loadStoryOrderMealPrompt());
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  useAutoGrowTextarea(inputRef, text, 240);
-  const change = (next: string) => {
-    setText(next);
-    saveStoryOrderMealPrompt(next);
-  };
-  return (
-    <div className="story-command-manage">
-      <div className="story-continue-head">
-        <span className="story-command-manage-label">点餐指令</span>
-        {text !== DEFAULT_STORY_ORDER_MEAL_PROMPT ? (
-          <button type="button" onClick={() => change(DEFAULT_STORY_ORDER_MEAL_PROMPT)}>恢复默认</button>
-        ) : null}
-      </div>
-      <textarea
-        ref={inputRef}
-        className="story-continue-input"
-        rows={1}
-        value={text}
-        placeholder="打开点餐时挂在请求最末尾，告诉模型用户的话是剧情提示词"
-        aria-label="点餐指令"
-        onChange={(event) => change(event.target.value)}
-      />
     </div>
   );
 }
@@ -1159,15 +1115,17 @@ function StorySuggestionEditor({
           <button type="button" onClick={onDiscard}>丢弃</button>
         ) : null}
       </div>
-      <div className="story-command-add">
-        <textarea
-          ref={inputRef}
-          rows={1}
-          value={suggestion}
-          placeholder="幕后给出修改意见后会出现在这里，可以改了再注入正文"
-          aria-label="剧情修改意见"
-          onChange={(event) => onChange(event.target.value)}
-        />
+      <textarea
+        ref={inputRef}
+        className="story-continue-input story-suggestion-input"
+        rows={1}
+        value={suggestion}
+        placeholder="幕后给出修改意见后会出现在这里，可以改了再注入正文"
+        aria-label="剧情修改意见"
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {/* 「注入正文」放在输入框下面一行最右边 */}
+      <div className="story-suggestion-actions">
         <button
           type="button"
           className="story-command-send"
@@ -1254,9 +1212,11 @@ export function StoryCommandSettingsSection({
   };
   // 「i」点开的说明弹窗：这一区的开关说明统一放这里，侧栏里只留开关和短标题
   const [infoOpen, setInfoOpen] = useState(false);
+  // 三个提示词入口：点开同一个弹窗编辑（kind 决定编哪一段）
+  const [promptKind, setPromptKind] = useState<StoryPromptKind | null>(null);
   const sectionRef = useRef<HTMLDivElement | null>(null);
   // 弹窗挂到剧情页最外层，盖住整页（侧栏会滚动，挂在侧栏里会跟着跑）
-  const dialogHost = infoOpen ? sectionRef.current?.closest(".story-app-shell") : null;
+  const dialogHost = infoOpen || promptKind ? sectionRef.current?.closest(".story-app-shell") : null;
   const infoDialog = infoOpen ? (
     <div className="story-confirm-overlay" onClick={() => setInfoOpen(false)}>
       <div className="story-confirm story-info-dialog" role="dialog" aria-modal="true" aria-label="系统指令说明" onClick={(event) => event.stopPropagation()}>
@@ -1280,7 +1240,12 @@ export function StoryCommandSettingsSection({
       </div>
     </div>
   ) : null;
-  const dialogNode = infoDialog && dialogHost ? createPortal(infoDialog, dialogHost) : infoDialog;
+  // 三段提示词的编辑弹窗（同一个壳，按 kind 区分）
+  const promptSheet = promptKind ? (
+    <StoryPromptSheet key={promptKind} kind={promptKind} onClose={() => setPromptKind(null)} />
+  ) : null;
+  const dialogOverlay = promptSheet ?? infoDialog;
+  const dialogNode = dialogOverlay && dialogHost ? createPortal(dialogOverlay, dialogHost) : dialogOverlay;
   return (
     <div className="story-drawer-section" ref={sectionRef}>
       <div className="story-drawer-eyebrow story-drawer-eyebrow-row">
@@ -1379,9 +1344,18 @@ export function StoryCommandSettingsSection({
           <button type="button" className="story-command-send" disabled={!draft.trim() || sending} onClick={send}>发送</button>
         </div>
       </div>
-      <StoryContinuePromptEditor />
-      <StoryBehindPromptEditor />
-      {orderMeal ? <StoryOrderMealPromptEditor /> : null}
+      {/* 三段提示词：三个入口按钮，点开同一个弹窗编辑（各自能存档） */}
+      <div className="story-command-manage">
+        <span className="story-command-manage-label">提示词</span>
+        <div className="story-prompt-entries">
+          {STORY_PROMPT_KINDS.map((kind) => (
+            <button key={kind} type="button" className="story-prompt-entry" onClick={() => setPromptKind(kind)}>
+              <span>{STORY_PROMPT_SPECS[kind].label}</span>
+              <i aria-hidden="true">›</i>
+            </button>
+          ))}
+        </div>
+      </div>
       {dialogNode}
     </div>
   );

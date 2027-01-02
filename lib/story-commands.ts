@@ -179,3 +179,107 @@ export function loadStoryOrderMealPrompt(): string {
 export function saveStoryOrderMealPrompt(text: string): void {
     kvSet(ORDER_MEAL_PROMPT_KEY, text.slice(0, MAX_ORDER_MEAL_PROMPT_LENGTH));
 }
+
+// ── 三段提示词统一入口：续写 / 幕后 / 点餐 ──
+// 侧栏里是三个入口按钮，点开同一个弹窗编辑；三套都支持「存几档、随时切换」
+
+export type StoryPromptKind = "continue" | "behind" | "orderMeal";
+
+export type StoryPromptSpec = {
+    kind: StoryPromptKind;
+    /** 侧栏按钮和弹窗标题上的名字 */
+    label: string;
+    /** 弹窗里的一句话说明 */
+    hint: string;
+    key: string;
+    presetsKey: string;
+    maxLength: number;
+    defaultText: string;
+};
+
+// 续写那档沿用老键名（早期版本就存在这儿），幕后 / 点餐是新加的
+const BEHIND_PROMPT_PRESETS_KEY = "ai_phone_story_behind_prompt_presets_v1";
+const ORDER_MEAL_PROMPT_PRESETS_KEY = "ai_phone_story_order_meal_prompt_presets_v1";
+registerKvMigration(BEHIND_PROMPT_PRESETS_KEY);
+registerKvMigration(ORDER_MEAL_PROMPT_PRESETS_KEY);
+
+export const STORY_PROMPT_SPECS: Record<StoryPromptKind, StoryPromptSpec> = {
+    continue: {
+        kind: "continue",
+        label: "续写提示词",
+        hint: "回复写到一半断了，长按那条回复点「续写」时，接在最后发给模型。",
+        key: CONTINUE_PROMPT_KEY,
+        presetsKey: CONTINUE_PROMPT_PRESETS_KEY,
+        maxLength: MAX_CONTINUE_PROMPT_LENGTH,
+        defaultText: DEFAULT_STORY_CONTINUE_PROMPT,
+    },
+    behind: {
+        kind: "behind",
+        label: "幕后提示词",
+        hint: "打开幕后时挂在最前面，告诉模型暂停扮演、和你讨论设定。",
+        key: BEHIND_PROMPT_KEY,
+        presetsKey: BEHIND_PROMPT_PRESETS_KEY,
+        maxLength: MAX_BEHIND_PROMPT_LENGTH,
+        defaultText: DEFAULT_STORY_BEHIND_PROMPT,
+    },
+    orderMeal: {
+        kind: "orderMeal",
+        label: "点餐提示词",
+        hint: "打开点餐时挂在请求最末尾，告诉模型你发的话是剧情提示词。",
+        key: ORDER_MEAL_PROMPT_KEY,
+        presetsKey: ORDER_MEAL_PROMPT_PRESETS_KEY,
+        maxLength: MAX_ORDER_MEAL_PROMPT_LENGTH,
+        defaultText: DEFAULT_STORY_ORDER_MEAL_PROMPT,
+    },
+};
+
+export const STORY_PROMPT_KINDS: StoryPromptKind[] = ["continue", "behind", "orderMeal"];
+
+/** 没改过（或清空）就是默认那段 */
+export function loadStoryPromptText(kind: StoryPromptKind): string {
+    const spec = STORY_PROMPT_SPECS[kind];
+    if (typeof window === "undefined") return spec.defaultText;
+    const stored = kvGet(spec.key);
+    return stored === null ? spec.defaultText : stored;
+}
+
+export function saveStoryPromptText(kind: StoryPromptKind, text: string): void {
+    const spec = STORY_PROMPT_SPECS[kind];
+    kvSet(spec.key, text.slice(0, spec.maxLength));
+}
+
+/** 这类提示词存过的档（同名覆盖，最多 40 档） */
+export function loadStoryPromptPresets(kind: StoryPromptKind): StoryContinuePromptPreset[] {
+    if (typeof window === "undefined") return [];
+    try {
+        const parsed = JSON.parse(kvGet(STORY_PROMPT_SPECS[kind].presetsKey) || "[]") as unknown;
+        return Array.isArray(parsed)
+            ? parsed.filter((item): item is StoryContinuePromptPreset =>
+                Boolean(item) && typeof item.id === "string" && typeof item.name === "string" && typeof item.text === "string")
+            : [];
+    } catch {
+        return [];
+    }
+}
+
+export function saveStoryPromptPreset(kind: StoryPromptKind, name: string, text: string): StoryContinuePromptPreset {
+    const spec = STORY_PROMPT_SPECS[kind];
+    const trimmed = name.trim().slice(0, 30) || "未命名";
+    const all = loadStoryPromptPresets(kind);
+    const existing = all.find((preset) => preset.name === trimmed);
+    const preset: StoryContinuePromptPreset = {
+        id: existing?.id ?? `${kind === "continue" ? "scp" : kind === "behind" ? "sbp" : "sop"}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmed,
+        text: text.slice(0, spec.maxLength),
+        createdAt: new Date().toISOString(),
+    };
+    const rest = all.filter((item) => item.id !== preset.id).slice(-(MAX_CONTINUE_PRESETS - 1));
+    kvSet(spec.presetsKey, JSON.stringify([...rest, preset]));
+    return preset;
+}
+
+export function deleteStoryPromptPreset(kind: StoryPromptKind, id: string): void {
+    const all = loadStoryPromptPresets(kind);
+    const next = all.filter((preset) => preset.id !== id);
+    if (next.length !== all.length) kvSet(STORY_PROMPT_SPECS[kind].presetsKey, JSON.stringify(next));
+}
