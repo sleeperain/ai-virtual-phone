@@ -155,9 +155,7 @@
           margin-top: 24px;
         }
         /* 侧栏里直接摆着的一串开关：上下留一点缝（说明文字收进「i」弹窗后更密了） */
-        .story-drawer-section > .story-template-toggle + .story-template-toggle,
-        .story-drawer-section > .story-toggle-row + .story-template-toggle,
-        .story-drawer-section > .story-template-toggle + .story-toggle-row {
+        .story-drawer-section > .story-template-toggle + .story-template-toggle {
           margin-top: 8px;
         }
         .story-drawer-eyebrow {
@@ -2277,22 +2275,17 @@
           transform: translateX(14px);
           background: var(--c-story-on-heading, var(--c-story-drawer-top, #ffffff));
         }
-        /* === 侧栏开关行：左边一个「i」点开看说明（说明都收进弹窗，不再摊在下面） === */
-        .story-toggle-row {
+        /* === 侧栏「系统指令」：标题右边一个「i」，全部开关的说明统一放在点开的弹窗里 === */
+        .story-drawer-eyebrow-row {
           display: flex;
-          align-items: stretch;
+          align-items: center;
+          justify-content: space-between;
           gap: 8px;
-        }
-        .story-toggle-row + .story-toggle-row {
-          margin-top: 8px;
-        }
-        .story-toggle-row .story-template-toggle {
-          flex: 1;
-          min-width: 0;
         }
         .story-info-btn {
           flex: 0 0 auto;
-          width: 28px;
+          width: 22px;
+          height: 22px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -2304,6 +2297,21 @@
         }
         .story-info-btn:active {
           opacity: 0.6;
+        }
+        /* 说明弹窗里的条目：小标题 + 一段说明，条目之间一条细线 */
+        .story-info-list {
+          max-height: 60vh;
+          overflow-y: auto;
+        }
+        .story-info-item + .story-info-item {
+          margin-top: 12px;
+          padding-top: 12px;
+          border-top: 1px solid var(--c-story-drawer-border, rgba(124, 104, 68, 0.08));
+        }
+        .story-info-item-title {
+          margin-bottom: 4px;
+          font-weight: 600;
+          color: var(--c-story-heading, #1e293b);
         }
         .story-template-send {
           flex-shrink: 0;
