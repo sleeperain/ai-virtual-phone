@@ -2348,27 +2348,3 @@
           box-shadow: none;
         }
 
-        /* === 幕后页标题卡：右边两个按钮（清空幕后消息 / 回到正文） === */
-        .story-behind-banner-actions {
-          flex: 0 0 auto;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-        }
-        .story-behind-banner-clear {
-          flex: 0 0 auto;
-          padding: 4px 10px;
-          border: none;
-          border-radius: 0;
-          background: none;
-          box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
-          color: var(--c-story-sub, #94a3b8);
-          font: inherit;
-          font-size: calc(11.5px*var(--app-text-scale,1));
-          line-height: 1.6;
-          white-space: nowrap;
-        }
-        .story-behind-banner-clear.is-danger {
-          color: var(--c-story-danger, #c0392b);
-          box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-story-danger, #c0392b) 45%, transparent);
-        }

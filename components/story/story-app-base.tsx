@@ -1469,6 +1469,21 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     setActiveMessageId(null);
     setStorageVersion(v => v + 1);
   }
+  /** 清空这个窗口的幕后消息：正文一条不动（侧栏工具里的「清空幕后」） */
+  function handleClearBehindMessages() {
+    if (!currentSession) return;
+    if (!confirmingClearBehind) {
+      setConfirmingClearBehind(true);
+      return;
+    }
+    const sessionId = currentSession.id;
+    cancelStoryGenerationRun(sessionId);
+    markGenerating(sessionId, false);
+    clearStoryBehindMessages(sessionId);
+    setMessages(loadStoryMessages(sessionId));
+    setConfirmingClearBehind(false);
+    setStorageVersion((value) => value + 1);
+  }
   /** selected：「自己选取」选中的字，按换行拆段；不给就是整条 */
   function handleStoryCollect(msg: StoryMessage, selected?: string) {
     setActiveMessageId(null);
@@ -2092,6 +2107,13 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
               {confirmingClearExtra ? "再点一次，清空这个番外窗口" : "清空番外"}
             </button>
             <button
+              type="button"
+              className={`story-tool-btn${confirmingClearBehind ? " is-danger" : ""}`}
+              onClick={handleClearBehindMessages}
+            >
+              {confirmingClearBehind ? "再点一次，清空幕后" : "清空幕后"}
+            </button>
+            <button
               className="story-tool-btn"
               onClick={() => {
                 try {
@@ -2115,6 +2137,13 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
                 找回剧情（{orphanGroups.length} 段）
               </button>
             ) : null}
+            <button
+              type="button"
+              className={`story-tool-btn${confirmingClearBehind ? " is-danger" : ""}`}
+              onClick={handleClearBehindMessages}
+            >
+              {confirmingClearBehind ? "再点一次，清空幕后" : "清空幕后"}
+            </button>
             <button
               className="story-tool-btn"
               onClick={() => {
@@ -2220,40 +2249,17 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
               <div className="story-behind-banner">
                 <div className="story-behind-banner-head">
                   <div className="story-behind-banner-title">幕后 · 《{currentCharacter.name}》</div>
-                  <span className="story-behind-banner-actions">
-                    {displayMessages.length > 0 ? (
-                      <button
-                        type="button"
-                        className={`story-behind-banner-clear${confirmingClearBehind ? " is-danger" : ""}`}
-                        onClick={() => {
-                          if (!confirmingClearBehind) {
-                            setConfirmingClearBehind(true);
-                            return;
-                          }
-                          const sessionId = currentSession.id;
-                          cancelStoryGenerationRun(sessionId);
-                          markGenerating(sessionId, false);
-                          clearStoryBehindMessages(sessionId);
-                          setMessages(loadStoryMessages(sessionId));
-                          setConfirmingClearBehind(false);
-                          setStorageVersion((value) => value + 1);
-                        }}
-                      >
-                        {confirmingClearBehind ? "再点一次，清空" : "清空幕后消息"}
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="story-behind-banner-exit"
-                      onClick={() => {
-                        if (!currentSession) return;
-                        updateStorySession(currentSession.id, { behind: undefined });
-                        setStorageVersion((value) => value + 1);
-                      }}
-                    >
-                      回到正文
-                    </button>
-                  </span>
+                  <button
+                    type="button"
+                    className="story-behind-banner-exit"
+                    onClick={() => {
+                      if (!currentSession) return;
+                      updateStorySession(currentSession.id, { behind: undefined });
+                      setStorageVersion((value) => value + 1);
+                    }}
+                  >
+                    回到正文
+                  </button>
                 </div>
                 <div className="story-behind-banner-desc">这里是和模型本体的讨论：暂停扮演，可以聊角色设定、剧情走向和下一步怎么接。幕后说的话不进正文上下文，也不进记忆区。</div>
               </div>
