@@ -190,7 +190,7 @@ export function getStoryRenderSignature(characterId: string, overrides?: StoryEx
 export async function generateStoryCompletion(
   characterId: string,
   history: StoryMessage[],
-  options?: { sessionFoldTags?: string; sessionContextExcludedTags?: string; signal?: AbortSignal; bindings?: StoryExtraBindings; extra?: boolean; injectShortTerm?: boolean },
+  options?: { sessionFoldTags?: string; sessionContextExcludedTags?: string; signal?: AbortSignal; bindings?: StoryExtraBindings; extra?: boolean; injectShortTerm?: boolean; directive?: string },
 ): Promise<StoryGenerationResult> {
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) {
@@ -201,7 +201,7 @@ export async function generateStoryCompletion(
   const { apiConfig, preset, regexes, renderRegexes, worldBooks, regexSignature, summaryTag } = resolveStoryConfigs(characterId, options?.bindings, sessionId);
   const effectiveFoldTags = options?.sessionFoldTags?.trim() || DEFAULT_STORY_FOLD_TAGS;
   const effectiveContextExcludedTags = options?.sessionContextExcludedTags?.trim() || DEFAULT_STORY_CONTEXT_EXCLUDED_TAGS;
-  const llmMessages = await buildStoryPromptMessages(characterId, history, preset, regexes, worldBooks, effectiveContextExcludedTags, options?.injectShortTerm !== false);
+  const llmMessages = await buildStoryPromptMessages(characterId, history, preset, regexes, worldBooks, effectiveContextExcludedTags, options?.injectShortTerm !== false, options?.directive);
 
   const userIdentity = resolveUserIdentity(characterId, "story");
   const macroEngine = new MacroEngine(character.name, userIdentity?.name ?? "用户");
@@ -477,6 +477,7 @@ async function buildStoryPromptMessages(
   worldBooks: WorldBookConfig[],
   contextExcludedTags: string = DEFAULT_STORY_CONTEXT_EXCLUDED_TAGS,
   injectShortTerm = true,
+  directive?: string,
 ): Promise<LLMMessage[]> {
   const character = loadCharacters().find((item) => item.id === characterId);
   if (!character) {
@@ -508,7 +509,7 @@ async function buildStoryPromptMessages(
     ? unifiedRecentItems
     : unifiedRecentItems.filter((item) => item.kind === "history");
 
-  return assemblePromptPayload({
+  const promptMessages = await assemblePromptPayload({
     character,
     history: truncatedHistory,
     preset,
@@ -524,6 +525,9 @@ async function buildStoryPromptMessages(
     recentBlocks: effectiveRecentBlocks,
     unifiedRecentItems: effectiveRecentItems,
   });
+  // 点餐：这段指令挂在请求最末尾的独立系统块里，压过预设里「用户说的话要接着回应」那类扮演要求
+  const mealDirective = directive?.trim();
+  return mealDirective ? [...promptMessages, { role: "system" as const, content: mealDirective }] : promptMessages;
 }
 
 export async function previewStoryPromptPayload(

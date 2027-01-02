@@ -83,6 +83,8 @@ export type StorySession = {
   behind?: boolean;
   /** 幕后给出的「后续剧情修改意见」，等着注入正文提示词（侧栏里可改、可丢弃） */
   storySuggestion?: string;
+  /** 这个窗口的「点餐」开关：开着时用户发的话是剧情发展提示词，模型结合双方性格自己推进剧情 */
+  orderMeal?: boolean;
   /** 生成正文时要不要注入短期记忆（其它 App 的动态等）；没设过默认注入 */
   injectShortTerm?: boolean;
   lastMessageId?: string;
@@ -597,6 +599,17 @@ export function clearStoryMessages(sessionId: string): void {
   _messagesCache = _messagesCache.filter((message) => message.sessionId !== sessionId);
   withStoryDb((db) => db.messages.where("sessionId").equals(sessionId).delete());
   updateStorySession(sessionId, { lastMessageId: undefined, lastMessagePreview: undefined });
+}
+
+/** 只清空一个会话里的「幕后」消息，正文一条不动（幕后页的「清空幕后消息」用） */
+export function clearStoryBehindMessages(sessionId: string): void {
+  const ids = _messagesCache
+    .filter((message) => message.sessionId === sessionId && message.behind === true)
+    .map((message) => message.id);
+  if (ids.length === 0) return;
+  const idSet = new Set(ids);
+  _messagesCache = _messagesCache.filter((message) => !idSet.has(message.id));
+  withStoryDb((db) => db.messages.bulkDelete(ids));
 }
 
 export function replaceStoryMessages(sessionId: string, messages: StoryMessage[]): void {

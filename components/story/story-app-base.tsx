@@ -54,6 +54,7 @@ import {
 } from "@/lib/story-engine";
 import {
   attachOrphanStoryGroup,
+  clearStoryBehindMessages,
   clearStoryMessages,
   createOrGetStorySession,
   findLastActiveStorySession,
@@ -112,10 +113,12 @@ import { DAY_SET_ID, activeLookSet, getNightBinding, isNightActive, lookSetName,
 import {
   DEFAULT_STORY_BEHIND_PROMPT,
   DEFAULT_STORY_CONTINUE_PROMPT,
+  DEFAULT_STORY_ORDER_MEAL_PROMPT,
   appendStoryCommand,
   loadStoryBehindPrompt,
   loadStoryCommandButtonVisible,
   loadStoryContinuePrompt,
+  loadStoryOrderMealPrompt,
   loadStoryQuickCommands,
   saveStoryCommandButtonVisible,
   saveStoryQuickCommands,
@@ -388,6 +391,7 @@ const StoryComposer = memo(function StoryComposer({
   showCommandButton,
   quickCommands,
   behind,
+  orderMeal,
   onSendInstruction,
 }: {
   characterName: string;
@@ -402,6 +406,8 @@ const StoryComposer = memo(function StoryComposer({
   quickCommands: string[];
   /** 这个窗口开着幕后（在幕后页面里）：发出去的是和模型本体的讨论，不是剧情正文 */
   behind: boolean;
+  /** 这个窗口开着点餐：发出去的话是剧情发展提示词，模型自己往后写 */
+  orderMeal: boolean;
   /** 指令模式下发出去的是一条系统指令（system） */
   onSendInstruction: (text: string) => void;
 }) {
@@ -501,7 +507,7 @@ const StoryComposer = memo(function StoryComposer({
             submit();
           }
         }}
-        placeholder={inCommand ? "输入系统指令" : behind ? "和模型本体讨论角色设定、剧情走向……" : onOpenTemplate ? "继续写番外，或说想怎么改……" : `以你和“${characterName}”为主角继续这一段剧情……`}
+        placeholder={inCommand ? "输入系统指令" : behind ? "和模型本体讨论角色设定、剧情走向……" : orderMeal ? "点餐：写想让剧情怎么走（场面、情绪、想发生的事）……" : onOpenTemplate ? "继续写番外，或说想怎么改……" : `以你和“${characterName}”为主角继续这一段剧情……`}
       />
       <button
         className={`story-send-btn${isGenerating ? " is-generating" : ""}`}
@@ -533,6 +539,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     return () => window.removeEventListener("settings-bindings-updated", bump);
   }, []);
   const [confirmingClearExtra, setConfirmingClearExtra] = useState(false);
+  // 幕后页的「清空幕后消息」：第一下只变成确认文案，再点一下才清（和「清空番外」同一个套路）
+  const [confirmingClearBehind, setConfirmingClearBehind] = useState(false);
   // 消息还在、却没挂在任何角色上的剧情；有的话侧栏工具里出现「找回剧情」
   const [orphanGroups, setOrphanGroups] = useState<StoryOrphanGroup[]>([]);
   useEffect(() => {
@@ -572,6 +580,11 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   // 表现为持续的重排/闪烁）
   const dragStartXRef = useRef<number | null>(null);
   const dragDeltaXRef = useRef(0);
+  // 竖向位移和起点控件也要记：在侧栏里上下滚、拖滑块、选字都会往右带出几像素，
+  // 以前只看横向总位移，滑几下侧栏就自己收起来了
+  const dragStartYRef = useRef(0);
+  const dragDeltaYRef = useRef(0);
+  const dragFromControlRef = useRef(false);
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
   const [contextMenuPoint, setContextMenuPoint] = useState<{ x: number; y: number } | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -694,6 +707,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
   const isExtra = currentSession?.kind === "extra";
   // 幕后：每个窗口各自记；开着时发的是和模型本体的讨论，不进正文上下文、不进记忆区
   const behind = currentSession?.behind === true;
+  // 点餐：每个窗口各自记；开着时用户的话是剧情发展提示词，模型结合双方性格自己推进剧情
+  const orderMeal = currentSession?.orderMeal === true;
   // 幕后回复里摘出来的剧情修改意见，等用户在侧栏里改好、注入正文
   const storySuggestion = currentSession?.storySuggestion || "";
   // 生成正文时是否注入短期记忆（其它 App 的动态等）；默认开
@@ -785,6 +800,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     setContextExcludedTagsDraft(sessionDisplay.contextExcludedTags ?? "think,thinking");
     setTemplateTop(null);
     setEditingQuote(false);
+    setConfirmingClearBehind(false);
     setStorageVersion((value) => value + 1);
   }, [activeCharacterId, mode]);
 
@@ -1248,6 +1264,10 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         : extra
           ? storyExtraHistory(sessionHistory.filter((message) => !message.behind))
           : sessionHistory.filter((message) => !message.behind);
+      // 点餐：这个窗口的用户消息是剧情发展提示词，把点餐指令挂在请求最末尾的独立系统块里
+      const orderMealDirective = orderMeal && !behindMode
+        ? (loadStoryOrderMealPrompt().trim() || DEFAULT_STORY_ORDER_MEAL_PROMPT)
+        : undefined;
       const result = behindMode
         ? await generateStoryBehindCompletion(characterId, historyForGeneration, behindDirective, {
             signal: generationRun.controller.signal,
@@ -1261,6 +1281,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
             signal: generationRun.controller.signal,
             bindings,
             extra,
+            ...(orderMealDirective ? { directive: orderMealDirective } : {}),
           });
       if (!isCurrentGeneration()) return;
       // 先落库（pushStoryMessage 直接写 IndexedDB），再谈界面：
@@ -1331,31 +1352,51 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
     cancelStoryRun(activeSessionId);
   }
 
-  function handleTouchStart(clientX: number) {
+  function handleDragStart(clientX: number, clientY: number, target?: EventTarget | null) {
     dragStartXRef.current = clientX;
+    dragStartYRef.current = clientY;
     dragDeltaXRef.current = 0;
+    dragDeltaYRef.current = 0;
+    // 从输入框、滑块、开关这些控件上开始的滑动不算开合手势
+    // （选字的拖动、拖亮度条都会往右滑出很远）
+    const el = target instanceof Element ? target : null;
+    dragFromControlRef.current = Boolean(el?.closest(
+      "input, textarea, select, [contenteditable='true'], [contenteditable=''], [role='slider'], [role='switch'], [role='tab'], [role='textbox']",
+    ));
   }
 
-  function handleTouchMove(clientX: number) {
+  function handleDragMove(clientX: number, clientY: number) {
     if (dragStartXRef.current == null) return;
     dragDeltaXRef.current = clientX - dragStartXRef.current;
+    dragDeltaYRef.current = clientY - dragStartYRef.current;
   }
 
-  function handleTouchEnd() {
-    const dragStartX = dragStartXRef.current;
-    const dragDeltaX = dragDeltaXRef.current;
-    if (dragStartX == null) return;
-    // 从右边缘向左滑打开
-    const screenW = typeof window !== "undefined" ? window.innerWidth : 400;
-    if (!drawerOpen && dragStartX > screenW - 32 && dragDeltaX < -54) {
-      openDrawer();
-    }
-    // 向右滑关闭
-    if (drawerOpen && dragDeltaX > 54) {
-      setDrawerOpen(false);
-    }
+  function handleDragCancel() {
     dragStartXRef.current = null;
     dragDeltaXRef.current = 0;
+    dragDeltaYRef.current = 0;
+    dragFromControlRef.current = false;
+  }
+
+  function handleDragEnd() {
+    const dragStartX = dragStartXRef.current;
+    const dragDeltaX = dragDeltaXRef.current;
+    const dragDeltaY = dragDeltaYRef.current;
+    const fromControl = dragFromControlRef.current;
+    handleDragCancel();
+    if (dragStartX == null || fromControl) return;
+    // 以竖向为主（在滚侧栏）或者斜着滑的都不算手势
+    if (Math.abs(dragDeltaX) <= Math.abs(dragDeltaY) * 1.6) return;
+    const screenW = typeof window !== "undefined" ? window.innerWidth : 400;
+    // 从右边缘向左滑打开
+    if (!drawerOpen && dragStartX > screenW - 32 && dragDeltaX < -54) {
+      openDrawer();
+      return;
+    }
+    // 向右滑关闭：侧栏里还盖着一层（选角色 / 绑定 / 找回）时不算
+    if (drawerOpen && !drawerSheet && dragDeltaX > 54) {
+      setDrawerOpen(false);
+    }
   }
 
   // ── Long-press & context menu handlers ──
@@ -1596,6 +1637,8 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         signal: generationRun.controller.signal,
         bindings: extraBindings,
         extra: isExtra,
+        // 重试也照点餐模式重写：用户那条还是剧情提示词
+        ...(orderMeal ? { directive: loadStoryOrderMealPrompt().trim() || DEFAULT_STORY_ORDER_MEAL_PROMPT } : {}),
       });
       if (!isCurrentGeneration()) return;
       pushStoryMessage({
@@ -1750,15 +1793,16 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
           ? `linear-gradient(rgba(0, 0, 0, ${wallpaperDim}), rgba(0, 0, 0, ${wallpaperDim})), url("${wallpaperUrl}")`
           : `url("${wallpaperUrl}")`,
       } as React.CSSProperties) : undefined}
-      onTouchStart={(event) => handleTouchStart(event.touches[0]?.clientX || 0)}
-      onTouchMove={(event) => handleTouchMove(event.touches[0]?.clientX || 0)}
-      onTouchEnd={handleTouchEnd}
-      onMouseDown={(event) => handleTouchStart(event.clientX)}
+      onTouchStart={(event) => handleDragStart(event.touches[0]?.clientX || 0, event.touches[0]?.clientY || 0, event.target)}
+      onTouchMove={(event) => handleDragMove(event.touches[0]?.clientX || 0, event.touches[0]?.clientY || 0)}
+      onTouchEnd={handleDragEnd}
+      onTouchCancel={handleDragCancel}
+      onMouseDown={(event) => handleDragStart(event.clientX, event.clientY, event.target)}
       onMouseMove={(event) => {
-        if (dragStartXRef.current != null) handleTouchMove(event.clientX);
+        if (dragStartXRef.current != null) handleDragMove(event.clientX, event.clientY);
       }}
-      onMouseUp={handleTouchEnd}
-      onMouseLeave={handleTouchEnd}
+      onMouseUp={handleDragEnd}
+      onMouseLeave={handleDragEnd}
     >
       {/* Styles moved to styles/story.css */}
       {loadedFontFamily || customTextColor ? (
@@ -1814,6 +1858,12 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
           onButtonVisibleChange={(visible) => {
             saveStoryCommandButtonVisible(visible);
             setCommandButtonVisible(visible);
+          }}
+          orderMeal={orderMeal}
+          onOrderMealChange={(on) => {
+            if (!currentSession) return;
+            updateStorySession(currentSession.id, { orderMeal: on ? true : undefined });
+            setStorageVersion((value) => value + 1);
           }}
           behind={behind}
           onBehindChange={(on) => {
@@ -2170,17 +2220,40 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
               <div className="story-behind-banner">
                 <div className="story-behind-banner-head">
                   <div className="story-behind-banner-title">幕后 · 《{currentCharacter.name}》</div>
-                  <button
-                    type="button"
-                    className="story-behind-banner-exit"
-                    onClick={() => {
-                      if (!currentSession) return;
-                      updateStorySession(currentSession.id, { behind: undefined });
-                      setStorageVersion((value) => value + 1);
-                    }}
-                  >
-                    回到正文
-                  </button>
+                  <span className="story-behind-banner-actions">
+                    {displayMessages.length > 0 ? (
+                      <button
+                        type="button"
+                        className={`story-behind-banner-clear${confirmingClearBehind ? " is-danger" : ""}`}
+                        onClick={() => {
+                          if (!confirmingClearBehind) {
+                            setConfirmingClearBehind(true);
+                            return;
+                          }
+                          const sessionId = currentSession.id;
+                          cancelStoryGenerationRun(sessionId);
+                          markGenerating(sessionId, false);
+                          clearStoryBehindMessages(sessionId);
+                          setMessages(loadStoryMessages(sessionId));
+                          setConfirmingClearBehind(false);
+                          setStorageVersion((value) => value + 1);
+                        }}
+                      >
+                        {confirmingClearBehind ? "再点一次，清空" : "清空幕后消息"}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="story-behind-banner-exit"
+                      onClick={() => {
+                        if (!currentSession) return;
+                        updateStorySession(currentSession.id, { behind: undefined });
+                        setStorageVersion((value) => value + 1);
+                      }}
+                    >
+                      回到正文
+                    </button>
+                  </span>
                 </div>
                 <div className="story-behind-banner-desc">这里是和模型本体的讨论：暂停扮演，可以聊角色设定、剧情走向和下一步怎么接。幕后说的话不进正文上下文，也不进记忆区。</div>
               </div>
@@ -2477,6 +2550,7 @@ export function StoryApp({ onClose, onNotice }: StoryAppProps) {
         showCommandButton={commandButtonVisible && !behind}
         quickCommands={quickCommands}
         behind={behind}
+        orderMeal={orderMeal && !behind}
         onSendInstruction={(text) => { void handleSend(text, undefined, true); }}
       />
 

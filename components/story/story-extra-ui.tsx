@@ -20,14 +20,17 @@ import { buildPickerEntries } from "@/lib/item-folders";
 import {
   DEFAULT_STORY_BEHIND_PROMPT,
   DEFAULT_STORY_CONTINUE_PROMPT,
+  DEFAULT_STORY_ORDER_MEAL_PROMPT,
   appendStoryCommand,
   deleteStoryContinuePromptPreset,
   loadStoryBehindPrompt,
   loadStoryContinuePrompt,
   loadStoryContinuePromptPresets,
+  loadStoryOrderMealPrompt,
   saveStoryBehindPrompt,
   saveStoryContinuePrompt,
   saveStoryContinuePromptPreset,
+  saveStoryOrderMealPrompt,
   type StoryContinuePromptPreset,
 } from "@/lib/story-commands";
 import type {
@@ -1091,6 +1094,36 @@ function StoryBehindPromptEditor() {
   );
 }
 
+/** 点餐指令：打开「点餐」时挂在请求末尾那段，告诉模型用户的话是剧情提示词，可以改 */
+function StoryOrderMealPromptEditor() {
+  const [text, setText] = useState(() => loadStoryOrderMealPrompt());
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useAutoGrowTextarea(inputRef, text, 240);
+  const change = (next: string) => {
+    setText(next);
+    saveStoryOrderMealPrompt(next);
+  };
+  return (
+    <div className="story-command-manage">
+      <div className="story-continue-head">
+        <span className="story-command-manage-label">点餐指令</span>
+        {text !== DEFAULT_STORY_ORDER_MEAL_PROMPT ? (
+          <button type="button" onClick={() => change(DEFAULT_STORY_ORDER_MEAL_PROMPT)}>恢复默认</button>
+        ) : null}
+      </div>
+      <textarea
+        ref={inputRef}
+        className="story-continue-input"
+        rows={1}
+        value={text}
+        placeholder="打开点餐时挂在请求最末尾，告诉模型用户的话是剧情提示词"
+        aria-label="点餐指令"
+        onChange={(event) => change(event.target.value)}
+      />
+    </div>
+  );
+}
+
 /** 剧情修改意见：幕后回复里摘出来的那段建议，改好以后点「注入正文」变成一条系统指令 */
 function StorySuggestionEditor({
   suggestion,
@@ -1142,6 +1175,8 @@ function StorySuggestionEditor({
 export function StoryCommandSettingsSection({
   buttonVisible,
   onButtonVisibleChange,
+  orderMeal,
+  onOrderMealChange,
   behind,
   onBehindChange,
   injectShortTerm,
@@ -1157,6 +1192,9 @@ export function StoryCommandSettingsSection({
 }: {
   buttonVisible: boolean;
   onButtonVisibleChange: (visible: boolean) => void;
+  /** 当前这个窗口的「点餐」开关：用户的话当剧情提示词，模型自己推进剧情 */
+  orderMeal: boolean;
+  onOrderMealChange: (on: boolean) => void;
   /** 当前这个窗口的幕后开关 */
   behind: boolean;
   onBehindChange: (on: boolean) => void;
@@ -1217,6 +1255,18 @@ export function StoryCommandSettingsSection({
         <span>输入栏显示「指令」按钮</span>
         <i aria-hidden="true" />
       </button>
+      <button
+        type="button"
+        className="story-template-toggle"
+        role="switch"
+        aria-checked={orderMeal}
+        data-on={orderMeal ? "true" : undefined}
+        onClick={() => onOrderMealChange(!orderMeal)}
+      >
+        <span>点餐（你的话当剧情提示词，模型自己推进）</span>
+        <i aria-hidden="true" />
+      </button>
+      <div className="story-bg-row-help">打开后你发的每句话都当成剧情发展提示词（想看的走向、场面、情绪），模型结合双方性格把剧情独立写下去，不把你的话当台词来接；正文照常显示、照常进记忆区</div>
       <button
         type="button"
         className="story-template-toggle"
@@ -1283,6 +1333,7 @@ export function StoryCommandSettingsSection({
       </div>
       <StoryContinuePromptEditor />
       <StoryBehindPromptEditor />
+      {orderMeal ? <StoryOrderMealPromptEditor /> : null}
     </div>
   );
 }

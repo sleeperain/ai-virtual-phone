@@ -153,3 +153,29 @@ export function loadStoryBehindPrompt(): string {
 export function saveStoryBehindPrompt(text: string): void {
     kvSet(BEHIND_PROMPT_KEY, text.slice(0, MAX_BEHIND_PROMPT_LENGTH));
 }
+
+// ── 点餐：用户说的话是剧情发展提示词，模型结合双方性格自己往下写 ──
+// 每个窗口各有自己的开关（存在会话记录里）；这一段指令是共用的，侧栏里可以改
+
+const ORDER_MEAL_PROMPT_KEY = "ai_phone_story_order_meal_prompt_v1";
+registerKvMigration(ORDER_MEAL_PROMPT_KEY);
+
+const MAX_ORDER_MEAL_PROMPT_LENGTH = 4000;
+
+export const DEFAULT_STORY_ORDER_MEAL_PROMPT =
+    "【当前是「点餐」模式，这条要求优先于上文里「用户说的话要接着回应」一类的扮演要求】\n" +
+    "从现在起，用户发来的每一段话都是给剧情的提示词（点单），不是剧情里的一句台词：它可能在说想看什么走向、什么场面、什么情绪，也可能只有几个字。\n" +
+    "请把它当作剧情发展提示，结合双方的性格设定（角色卡里的性格、用户设定里的性格），独立自主地把剧情往下写：谁在什么时候做什么、说什么、场景怎么推进都由你决定，不要停下来等用户补话，也不要把提示词原样当成用户说的话去回应。\n" +
+    "两个人物的言行都要符合各自的性格与说话方式，剧情要有实际推进（动作、对白、细节、情绪变化），不要复述提示词，不要解释你要怎么写，不要在正文里跟用户讨论或提问。\n" +
+    "正文照原来的输出格式写（该用的标签照用），这是一段正常推进的剧情，不是番外、也不是讨论。";
+
+/** 没改过就是默认那段；清空了发的时候也用默认的 */
+export function loadStoryOrderMealPrompt(): string {
+    if (typeof window === "undefined") return DEFAULT_STORY_ORDER_MEAL_PROMPT;
+    const stored = kvGet(ORDER_MEAL_PROMPT_KEY);
+    return stored === null ? DEFAULT_STORY_ORDER_MEAL_PROMPT : stored;
+}
+
+export function saveStoryOrderMealPrompt(text: string): void {
+    kvSet(ORDER_MEAL_PROMPT_KEY, text.slice(0, MAX_ORDER_MEAL_PROMPT_LENGTH));
+}
