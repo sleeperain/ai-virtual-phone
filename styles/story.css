@@ -154,6 +154,12 @@
         .story-drawer-section + .story-drawer-section {
           margin-top: 24px;
         }
+        /* 侧栏里直接摆着的一串开关：上下留一点缝（说明文字收进「i」弹窗后更密了） */
+        .story-drawer-section > .story-template-toggle + .story-template-toggle,
+        .story-drawer-section > .story-toggle-row + .story-template-toggle,
+        .story-drawer-section > .story-template-toggle + .story-toggle-row {
+          margin-top: 8px;
+        }
         .story-drawer-eyebrow {
           font-size: calc(11px*var(--app-text-scale,1));
           letter-spacing: 0.15em;
@@ -2270,6 +2276,34 @@
         .story-template-toggle[data-on="true"] i::after {
           transform: translateX(14px);
           background: var(--c-story-on-heading, var(--c-story-drawer-top, #ffffff));
+        }
+        /* === 侧栏开关行：左边一个「i」点开看说明（说明都收进弹窗，不再摊在下面） === */
+        .story-toggle-row {
+          display: flex;
+          align-items: stretch;
+          gap: 8px;
+        }
+        .story-toggle-row + .story-toggle-row {
+          margin-top: 8px;
+        }
+        .story-toggle-row .story-template-toggle {
+          flex: 1;
+          min-width: 0;
+        }
+        .story-info-btn {
+          flex: 0 0 auto;
+          width: 28px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+          border: none;
+          border-radius: 0;
+          background: none;
+          color: var(--c-story-sub, #94a3b8);
+        }
+        .story-info-btn:active {
+          opacity: 0.6;
         }
         .story-template-send {
           flex-shrink: 0;

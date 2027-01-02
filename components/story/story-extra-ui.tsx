@@ -62,6 +62,17 @@ function SearchIcon() {
   );
 }
 
+/** 开关左边那个「i」：点开看这项是干嘛的，说明都收进弹窗，侧栏里不再摊一大段小字 */
+function InfoIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <circle cx="10" cy="10" r="7.6" />
+      <path d="M10 9.2v5" strokeLinecap="round" />
+      <circle cx="10" cy="6.4" r="0.95" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 function shortDate(iso: string | undefined): string {
   if (!iso) return "";
   const date = new Date(iso);
@@ -1241,56 +1252,85 @@ export function StoryCommandSettingsSection({
     onSend(text);
     setDraft("");
   };
+  // 「i」点开的说明弹窗：原来摆在开关下面那几段小字都收进这里，侧栏里只留开关和短标题
+  const [info, setInfo] = useState<{ title: string; text: string } | null>(null);
+  const sectionRef = useRef<HTMLDivElement | null>(null);
+  // 弹窗挂到剧情页最外层，盖住整页（侧栏会滚动，挂在侧栏里会跟着跑）
+  const dialogHost = info ? sectionRef.current?.closest(".story-app-shell") : null;
+  const infoDialog = info ? (
+    <div className="story-confirm-overlay" onClick={() => setInfo(null)}>
+      <div className="story-confirm" role="dialog" aria-modal="true" aria-label={info.title} onClick={(event) => event.stopPropagation()}>
+        <div className="story-confirm-title">{info.title}</div>
+        <div className="story-confirm-text">{info.text}</div>
+        <div className="story-confirm-actions">
+          <button type="button" data-primary="true" onClick={() => setInfo(null)}>知道了</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+  const dialogNode = infoDialog && dialogHost ? createPortal(infoDialog, dialogHost) : infoDialog;
+  /** 一项开关：左边那个「i」点开看说明，右边整行点开关 */
+  const toggleRow = (
+    label: string,
+    infoTitle: string,
+    infoText: string,
+    on: boolean,
+    onChange: (value: boolean) => void,
+  ) => (
+    <div className="story-toggle-row">
+      <button
+        type="button"
+        className="story-info-btn"
+        aria-label={`${infoTitle}：点开看说明`}
+        aria-haspopup="dialog"
+        onClick={() => setInfo({ title: infoTitle, text: infoText })}
+      >
+        <InfoIcon />
+      </button>
+      <button
+        type="button"
+        className="story-template-toggle"
+        role="switch"
+        aria-checked={on}
+        data-on={on ? "true" : undefined}
+        onClick={() => onChange(!on)}
+      >
+        <span>{label}</span>
+        <i aria-hidden="true" />
+      </button>
+    </div>
+  );
   return (
-    <div className="story-drawer-section">
+    <div className="story-drawer-section" ref={sectionRef}>
       <div className="story-drawer-eyebrow">系统指令</div>
-      <button
-        type="button"
-        className="story-template-toggle"
-        role="switch"
-        aria-checked={buttonVisible}
-        data-on={buttonVisible ? "true" : undefined}
-        onClick={() => onButtonVisibleChange(!buttonVisible)}
-      >
-        <span>输入栏显示「指令」按钮</span>
-        <i aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className="story-template-toggle"
-        role="switch"
-        aria-checked={orderMeal}
-        data-on={orderMeal ? "true" : undefined}
-        onClick={() => onOrderMealChange(!orderMeal)}
-      >
-        <span>点餐（你的话当剧情提示词，模型自己推进）</span>
-        <i aria-hidden="true" />
-      </button>
-      <div className="story-bg-row-help">打开后你发的每句话都当成剧情发展提示词（想看的走向、场面、情绪），模型结合双方性格把剧情独立写下去，不把你的话当台词来接；正文照常显示、照常进记忆区</div>
-      <button
-        type="button"
-        className="story-template-toggle"
-        role="switch"
-        aria-checked={behind}
-        data-on={behind ? "true" : undefined}
-        onClick={() => onBehindChange(!behind)}
-      >
-        <span>幕后（和模型本体讨论设定）</span>
-        <i aria-hidden="true" />
-      </button>
-      <div className="story-bg-row-help">打开后进入这个窗口单独的幕后页面，和正文分开；幕后说的话不进正文上下文，也不进记忆区</div>
-      <button
-        type="button"
-        className="story-template-toggle"
-        role="switch"
-        aria-checked={injectShortTerm}
-        data-on={injectShortTerm ? "true" : undefined}
-        onClick={() => onInjectShortTermChange(!injectShortTerm)}
-      >
-        <span>注入短期记忆（聊天流水、其它 App 的动态等）</span>
-        <i aria-hidden="true" />
-      </button>
-      <div className="story-bg-row-help">打开后聊天流水、线下摘要和其它 App 的近期动态都会进剧情上下文（还受预设的「短期记忆」条目与记忆来源设置约束）；关掉后就算预设里开着也不注入，本窗口的剧情历史照常带上</div>
+      {toggleRow(
+        "输入栏显示「指令」按钮",
+        "「指令」按钮",
+        "打开后输入栏左边有「指令」按钮：点一下切成指令模式，发出去的是给模型的系统指令，不算你说的话，也不会马上生成——它先存着，等下一次正常输入时连同你说的话一起发给模型。关掉后这个按钮不显示，也不占位置；快捷指令仍然在这里配。",
+        buttonVisible,
+        onButtonVisibleChange,
+      )}
+      {toggleRow(
+        "点餐",
+        "点餐",
+        "打开后你发的每句话都当成剧情发展提示词——想看什么走向、场面、情绪都行，不用自己写台词。模型结合角色和你的性格设定，自己决定谁在什么时候做什么、说什么、场景怎么推进，顺着提示词往下写；不会把你的话当成你说的一句台词来回应，也不会停下来等你补话。正文照常显示、照常进记忆区；幕后页里不生效（幕后有自己的一套）。",
+        orderMeal,
+        onOrderMealChange,
+      )}
+      {toggleRow(
+        "幕后",
+        "幕后",
+        "打开后进入这个窗口单独的幕后页面，和正文分开：暂停扮演，用来和模型本体聊角色设定、人物动机、剧情走向和下一步怎么接。幕后说的话不进正文上下文，也不进记忆区。",
+        behind,
+        onBehindChange,
+      )}
+      {toggleRow(
+        "注入短期记忆",
+        "注入短期记忆",
+        "打开后聊天流水、线下摘要和其它 App 的近期动态都会进剧情上下文（还受预设的「短期记忆」条目与记忆来源设置约束）；关掉后就算预设里开着也不注入，本窗口的剧情历史照常带上。",
+        injectShortTerm,
+        onInjectShortTermChange,
+      )}
       <StorySuggestionEditor
         suggestion={suggestion}
         onChange={onSuggestionChange}
@@ -1334,6 +1374,7 @@ export function StoryCommandSettingsSection({
       <StoryContinuePromptEditor />
       <StoryBehindPromptEditor />
       {orderMeal ? <StoryOrderMealPromptEditor /> : null}
+      {dialogNode}
     </div>
   );
 }
